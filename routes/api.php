@@ -508,7 +508,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('user', [ConsultaDePedidosController::class, 'ordersUser']); // Usuario comprador
         Route::post('business', [ConsultaDePedidosController::class, 'ordersBusiness']); // Tendero / negocio
         Route::post('IncomeBusiness', [ConsultaDePedidosController::class, 'incomeBusiness']); // Tendero / negocio
-        Route::post('orders', [OrderController::class, 'store']); // Crear orden
+        Route::post('orders', [OrderController::class, 'store'])->middleware('idempotente'); // Crear orden
 
         /*
          * Cuanto costaria este carrito, sin crear nada.
