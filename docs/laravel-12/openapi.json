@@ -15019,7 +15019,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "idempotente"
                 ],
                 "security": [
                     {
@@ -15263,10 +15264,25 @@
                     "401": {
                         "description": "Sin token, o token invalido."
                     },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
                     "422": {
-                        "description": "Validacion fallida."
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
                     }
                 },
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },

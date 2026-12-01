@@ -203,7 +203,7 @@ it('el mismo gasto con la misma clave se anota una vez', function () {
     expect(DB::table('gastos_del_negocio')->count())->toBe(1);
 });
 
-it('las cinco rutas de dinero del panel llevan el middleware', function () {
+it('las rutas que mueven dinero llevan el middleware', function () {
     $conClave = collect(Route::getRoutes())
         ->filter(fn ($r) => in_array('idempotente', $r->gatherMiddleware(), true))
         ->map(fn ($r) => implode('|', array_diff($r->methods(), ['HEAD'])).' '.$r->uri())
@@ -215,6 +215,7 @@ it('las cinco rutas de dinero del panel llevan el middleware', function () {
         'POST v1/negocio/gastos',
         'POST v1/negocio/ventas-mostrador',
         'POST v1/negocio/ventas-mostrador/{id}/cancelar',
+        'POST v1/orders/orders',
     ]);
 });
 
