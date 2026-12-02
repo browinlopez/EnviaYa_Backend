@@ -30,9 +30,9 @@ class MensajesDelChatRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'chat_id' => 'nullable|exists:chats,chat_id',
-            'user_id' => 'required_without:chat_id|exists:user,user_id',
-            'recipient_id' => 'required_without:chat_id|exists:user,user_id',
+            'chat_id' => 'nullable|exists:chats,id',
+            'user_id' => 'required_without:chat_id|exists:users,id',
+            'recipient_id' => 'required_without:chat_id|exists:users,id',
         ];
     }
 }

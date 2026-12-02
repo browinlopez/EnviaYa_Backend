@@ -274,7 +274,7 @@ class Business extends Audit
     /** @return HasMany<OrdersSales, $this> */
     public function orders(): HasMany
     {
-        return $this->hasMany(OrdersSales::class, 'busines_id', 'id');
+        return $this->hasMany(OrdersSales::class, 'business_id', 'id');
     }
 
     /** @return HasMany<BusinessReview, $this> */

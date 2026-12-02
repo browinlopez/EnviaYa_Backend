@@ -70,7 +70,7 @@ class CotizacionController extends Controller
         ]);
 
         $request->validate([
-            'busines_id' => 'required|integer|exists:business,busines_id',
+            'busines_id' => 'required|integer|exists:businesses,id',
             'products' => 'required|array|min:1',
             'products.*.product_id' => 'required|integer',
             'products.*.amount' => 'required|integer|min:1|max:1000',
@@ -136,8 +136,8 @@ class CotizacionController extends Controller
         $direccion = null;
 
         if (! $esRecogida && $request->filled('address_id')) {
-            $direccion = DB::table('user_address')
-                ->where('address_id', $request->address_id)
+            $direccion = DB::table('user_addresses')
+                ->where('id', $request->address_id)
                 ->where('user_id', $request->user()->user_id)
                 ->first();
         }

@@ -27,7 +27,7 @@ class MarcarMensajeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'message_id' => 'required|exists:messages,message_id',
+            'message_id' => 'required|exists:messages,id',
             'content' => 'required|array',
         ];
     }

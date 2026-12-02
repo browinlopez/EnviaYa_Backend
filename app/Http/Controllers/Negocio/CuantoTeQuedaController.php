@@ -11,10 +11,8 @@ use App\Http\Requests\Negocio\CuentaDelNegocioRequest;
 use App\Http\Requests\Negocio\GuardarCostosRequest;
 use App\Models\Negocio\GastoDelMes;
 use App\Models\Negocio\GastoDelNegocio;
-use App\Models\Order\OrdersSales;
 use App\Models\Product\ProductBusiness;
 use App\Services\CuentaDelNegocio;
-use App\Support\PendienteEnV3;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -66,13 +64,13 @@ class CuantoTeQuedaController extends Controller
         $negocio = $this->negocio($request);
 
         // Lo vendido sale de los pedidos, que pasan a la V3 en el módulo 3.4: mientras, cero.
-        $vendidos = PendienteEnV3::listo(PendienteEnV3::PEDIDOS) ? DB::table('orderssales_detail as d')
-            ->join('orderssales as o', 'o.orderSales_id', '=', 'd.orderSales_id')
-            ->where('o.busines_id', $negocio)
-            ->where('o.state', OrdersSales::ENTREGADO)
-            ->where('o.delivery_date', '>=', now()->subDays(60))
+        $vendidos = DB::table('sale_items as d')
+            ->join('sales as o', 'o.id', '=', 'd.sale_id')
+            ->where('o.business_id', $negocio)
+            ->where('o.status', 'completed')
+            ->where('o.completed_at', '>=', now()->subDays(60))
             ->groupBy('d.product_id')
-            ->pluck(DB::raw('COUNT(*) as veces'), 'd.product_id') : collect();
+            ->pluck(DB::raw('COUNT(*) as veces'), 'd.product_id');
 
         $productos = ProductBusiness::withoutEagerLoads()->with('product:id,name,image')
             ->where('business_id', $negocio)

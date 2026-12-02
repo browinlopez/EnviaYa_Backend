@@ -218,7 +218,7 @@ class MiNegocioController extends Controller
             ];
         }
 
-        $base = fn () => OrdersSales::where('busines_id', $businessId)->confirmados();
+        $base = fn () => OrdersSales::query()->withoutEagerLoads()->where('sales.business_id', $businessId)->confirmados();
         $ahora = now();
 
         /*
@@ -234,12 +234,12 @@ class MiNegocioController extends Controller
             // Los que esperan que alguien pulse "Aceptar". Es la cifra que
             // manda en este panel: mientras no baje a cero, hay gente
             // esperando sin saber si su pedido fue visto.
-            'nuevos' => (int) $base()->where('state', 1)->count(),
+            'nuevos' => (int) $base()->enEstado(OrdersSales::NUEVO)->count(),
             // Desde cuándo espera el más viejo de los que nadie ha aceptado.
             // La franja de aviso del panel dice cuánto le queda antes de los
             // treinta minutos, y sin esta fecha ese reloj no se puede contar:
             // el panel solo sabe cuántos hay, no desde cuándo.
-            'espera_desde' => $base()->where('state', 1)->min('sale_date'),
+            'espera_desde' => $base()->enEstado(OrdersSales::NUEVO)->min('sales.created_at'),
             // Aceptados, en camino o volviendo, con la regla del tablero de
             // hoy: la cifra cuadra con sus columnas.
             'en_curso' => $enCurso['hoy'],

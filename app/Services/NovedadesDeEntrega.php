@@ -6,6 +6,8 @@ namespace App\Services;
 
 use App\Events\OrderStatusUpdated;
 use App\Models\Order\OrdersSales;
+use App\Services\Ventas\CicloDeLaVenta;
+use App\Support\PendienteEnV3;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -69,8 +71,13 @@ class NovedadesDeEntrega
     {
         $this->validarMotivo($motivo, self::MOTIVOS_PARA_SOLTAR, $nota);
 
+        // La V3 no deja volver una entrega despachada a «lista»: soltar se decide en logística (3.6).
+        if (! PendienteEnV3::listo(PendienteEnV3::LOGISTICA)) {
+            throw new RuntimeException('Por ahora no se puede soltar un pedido en camino. Llama al negocio.');
+        }
+
         $hecho = DB::transaction(function () use ($pedido, $domiciliarioId, $userId, $motivo, $nota) {
-            $fresco = OrdersSales::where('orderSales_id', $pedido->orderSales_id)->lockForUpdate()->first();
+            $fresco = OrdersSales::whereKey($pedido->id)->lockForUpdate()->first();
 
             if (! $fresco || (int) $fresco->domiciliary_id !== $domiciliarioId) {
                 throw new RuntimeException('Ese pedido no es tuyo.');
@@ -127,32 +134,27 @@ class NovedadesDeEntrega
         $this->validarMotivo($motivo, self::MOTIVOS, $nota);
 
         [$fresco, $novedadId] = DB::transaction(function () use ($pedido, $domiciliarioId, $userId, $motivo, $nota, $latitud, $longitud) {
-            $fresco = OrdersSales::where('orderSales_id', $pedido->orderSales_id)->lockForUpdate()->first();
+            $fresco = OrdersSales::whereKey($pedido->id)->lockForUpdate()->first();
 
             if (! $fresco || (int) $fresco->domiciliary_id !== $domiciliarioId) {
                 throw new RuntimeException('Ese pedido no es tuyo.');
             }
-            if ((int) $fresco->state !== OrdersSales::EN_CAMINO) {
+            if ($fresco->state !== OrdersSales::EN_CAMINO) {
                 throw new RuntimeException('Ese pedido ya no está en camino.');
             }
 
-            $fresco->state = OrdersSales::DEVOLVIENDO;
-            $fresco->save();
+            app(CicloDeLaVenta::class)->fallar($fresco, $userId);
 
-            $novedadId = DB::table('novedades_de_entrega')->insertGetId([
-                'order_id' => $fresco->orderSales_id,
-                'domiciliary_id' => $domiciliarioId,
-                'motivo' => $motivo,
-                'nota' => $nota,
+            // El viaje se hizo aunque no hubo entrega: el domicilio se le reconoce igual.
+            $novedadId = DB::table('delivery_issues')->insertGetId([
+                'sale_id' => $fresco->id,
+                'courier_id' => $domiciliarioId,
+                'reason' => $motivo,
+                'note' => $nota,
                 'latitude' => $latitud,
                 'longitude' => $longitud,
-                // El viaje se hizo aunque no hubo entrega. Ver la migración.
-                'domicilio_reconocido' => (float) ($fresco->domiciliary_fee ?? 0),
-                'created_at' => now(),
-                'updated_at' => now(),
+                'recognized_delivery_fee' => (float) ($fresco->domiciliary_fee ?? 0),
             ]);
-
-            $this->historial($fresco, OrdersSales::DEVOLVIENDO, self::MOTIVOS[$motivo].($nota ? " — {$nota}" : ''), $userId);
 
             return [$fresco, $novedadId];
         });
@@ -190,12 +192,12 @@ class NovedadesDeEntrega
      */
     public function recibirDevolucion(OrdersSales $pedido, int $userId): OrdersSales
     {
-        if ((int) $pedido->state !== OrdersSales::DEVOLVIENDO) {
+        if ($pedido->state !== OrdersSales::DEVOLVIENDO) {
             throw new RuntimeException('Ese pedido no está en devolución.');
         }
 
-        $novedad = DB::table('novedades_de_entrega')
-            ->where('order_id', $pedido->orderSales_id)
+        $novedad = DB::table('delivery_issues')
+            ->where('sale_id', $pedido->id)
             ->orderByDesc('id')
             ->first();
 
@@ -203,14 +205,13 @@ class NovedadesDeEntrega
             $pedido,
             $userId,
             CancelacionDelPedido::TIENDA,
-            'No entregado: '.(self::MOTIVOS[$novedad->motivo ?? 'otro'] ?? 'novedad en la entrega'),
+            'No entregado: '.(self::MOTIVOS[$novedad->reason ?? 'otro'] ?? 'novedad en la entrega'),
         );
 
         if ($novedad) {
-            DB::table('novedades_de_entrega')->where('id', $novedad->id)->update([
-                'devolucion_recibida_en' => now(),
-                'recibida_por' => $userId,
-                'updated_at' => now(),
+            DB::table('delivery_issues')->where('id', $novedad->id)->update([
+                'return_received_at' => now(),
+                'received_by' => $userId,
             ]);
         }
 

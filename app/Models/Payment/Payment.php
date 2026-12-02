@@ -5,18 +5,36 @@ declare(strict_types=1);
 namespace App\Models\Payment;
 
 use App\Models\Audit\Audit;
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\OrdersSales;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+// El pago V3: la venta deja aquí su medio (ADR-005); el cobro en línea es del módulo 3.5.
+/**
+ * @property int $id
+ * @property int $sale_id
+ * @property int $payment_method_id
+ * @property int|null $payment_form_id
+ * @property string $status
+ * @property string $amount
+ * @property string|null $cash_tendered
+ */
 class Payment extends Audit
 {
     use HasFactory;
+    use NombresDeAntes;
 
     protected $table = 'payments';
 
-    protected $primaryKey = 'payments_id';
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'payments_id' => ['id', 'int'],
+        'orderSales_id' => ['sale_id', 'int'],
+        'methods_id' => ['payment_method_id', 'int'],
+        'forms_id' => ['payment_form_id', 'int'],
+    ];
 
     public $timestamps = true;
 
@@ -42,66 +60,44 @@ class Payment extends Audit
     public const COBRADOS = ['approved', 'paid'];
 
     protected $fillable = [
-        'orderSales_id',
-        'methods_id',
-        'forms_id',
-        'provider',
-        'provider_payment_id',
-        'amount',
-        'subtotal',
-        'total',
-        'domicilio',
-        // Porción del domicilio que cobra el domiciliario; de esta columna
-        // salen sus reportes de ingresos.
-        'domiciliary_fee',
-        'valor_promocion',
-        'payment_status',
-        'status',
-        'provider_snapshot',
-        'payment_date',
-        'redirect_url',
-        'qr_payload',
-        'qr_expires_at',
-        /* La devolucion vive junto al cobro: es la misma plata. */
-        'refund_status',
-        'refund_reason',
-        'refunded_at',
-        'refund_snapshot',
-        'state',
+        'sale_id', 'business_id', 'payment_method_id', 'payment_form_id', 'payment_intent_id',
+        'payment_transaction_id', 'provider', 'provider_payment_id', 'amount', 'currency', 'status',
+        'idempotency_key', 'paid_at', 'gateway_fee', 'cash_tendered',
     ];
 
     protected $casts = [
+        'amount' => 'decimal:2',
+        'gateway_fee' => 'decimal:2',
+        'cash_tendered' => 'decimal:2',
+        'paid_at' => 'datetime',
         'provider_snapshot' => 'array',
         'refund_snapshot' => 'array',
         'refunded_at' => 'datetime',
         'payment_date' => 'datetime',
-        /* La caducidad del QR es una fecha como las otras dos, y era la unica
-           que salia como texto crudo: cualquier cuenta con ella habia que
-           hacerla a mano, y es el reloj que ve quien esta pagando. */
         'qr_expires_at' => 'datetime',
     ];
 
     /** @return BelongsTo<OrdersSales, $this> */
     public function order(): BelongsTo
     {
-        return $this->belongsTo(OrdersSales::class, 'orderSales_id');
+        return $this->belongsTo(OrdersSales::class, 'sale_id');
     }
 
     /** @return HasOne<PaymentIntent, $this> */
     public function intent(): HasOne
     {
-        return $this->hasOne(PaymentIntent::class, 'orderSales_id', 'orderSales_id');
+        return $this->hasOne(PaymentIntent::class, 'sale_id', 'sale_id');
     }
 
     /** @return BelongsTo<PaymentMethods, $this> */
     public function method(): BelongsTo
     {
-        return $this->belongsTo(PaymentMethods::class, 'methods_id', 'methods_id');
+        return $this->belongsTo(PaymentMethods::class, 'payment_method_id');
     }
 
     /** @return BelongsTo<PaymentForms, $this> */
     public function form(): BelongsTo
     {
-        return $this->belongsTo(PaymentForms::class, 'forms_id', 'forms_id');
+        return $this->belongsTo(PaymentForms::class, 'payment_form_id');
     }
 }

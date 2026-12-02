@@ -10,7 +10,6 @@ use App\Http\Requests\Product\MasVendidosDelNegocioRequest;
 use App\Http\Resources\Producto\ProductoMasVendidoResource;
 use App\Models\Order\OrdersSalesDetail;
 use App\Models\Product\ProductBusiness;
-use App\Support\PendienteEnV3;
 
 class DestacadosDeProductoController extends Controller
 {
@@ -21,11 +20,10 @@ class DestacadosDeProductoController extends Controller
 
         $limit = $request->get('limit', 10); // por defecto top 10
 
-        // Lo más pedido sale de los pedidos, que pasan a la V3 en el módulo 3.4: mientras, lista vacía.
-        $products = ! PendienteEnV3::listo(PendienteEnV3::PEDIDOS) ? collect() : OrdersSalesDetail::selectRaw('product_id, SUM(amount) as total_ordered')
-            ->whereHas('order', function ($query) use ($request) {
-                $query->where('busines_id', $request->business_id);
-            })
+        // Lo que va al peso cuenta 1 por línea, como el `amount` de antes; lo demás, sus unidades.
+        $products = OrdersSalesDetail::withoutEagerLoads()
+            ->selectRaw("product_id, SUM(CASE WHEN sale_unit = 'unit' THEN quantity ELSE 1 END) as total_ordered")
+            ->where('business_id', $request->business_id)
             ->with('product') // para traer datos del producto
             ->groupBy('product_id')
             ->orderByDesc('total_ordered')

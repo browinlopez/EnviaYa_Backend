@@ -182,8 +182,8 @@ class CobroDeMostradorConQr
                 ->where('estado_pago', 'esperando')
                 ->update(['estado_pago' => $estado, 'updated_at' => now()]) === 1;
 
-            // Devolver al kardex V3 es de `InventarioV3`; lo cablea el módulo 3.4 con la venta de mostrador.
-            if ($cambio && PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
+            // El QR del mostrador es del módulo de pagos (3.5); hasta entonces no hay venta QR que devolver.
+            if ($cambio && PendienteEnV3::listo(PendienteEnV3::PAGOS)) {
                 foreach ($venta->lineas()->get() as $l) {
                     $q = DB::table('products_business')
                         ->where('busines_id', $venta->busines_id)

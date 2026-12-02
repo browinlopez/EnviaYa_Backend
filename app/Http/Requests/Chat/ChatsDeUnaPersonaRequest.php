@@ -24,11 +24,11 @@ class ChatsDeUnaPersonaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_id' => 'required|exists:user,user_id',
+            'user_id' => 'required|exists:users,id',
 
             /* El local que el dueno esta mirando. Sin el, salen todas,
                que es lo que hacia antes de que esto existiera. */
-            'busines_id' => 'sometimes|nullable|integer|exists:business,busines_id',
+            'busines_id' => 'sometimes|nullable|integer|exists:businesses,id',
         ];
     }
 }
