@@ -59,6 +59,11 @@ class ConsultaDeNegociosController extends Controller
                 'user_id' => 'integer|exists:users,id',
             ]);
 
+            // La afiliación desbloquea precios: solo cuenta la de la sesión, nunca la del cuerpo.
+            $userId = $this->cuentaDeQuienPregunta($request, $userId);
+        }
+
+        if ($userId) {
             $user = User::with('affiliatedBusinesses')->findOrFail($userId);
             $affiliatedIds = $user->affiliatedBusinesses->pluck('busines_id')->toArray();
             $userAuthenticated = true;
@@ -234,6 +239,11 @@ class ConsultaDeNegociosController extends Controller
                 'user_id' => 'integer|exists:users,id',
             ]);
 
+            // La afiliación desbloquea precios: solo cuenta la de la sesión, nunca la del cuerpo.
+            $userId = $this->cuentaDeQuienPregunta($request, $userId);
+        }
+
+        if ($userId) {
             $user = User::with('affiliatedBusinesses')->findOrFail($userId);
             $affiliatedIds = $user->affiliatedBusinesses->pluck('busines_id')->toArray();
             $userAuthenticated = true;
@@ -365,7 +375,8 @@ class ConsultaDeNegociosController extends Controller
          *
          * Sin `user_id` se responde como a un invitado: todo en 0.
          */
-        $userId = $request->input('user_id');
+        // Un `user_id` ajeno no desbloquea precios: se responde como a un invitado.
+        $userId = $this->cuentaDeQuienPregunta($request, $request->input('user_id'));
 
         $estaAfiliado = false;
 
