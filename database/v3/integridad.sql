@@ -1,0 +1,197 @@
+-- Pruebas de integridad de la V3: cada caso prohibido debe fallar y cada caso válido pasar.
+-- Corre en una base desechable o de pruebas; todo se deshace con el ROLLBACK final.
+-- Uso: psql -X -v ON_ERROR_STOP=1 -v runtime=vecipaya_app -d <base> -f integridad.sql
+\if :{?runtime}
+\else
+\set runtime vecipaya_app
+\endif
+BEGIN;
+SET LOCAL search_path = app, public;
+
+CREATE TEMP TABLE resultado (caso text, ok boolean, detalle text) ON COMMIT DROP;
+
+CREATE FUNCTION pg_temp.rechaza(caso text, sentencia text) RETURNS void
+LANGUAGE plpgsql AS $f$
+BEGIN
+    BEGIN
+        EXECUTE sentencia;
+    EXCEPTION WHEN others THEN
+        INSERT INTO resultado VALUES (caso, true, SQLSTATE || ' ' || SQLERRM);
+        RETURN;
+    END;
+    INSERT INTO resultado VALUES (caso, false, 'la base aceptó lo que debía rechazar');
+END;
+$f$;
+
+CREATE FUNCTION pg_temp.acepta(caso text, sentencia text) RETURNS void
+LANGUAGE plpgsql AS $f$
+BEGIN
+    BEGIN
+        EXECUTE sentencia;
+    EXCEPTION WHEN others THEN
+        INSERT INTO resultado VALUES (caso, false, SQLSTATE || ' ' || SQLERRM);
+        RETURN;
+    END;
+    INSERT INTO resultado VALUES (caso, true, 'aceptado');
+END;
+$f$;
+
+-- Datos mínimos: un país, dos negocios de organizaciones distintas, un comprador y un producto.
+INSERT INTO countries (id, name, iso_code) VALUES (9001, 'Colombia prueba', 'ZZ');
+INSERT INTO organizations (id, legal_name, country_id, tax_id) VALUES
+    (9001, 'Tienda A SAS', 9001, '900000001'),
+    (9002, 'Tienda B SAS', 9001, '900000002');
+INSERT INTO businesses (id, name, organization_id) VALUES
+    (9001, 'Tienda A', 9001),
+    (9002, 'Tienda B', 9002);
+INSERT INTO users (id, name, email) VALUES
+    (9001, 'Vecina prueba', 'vecina@example.test'),
+    (9002, 'Dueño prueba', 'dueno@example.test');
+INSERT INTO buyers (id, user_id) VALUES (9001, 9001);
+INSERT INTO products (id, name) VALUES (9001, 'Arroz 500 g');
+INSERT INTO business_products (id, business_id, product_id, price) VALUES
+    (9001, 9001, 9001, 3000),
+    (9002, 9002, 9001, 3100);
+INSERT INTO inventory_stocks (business_product_id, unit_code) VALUES (9001, 'unit');
+INSERT INTO inventory_movements (business_product_id, movement_type, quantity_delta, event_key)
+VALUES (9001, 'opening', 5, 'apertura-9001');
+INSERT INTO payment_methods (name, code) VALUES ('Efectivo', 'cash') ON CONFLICT (code) DO NOTHING;
+
+DO $t$ BEGIN
+    -- Inventario
+    INSERT INTO resultado
+    SELECT 'el saldo inicial queda en inventory_stocks', on_hand = 5, 'on_hand = ' || on_hand
+    FROM app.inventory_stocks WHERE business_product_id = 9001;
+    PERFORM pg_temp.rechaza('sacar más de lo que hay (sobreventa)',
+        $$INSERT INTO app.inventory_movements (business_product_id, movement_type, quantity_delta, event_key)
+          VALUES (9001, 'adjustment_out', -6, 'salida-9001')$$);
+    PERFORM pg_temp.rechaza('una entrada con cantidad negativa',
+        $$INSERT INTO app.inventory_movements (business_product_id, movement_type, quantity_delta, event_key)
+          VALUES (9001, 'adjustment_in', -1, 'entrada-mala-9001')$$);
+    PERFORM pg_temp.rechaza('el mismo movimiento dos veces (idempotencia)',
+        $$INSERT INTO app.inventory_movements (business_product_id, movement_type, quantity_delta, event_key)
+          VALUES (9001, 'opening', 5, 'apertura-9001')$$);
+    PERFORM pg_temp.rechaza('editar el kardex',
+        $$UPDATE app.inventory_movements SET quantity_delta = 50 WHERE event_key = 'apertura-9001'$$);
+END $t$;
+
+-- Ventas y multinegocio
+INSERT INTO sales (id, business_id, buyer_id, channel, fulfillment_type)
+VALUES (9001, 9001, 9001, 'app', 'pickup');
+
+DO $t$ BEGIN
+    PERFORM pg_temp.acepta('una línea con la oferta de su propia tienda',
+        $$INSERT INTO app.sale_items (id, sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
+          VALUES (9001, 9001, 9001, 9001, 9001, 'Arroz 500 g', 2, 3000)$$);
+    PERFORM pg_temp.rechaza('una línea con la oferta de otra tienda',
+        $$INSERT INTO app.sale_items (sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
+          VALUES (9001, 9001, 9002, 9001, 'Arroz 500 g', 1, 3100)$$);
+    PERFORM pg_temp.rechaza('media unidad de un producto por unidad',
+        $$INSERT INTO app.sale_items (sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
+          VALUES (9001, 9001, 9001, 9001, 'Arroz 500 g', 0.5, 3000)$$);
+    PERFORM pg_temp.rechaza('una venta de la app sin comprador',
+        $$INSERT INTO app.sales (business_id, channel, fulfillment_type) VALUES (9001, 'app', 'pickup')$$);
+    PERFORM pg_temp.rechaza('una venta de mostrador sin turno de caja',
+        $$INSERT INTO app.sales (business_id, channel, fulfillment_type) VALUES (9001, 'pos', 'immediate')$$);
+END $t$;
+
+-- Pagos
+INSERT INTO payments (id, sale_id, business_id, payment_method_id, amount, idempotency_key)
+VALUES (9001, 9001, 9001, (SELECT id FROM payment_methods WHERE code = 'cash'), 6000, 'pago-9001');
+
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('el mismo pago dos veces (misma clave)',
+        $$INSERT INTO app.payments (sale_id, business_id, payment_method_id, amount, idempotency_key)
+          VALUES (9001, 9001, (SELECT id FROM payment_methods WHERE code = 'cash'), 6000, 'pago-9001')$$);
+    PERFORM pg_temp.rechaza('un pago de una venta de otra tienda',
+        $$INSERT INTO app.payments (sale_id, business_id, payment_method_id, amount, idempotency_key)
+          VALUES (9001, 9002, (SELECT id FROM app.payment_methods WHERE code = 'cash'), 6000, 'pago-ajeno')$$);
+    PERFORM pg_temp.rechaza('un pago de cero',
+        $$INSERT INTO app.payments (sale_id, business_id, payment_method_id, amount, idempotency_key)
+          VALUES (9001, 9001, (SELECT id FROM app.payment_methods WHERE code = 'cash'), 0, 'pago-cero')$$);
+    PERFORM pg_temp.rechaza('devolver plata de un pago que no se cobró',
+        $$INSERT INTO app.payment_refunds (payment_id, amount, idempotency_key, reason)
+          VALUES (9001, 1000, 'reembolso-1', 'prueba')$$);
+END $t$;
+
+-- Libro contable
+INSERT INTO ledger_accounts (id, code, name, account_type) VALUES
+    (9001, 'T-CAJA', 'Caja prueba', 'asset'),
+    (9002, 'T-VENTAS', 'Ventas prueba', 'revenue');
+INSERT INTO ledger_transactions (id, event_key, description) VALUES (9001, 'asiento-9001', 'Asiento de prueba');
+INSERT INTO ledger_entries (ledger_transaction_id, ledger_account_id, currency, debit, credit)
+VALUES (9001, 9001, 'COP', 1000, 0);
+
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('contabilizar un asiento con una sola línea',
+        $$UPDATE app.ledger_transactions SET status = 'posted', posted_at = now() WHERE id = 9001$$);
+    PERFORM pg_temp.acepta('agregar la contrapartida',
+        $$INSERT INTO app.ledger_entries (ledger_transaction_id, ledger_account_id, currency, debit, credit)
+          VALUES (9001, 9002, 'COP', 0, 900)$$);
+    PERFORM pg_temp.rechaza('contabilizar un asiento descuadrado (1.000 contra 900)',
+        $$UPDATE app.ledger_transactions SET status = 'posted', posted_at = now() WHERE id = 9001$$);
+    PERFORM pg_temp.rechaza('una línea con débito y crédito a la vez',
+        $$INSERT INTO app.ledger_entries (ledger_transaction_id, ledger_account_id, currency, debit, credit)
+          VALUES (9001, 9002, 'COP', 100, 100)$$);
+END $t$;
+
+-- Conjuntos residenciales
+INSERT INTO residential_complexes (id, name) VALUES (9001, 'Conjunto A'), (9002, 'Conjunto B');
+INSERT INTO complex_towers (id, complex_id, code) VALUES (9001, 9001, 'T1');
+
+DO $t$ BEGIN
+    PERFORM pg_temp.acepta('un apartamento en una torre de su conjunto',
+        $$INSERT INTO app.complex_units (complex_id, tower_id, unit_code) VALUES (9001, 9001, '101')$$);
+    PERFORM pg_temp.rechaza('un apartamento en una torre de otro conjunto',
+        $$INSERT INTO app.complex_units (complex_id, tower_id, unit_code) VALUES (9002, 9001, '102')$$);
+END $t$;
+
+-- Caja
+INSERT INTO cash_registers (id, business_id, code, name) VALUES (9001, 9001, 'C1', 'Caja 1');
+INSERT INTO cash_registers (id, business_id, code, name) VALUES (9002, 9002, 'C1', 'Caja 1');
+INSERT INTO cash_register_sessions (cash_register_id, business_id, opened_by) VALUES (9001, 9001, 9002);
+
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('dos turnos abiertos en la misma caja',
+        $$INSERT INTO app.cash_register_sessions (cash_register_id, business_id, opened_by) VALUES (9001, 9001, 9002)$$);
+    PERFORM pg_temp.rechaza('un turno de la caja de otra tienda',
+        $$INSERT INTO app.cash_register_sessions (cash_register_id, business_id, opened_by) VALUES (9002, 9001, 9002)$$);
+END $t$;
+
+-- Permisos del rol de la app: los saldos y los historiales solo los escriben los triggers.
+SELECT format('GRANT ALL ON resultado TO %I', :'runtime') \gexec
+SELECT format('SET LOCAL ROLE %I', :'runtime') \gexec
+
+DO $t$ BEGIN
+    PERFORM pg_temp.acepta('la app registra una entrada y el trigger sube el saldo',
+        $$INSERT INTO app.inventory_movements (business_product_id, movement_type, quantity_delta, event_key)
+          VALUES (9001, 'adjustment_in', 1, 'entrada-app-9001')$$);
+    PERFORM pg_temp.rechaza('la app escribe el saldo de inventario a mano',
+        $$UPDATE app.inventory_stocks SET on_hand = 999 WHERE business_product_id = 9001$$);
+    PERFORM pg_temp.rechaza('la app escribe el historial de estados de una venta',
+        $$INSERT INTO app.sale_status_history (sale_id, status) VALUES (9001, 'completed')$$);
+    PERFORM pg_temp.rechaza('la app cambia el catálogo de roles',
+        $$UPDATE app.roles SET name = name$$);
+    PERFORM pg_temp.rechaza('la app borra auditoría',
+        $$DELETE FROM audit.audits$$);
+END $t$;
+
+RESET ROLE;
+INSERT INTO resultado
+SELECT 'el saldo quedó en 6 sin escribirlo a mano', on_hand = 6, 'on_hand = ' || on_hand
+FROM app.inventory_stocks WHERE business_product_id = 9001;
+
+-- Resumen: una fila por caso; si alguno falló, se detiene con error.
+SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
+
+DO $t$
+DECLARE fallas int;
+BEGIN
+    SELECT count(*) INTO fallas FROM resultado WHERE NOT ok;
+    IF fallas > 0 THEN
+        RAISE EXCEPTION 'integridad: % caso(s) fallaron', fallas;
+    END IF;
+    RAISE NOTICE 'integridad: % casos, todos pasan', (SELECT count(*) FROM resultado);
+END $t$;
+
+ROLLBACK;

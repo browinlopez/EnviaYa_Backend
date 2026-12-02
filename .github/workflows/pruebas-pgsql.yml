@@ -1,0 +1,94 @@
+# Base V3 en PostgreSQL: desde cero, con el runner de Laravel, y sus pruebas de integridad.
+# Va aparte de SQLite y MySQL para que se lea en el PR cuál cayó; la app aún no usa esta base.
+name: Base V3 sobre PostgreSQL
+
+on:
+  push:
+    branches: [Devs, main, master]
+  pull_request:
+
+jobs:
+  v3-pgsql:
+    name: Esquema V3 en PostgreSQL 16
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: superusuario-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      DB_V3_HOST: 127.0.0.1
+      DB_V3_PORT: "5432"
+      DB_V3_DATABASE: vecipaya_v3_test
+      DB_V3_USERNAME: vecipaya_app
+      DB_V3_PASSWORD: runtime-ci
+      DB_V3_MIGRATOR_USERNAME: vecipaya_migrador
+      DB_V3_MIGRATOR_PASSWORD: migrador-ci
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Preparar PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: "8.2"
+          extensions: mbstring, pdo_pgsql, pgsql, bcmath, gd, zip
+          coverage: none
+
+      - name: Caché de dependencias
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: vendor
+          key: composer-8.2-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-8.2-
+
+      - name: Instalar dependencias
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Preparar el entorno
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Roles y base (aprovisionamiento)
+        env:
+          PGPASSWORD: superusuario-ci
+        run: >-
+          psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+          -v base="$DB_V3_DATABASE"
+          -v migrador="$DB_V3_MIGRATOR_USERNAME" -v migrador_clave="$DB_V3_MIGRATOR_PASSWORD"
+          -v runtime="$DB_V3_USERNAME" -v runtime_clave="$DB_V3_PASSWORD"
+          -f database/v3/aprovisionar.sql
+
+      - name: Migraciones V3 desde cero
+        run: php artisan migrate --database=pgsql_v3_migrador --path=database/migrations_v3 --force
+
+      # Volver a migrar no debe hacer nada: la línea base no se aplica dos veces.
+      - name: Migraciones V3 repetidas
+        run: php artisan migrate --database=pgsql_v3_migrador --path=database/migrations_v3 --force | grep -q "Nothing to migrate"
+
+      - name: Catálogos de referencia
+        env:
+          PGPASSWORD: ${{ env.DB_V3_MIGRATOR_PASSWORD }}
+        run: psql -X -q -v ON_ERROR_STOP=1 -U "$DB_V3_MIGRATOR_USERNAME" -d "$DB_V3_DATABASE" -f database/v3/semilla_referencia.sql
+
+      - name: Pruebas de integridad y de permisos
+        env:
+          PGPASSWORD: superusuario-ci
+        run: psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$DB_V3_DATABASE" -v runtime="$DB_V3_USERNAME" -f database/v3/integridad.sql
+
+      - name: La app entra con su rol y no con el dueño
+        run: >-
+          php artisan tinker --execute="echo DB::connection('pgsql_v3')->selectOne('select current_user as u')->u;"
+          | grep -qx vecipaya_app
