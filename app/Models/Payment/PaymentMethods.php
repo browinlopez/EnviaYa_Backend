@@ -5,21 +5,37 @@ declare(strict_types=1);
 namespace App\Models\Payment;
 
 use App\Models\Audit\Audit;
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
+// Los medios conservan sus ids de MySQL (la app manda `methods_id`); `code` es nuevo y no sale.
+/**
+ * @property int $id
+ * @property string $name
+ * @property int $status
+ * @property string $code
+ */
 class PaymentMethods extends Audit
 {
-    protected $table = 'payment_methods';
+    use NombresDeAntes;
 
-    protected $primaryKey = 'methods_id';
+    protected $table = 'payment_methods';
 
     public $timestamps = false;
 
-    protected $fillable = ['name', 'state', 'logo'];
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'methods_id' => ['id', 'int'],
+        'state' => ['status', 'int'],
+    ];
+
+    protected $fillable = ['name', 'status'];
+
+    protected $hidden = ['code'];
 
     /** @return BelongsToMany<PaymentForms, $this> */
     public function forms(): BelongsToMany
     {
-        return $this->belongsToMany(PaymentForms::class, 'payment_method_forms', 'methods_id', 'forms_id');
+        return $this->belongsToMany(PaymentForms::class, 'payment_method_forms', 'payment_method_id', 'payment_form_id');
     }
 }

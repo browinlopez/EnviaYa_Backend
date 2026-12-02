@@ -10,93 +10,63 @@ use App\Models\Operacion\Settlement;
 use App\Models\Operacion\StoreCredit;
 use App\Models\Operacion\StoreCreditMovement;
 use App\Models\Order\OrdersSales;
+use App\Models\Payment\Payment;
+use App\Models\Payment\PaymentRefund;
+use App\Support\PendienteEnV3;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-/**
- * EL CRÉDITO QUE UNA TIENDA LE DA A SUS CLIENTES.
- *
- * Es un CUPO ROTATIVO: el tendero le asigna a un comprador afiliado hasta
- * cuánto le fía; cada pedido pagado con crédito lo va gastando, y cuando el
- * comprador le paga a la tienda —por fuera de la app— el tendero registra el
- * abono y ese valor vuelve a quedar disponible.
- *
- * Todo lo que decide si se puede fiar vive acá, en un solo sitio, por la misma
- * razón que el libro de efectivo: dos consultas con un `where` distinto darían
- * dos saldos distintos para la misma persona.
- *
- * LAS TRES REGLAS
- *  1. Solo a compradores AFILIADOS a la tienda.
- *  2. La suma de todos los cupos de la tienda no pasa su tope
- *     (`business.credit_debt_cap`, lo pone el equipo). Sin tope, no hay crédito.
- *  3. Si la tienda arrastra con la plataforma una deuda igual o mayor a su tope
- *     —días en que lo vendido a crédito superó lo que se le debía pagar—, no
- *     vende más a crédito hasta ponerse al día. El riesgo de que el comprador
- *     no le pague es de la tienda; el de que la tienda no le pague a la
- *     plataforma lo acota este tope.
- */
+// El fiado (ADR-006 §4): el saldo sale de `v_store_credit_balances` y el cupo lo cuida el trigger.
 class CreditoDeTienda
 {
-    /** `payment_methods.methods_id` del crédito de la tienda. */
     public const METODO = 7;
 
     public function estaAfiliado(int $negocioId, int $userId): bool
     {
-        return BusinessUserAffiliation::where('business_id', $negocioId)
-            ->where('user_id', $userId)
-            ->exists();
+        return BusinessUserAffiliation::where('business_id', $negocioId)->where('user_id', $userId)->exists();
     }
 
-    /** Lo usado de un cupo: la suma de su libro, nunca una columna aparte. */
     public function usado(int $creditoId): float
     {
-        return round((float) StoreCreditMovement::where('store_credit_id', $creditoId)->sum('amount'), 2);
+        return round((float) DB::table('v_store_credit_balances')->where('store_credit_id', $creditoId)->value('balance'), 2);
     }
 
     /** @return array{limite: float, usado: float, disponible: float} */
     public function cupo(int $negocioId, int $userId): array
     {
-        $credito = StoreCredit::where('busines_id', $negocioId)->where('user_id', $userId)->first();
+        $saldo = DB::table('v_store_credit_balances')->where('business_id', $negocioId)->where('user_id', $userId)->first();
 
-        if (! $credito) {
+        if ($saldo === null) {
             return ['limite' => 0.0, 'usado' => 0.0, 'disponible' => 0.0];
         }
 
-        $limite = (float) $credito->credit_limit;
-        $usado = $this->usado($credito->id);
-
+        // Bajar el cupo por debajo de lo usado es válido: queda en cero disponible, no en negativo.
         return [
-            'limite' => $limite,
-            'usado' => $usado,
-            // Bajar el cupo por debajo de lo ya usado es válido: queda en cero
-            // disponible hasta que abone, no en negativo.
-            'disponible' => max(0.0, round($limite - $usado, 2)),
+            'limite' => (float) $saldo->credit_limit,
+            'usado' => round((float) $saldo->balance, 2),
+            'disponible' => max(0.0, round((float) $saldo->available, 2)),
         ];
     }
 
-    /**
-     * La liquidación negativa que la tienda aún no ha compensado.
-     *
-     * Cada corte arrastra el saldo negativo del anterior, así que lo pendiente
-     * es, a lo sumo, el último corte vivo en rojo que ningún otro ha absorbido.
-     */
+    // Las liquidaciones son de finanzas (3.8): hasta entonces ninguna tienda arrastra deuda.
     public function corteEnRojoPendiente(int $negocioId): ?Settlement
     {
+        if (! PendienteEnV3::listo(PendienteEnV3::FINANZAS)) {
+            return null;
+        }
+
         return Settlement::where('type', 'business')
             ->where('business_id', $negocioId)
             ->where('state', '!=', Settlement::ANULADA)
             ->where('net_payable', '<', 0)
-            ->whereNotExists(function ($q) {
-                $q->from('settlements as s2')
-                    ->whereColumn('s2.carried_from_id', 'settlements.id')
-                    ->where('s2.state', '!=', Settlement::ANULADA)
-                    ->selectRaw('1');
-            })
+            ->whereNotExists(fn ($q) => $q->from('settlements as s2')
+                ->whereColumn('s2.carried_from_id', 'settlements.id')
+                ->where('s2.state', '!=', Settlement::ANULADA)
+                ->selectRaw('1'))
             ->orderByDesc('id')
             ->first();
     }
 
-    /** Lo que la tienda le debe a la plataforma ahora, en positivo. */
     public function deudaDeLaTienda(int $negocioId): float
     {
         $corte = $this->corteEnRojoPendiente($negocioId);
@@ -104,24 +74,20 @@ class CreditoDeTienda
         return $corte ? round(-1 * (float) $corte->net_payable, 2) : 0.0;
     }
 
-    /** Lo asignado entre todos los cupos de la tienda. */
     public function asignadoPorLaTienda(int $negocioId, ?int $exceptoUserId = null): float
     {
-        return round((float) StoreCredit::where('busines_id', $negocioId)
+        return round((float) StoreCredit::where('business_id', $negocioId)
             ->when($exceptoUserId, fn ($q) => $q->where('user_id', '!=', $exceptoUserId))
             ->sum('credit_limit'), 2);
     }
 
-    /** El panorama de la tienda, para su pantalla y para el panel. */
+    /** @return array<string, mixed> */
     public function resumenDeLaTienda(int $negocioId): array
     {
         $tope = Business::whereKey($negocioId)->value('credit_debt_cap');
         $asignado = $this->asignadoPorLaTienda($negocioId);
         $deuda = $this->deudaDeLaTienda($negocioId);
-        $usado = round((float) StoreCreditMovement::whereIn(
-            'store_credit_id',
-            StoreCredit::where('busines_id', $negocioId)->select('id'),
-        )->sum('amount'), 2);
+        $usado = round((float) DB::table('v_store_credit_balances')->where('business_id', $negocioId)->sum('balance'), 2);
 
         return [
             'habilitado' => $tope !== null && (float) $tope > 0,
@@ -134,12 +100,7 @@ class CreditoDeTienda
         ];
     }
 
-    /**
-     * El tendero fija el cupo de un comprador.
-     *
-     * Se bloquea la fila del negocio para que dos asignaciones a la vez no
-     * pasen juntas el tope: cada una vería el total sin la otra.
-     */
+    // Se bloquea el negocio: dos asignaciones a la vez verían el total sin la otra y pasarían el tope.
     public function asignar(int $negocioId, int $userId, float $limite, ?int $porQuien = null): StoreCredit
     {
         if ($limite < 0) {
@@ -160,25 +121,22 @@ class CreditoDeTienda
             $tope = $negocio->credit_debt_cap;
 
             if ($tope === null || (float) $tope <= 0) {
-                throw new RuntimeException(
-                    'Tu negocio todavía no tiene crédito habilitado. Pídeselo al equipo de VeciPa’Ya.'
-                );
+                throw new RuntimeException('Tu negocio todavía no tiene crédito habilitado. Pídeselo al equipo de VeciPa’Ya.');
             }
 
             $otros = $this->asignadoPorLaTienda($negocioId, $userId);
 
             if ($otros + $limite > (float) $tope + 0.005) {
-                $quedan = max(0.0, (float) $tope - $otros);
                 throw new RuntimeException(sprintf(
                     'Tu tope para dar crédito es %s y ya asignaste %s a otros clientes: a este le puedes dar hasta %s.',
                     $this->pesos((float) $tope),
                     $this->pesos($otros),
-                    $this->pesos($quedan),
+                    $this->pesos(max(0.0, (float) $tope - $otros)),
                 ));
             }
 
-            $credito = StoreCredit::firstOrNew(['busines_id' => $negocioId, 'user_id' => $userId]);
-            $credito->credit_limit = $limite;
+            $credito = StoreCredit::firstOrNew(['business_id' => $negocioId, 'user_id' => $userId]);
+            $credito->credit_limit = (string) $limite;
             $credito->created_by ??= $porQuien;
             $credito->save();
 
@@ -186,26 +144,17 @@ class CreditoDeTienda
         });
     }
 
-    /**
-     * Gasta crédito en un pedido. Va DENTRO de la transacción que crea el
-     * pedido: si el crédito no alcanza, el pedido no existe.
-     *
-     * El cupo se bloquea mientras se decide: dos pedidos del mismo comprador a
-     * la vez verían el mismo disponible y lo gastarían dos veces.
-     */
-    public function consumir(OrdersSales $order, int $userId, ?int $porQuien = null): StoreCreditMovement
+    // Dentro de la transacción del pedido: el pago nace cobrado y el cargo entra al fiado (ADR-006 §4).
+    public function cobrar(OrdersSales $venta, int $userId, ?int $porQuien = null): StoreCreditMovement
     {
-        $negocioId = (int) $order->busines_id;
-        $total = round((float) $order->total, 2);
+        $negocioId = (int) $venta->business_id;
+        $total = round((float) $venta->total, 2);
 
         if (! $this->estaAfiliado($negocioId, $userId)) {
             throw new RuntimeException('Para pagar con crédito tienes que estar afiliado a este negocio.');
         }
 
-        $credito = StoreCredit::where('busines_id', $negocioId)
-            ->where('user_id', $userId)
-            ->lockForUpdate()
-            ->first();
+        $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->lockForUpdate()->first();
 
         if (! $credito || (float) $credito->credit_limit <= 0) {
             throw new RuntimeException('Este negocio no te ha dado crédito.');
@@ -214,13 +163,12 @@ class CreditoDeTienda
         $tope = Business::whereKey($negocioId)->value('credit_debt_cap');
 
         if ($tope === null || (float) $tope <= 0 || $this->deudaDeLaTienda($negocioId) >= (float) $tope) {
-            throw new RuntimeException(
-                'Por ahora este negocio no está vendiendo a crédito. Elige otro método de pago.'
-            );
+            throw new RuntimeException('Por ahora este negocio no está vendiendo a crédito. Elige otro método de pago.');
         }
 
         $disponible = max(0.0, (float) $credito->credit_limit - $this->usado($credito->id));
 
+        // El trigger también lo rechaza; aquí se dice con palabras y sin dañar la transacción.
         if ($total > $disponible + 0.005) {
             throw new RuntimeException(sprintf(
                 'Tu crédito disponible en este negocio es %s y el pedido cuesta %s.',
@@ -229,55 +177,71 @@ class CreditoDeTienda
             ));
         }
 
+        $pago = Payment::create([
+            'sale_id' => $venta->id,
+            'business_id' => $negocioId,
+            'payment_method_id' => self::METODO,
+            'amount' => $total,
+            'currency' => $venta->currency ?? 'COP',
+            'status' => 'succeeded',
+            'paid_at' => now(),
+            'idempotency_key' => 'pedido:'.$venta->id,
+        ]);
+
         return StoreCreditMovement::create([
             'store_credit_id' => $credito->id,
             'type' => StoreCreditMovement::CONSUMO,
             'amount' => $total,
-            'order_id' => $order->orderSales_id,
+            'sale_id' => $venta->id,
+            'payment_id' => $pago->id,
             'created_by' => $porQuien ?? $userId,
         ]);
     }
 
-    /** Devuelve lo que un pedido cancelado había gastado. Idempotente. */
-    public function reversar(OrdersSales $order, ?int $porQuien = null): ?StoreCreditMovement
+    // Al cancelar: devolución total del pago a crédito y su reverso en el fiado. Idempotente.
+    public function reversar(OrdersSales $venta, ?int $porQuien = null, string $motivo = 'Pedido cancelado'): ?StoreCreditMovement
     {
-        $consumo = StoreCreditMovement::where('order_id', $order->orderSales_id)
-            ->where('type', StoreCreditMovement::CONSUMO)
-            ->first();
+        $cargo = StoreCreditMovement::where('sale_id', $venta->id)->where('type', StoreCreditMovement::CONSUMO)->first();
 
-        if (! $consumo) {
+        if ($cargo === null || StoreCreditMovement::where('sale_id', $venta->id)->where('type', StoreCreditMovement::REVERSO)->exists()) {
             return null;
         }
 
-        $yaDevuelto = StoreCreditMovement::where('order_id', $order->orderSales_id)
-            ->where('type', StoreCreditMovement::REVERSO)
-            ->exists();
-
-        if ($yaDevuelto) {
-            return null;
-        }
+        $devolucion = PaymentRefund::create([
+            'payment_id' => $cargo->payment_id,
+            'amount' => $cargo->amount,
+            'status' => 'succeeded',
+            'idempotency_key' => 'cancelacion:'.$venta->id,
+            'reason' => mb_substr($motivo, 0, 500),
+            'requested_by' => $porQuien,
+            'confirmed_at' => now(),
+        ]);
 
         return StoreCreditMovement::create([
-            'store_credit_id' => $consumo->store_credit_id,
+            'store_credit_id' => $cargo->store_credit_id,
             'type' => StoreCreditMovement::REVERSO,
-            'amount' => -1 * (float) $consumo->amount,
-            'order_id' => $order->orderSales_id,
+            'amount' => -1 * (float) $cargo->amount,
+            'sale_id' => $venta->id,
+            'refund_id' => $devolucion->id,
             'created_by' => $porQuien,
         ]);
     }
 
-    /** El comprador le pagó a la tienda: se libera ese valor del cupo. */
-    public function abonar(int $negocioId, int $userId, float $monto, ?int $porQuien = null, ?string $nota = null): StoreCreditMovement
-    {
+    // El comprador le pagó a la tienda por fuera de la app: se libera ese valor del cupo.
+    public function abonar(
+        int $negocioId,
+        int $userId,
+        float $monto,
+        ?int $porQuien = null,
+        ?string $nota = null,
+        ?int $comprobanteId = null,
+    ): StoreCreditMovement {
         if ($monto <= 0) {
             throw new RuntimeException('El abono tiene que ser mayor a cero.');
         }
 
-        return DB::transaction(function () use ($negocioId, $userId, $monto, $porQuien, $nota) {
-            $credito = StoreCredit::where('busines_id', $negocioId)
-                ->where('user_id', $userId)
-                ->lockForUpdate()
-                ->first();
+        return DB::transaction(function () use ($negocioId, $userId, $monto, $porQuien, $nota, $comprobanteId) {
+            $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->lockForUpdate()->first();
 
             if (! $credito) {
                 throw new RuntimeException('Este cliente no tiene crédito en tu negocio.');
@@ -286,10 +250,7 @@ class CreditoDeTienda
             $usado = $this->usado($credito->id);
 
             if ($monto > $usado + 0.005) {
-                throw new RuntimeException(sprintf(
-                    'El cliente debe %s: el abono no puede ser mayor.',
-                    $this->pesos($usado),
-                ));
+                throw new RuntimeException(sprintf('El cliente debe %s: el abono no puede ser mayor.', $this->pesos($usado)));
             }
 
             return StoreCreditMovement::create([
@@ -297,6 +258,7 @@ class CreditoDeTienda
                 'type' => StoreCreditMovement::ABONO,
                 'amount' => -1 * round($monto, 2),
                 'notes' => $nota,
+                'receipt_media_id' => $comprobanteId,
                 'created_by' => $porQuien,
             ]);
         });

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Order;
 
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
+use App\Models\Payment\PaymentForms;
 use App\Models\Payment\PaymentMethods;
 use App\Services\PagoEnLinea;
 
@@ -32,10 +33,22 @@ class MediosDePagoController extends Controller
     public function paymentMethods()
     {
         $methods = PaymentMethods::with('forms')
-            ->where('state', 1)
-            ->whereIn('methods_id', PagoEnLinea::metodosQueSeCobran())
+            ->where('status', 1)
+            ->whereIn('id', PagoEnLinea::metodosQueSeCobran())
+            ->orderBy('id')
             ->get();
 
-        return response()->json($methods);
+        // La forma de antes, con el `pivot` en los nombres de MySQL (sin `code`, que es nuevo).
+        return response()->json($methods->map(fn (PaymentMethods $m) => [
+            'methods_id' => (int) $m->id,
+            'name' => $m->name,
+            'state' => (int) $m->status,
+            'forms' => $m->forms->sortBy('id')->values()->map(fn (PaymentForms $f) => [
+                'forms_id' => (int) $f->id,
+                'name' => $f->name,
+                'state' => (int) $f->status,
+                'pivot' => ['methods_id' => (int) $m->id, 'forms_id' => (int) $f->id],
+            ]),
+        ]));
     }
 }

@@ -15838,7 +15838,53 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "forms": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "forms_id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "pivot": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "forms_id": {
+                                                                "type": "integer"
+                                                            },
+                                                            "methods_id": {
+                                                                "type": "integer"
+                                                            }
+                                                        }
+                                                    },
+                                                    "state": {
+                                                        "type": "integer"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "methods_id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Sin token, o token invalido."

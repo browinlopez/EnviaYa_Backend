@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Order;
 
 use App\Events\OrderStatusUpdated;
+use App\Exceptions\FalloDeLaPasarela;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Order\MoverPedidoRequest;
@@ -21,7 +22,6 @@ use App\Services\AvisoDePedidoNuevo;
 use App\Services\AvisoDePedidoParaTomar;
 use App\Services\Avisos;
 use App\Services\CancelacionDelPedido;
-use App\Services\CreditoDeTienda;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
 use App\Services\PagoEnLinea;
@@ -49,6 +49,7 @@ class OrderController extends Controller
         EconomiaDelPedido $economia,
         ArmadoDelPedido $armado,
         TarifaPorDistancia $distancias,
+        PagoEnLinea $pasarela,
     ) {
         // La app nueva manda business_id / payment_method_id / quantity; el contrato de antes, los otros.
         if (! $request->filled('busines_id') && $request->filled('business_id')) {
@@ -263,7 +264,19 @@ class OrderController extends Controller
                 app(PreordenDelChat::class)->marcarPagada($preorden[0], $preorden[1], (int) $order->id);
             }
 
+            // Si la pasarela no abre el cobro, el pedido no existe (ADR-006 §2).
+            $pago = in_array($metodo, PagoEnLinea::CON_PASARELA, true) && (float) $order->total > 0
+                ? $pasarela->cobrar($order, $metodo, $request->input('payment_method'), $request->input('payer'))
+                : null;
+
             DB::commit();
+        } catch (FalloDeLaPasarela $e) {
+            DB::rollBack();
+            Log::warning('Bold no abrió el cobro del pedido', ['estado' => $e->estado(), 'codigo' => $e->codigo()]);
+
+            return response()->json([
+                'message' => 'No pudimos iniciar el cobro, así que no creamos el pedido. Inténtalo de nuevo o elige pago en efectivo.',
+            ], 422);
         } catch (\RuntimeException $e) {
             DB::rollBack();
 
@@ -276,7 +289,10 @@ class OrderController extends Controller
         }
 
         try {
-            AvisoDePedidoNuevo::anunciar($order);
+            // Lo que espera el pago en línea no suena en la tienda: lo anuncia la confirmación de Bold.
+            if (! $order->esperandoPago()) {
+                AvisoDePedidoNuevo::anunciar($order);
+            }
         } catch (\Throwable $e) {
             Log::warning('No se pudo anunciar el pedido nuevo', ['order_id' => $order->id, 'error' => $e->getMessage()]);
         }
@@ -284,19 +300,19 @@ class OrderController extends Controller
         return response()->json([
             'message' => 'Orden creada',
             'order' => new PedidoResource($order->loadMissing(PedidoResource::relaciones())),
-            'bold_reference_id' => null,
-            'action' => null,
+            'bold_reference_id' => $pago?->intent?->provider_reference,
+            // Con `status` la app distingue «no hubo cómo pagar» de «ya cobró en el acto».
+            'action' => $pago === null ? null : [
+                'qr_payload' => $pago->qr_payload,
+                'redirect_url' => $pago->redirect_url,
+                'status' => $pago->status === 'succeeded' ? 'approved' : 'running',
+            ],
         ], 201);
     }
 
-    // En la V3 se cobra en la puerta; la pasarela es del módulo 3.5 y el fiado de su módulo.
     private function medioDisponible(int $metodo): bool
     {
-        return match (true) {
-            in_array($metodo, PagoEnLinea::CON_PASARELA, true) => PendienteEnV3::listo(PendienteEnV3::PAGOS),
-            $metodo === CreditoDeTienda::METODO => PendienteEnV3::listo(PendienteEnV3::CREDITO),
-            default => in_array($metodo, PagoEnLinea::CONTRA_ENTREGA, true),
-        };
+        return in_array($metodo, PagoEnLinea::metodosQueSeCobran(), true);
     }
 
     public function cancel(Request $request, $id, CancelacionDelPedido $cancelaciones)

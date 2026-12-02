@@ -4,39 +4,59 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\OrdersSales;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+// Un apunte del fiado: el cargo suma a lo usado, el abono y el reverso restan; no se edita.
 /**
- * Un apunte del libro de crédito. El signo es lo que hace a lo USADO:
- * consumo suma, reverso y abono restan, ajuste va con el signo que traiga.
+ * @property int $id
+ * @property int $store_credit_id
+ * @property string $type
+ * @property string $amount
+ * @property int|null $sale_id
+ * @property int|null $payment_id
+ * @property int|null $refund_id
+ * @property string|null $notes
+ * @property int|null $receipt_media_id
+ * @property int|null $created_by
+ * @property Carbon|null $created_at
+ * @property-read int|null $order_id
+ * @property-read int|null $comprobante_media_id
  */
 class StoreCreditMovement extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'store_credit_movements';
 
-    public const CONSUMO = 'consumo';
+    public const CONSUMO = 'charge';
 
-    public const REVERSO = 'reverso';
+    public const REVERSO = 'reversal';
 
-    public const ABONO = 'abono';
+    public const ABONO = 'repayment';
 
-    /**
-     * HOY NO LO ESCRIBE NADIE, igual que su gemelo en `CashMovement`.
-     *
-     * Se queda por lo mismo: el saldo del credito es `sum('amount')` sobre
-     * TODOS los tipos --el signo lleva el significado-- asi que una fila
-     * de ajuste cuenta en el saldo en cuanto exista. Lo que el tipo decide
-     * es la IDEMPOTENCIA: `reversar` busca por tipo si ya se devolvio. Si
-     * este valor colisionara con `CONSUMO` o `REVERSO`, cancelar un pedido
-     * a credito dejaria de devolver el cupo.
-     */
-    public const AJUSTE = 'ajuste';
+    // La app y el panel siguen leyendo el tipo en español.
+    public const TIPOS_DE_ANTES = [self::CONSUMO => 'consumo', self::REVERSO => 'reverso', self::ABONO => 'abono'];
 
-    protected $fillable = ['store_credit_id', 'type', 'amount', 'order_id', 'notes', 'comprobante_media_id', 'created_by'];
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'order_id' => ['sale_id', 'int'],
+        'comprobante_media_id' => ['receipt_media_id', 'int'],
+    ];
+
+    protected $fillable = [
+        'store_credit_id', 'type', 'amount', 'sale_id', 'payment_id', 'refund_id', 'notes', 'receipt_media_id', 'created_by',
+    ];
 
     protected $casts = ['amount' => 'decimal:2'];
+
+    public function tipoDeAntes(): string
+    {
+        return self::TIPOS_DE_ANTES[$this->type] ?? $this->type;
+    }
 
     /** @return BelongsTo<StoreCredit, $this> */
     public function credit(): BelongsTo
@@ -47,6 +67,6 @@ class StoreCreditMovement extends Model
     /** @return BelongsTo<OrdersSales, $this> */
     public function order(): BelongsTo
     {
-        return $this->belongsTo(OrdersSales::class, 'order_id', 'orderSales_id');
+        return $this->belongsTo(OrdersSales::class, 'sale_id');
     }
 }

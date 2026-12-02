@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 // Al entregar, el pago pendiente pasa a cobrado; el efectivo queda a cargo del domiciliario.
 class CobroContraEntrega
@@ -21,17 +22,16 @@ class CobroContraEntrega
             return;
         }
 
-        $recibido = $pagaCon !== null && $pagaCon >= (float) $pago->amount ? $pagaCon : $pago->cash_tendered;
-        $esEfectivo = (int) $pago->payment_method_id === self::EFECTIVO;
+        // Solo el efectivo se cobra en la puerta; un pago en línea sin confirmar no se da por cobrado.
+        if ((int) $pago->payment_method_id !== self::EFECTIVO) {
+            throw new RuntimeException('El pago en línea de este pedido todavía no está confirmado.');
+        }
 
-        $pago->forceFill([
-            'status' => 'succeeded',
-            'paid_at' => now(),
-            'cash_tendered' => $esEfectivo ? $recibido : null,
-        ])->save();
+        $recibido = $pagaCon !== null && $pagaCon >= (float) $pago->amount ? $pagaCon : $pago->cash_tendered;
+        $pago->forceFill(['status' => 'succeeded', 'paid_at' => now(), 'cash_tendered' => $recibido])->save();
 
         // La V3 no cierra un domicilio en efectivo sin el recaudo del domiciliario (`cash_movements`).
-        if ($esEfectivo && $domiciliarioId !== null) {
+        if ($domiciliarioId !== null) {
             DB::table('cash_movements')->insert([
                 'courier_id' => $domiciliarioId,
                 'type' => 'collection',

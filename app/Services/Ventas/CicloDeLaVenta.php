@@ -143,6 +143,10 @@ class CicloDeLaVenta
 
         DB::table('payments')->where('sale_id', $venta->id)->where('status', 'pending')
             ->update(['status' => 'cancelled']);
+        DB::table('payment_transactions')->where('sale_id', $venta->id)->where('status', 'pending')
+            ->update(['status' => 'cancelled']);
+        DB::table('payment_intents')->where('sale_id', $venta->id)->whereIn('status', ['pending', 'active'])
+            ->update(['status' => 'cancelled']);
 
         $entrega = $venta->entrega()->first();
 

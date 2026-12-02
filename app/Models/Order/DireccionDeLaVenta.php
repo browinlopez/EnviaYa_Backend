@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $sale_id
  * @property int|null $user_address_id
  * @property string $address_line
+ * @property string|null $municipality_name
  * @property string|null $latitude
  * @property string|null $longitude
  */

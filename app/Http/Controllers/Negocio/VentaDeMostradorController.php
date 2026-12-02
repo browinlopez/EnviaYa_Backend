@@ -11,25 +11,29 @@ use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
+use App\Services\CobroDeMostradorConQr;
 use App\Services\Inventario\InventarioV3;
 use App\Services\Ventas\CajaAutomatica;
-use App\Support\PendienteEnV3;
 use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 // La venta en el mostrador: una venta V3 `pos`, en la caja automática de la tienda (ADR-005 §2).
 class VentaDeMostradorController extends Controller
 {
     // La forma de pago de antes y su medio en `payment_methods` (los ids de la V3 son los de MySQL).
-    private const MEDIOS = ['efectivo' => 1, 'transferencia' => 4];
+    private const MEDIOS = ['efectivo' => 1, 'transferencia' => 4, 'qr' => 5];
+
+    private const ESTADOS_DEL_PAGO = ['pending' => 'esperando', 'succeeded' => 'pagada', 'failed' => 'rechazada', 'cancelled' => 'cancelada'];
 
     public function __construct(
         private readonly CajaAutomatica $caja,
         private readonly InventarioV3 $inventario,
+        private readonly CobroDeMostradorConQr $qr,
     ) {}
 
     private function negocio(Request $request): int
@@ -42,13 +46,6 @@ class VentaDeMostradorController extends Controller
         $datos = $request->validated();
         $negocio = $this->negocio($request);
         $forma = $datos['forma_de_pago'] ?? 'efectivo';
-
-        // El cobro con QR pasa por la pasarela: es del módulo de pagos (3.5).
-        if ($forma === 'qr' && ! PendienteEnV3::listo(PendienteEnV3::PAGOS)) {
-            return response()->json([
-                'message' => 'El cobro con QR del mostrador todavía no está disponible. Cobra en efectivo o por transferencia.',
-            ], 422);
-        }
 
         $ids = collect($datos['lineas'])->pluck('products_id')->unique()->all();
         $surtido = ProductBusiness::with('product:id,name')
@@ -85,10 +82,55 @@ class VentaDeMostradorController extends Controller
             ], 422);
         }
 
+        if ($forma === 'qr') {
+            return $this->conQr($request, $negocio, $lineas);
+        }
+
         // El saldo no frena el mostrador (ADR-005, excepción): un negativo le dice al dueño que actualice.
         $venta = DB::transaction(fn () => $this->guardar($request, $negocio, $lineas, $forma, $recibido));
 
         return response()->json(['message' => 'Venta registrada', 'data' => $this->forma($venta)], 201);
+    }
+
+    // ADR-006: la venta QR espera abierta, sin tocar el kardex; Bold la confirma y la cierra.
+    /** @param list<array<string, mixed>> $lineas */
+    private function conQr(Request $request, int $negocio, array $lineas): JsonResponse
+    {
+        $quien = (int) $request->user()?->user_id;
+        $venta = DB::transaction(fn () => $this->abrirVenta($negocio, $quien, $lineas));
+
+        try {
+            DB::transaction(fn () => $this->qr->cobrar($venta));
+        } catch (\RuntimeException $e) {
+            Log::warning('No se pudo generar el QR del mostrador', ['venta' => $venta->id, 'error' => $e->getMessage()]);
+            $this->qr->cancelar($venta, $quien);
+
+            return response()->json(['message' => 'No pudimos generar el código QR. Cobra en efectivo o inténtalo otra vez.'], 422);
+        }
+
+        return response()->json(['message' => 'Muéstrale el código al cliente', 'data' => $this->forma($venta->fresh() ?? $venta)], 201);
+    }
+
+    /** @param list<array<string, mixed>> $lineas */
+    private function abrirVenta(int $negocio, int $quien, array $lineas): OrdersSales
+    {
+        $venta = OrdersSales::create([
+            'business_id' => $negocio,
+            'created_by' => $quien,
+            'channel' => 'pos',
+            'fulfillment_type' => 'immediate',
+            'status' => 'pending',
+            'cash_register_session_id' => $this->caja->turno($negocio, $quien),
+        ]);
+
+        foreach ($lineas as $l) {
+            unset($l['importe']);
+            OrdersSalesDetail::create($l + ['sale_id' => $venta->id, 'business_id' => $negocio]);
+        }
+
+        $venta->forceFill(['subtotal' => (string) DB::table('sale_items')->where('sale_id', $venta->id)->sum('line_total')])->save();
+
+        return $venta->refresh();
     }
 
     /**
@@ -158,23 +200,8 @@ class VentaDeMostradorController extends Controller
     private function guardar(Request $request, int $negocio, array $lineas, string $forma, ?float $recibido): OrdersSales
     {
         $quien = (int) $request->user()?->user_id;
-        $turno = $this->caja->turno($negocio, $quien);
-
-        $venta = OrdersSales::create([
-            'business_id' => $negocio,
-            'created_by' => $quien,
-            'channel' => 'pos',
-            'fulfillment_type' => 'immediate',
-            'status' => 'pending',
-            'cash_register_session_id' => $turno,
-        ]);
-
-        foreach ($lineas as $l) {
-            unset($l['importe']);
-            OrdersSalesDetail::create($l + ['sale_id' => $venta->id, 'business_id' => $negocio]);
-        }
-
-        $venta->forceFill(['subtotal' => (string) DB::table('sale_items')->where('sale_id', $venta->id)->sum('line_total')])->save();
+        $venta = $this->abrirVenta($negocio, $quien, $lineas);
+        $turno = (int) $venta->cash_register_session_id;
         $venta->forceFill(['status' => 'confirmed', 'confirmed_at' => now()])->save();
 
         foreach (OrdersSalesDetail::where('sale_id', $venta->id)->pluck('id') as $lineaId) {
@@ -217,17 +244,29 @@ class VentaDeMostradorController extends Controller
         return $venta->fresh() ?? $venta;
     }
 
+    // Si sigue esperando se le pregunta a Bold: en local el aviso nunca llega y en producción tarda.
     public function pago(Request $request, int $id): JsonResponse
     {
-        return response()->json(['data' => $this->forma($this->deMiTienda($request, $id))]);
+        $venta = $this->deMiTienda($request, $id);
+        $this->qr->consultar($venta);
+
+        return response()->json(['data' => $this->forma($venta->fresh() ?? $venta)]);
     }
 
-    // En la V3 el mostrador solo cobra en efectivo o transferencia: la venta ya quedó pagada.
+    // Solo se cancela el QR que espera; antes se pregunta a Bold, puede que justo haya pagado.
     public function cancelar(Request $request, int $id): JsonResponse
     {
         $venta = $this->deMiTienda($request, $id);
+        $this->qr->consultar($venta);
+        $venta = $venta->fresh() ?? $venta;
 
-        return response()->json(['message' => 'Ya pagó: la venta quedó anotada.', 'data' => $this->forma($venta)], 409);
+        if ($venta->status !== 'pending') {
+            return response()->json(['message' => 'Ya pagó: la venta quedó anotada.', 'data' => $this->forma($venta)], 409);
+        }
+
+        $this->qr->cancelar($venta, (int) $request->user()?->user_id);
+
+        return response()->json(['message' => 'Venta cancelada']);
     }
 
     public function delDia(VentasDelDiaRequest $request): JsonResponse
@@ -264,14 +303,15 @@ class VentaDeMostradorController extends Controller
         $pago = $v->pago;
         $forma = array_search((int) $pago?->payment_method_id, self::MEDIOS, true);
         $recibido = $pago?->cash_tendered !== null ? (float) $pago->cash_tendered : null;
+        $estado = self::ESTADOS_DEL_PAGO[$pago->status ?? 'succeeded'] ?? 'pagada';
 
         return [
             'venta_id' => (int) $v->id,
             'total' => (float) $v->total,
             'forma_de_pago' => $forma !== false ? $forma : 'efectivo',
-            'estado_pago' => 'pagada',
-            'qr_payload' => null,
-            'qr_expira_at' => null,
+            'estado_pago' => $estado,
+            'qr_payload' => $estado === 'esperando' ? $pago?->qr_payload : null,
+            'qr_expira_at' => $pago?->qr_expires_at?->toIso8601String(),
             'cash_tendered' => $recibido,
             'change_given' => $recibido !== null ? round($recibido - (float) $v->total, 2) : null,
             'vendida_at' => ($v->completed_at ?? $v->created_at)?->toIso8601String(),

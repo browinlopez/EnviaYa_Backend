@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\V3\Pagos;
+
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+
+// Un Bold de mentira: nunca se llama a la pasarela de verdad; la firma usa un secreto de prueba.
+final class Bold
+{
+    public const SECRETO = 'secreto-de-prueba';
+
+    // Lo que contesta la consulta de estado: APPROVED, REJECTED, PROCESSING o `caida` (500).
+    public static string $estado = 'APPROVED';
+
+    public static ?float $monto = null;
+
+    // Con esto la pasarela no abre el cobro (500 al crear el intento).
+    public static bool $cerrada = false;
+
+    public static function falso(): void
+    {
+        self::$estado = 'APPROVED';
+        self::$monto = null;
+        self::$cerrada = false;
+        config([
+            'services.bold.base_url' => 'https://bold.prueba',
+            'services.bold.webhook_secret' => self::SECRETO,
+            'services.bold.entorno' => 'produccion',
+        ]);
+
+        Http::fake(function (Request $r) {
+            $ruta = (string) parse_url($r->url(), PHP_URL_PATH);
+
+            return match (true) {
+                $ruta === '/v1/payment-intent' => self::$cerrada
+                    ? Http::response(['errors' => ['no']], 500)
+                    : Http::response(['payload' => ['status' => 'ACTIVE']], 201),
+                $ruta === '/v1/payment' => Http::response(['payload' => self::cobro($r->data())]),
+                $ruta === '/v1/payment/void' => Http::response(['payload' => ['status' => 'VOIDED']]),
+                $ruta === '/v1/payment/refund' => Http::response(['payload' => ['refund_id' => 'RF-1', 'status' => 'PROCESSING']]),
+                str_starts_with($ruta, '/v1/payment/') => self::estado(substr($ruta, strlen('/v1/payment/'))),
+                default => Http::response([], 404),
+            };
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private static function cobro(array $datos): array
+    {
+        $medio = $datos['payment_method']['name'] ?? 'QR';
+
+        return [
+            'transaction_id' => 'TX-'.$datos['reference_id'],
+            'status' => 'PROCESSING',
+            'next_actions' => match ($medio) {
+                'PSE' => ['redirect_url' => 'https://banco.prueba/pse'],
+                'QR' => ['qr_payload' => 'QR-'.$datos['reference_id'], 'expires_in' => 600],
+                default => [],
+            },
+        ];
+    }
+
+    private static function estado(string $referencia): mixed
+    {
+        if (self::$estado === 'caida') {
+            return Http::response(['errors' => ['caída']], 500);
+        }
+
+        $monto = self::$monto ?? (float) DB::table('payment_intents')->where('provider_reference', $referencia)->value('amount');
+
+        return Http::response(['payload' => [
+            'status' => self::$estado,
+            'transaction_id' => 'TX-'.$referencia,
+            'amount' => ['total_amount' => $monto],
+        ]]);
+    }
+
+    /** @param array<string, mixed> $extra */
+    public static function avisar(string $referencia, string $tipo = 'SALE_APPROVED', ?string $firma = null, array $extra = []): TestResponse
+    {
+        $cuerpo = (string) json_encode($extra + [
+            'id' => 'evt-'.$referencia.'-'.$tipo,
+            'type' => $tipo,
+            'subject' => 'TX-'.$referencia,
+            'data' => ['metadata' => ['reference' => $referencia]],
+        ]);
+
+        return test()->call('POST', '/v1/webhooks/bold', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_BOLD_SIGNATURE' => $firma ?? hash_hmac('sha256', base64_encode($cuerpo), self::SECRETO),
+        ], $cuerpo);
+    }
+
+    public static function referencia(int $venta): string
+    {
+        return (string) DB::table('payment_intents')->where('sale_id', $venta)->orderByDesc('id')->value('provider_reference');
+    }
+}
