@@ -186,13 +186,22 @@ it('el QR del pedido sale en la respuesta y en la clave del pago', function () {
         ->and($pago['refund_status'])->toBeNull()->and($pago)->not->toHaveKey('idempotency_key');
 });
 
-it('si Bold no abre el cobro, el pedido no existe', function () {
+it('si Bold no abre el cobro, el pedido queda escondido, rechazado y sin nada apartado', function () {
     $e = Pedidos::armar();
     Bold::$cerrada = true;
 
     $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['methods_id' => 5])->assertStatus(422)
         ->assertJsonPath('message', 'No pudimos iniciar el cobro, así que no creamos el pedido. Inténtalo de nuevo o elige pago en efectivo.');
-    expect(DB::table('sales')->where('business_id', $e->negocio->id)->count())->toBe(0);
+    $venta = DB::table('sales')->where('business_id', $e->negocio->id)->sole();
+
+    // El cobro va tras el commit: la venta queda como rastro, en `draft`, como un rechazo de Bold.
+    expect($venta->status)->toBe('draft')
+        ->and(pagoDe((int) $venta->id)->status)->toBe('failed')
+        ->and(DB::table('payment_intents')->where('sale_id', $venta->id)->value('status'))->toBe('failed')
+        ->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(0.0);
+
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/orders/business', ['business_id' => $e->negocio->id])->assertOk()->assertJsonCount(0, 'orders');
 });
 
 it('lista solo los medios que se cobran, con la forma congelada y las formas de pago de producción', function () {

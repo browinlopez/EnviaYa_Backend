@@ -15,6 +15,7 @@ use App\Models\Business;
 use App\Models\Buyer\Buyer;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
+use App\Models\Payment\Payment;
 use App\Models\User\UserAddress;
 use App\Services\Ajustes;
 use App\Services\ArmadoDelPedido;
@@ -24,6 +25,7 @@ use App\Services\Avisos;
 use App\Services\CancelacionDelPedido;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
+use App\Services\LiberacionDelCobroFallido;
 use App\Services\PagoEnLinea;
 use App\Services\PinDeEntrega;
 use App\Services\PlazoPorDistancia;
@@ -50,6 +52,7 @@ class OrderController extends Controller
         ArmadoDelPedido $armado,
         TarifaPorDistancia $distancias,
         PagoEnLinea $pasarela,
+        LiberacionDelCobroFallido $liberacion,
     ) {
         // La app nueva manda business_id / payment_method_id / quantity; el contrato de antes, los otros.
         if (! $request->filled('busines_id') && $request->filled('business_id')) {
@@ -190,6 +193,9 @@ class OrderController extends Controller
         }
 
         DB::beginTransaction();
+        // Tras el commit no queda transacción propia: un rollBack ahí desharía la de quien nos llame.
+        $abierta = true;
+        $cobrando = false;
 
         try {
             $preorden = null;
@@ -264,25 +270,32 @@ class OrderController extends Controller
                 app(PreordenDelChat::class)->marcarPagada($preorden[0], $preorden[1], (int) $order->id);
             }
 
-            // Si la pasarela no abre el cobro, el pedido no existe (ADR-006 §2).
+            // El pedido y las filas del cobro se confirman antes de llamar a Bold (ADR-006 §2).
             $pago = in_array($metodo, PagoEnLinea::CON_PASARELA, true) && (float) $order->total > 0
-                ? $pasarela->cobrar($order, $metodo, $request->input('payment_method'), $request->input('payer'))
+                ? $pasarela->prepararCobro($order, $metodo, $request->input('payment_method'))
                 : null;
 
             DB::commit();
+            $abierta = false;
+
+            if ($pago !== null) {
+                $cobrando = true;
+                $pago = $pasarela->cobrar($pago, $request->input('payment_method'), $request->input('payer'));
+                $cobrando = false;
+            }
         } catch (FalloDeLaPasarela $e) {
-            DB::rollBack();
+            $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
             Log::warning('Bold no abrió el cobro del pedido', ['estado' => $e->estado(), 'codigo' => $e->codigo()]);
 
             return response()->json([
                 'message' => 'No pudimos iniciar el cobro, así que no creamos el pedido. Inténtalo de nuevo o elige pago en efectivo.',
             ], 422);
         } catch (\RuntimeException $e) {
-            DB::rollBack();
+            $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
 
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
-            DB::rollBack();
+            $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
             report($e);
 
             return response()->json(['message' => 'Error al crear la orden'], 422);
@@ -308,6 +321,21 @@ class OrderController extends Controller
                 'status' => $pago->status === 'succeeded' ? 'approved' : 'running',
             ],
         ], 201);
+    }
+
+    // Antes del commit basta el rollBack; durante el cobro el pedido ya existe y hay que soltarlo.
+    private function deshacer(
+        bool $abierta,
+        bool $cobrando,
+        LiberacionDelCobroFallido $liberacion,
+        ?Payment $pago,
+        \Throwable $e,
+    ): void {
+        if ($abierta) {
+            DB::rollBack();
+        } elseif ($cobrando && $pago !== null) {
+            $liberacion->liberar($pago, $e);
+        }
     }
 
     private function medioDisponible(int $metodo): bool

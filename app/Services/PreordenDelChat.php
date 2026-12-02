@@ -364,12 +364,12 @@ class PreordenDelChat
 
         $t = [...$t, 'items' => $this->itemsDe($fila, $t)];
 
-        // En la V3 el cobro en línea es del módulo 3.5: una preorden pagada ya tiene su venta.
-        if ($fila->estado() === self::PAGADA) {
+        // Una preorden pagada ya tiene su venta, salvo que su cobro en línea fallara y siga escondida.
+        if ($fila->estado() === self::PAGADA && ! $this->cobroFallido($fila->sale_id === null ? null : (int) $fila->sale_id)) {
             return 'preorden_pagada';
         }
 
-        if ($fila->estado() !== self::CONFIRMADA) {
+        if (! in_array($fila->estado(), [self::CONFIRMADA, self::PAGADA], true)) {
             return 'preorden_sin_confirmar';
         }
 
@@ -417,6 +417,14 @@ class PreordenDelChat
             'reason' => $motivo,
             'chat_id' => Message::whereKey($messageId)->value('chat_id'),
         ], 409);
+    }
+
+    // Venta escondida sin pago vivo: el cobro con Bold falló o lo rechazó, y se puede volver a pagar.
+    private function cobroFallido(?int $ventaId): bool
+    {
+        return $ventaId !== null
+            && DB::table('sales')->where('id', $ventaId)->where('status', 'draft')->exists()
+            && ! DB::table('payments')->where('sale_id', $ventaId)->whereIn('status', ['pending', 'succeeded'])->exists();
     }
 
     /** @param  array<string, mixed>  $t */

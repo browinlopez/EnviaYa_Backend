@@ -163,18 +163,24 @@ class BoldWebhookController extends Controller
         }
 
         $secreto = (string) config('services.bold.webhook_secret', '');
-        $enPruebas = (string) config('services.bold.entorno') !== 'produccion';
+        $modoPruebas = (bool) config('services.bold.modo_pruebas', false)
+            && config('services.bold.entorno') !== 'produccion';
 
-        // En producción, sin llave no pasa nada: un HMAC con secreto vacío lo calcula cualquiera.
-        if (! $enPruebas && $secreto === '') {
-            Log::error('Bold webhook: falta la llave secreta de Bold en producción; se rechaza todo');
+        // Un HMAC con llave vacía lo calcula cualquiera: sin llave solo pasa el sandbox declarado.
+        if ($secreto === '' && ! $modoPruebas) {
+            Log::error('Bold webhook: falta la llave secreta de Bold y no hay modo pruebas; se rechaza');
 
             return false;
         }
 
-        // En pruebas Bold firma con clave vacía (https://developers.bold.co/webhook).
-        $llaves = $enPruebas ? array_unique(['', $secreto]) : [$secreto];
+        $llaves = [$secreto];
         $cuerpo = base64_encode($crudo);
+
+        if ($modoPruebas) {
+            // Bold sandbox firma con llave vacía (https://developers.bold.co/webhook); que quede a la vista.
+            Log::warning('Bold webhook: BOLD_MODO_PRUEBAS activo, se admite la firma con llave vacía');
+            $llaves = array_unique(['', $secreto]);
+        }
 
         foreach ($llaves as $llave) {
             if (hash_equals(hash_hmac('sha256', $cuerpo, $llave), $firma)) {
