@@ -38,7 +38,7 @@ pruebas de integridad.
 | `schema_full.sql` | El esquema V3 entregado, con los tres ajustes de [CAMBIOS](../../docs/bd-v3/CAMBIOS-AL-ESQUEMA.md). Lo aplica la migración `database/migrations_v3/…_crear_esquema_v3.php`. |
 | `aprovisionar.sql` | Roles y base; lo corre el superusuario. |
 | `semilla_referencia.sql` | Países, departamentos, municipios, medios y formas de pago, documentos, alias de dirección y tipos de negocio. Sin datos personales. |
-| `integridad.sql` | 47 casos: lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
+| `integridad.sql` | 52 casos: lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
 
 ## Dos roles, dos conexiones
 

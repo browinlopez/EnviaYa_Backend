@@ -269,6 +269,24 @@ DO $t$ BEGIN
         $$INSERT INTO app.delivery_assignments (sale_id, business_id, courier_id) VALUES (9006, 9001, 9001)$$);
 END $t$;
 
+-- Conjuntos y comunicación (3.7): forma declarada, residencia y entradas con sus ventas
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('un conjunto con cero torres declaradas',
+        $$UPDATE app.residential_complexes SET towers_count = 0 WHERE id = 9001$$);
+    PERFORM pg_temp.acepta('la forma declarada del conjunto',
+        $$UPDATE app.residential_complexes SET towers_count = 3, apartments_per_tower = 12 WHERE id = 9001$$);
+    PERFORM pg_temp.acepta('la residencia abierta de la vecina en su apartamento',
+        $$INSERT INTO app.complex_unit_memberships (complex_unit_id, user_id, role)
+          SELECT id, 9001, 'resident' FROM app.complex_units WHERE unit_code = '101' AND complex_id = 9001$$);
+    PERFORM pg_temp.rechaza('otra residencia abierta en el mismo apartamento',
+        $$INSERT INTO app.complex_unit_memberships (complex_unit_id, user_id, role)
+          SELECT id, 9001, 'resident' FROM app.complex_units WHERE unit_code = '101' AND complex_id = 9001$$);
+    PERFORM pg_temp.acepta('la entrada del domiciliario unida a su venta',
+        $$WITH e AS (INSERT INTO app.complex_entries (complex_id, kind, method, courier_id)
+          VALUES (9001, 'courier', 'code', 9001) RETURNING id)
+          INSERT INTO app.complex_entry_sales (complex_entry_id, sale_id) SELECT id, 9006 FROM e$$);
+END $t$;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 

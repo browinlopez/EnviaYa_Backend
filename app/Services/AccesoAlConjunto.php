@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -127,7 +128,7 @@ class AccesoAlConjunto
             return true;
         }
 
-        $cuenta = DB::table('user')->where('user_id', $domiciliario->user_id)->value('state');
+        $cuenta = DB::table('users')->where('id', $domiciliario->user_id)->value('status');
 
         return $cuenta !== null && ! (int) $cuenta;
     }
@@ -165,53 +166,36 @@ class AccesoAlConjunto
      * nunca cuánto pagó el vecino. `methods_id` sí va: «cobra al entregar» o
      * «ya pagado» le dice al celador si el domiciliario sale con efectivo.
      */
-    public function pedidosEnElConjunto(Domiciliary $domiciliario, int $complexId)
+    public function pedidosEnElConjunto(Domiciliary $domiciliario, int $complexId): Collection
     {
-        $pedidos = OrdersSales::query()
-            ->join('user_address as ua', 'ua.address_id', '=', 'orderssales.address_id')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'orderssales.busines_id')
-            ->where('orderssales.domiciliary_id', $domiciliario->domiciliary_id)
-            // En camino: ya lo recogió y todavía no lo entregó.
-            ->where('orderssales.state', OrdersSales::EN_CAMINO)
-            ->where('ua.complex_id', $complexId)
-            ->get([
-                'orderssales.orderSales_id',
-                'orderssales.methods_id',
-                'ua.tower',
-                'ua.apartment',
-                'b.name as business_name',
-                'b.logo as business_logo',
-            ]);
+        // La puerta es la copia de la dirección en la venta; el conjunto, el de la dirección guardada.
+        return OrdersSales::query()
+            ->queLleva((int) $domiciliario->domiciliary_id)
+            ->enEstado(OrdersSales::EN_CAMINO)
+            ->whereHas('address', fn ($q) => $q->where('user_addresses.complex_id', $complexId))
+            ->with(['direccion', 'business:id,name,logo', 'details', 'pago'])
+            ->orderBy('sales.id')
+            ->get()
+            ->toBase()
+            ->map(function (OrdersSales $o): array {
+                $items = $o->details->map(fn ($i) => [
+                    'name' => $i->product_name,
+                    'amount' => $i->amount,
+                    'sale_unit' => $i->sale_unit,
+                    'qty_requested' => $i->qty_requested === null ? null : (float) $i->qty_requested,
+                    'qty_final' => $i->qty_final === null ? null : (float) $i->qty_final,
+                ])->values();
 
-        if ($pedidos->isEmpty()) {
-            return $pedidos;
-        }
-
-        $detalles = DB::table('orderssales_detail as d')
-            ->join('products as p', 'p.products_id', '=', 'd.product_id')
-            ->whereIn('d.orderSales_id', $pedidos->pluck('orderSales_id'))
-            ->get([
-                'd.orderSales_id', 'd.amount', 'p.name',
-                // Una linea al peso trae `amount` = 1: la cantidad real va en
-                // `qty_final` (o `qty_requested` si aun no se peso).
-                'd.sale_unit', 'd.qty_requested', 'd.qty_final',
-            ])
-            ->groupBy('orderSales_id');
-
-        return $pedidos->map(function ($o) use ($detalles) {
-            $items = $detalles->get($o->orderSales_id, collect());
-
-            $o->items = $items->map(fn ($i) => [
-                'name' => $i->name,
-                'amount' => (int) $i->amount,
-                'sale_unit' => $i->sale_unit ?? 'unidad',
-                'qty_requested' => $i->qty_requested === null ? null : (float) $i->qty_requested,
-                'qty_final' => $i->qty_final === null ? null : (float) $i->qty_final,
-            ])->values();
-
-            $o->items_count = $items->sum('amount');
-
-            return $o;
-        });
+                return [
+                    'orderSales_id' => (int) $o->id,
+                    'methods_id' => $o->methods_id,
+                    'tower' => $o->direccion?->tower,
+                    'apartment' => $o->direccion?->apartment,
+                    'business_name' => $o->business?->name,
+                    'business_logo' => $o->business?->logo,
+                    'items' => $items,
+                    'items_count' => $items->sum('amount'),
+                ];
+            });
     }
 }

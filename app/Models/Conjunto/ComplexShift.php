@@ -27,7 +27,7 @@ class ComplexShift extends Audit
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id', 'user_id');
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     /** El turno abierto de esa persona, o null. */

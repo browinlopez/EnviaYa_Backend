@@ -125,7 +125,7 @@ class DireccionesController extends Controller
             return $nada;
         }
 
-        // `buyer_complex` no pasa a la V3 en este módulo: sus conjuntos salen de sus propias direcciones.
+        // Sus conjuntos salen de sus propias direcciones: la residencia es de la dirección (ADR-008 §1).
         $conjuntos = ResidentialComplex::query()
             ->whereIn('id', UserAddress::where('user_id', $request->user_id)
                 ->whereNotNull('complex_id')->select('complex_id'))
@@ -169,7 +169,7 @@ class DireccionesController extends Controller
             return;
         }
 
-        // El vínculo con el conjunto (`buyer_complex`) es del módulo de conjuntos; la dirección ya lo dice.
+        // La residencia en el apartamento la abre la propia dirección al guardarse (ADR-008 §1).
         if (! $buyer->belongs_to_complex) {
             $buyer->update(['belongs_to_complex' => 1]);
         }

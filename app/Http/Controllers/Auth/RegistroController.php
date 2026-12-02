@@ -155,7 +155,7 @@ class RegistroController extends Controller
                     'belongs_to_complex' => ! empty($validated['belongs_to_complex']) ? 1 : 0,
                 ]);
 
-                // `buyer_complex` es del módulo de conjuntos; mientras tanto el conjunto queda en la dirección.
+                // Con torre y apartamento, la dirección abre su residencia en el conjunto (ADR-008 §1).
                 if (! empty($validated['belongs_to_complex']) && ! empty($validated['complex_id'])) {
                     /*
                      * Y su primera dirección, si dijo torre y apartamento.

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Conjunto;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Conjunto\PedirAutorizacionRequest;
 use App\Models\Conjunto\SolicitudDeEntrada;
+use App\Queries\LibroDeLaPorteria;
 use App\Services\AutorizacionDelResidente;
 use App\Services\Avisos;
 use Illuminate\Http\Request;
@@ -22,7 +23,8 @@ class AutorizacionesController extends Controller
         $datos = $request->validated();
         $complexId = (int) $request->attributes->get('complex_id');
 
-        $quienes = $this->residentes->residentesDe($complexId, $datos['tower'], $datos['apartment']);
+        $unidad = $this->residentes->unidad($complexId, $datos['tower'], $datos['apartment']);
+        $quienes = $unidad ? $this->residentes->residentesDe($unidad) : collect();
 
         if ($quienes->isEmpty()) {
             return response()->json([
@@ -33,17 +35,16 @@ class AutorizacionesController extends Controller
 
         $solicitud = SolicitudDeEntrada::create([
             'complex_id' => $complexId,
-            'tower' => trim($datos['tower']),
-            'apartment' => trim($datos['apartment']),
+            'complex_unit_id' => $unidad,
             'visitor_name' => trim($datos['visitor_name']),
-            'kind' => $datos['kind'] ?? 'visitante',
-            'state' => SolicitudDeEntrada::PENDIENTE,
+            'kind' => LibroDeLaPorteria::clase($datos['kind'] ?? 'visitante'),
+            'status' => SolicitudDeEntrada::estadoV3(SolicitudDeEntrada::PENDIENTE),
             'residents_notified' => $quienes->count(),
             'requested_by' => $request->user()->user_id,
             'expires_at' => now()->addMinutes(SolicitudDeEntrada::VIGENCIA_MINUTOS),
         ]);
 
-        $conjunto = DB::table('residential_complexes')->where('complex_id', $complexId)->value('name') ?? 'tu conjunto';
+        $conjunto = DB::table('residential_complexes')->where('id', $complexId)->value('name') ?? 'tu conjunto';
         $quien = $solicitud->kind === 'servicio' ? 'Un servicio' : $solicitud->visitor_name;
 
         foreach ($quienes as $userId) {
@@ -91,7 +92,7 @@ class AutorizacionesController extends Controller
             'answered_at' => $s->answered_at?->toIso8601String(),
             // El nombre de quien contestó: va a «Quién autorizó» del registro.
             'answered_by_name' => $s->answered_by
-                ? DB::table('user')->where('user_id', $s->answered_by)->value('name')
+                ? DB::table('users')->where('id', $s->answered_by)->value('name')
                 : null,
         ];
     }

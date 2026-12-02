@@ -66,7 +66,7 @@ class ComplexStaff extends Audit
     /** @return BelongsTo<ResidentialComplex, $this> */
     public function complex(): BelongsTo
     {
-        return $this->belongsTo(ResidentialComplex::class, 'complex_id', 'complex_id');
+        return $this->belongsTo(ResidentialComplex::class, 'complex_id');
     }
 
     /** La ficha activa de quien pide, o null si no es personal de conjunto. */

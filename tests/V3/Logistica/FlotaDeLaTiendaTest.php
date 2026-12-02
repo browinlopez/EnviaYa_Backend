@@ -116,7 +116,7 @@ it('la reseña del domiciliario recalcula su calificación y se lista con los no
         ->assertJsonPath('reviews.0.domiciliary.domiciliary_id', $domi);
 });
 
-it('el SOS del domiciliario queda como incidente grave a su nombre, y el código de portería espera a conjuntos', function () {
+it('el SOS del domiciliario queda como incidente grave a su nombre, y su código de portería ya sale (3.7)', function () {
     $e = Pedidos::armar();
 
     Flota::como($e->domi);
@@ -126,7 +126,7 @@ it('el SOS del domiciliario queda como incidente grave a su nombre, y el código
     expect(DB::table('safety_incidents')->where('id', $alerta)->first(['courier_id', 'type', 'severity', 'status']))
         ->toEqual((object) ['courier_id' => Flota::domiId($e->domi), 'type' => 'theft', 'severity' => 'severe', 'status' => 0]);
 
-    $this->postJson('/v1/domiciliaries/access-code')->assertStatus(422);
+    $this->postJson('/v1/domiciliaries/access-code')->assertOk()->assertJsonStructure(['code', 'expires_in', 'expires_at']);
     Flota::como(Personas::con(1));
     $this->patchJson("/v1/sos/{$alerta}", ['type' => 'otro'])->assertForbidden();
 });

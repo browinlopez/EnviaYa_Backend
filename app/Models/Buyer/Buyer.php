@@ -10,7 +10,6 @@ use App\Models\Reviews\BusinessReview;
 use App\Models\Reviews\DomiciliaryReview;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -67,22 +66,5 @@ class Buyer extends Audit
     public function domiciliaryReviews(): HasMany
     {
         return $this->hasMany(DomiciliaryReview::class, 'buyer_id', 'buyer_id');
-    }
-
-    /** @return HasMany<BuyerComplex, $this> */
-    public function complexes(): HasMany
-    {
-        return $this->hasMany(BuyerComplex::class, 'buyer_id', 'buyer_id');
-    }
-
-    /** @return BelongsToMany<ResidentialComplex, $this> */
-    public function residentialComplexes(): BelongsToMany
-    {
-        return $this->belongsToMany(
-            ResidentialComplex::class,
-            'buyer_complex',     // tabla pivote
-            'buyer_id',          // FK en pivote
-            'complex_id'         // FK en pivote
-        );
     }
 }

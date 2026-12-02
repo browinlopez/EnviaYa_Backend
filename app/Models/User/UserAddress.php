@@ -13,6 +13,7 @@ use App\Models\Maps\Country;
 use App\Models\Maps\Department;
 use App\Models\Maps\Municipality;
 use App\Models\User;
+use App\Services\Conjuntos\ResidenciaDelVecino;
 use App\Services\Conjuntos\UnidadDelConjunto;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -134,6 +135,16 @@ class UserAddress extends Audit
             $direccion->unidadPorGuardar = [];
             $direccion->unsetRelation('unit');
         });
+
+        // Guardar, mudarse de apartamento o retirar la dirección abre o cierra la residencia.
+        static::saved(function (UserAddress $direccion) {
+            if ($direccion->wasRecentlyCreated || $direccion->wasChanged(['complex_unit_id', 'status', 'user_id'])) {
+                app(ResidenciaDelVecino::class)->sincronizar((int) $direccion->user_id);
+            }
+        });
+
+        static::deleted(fn (UserAddress $direccion) => app(ResidenciaDelVecino::class)
+            ->sincronizar((int) $direccion->user_id));
     }
 
     /** @return BelongsTo<User, $this> */

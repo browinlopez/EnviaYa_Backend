@@ -169,18 +169,6 @@ parameters:
 			path: app/Models/Marketing/Banner.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Order\\OrdersSales\:\:\$items\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/AccesoAlConjunto.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Order\\OrdersSales\:\:\$items_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/AccesoAlConjunto.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>owners" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1

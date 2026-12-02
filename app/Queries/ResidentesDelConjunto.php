@@ -36,20 +36,17 @@ class ResidentesDelConjunto
      */
     public function detalle(int $complexId, ?string $torre = null, ?string $buscar = null): Collection
     {
-        $consulta = DB::table('buyer_complex as bc')
-            ->where('bc.complex_id', $complexId)
-            ->join('buyer as b', 'b.buyer_id', '=', 'bc.buyer_id')
-            ->join('user as u', 'u.user_id', '=', 'b.user_id')
-            ->leftJoin('user_address as ua', function ($j) use ($complexId) {
-                $j->on('ua.user_id', '=', 'b.user_id')
-                    ->where('ua.complex_id', '=', $complexId);
-            });
+        // Residentes con membresía abierta en un apartamento (ADR-008 §1).
+        $consulta = DB::table('v_complex_active_residents as r')
+            ->where('r.complex_id', $complexId)
+            ->join('users as u', 'u.id', '=', 'r.user_id')
+            ->leftJoin('buyers as b', 'b.user_id', '=', 'r.user_id');
 
         if ($torre) {
             if ($torre === 'sin') {
-                $consulta->whereNull('ua.tower');
+                $consulta->whereNull('r.tower_code');
             } else {
-                $consulta->where('ua.tower', $torre);
+                $consulta->where('r.tower_code', $torre);
             }
         }
 
@@ -57,17 +54,13 @@ class ResidentesDelConjunto
             $consulta->where(function ($q) use ($buscar) {
                 // Escapado: un `%` o un `_` del buscador no son comodines.
                 Like::contiene($q, 'u.name', $buscar);
-                Like::contiene($q, 'ua.apartment', $buscar, 'or');
+                Like::contiene($q, 'r.unit_code', $buscar, 'or');
             });
         }
 
         return $consulta
-            ->orderByRaw('ua.tower IS NULL, ua.tower')
-            ->orderByRaw('CAST(ua.apartment AS UNSIGNED), ua.apartment')
-            ->select(['b.buyer_id', 'u.name', 'ua.tower', 'ua.apartment', 'b.state'])
-            ->distinct()
-            // Tope: el panel pide de a una torre, pero sin `tower` esto
-            // traería el conjunto entero a memoria en cada página.
+            ->orderByRaw('LENGTH(r.tower_code), r.tower_code, LENGTH(r.unit_code), r.unit_code')
+            ->select(['b.id as buyer_id', 'u.name', 'r.tower_code as tower', 'r.unit_code as apartment', 'b.status as state'])
             ->limit(5000)
             ->get();
     }
@@ -79,21 +72,17 @@ class ResidentesDelConjunto
      */
     public function vecinos(int $complexId): Collection
     {
-        return DB::table('buyer_complex as bc')
-            ->where('bc.complex_id', $complexId)
-            ->join('buyer as b', 'b.buyer_id', '=', 'bc.buyer_id')
-            ->leftJoin('user_address as ua', function ($j) use ($complexId) {
-                $j->on('ua.user_id', '=', 'b.user_id')
-                    ->where('ua.complex_id', '=', $complexId);
-            })
-            ->get(['b.buyer_id', 'ua.tower', 'ua.apartment', 'bc.created_at']);
+        // `buyer_id` solo sirve para contar personas: aquí es la cuenta del residente.
+        return DB::table('v_complex_active_residents as r')
+            ->where('r.complex_id', $complexId)
+            ->get(['r.user_id as buyer_id', 'r.tower_code as tower', 'r.unit_code as apartment', 'r.started_at as created_at']);
     }
 
     /** Cuántas torres y cuántos apartamentos por torre tiene el conjunto. */
     public function formaDelConjunto(int $complexId): ?object
     {
         return DB::table('residential_complexes')
-            ->where('complex_id', $complexId)
+            ->where('id', $complexId)
             ->first(['towers_count', 'apartments_per_tower']);
     }
 
@@ -109,35 +98,26 @@ class ResidentesDelConjunto
      */
     public function domiciliosPorPuerta(int $complexId, CarbonImmutable $desde, ?CarbonImmutable $hasta = null): array
     {
+        // La puerta de cada pedido que entró por la portería es la copia de la dirección en la venta.
+        $filas = DB::table('complex_entries as e')
+            ->join('complex_entry_sales as ces', 'ces.complex_entry_id', '=', 'e.id')
+            ->join('sale_addresses as sa', 'sa.sale_id', '=', 'ces.sale_id')
+            ->where('e.complex_id', $complexId)
+            ->where('e.kind', LibroDeLaPorteria::clase('domiciliario'))
+            ->where('e.created_at', '>=', $desde)
+            ->when($hasta, fn ($q) => $q->where('e.created_at', '<=', $hasta))
+            ->whereNotNull('sa.tower')
+            ->where('sa.tower', '<>', '')
+            ->groupBy('sa.tower', 'sa.apartment')
+            ->get(['sa.tower', 'sa.apartment', DB::raw('COUNT(*) as n'), DB::raw('MAX(e.created_at) as ultimo')]);
+
         $puertas = [];
-
-        DB::table('complex_entries')
-            ->where('complex_id', $complexId)
-            ->where('kind', 'domiciliario')
-            ->where('created_at', '>=', $desde)
-            // Con fin solo las ventanas cerradas («el mes pasado»); las
-            // demás llegan hasta ahora.
-            ->when($hasta, fn ($q) => $q->where('created_at', '<=', $hasta))
-            ->select(['id', 'orders', 'created_at'])
-            ->chunkById(500, function ($entradas) use (&$puertas) {
-                foreach ($entradas as $e) {
-                    $pedidos = is_string($e->orders) ? json_decode($e->orders, true) : [];
-
-                    foreach ($pedidos ?: [] as $p) {
-                        if (empty($p['tower'])) {
-                            continue;
-                        }
-
-                        $k = $this->puerta($p['tower'], $p['apartment'] ?? '');
-                        $puertas[$k]['n'] = ($puertas[$k]['n'] ?? 0) + 1;
-
-                        $ultimo = $puertas[$k]['ultimo'] ?? null;
-                        if (! $ultimo || (string) $e->created_at > $ultimo) {
-                            $puertas[$k]['ultimo'] = (string) $e->created_at;
-                        }
-                    }
-                }
-            });
+        foreach ($filas as $f) {
+            $puertas[$this->puerta($f->tower, $f->apartment ?? '')] = [
+                'n' => (int) $f->n,
+                'ultimo' => CarbonImmutable::parse((string) $f->ultimo)->format('Y-m-d H:i:s'),
+            ];
+        }
 
         return $puertas;
     }

@@ -26,7 +26,7 @@ class CrearCeladorRequest extends FormRequest
     {
         return [
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:user,email',
+            'email' => 'required|email|max:255|unique:users,email',
             'password' => ['required', Password::min(8)],
             'phone' => 'nullable|string|max:20',
         ];
