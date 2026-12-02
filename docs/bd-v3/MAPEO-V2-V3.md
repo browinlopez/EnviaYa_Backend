@@ -127,13 +127,13 @@ saldo ya no es una columna: lo escribe `Inventario\InventarioV3` con movimientos
 
 Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Ventas`. `OrdersSales` y
 `OrdersSalesDetail` publican los nombres de MySQL (`NombresDeAntes` y accesores); el estado 1–6 se
-calcula (ADR-005 §1; SQL en `OrdersSales::ESTADO_SQL`). Lo marcado «por aprobar» está en los hechos
-que salieron de ADR-005.
+calcula (ADR-005 §1; SQL en `OrdersSales::ESTADO_SQL`). Los hechos que salieron de ADR-005 quedaron
+aprobados por el dueño el 2026-12-02.
 
 | Hoy (MySQL) | V3 | Nota |
 |---|---|---|
 | `orderssales.orderSales_id`, `busines_id`, `buyer_id` | `sales.id`, `business_id`, `buyer_id` (`buyers.id`) | alias de lectura |
-| `orderssales.state` (1–6) | `sales.status` + `sale_fulfillments.status` (+ `sales.accepted_at`) | calculado; 2 con pesaje pendiente = `pending` aceptado (MR-20261201_007, por aprobar) |
+| `orderssales.state` (1–6) | `sales.status` + `sale_fulfillments.status` (+ `sales.accepted_at`) | calculado; 2 con pesaje pendiente = `pending` aceptado (MR-20261201_007) |
 | `subtotal`, `discount`, `total` | iguales; `total` generada | `subtotal` = suma de `sale_items.line_total` (lo exige `guard_sale`) |
 | `domicilio`, `domiciliary_fee`, `platform_fee`, `delivery_subsidy` | `delivery_fee`, `courier_fee`, `platform_fee`, `delivery_subsidy` | |
 | `methods_id`, `forms_id`, `payment_state` | `payments.payment_method_id`, `payment_form_id`, `status` | el pedido nace con su pago `pending`; `paid` = `succeeded` |
@@ -143,11 +143,12 @@ que salieron de ADR-005.
 | `promised_minutes`, `route_polyline`, `route_traced_at`, `recordado_at`, `recordado_15_at` | `sale_fulfillments.promised_minutes`, `route_polyline`, `route_traced_at`, `reminded_at`, `reminded_15_at` | |
 | `pin_entrega`, `pin_intentos` | `sale_fulfillments.delivery_pin_hash` (HMAC), `pin_attempts` | el PIN se deriva (ADR-005 §3) |
 | `domiciliary_id` | `delivery_assignments.courier_id` | la asignación más reciente |
-| `address_id` | `sale_addresses.user_address_id` (+ copia de la dirección) | MR-20261201_007, por aprobar |
+| `address_id` | `sale_addresses.user_address_id` (+ copia de la dirección) | MR-20261201_007 |
 | `weighing_state`, `weighed_at` | calculado de `sale_items.weighed_at` | 0 sin pesaje, 1 por pesar, 2 pesado |
 | `coupon_id` | `sale_discounts.coupon_id` | |
 | `has_review`, `cash_due` | — / `cash_movements` (`collection`) | `has_review` sale en 0 |
-| `stock_descontado` | `inventory_reservations` / movimientos `sale` | aparta al pedir, descuenta al entregar |
+| `stock_descontado` | `inventory_reservations` / movimientos `sale` | aparta al pedir, descuenta al entregar; el mostrador descuenta sin apartar y puede dejar el saldo negativo (excepción de ADR-005, MR-20261202_008) |
+| `status_history.motivo`, `created_by` (al cancelar) | `sales.cancellation_reason`, `cancelled_by` | MR-20261202_009 |
 | `orderssales_detail.orderDet_id`, `orderSales_id` | `sale_items.id`, `sale_id` | |
 | `amount`, `qty_requested`, `qty_final` | `quantity`, `requested_quantity` (unidad del kardex) | `amount` = 1 en lo que va al peso; la libra se lee en libras |
 | `unit_price`, `line_total`, `unit_cost` | `unit_price` numeric(16,4) (MR-20261201_006), `line_total` generada, `unit_cost` | en lo pesado o pedido por valor, precio efectivo |

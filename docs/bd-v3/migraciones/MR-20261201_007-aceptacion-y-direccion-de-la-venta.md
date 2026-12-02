@@ -5,7 +5,7 @@
 - **Deploy environment:** local y CI (no producción)
 - **Migration runner:** Laravel (`--database=pgsql_v3_migrador --path=database/migrations_v3`)
 - **Change classification:** additive (dos columnas nulas, un CHECK, una FK y un índice)
-- **Status:** applied (local) — **pendiente del OK del dueño** (hechos 1 y 2 de
+- **Status:** applied (local) — **aprobada por el dueño el 2026-12-02** (hechos 1 y 2 de
   [ADR-005](../adr/ADR-005-pedidos-y-ventas.md), «Hechos que salieron»)
 
 ## Scope and DDL

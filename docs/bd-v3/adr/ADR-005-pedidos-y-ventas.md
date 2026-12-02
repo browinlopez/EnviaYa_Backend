@@ -63,10 +63,10 @@
   Bold, PSE y QR se conectan en el 3.5.
 - La venta completada no se edita: los ajustes después de entregar van por devolución.
 
-### Hechos que salieron al implementarlo (PENDIENTES DEL OK DEL DUEÑO)
+### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-02)
 
-Son cosas que el esquema obligó a resolver o que el ADR no decía. Están implementadas así en el PR
-del módulo 3.4; cada una dice la alternativa. **Ninguna está aprobada todavía.**
+Son cosas que el esquema obligó a resolver o que el ADR no decía. El dueño las revisó en el PR #37:
+la 8 y la 10 cambiaron (ver abajo) y el resto quedó aprobado tal como se implementó.
 
 1. **Aceptado por pesar sigue `pending`** (migración 000009, `sales.accepted_at`,
    [MR-20261201_007](../migraciones/MR-20261201_007-aceptacion-y-direccion-de-la-venta.md)). VERIFIED:
@@ -100,15 +100,20 @@ del módulo 3.4; cada una dice la alternativa. **Ninguna está aprobada todavía
    (`methods_id` 2, 4, 5) esperan el módulo 3.5 y el fiado (7) su módulo: responden 422 «no disponible
    por el momento». El pago pendiente (`payments`) no sale en la clave `payments` del pedido hasta que
    se cobra, como hoy.
-8. **El mostrador no vende más de lo registrado** (hoy el saldo podía quedar negativo): responde 422 y
-   pide corregir el saldo. Alternativa: un ajuste de entrada automático por lo que falte.
+8. **Resuelto: el mostrador vende aunque el saldo quede negativo**, como hoy. Lo resuelve la excepción
+   de abajo (migración 000010,
+   [MR-20261202_008](../migraciones/MR-20261202_008-mostrador-con-saldo-negativo.md)). La venta de
+   mostrador descuenta sin apartar; si no había fila de saldo, la crea. El dueño ve el número
+   negativo (`amount`, `stock_weight`, `sellable_available`) y «tengo N» lo pone al día.
 9. **Caja automática:** si el turno de otro día quedó abierto, la primera venta del día lo cierra con
    un arqueo «sin contar» (`counted = expected`, con nota) y abre otro. El arqueo de verdad es del
    módulo de caja. El QR del mostrador responde 422 hasta el 3.5, y cancelar una venta de mostrador
    responde 409 «ya pagó» (solo se podía cancelar el QR que esperaba pago).
-10. **El motivo de la cancelación ya no se guarda.** El historial lo escribe el trigger sin motivo ni
-    autor, y el runtime no puede escribirlo. La respuesta sigue diciendo el motivo; el de una entrega
-    fallida queda en `delivery_issues`. Alternativa: columna `reason` llenada por el trigger.
+10. **Resuelto: la venta cancelada guarda su motivo y quién la canceló** en `sales.cancellation_reason`
+    y `sales.cancelled_by` (migración 000011,
+    [MR-20261202_009](../migraciones/MR-20261202_009-motivo-y-autor-de-la-cancelacion.md)). Se escriben
+    en todos los caminos (comprador, tienda y devolución de una entrega fallida); la API sigue
+    respondiendo el motivo igual que hoy.
 11. **`has_review` sale en 0**: en la V3 la reseña no apunta a la venta.
 12. **Soltar un pedido en camino no se puede**: `guard_fulfillment` no deja volver de `dispatched` a
     `ready`. Responde 422 hasta que lo decida logística (3.6).
@@ -140,4 +145,20 @@ del módulo 3.4; cada una dice la alternativa. **Ninguna está aprobada todavía
 
 ## Standard exception (if any)
 
-Ninguna.
+**Regla que se exceptúa:** el saldo de inventario no baja de cero (`ck_inventory_stocks_balance`:
+`on_hand >= 0 AND reserved <= on_hand`, y `apply_inventory_movement` rechaza una salida que deja
+`on_hand < reserved`).
+
+- **Aprobada por:** el dueño del producto, 2026-12-02 (revisión del PR #37): «se puede vender aun con
+  inventario negativo porque no todos los dueños van a actualizar su inventario».
+- **Alcance:** solo los movimientos `sale` de una venta de mostrador (`channel = 'pos'`) sin reserva.
+  Para que eso no deje a nadie trabado, tampoco se frenan el consumo de una reserva ya hecha (el
+  mostrador pudo vender esas unidades después de apartarlas) ni una entrada (`quantity_delta >= 0`);
+  las dos solo importan cuando el saldo ya quedó por debajo, y eso solo lo puede causar el mostrador.
+- **Lo que sigue igual:** `reserved >= 0`; una reserva de la app o del chat no aparta más de lo
+  vendible; un ajuste o una salida que no sea del mostrador no baja de lo apartado ni de cero.
+- **Cómo se ve:** el saldo negativo sale tal cual en `amount`/`stock_weight` y en
+  `v_inventory_availability`; es la señal de «actualiza tu inventario».
+- **Pruebas:** `integridad.sql` (la app no aparta de más, el mostrador sí deja el saldo en negativo,
+  un ajuste de salida desde negativo se rechaza) y `tests/V3/Ventas/MostradorTest`.
+- **Revisión:** al pasar el módulo de compras (recepciones) o si el dueño pide alertas de saldo.
