@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Business;
 
+use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Business\AlternarFavoritoRequest;
 use App\Http\Requests\Business\MisFavoritosRequest;
@@ -16,6 +17,8 @@ use App\Services\TarifaPorDistancia;
 
 class FavoriteController extends Controller
 {
+    use ComprobarPertenencia;
+
     /*
      * Sin el presentador: la forma de cada pieza vive en su Resource. Ver
      * `PropietarioResource`, `ProductoFavoritoResource` y
@@ -27,6 +30,10 @@ class FavoriteController extends Controller
 
     public function toggleFavorite(AlternarFavoritoRequest $request)
     {
+        // El id viene en el cuerpo: sin esto cualquiera marcaba favoritos a nombre de otro.
+        if ($ajena = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $ajena;
+        }
 
         $userId = $request->user_id;
         $businessId = $request->busines_id;
@@ -54,6 +61,10 @@ class FavoriteController extends Controller
     // Listar favoritos del usuario
     public function myFavorites(MisFavoritosRequest $request)
     {
+        // Los favoritos de otra cuenta no se listan aunque se mande su id.
+        if ($ajena = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $ajena;
+        }
 
         $userId = $request->user_id;
 
