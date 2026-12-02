@@ -168,6 +168,30 @@ final class InventarioV3
         }));
     }
 
+    // Excepción aprobada (ADR-005): el mostrador descuenta sin apartar y el saldo puede ser negativo.
+    public function venderEnMostrador(int $lineaId, ?int $autor): int
+    {
+        $linea = DB::table('sale_items')->where('id', $lineaId)->first();
+        DB::table('inventory_stocks')->insertOrIgnore([
+            'business_product_id' => $linea->business_product_id,
+            'unit_code' => $linea->sale_unit,
+        ]);
+
+        // Un lote vencido no se vende; lo del mostrador sale entonces del saldo suelto.
+        $lote = Lote::where('business_product_id', $linea->business_product_id)->first();
+        $vencido = $lote?->expiration_date !== null && $lote->expiration_date->lt(now()->startOfDay());
+
+        return DB::transaction(fn () => (int) DB::table('inventory_movements')->insertGetId([
+            'business_product_id' => $linea->business_product_id,
+            'batch_id' => $vencido ? null : $lote?->id,
+            'sale_item_id' => $linea->id,
+            'movement_type' => 'sale',
+            'quantity_delta' => -(float) $linea->quantity,
+            'event_key' => "mostrador:linea:{$linea->id}",
+            'created_by' => $autor,
+        ]));
+    }
+
     public function tieneSaldo(ProductBusiness $oferta): bool
     {
         return DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->exists();

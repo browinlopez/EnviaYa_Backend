@@ -2,12 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Services\Inventario\InventarioV3;
+use App\Services\PinDeEntrega;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Negocios\Tiendas;
+use Tests\V3\Ventas\Pedidos;
 
 afterEach(fn () => Carbon::setTestNow());
 
@@ -68,17 +72,54 @@ it('la venta de mostrador abre la caja automática una vez por día, descuenta e
         ->assertJsonPath('data.total', 15000)->assertJsonCount(2, 'data.ventas');
 });
 
-it('el mostrador no vende más de lo registrado ni cobra por QR mientras no pase el módulo de pagos', function () {
+it('el mostrador vende aunque el saldo quede negativo, y «tengo N» lo vuelve a poner al día', function () {
     [$dueno, $negocio] = Tiendas::conDueno();
     $arroz = Surtido::oferta($negocio, 3500, 1);
+    $sinSaldo = Surtido::oferta($negocio, 2000, 0);
     Sanctum::actingAs($dueno);
 
-    $this->postJson('/v1/negocio/ventas-mostrador', ['lineas' => [['products_id' => $arroz->product_id, 'amount' => 2]]])
-        ->assertStatus(422);
+    $this->postJson('/v1/negocio/ventas-mostrador', ['lineas' => [
+        ['products_id' => $arroz->product_id, 'amount' => 3],
+        ['products_id' => $sinSaldo->product_id, 'amount' => 2],
+    ]])->assertCreated();
+
+    // El dueño ve el negativo: es la señal de que su conteo va atrasado.
+    expect((float) Surtido::saldo($arroz)->on_hand)->toBe(-2.0)
+        ->and((float) Surtido::saldo($sinSaldo)->on_hand)->toBe(-2.0)
+        ->and($arroz->fresh()->amount)->toBe(-2)
+        ->and((float) DB::table('v_inventory_availability')->where('business_product_id', $arroz->id)->value('sellable_available'))
+        ->toBe(-2.0);
+
+    // Un ajuste de salida no puede llevarlo más abajo; «tengo 5» sí lo pone al día.
+    expect(fn () => DB::transaction(fn () => DB::table('inventory_movements')->insert([
+        'business_product_id' => $arroz->id, 'movement_type' => 'adjustment_out', 'quantity_delta' => -1,
+        'event_key' => 'salida-de-prueba',
+    ])))->toThrow(QueryException::class);
+    app(InventarioV3::class)->ajustarA($arroz->fresh(), 5, null);
+    expect((float) Surtido::saldo($arroz)->on_hand)->toBe(5.0)->and($arroz->fresh()->amount)->toBe(5)
+        ->and(collect(Surtido::movimientos($arroz))->pluck('movement_type')->all())
+        ->toBe(['opening', 'sale', 'adjustment_in']);
+
     $this->postJson('/v1/negocio/ventas-mostrador', [
         'lineas' => [['products_id' => $arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'qr',
     ])->assertStatus(422);
+});
 
-    expect(DB::table('sales')->where('business_id', $negocio->id)->count())->toBe(0)
-        ->and((float) Surtido::saldo($arroz)->on_hand)->toBe(1.0);
+it('lo apartado por un pedido se entrega aunque el mostrador haya vendido esas unidades', function () {
+    $e = Pedidos::armar();
+    $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 8)])->assertCreated()->json('order.order_id');
+
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/negocio/ventas-mostrador', ['lineas' => [['products_id' => $e->arroz->product_id, 'amount' => 5]]])
+        ->assertCreated();
+    expect((float) Surtido::saldo($e->arroz)->on_hand)->toBe(5.0)->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(8.0)
+        ->and($e->arroz->fresh()->amount)->toBe(-3);
+
+    // Un pedido nuevo de la app sí respeta el saldo: no aparta lo que no hay.
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)])->assertStatus(422);
+
+    $e->mover($e->dueno, $id, 2)->assertOk();
+    $e->mover($e->domi, $id, 3, ['user_id' => $e->domi->getKey()])->assertOk();
+    $e->mover($e->domi, $id, 4, ['pin' => PinDeEntrega::de($id)])->assertOk()->assertJsonPath('order.state', 4);
+    expect((float) Surtido::saldo($e->arroz)->on_hand)->toBe(-3.0)->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(0.0);
 });

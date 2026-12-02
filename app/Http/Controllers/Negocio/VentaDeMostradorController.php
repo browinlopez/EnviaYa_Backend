@@ -12,7 +12,6 @@ use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
 use App\Services\Inventario\InventarioV3;
-use App\Services\Inventario\SinExistencias;
 use App\Services\Ventas\CajaAutomatica;
 use App\Support\PendienteEnV3;
 use App\Support\PrecioDeLaLinea;
@@ -86,13 +85,8 @@ class VentaDeMostradorController extends Controller
             ], 422);
         }
 
-        try {
-            $venta = DB::transaction(fn () => $this->guardar($request, $negocio, $lineas, $forma, $recibido));
-        } catch (SinExistencias) {
-            return response()->json([
-                'message' => 'No tienes tantas existencias registradas de uno de esos productos. Corrige el saldo y vuelve a intentar.',
-            ], 422);
-        }
+        // El saldo no frena el mostrador (ADR-005, excepción): un negativo le dice al dueño que actualice.
+        $venta = DB::transaction(fn () => $this->guardar($request, $negocio, $lineas, $forma, $recibido));
 
         return response()->json(['message' => 'Venta registrada', 'data' => $this->forma($venta)], 201);
     }
@@ -184,8 +178,7 @@ class VentaDeMostradorController extends Controller
         $venta->forceFill(['status' => 'confirmed', 'confirmed_at' => now()])->save();
 
         foreach (OrdersSalesDetail::where('sale_id', $venta->id)->pluck('id') as $lineaId) {
-            $this->inventario->reservar((int) $lineaId);
-            $this->inventario->consumir((int) $lineaId, $quien);
+            $this->inventario->venderEnMostrador((int) $lineaId, $quien);
         }
 
         $venta->refresh();

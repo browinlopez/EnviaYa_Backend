@@ -181,6 +181,34 @@ INSERT INTO resultado
 SELECT 'el saldo quedó en 6 sin escribirlo a mano', on_hand = 6, 'on_hand = ' || on_hand
 FROM app.inventory_stocks WHERE business_product_id = 9001;
 
+-- Excepción del mostrador (ADR-005): vende con saldo negativo; la app y los ajustes siguen sin poder.
+INSERT INTO sales (id, business_id, buyer_id, channel, fulfillment_type)
+VALUES (9003, 9001, 9001, 'app', 'pickup');
+INSERT INTO sale_items (id, sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
+VALUES (9003, 9003, 9001, 9001, 9001, 'Arroz 500 g', 50, 3000);
+INSERT INTO sales (id, business_id, created_by, channel, fulfillment_type, cash_register_session_id)
+VALUES (9004, 9001, 9002, 'pos', 'immediate',
+        (SELECT id FROM cash_register_sessions WHERE cash_register_id = 9001 AND closed_at IS NULL));
+INSERT INTO sale_items (id, sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
+VALUES (9004, 9004, 9001, 9001, 9001, 'Arroz 500 g', 10, 3000);
+UPDATE sales SET subtotal = 30000, status = 'confirmed', confirmed_at = now() WHERE id = 9004;
+
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('apartar para la app más de lo que hay',
+        $$INSERT INTO app.inventory_reservations (business_product_id, sale_id, sale_item_id, business_id, product_id, quantity, expires_at)
+          VALUES (9001, 9003, 9003, 9001, 9001, 50, now() + interval '1 day')$$);
+    PERFORM pg_temp.acepta('el mostrador vende más de lo que hay (saldo negativo)',
+        $$INSERT INTO app.inventory_movements (business_product_id, sale_item_id, movement_type, quantity_delta, event_key)
+          VALUES (9001, 9004, 'sale', -10, 'mostrador-9004')$$);
+    PERFORM pg_temp.rechaza('un ajuste de salida desde el saldo negativo',
+        $$INSERT INTO app.inventory_movements (business_product_id, movement_type, quantity_delta, event_key)
+          VALUES (9001, 'adjustment_out', -1, 'salida-negativa-9001')$$);
+END $t$;
+
+INSERT INTO resultado
+SELECT 'el mostrador dejó el saldo en -4', on_hand = -4, 'on_hand = ' || on_hand
+FROM app.inventory_stocks WHERE business_product_id = 9001;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 
