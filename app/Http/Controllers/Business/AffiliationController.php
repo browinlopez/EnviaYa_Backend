@@ -14,6 +14,7 @@ use App\Http\Requests\Business\DesafiliarClienteRequest;
 use App\Models\Business;
 use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -56,7 +57,7 @@ class AffiliationController extends Controller
         $businessId = $request->busines_id;
 
         $affiliation = BusinessUserAffiliation::where('user_id', $userId)
-            ->where('busines_id', $businessId)
+            ->where('business_id', $businessId)
             ->first();
 
         if ($affiliation) {
@@ -101,13 +102,12 @@ class AffiliationController extends Controller
         $digitos = preg_replace('/\D+/', '', (string) $request->phone);
         $ultimos = substr($digitos, -self::LARGO_DEL_MOVIL);
 
-        /* `SUBSTR(x, -10)` se comporta igual en MySQL y en SQLite, que es
-           sobre lo que corre la suite; `RIGHT()` sólo existe en MySQL. */
+        // En PostgreSQL SUBSTR(x, -10) devuelve la cadena entera; RIGHT() da los diez últimos.
         $limpio = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '+', '')";
 
         $user = User::with(['buyer'])
-            ->whereRaw("SUBSTR({$limpio}, -".self::LARGO_DEL_MOVIL.') = ?', [$ultimos])
-            ->where('rol', 1) // Filtrar por rol igual a 1
+            ->whereRaw("RIGHT({$limpio}, ".self::LARGO_DEL_MOVIL.') = ?', [$ultimos])
+            ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
             ->whereHas('buyer') // Solo los que tienen relación con comprador
             ->first();
 
@@ -160,7 +160,7 @@ class AffiliationController extends Controller
 
         // 1️⃣ Verificar si ya está afiliado a este negocio
         $alreadyAffiliated = BusinessUserAffiliation::where('user_id', $userId)
-            ->where('busines_id', $businessId)
+            ->where('business_id', $businessId)
             ->exists();
 
         if ($alreadyAffiliated) {
@@ -181,9 +181,9 @@ class AffiliationController extends Controller
          * La respuesta dice el tipo y el tope, para que la app lo cuente en
          * sus palabras («Ya tienes 3 droguerías»).
          */
-        $tipo = (int) Business::whereKey($businessId)->value('type');
+        $tipo = (int) Business::whereKey($businessId)->value('business_category_id');
         $delMismoTipo = BusinessUserAffiliation::where('user_id', $userId)
-            ->whereHas('business', fn ($q) => $q->where('type', $tipo))
+            ->whereHas('business', fn ($q) => $q->where('business_category_id', $tipo))
             ->count();
 
         if ($delMismoTipo >= self::AFILIACIONES_POR_TIPO) {
@@ -215,7 +215,7 @@ class AffiliationController extends Controller
         }
 
         $affiliation = BusinessUserAffiliation::where('user_id', $request->user_id)
-            ->where('busines_id', $request->busines_id)
+            ->where('business_id', $request->busines_id)
             ->first();
 
         if (! $affiliation) {
@@ -245,14 +245,15 @@ class AffiliationController extends Controller
 
         $businessId = $request->busines_id;
 
-        $affiliations = BusinessUserAffiliation::where('busines_id', $businessId)
+        $affiliations = BusinessUserAffiliation::where('business_id', $businessId)
             ->with([
                 'user' => function ($q) {
-                    $q->select('user_id', 'name', 'email', 'phone', 'rol', 'qualification', 'state')
+                    // El rol calculado en la misma consulta: la tabla `rol` ya no existe (ADR-002).
+                    $q->select('id', 'name', 'email', 'phone', 'qualification', 'status')
+                        ->selectRaw(RolesDelUsuario::sqlDelRol('users.id').' as rol_calculado')
                         ->with([
-                            'buyer:buyer_id,user_id,qualification,state,belongs_to_complex',
-                            'domiciliary:domiciliary_id,user_id,available,document,qualification,state',
-                            'rolRelation:rol_id,name',
+                            'buyer:id,user_id,qualification,status,is_complex_resident',
+                            'domiciliary:id,user_id,is_available,document,qualification,status',
                         ]);
                 },
             ])
@@ -266,7 +267,9 @@ class AffiliationController extends Controller
                     'name' => $aff->user->name,
                     'email' => $aff->user->email,
                     'phone' => $aff->user->phone,
-                    'rol' => $aff->user->rolRelation->name ?? null,
+                    'rol' => RolesDelUsuario::nombreDelRol(
+                        ($r = $aff->user->getAttribute('rol_calculado')) === null ? null : (int) $r,
+                    ),
                     'qualification' => $aff->user->qualification,
                     'state' => $aff->user->state,
                     'buyer' => $aff->user->buyer ? [

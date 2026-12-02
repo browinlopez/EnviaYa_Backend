@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\Area;
+use App\Models\Business;
+use App\Models\Domiciliary;
 use App\Models\Owner\Owner;
 use App\Models\User;
 use App\Services\Identidad\RolesDelUsuario;
@@ -15,7 +17,15 @@ use Illuminate\Support\Facades\Hash;
 
 class CuentasDePruebaV3 extends Command
 {
-    public const NEGOCIO = 'Tienda Prueba';
+    public const NEGOCIO = 'Tienda de prueba';
+
+    // El nombre con que lo creaba la versión anterior del comando: se reutiliza, no se duplica.
+    private const NEGOCIO_ANTES = 'Tienda Prueba';
+
+    // Centro de Bogotá: la tienda tiene que salir en «negocios cercanos» desde la app.
+    private const LATITUD = 4.6097100;
+
+    private const LONGITUD = -74.0817500;
 
     public const CONJUNTO = 'Conjunto Prueba';
 
@@ -83,6 +93,13 @@ class CuentasDePruebaV3 extends Command
                 }
 
                 $roles->cambiar($usuario, $rol, ['business_id' => $negocio, 'complex_id' => $conjunto]);
+
+                if ($rol === RolesDelUsuario::DOMICILIARIO) {
+                    DB::table('business_couriers')->updateOrInsert(
+                        ['business_id' => $negocio, 'courier_id' => Domiciliary::where('user_id', $usuario->getKey())->value('id')],
+                        ['status' => 1],
+                    );
+                }
             }
         });
 
@@ -97,22 +114,22 @@ class CuentasDePruebaV3 extends Command
 
     private function negocio(): int
     {
-        $id = DB::table('businesses')->where('name', self::NEGOCIO)->value('id');
+        $negocio = Business::whereIn('name', [self::NEGOCIO, self::NEGOCIO_ANTES])->orderBy('id')->first()
+            ?? new Business;
 
-        if ($id !== null) {
-            return (int) $id;
-        }
-
-        $organizacion = DB::table('organizations')->insertGetId([
-            'legal_name' => self::NEGOCIO.' SAS',
-            'country_id' => DB::table('countries')->orderBy('id')->value('id'),
-        ]);
-
-        return (int) DB::table('businesses')->insertGetId([
+        // Por el modelo: así nace (o se corrige) con su organización, en COP y hora de Bogotá.
+        $negocio->fill([
             'name' => self::NEGOCIO,
-            'organization_id' => $organizacion,
-            'business_category_id' => DB::table('business_categories')->where('id', 1)->value('id'),
-        ]);
+            'address' => 'Carrera 7 # 12-20, Bogotá',
+            'latitude' => self::LATITUD,
+            'longitude' => self::LONGITUD,
+            'municipality_id' => DB::table('municipalities')->where('name', 'Bogotá')->value('id'),
+            'type' => 1,
+            'state' => true,
+            'accepting_orders' => true,
+        ])->save();
+
+        return (int) $negocio->getKey();
     }
 
     private function conjunto(): int

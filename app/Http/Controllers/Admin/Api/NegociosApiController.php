@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NegocioRequest;
+use App\Models\Business;
 use App\Models\Order\OrdersSales;
 use App\Queries\NegociosDelPanel;
 use App\Services\BusinessMediaService;
@@ -67,22 +68,20 @@ class NegociosApiController extends Controller
 
         $datos['state'] = $datos['state'] ?? 1;
         $datos['qualification'] = 0;
-        // La fecha la pone la aplicación y no la base: `CURRENT_TIMESTAMP` es
-        // el reloj del servidor, que en el VPS no es el de Bogotá.
-        $datos['created_at'] = now();
-        $datos['updated_at'] = now();
 
-        $id = DB::table('business')->insertGetId($datos);
+        // Por el modelo y no por DB::table: así nace con su organización (ADR-003).
+        $negocio = Business::create($datos);
 
         return response()->json([
             'message' => 'Negocio creado.',
-            'busines_id' => $id,
+            'busines_id' => (int) $negocio->getKey(),
         ], 201);
     }
 
     public function updateBusiness(Request $request, $id)
     {
-        abort_if(! DB::table('business')->where('busines_id', $id)->exists(), 404, 'El negocio no existe.');
+        $negocio = Business::find($id);
+        abort_if(! $negocio, 404, 'El negocio no existe.');
 
         /*
          * EN LINEA Y NO EN UN FormRequest: el `abort_if` de arriba contesta
@@ -92,7 +91,7 @@ class NegociosApiController extends Controller
         $datos = $request->validate(NegocioRequest::reglas(creando: false));
 
         if ($datos) {
-            DB::table('business')->where('busines_id', $id)->update($datos);
+            $negocio->fill($datos)->save();
         }
 
         return $this->showBusiness($id);
@@ -107,7 +106,7 @@ class NegociosApiController extends Controller
      */
     public function uploadBusinessMedia(Request $request, $id, BusinessMediaService $medios)
     {
-        $negocio = DB::table('business')->where('busines_id', $id)->first(['busines_id', 'name']);
+        $negocio = DB::table('businesses')->where('id', $id)->first(['id as busines_id', 'name']);
         abort_if(! $negocio, 404, 'El negocio no existe.');
 
         $request->validate([
@@ -129,7 +128,7 @@ class NegociosApiController extends Controller
         // El logo además queda apuntado en el registro: es el que consume la
         // app móvil.
         if ($tipo === 'logo') {
-            DB::table('business')->where('busines_id', $id)->update(['logo' => $subido['url']]);
+            DB::table('businesses')->where('id', $id)->update(['logo' => $subido['url']]);
         }
 
         return response()->json([
@@ -142,7 +141,7 @@ class NegociosApiController extends Controller
 
     public function businessMedia($id, BusinessMediaService $medios)
     {
-        $negocio = DB::table('business')->where('busines_id', $id)->first(['busines_id', 'name']);
+        $negocio = DB::table('businesses')->where('id', $id)->first(['id as busines_id', 'name']);
         abort_if(! $negocio, 404, 'El negocio no existe.');
 
         return response()->json([
@@ -155,7 +154,7 @@ class NegociosApiController extends Controller
 
     public function deleteBusinessMedia(Request $request, $id, BusinessMediaService $medios)
     {
-        $negocio = DB::table('business')->where('busines_id', $id)->first(['busines_id', 'name', 'logo']);
+        $negocio = DB::table('businesses')->where('id', $id)->first(['id as busines_id', 'name', 'logo']);
         abort_if(! $negocio, 404, 'El negocio no existe.');
 
         $datos = $request->validate(['key' => 'required|string']);
@@ -173,7 +172,7 @@ class NegociosApiController extends Controller
         // tabla queda apuntando a nada: se limpia para que la app no muestre
         // una imagen rota.
         if ($negocio->logo && str_contains($negocio->logo, basename($datos['key']))) {
-            DB::table('business')->where('busines_id', $id)->update(['logo' => null]);
+            DB::table('businesses')->where('id', $id)->update(['logo' => null]);
         }
 
         return response()->json(['message' => 'Archivo eliminado.']);

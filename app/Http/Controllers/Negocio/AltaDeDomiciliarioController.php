@@ -9,6 +9,7 @@ use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Models\User;
 use App\Services\CustodiaDeEfectivo;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -54,10 +55,10 @@ class AltaDeDomiciliarioController extends Controller
             return response()->json(['data' => null]);
         }
 
-        $yaEsTuyo = DB::table('business_domiciliary')
-            ->where('busines_id', $negocioId)
-            ->where('domiciliary_id', $d->domiciliary_id)
-            ->where('state', 1)
+        $yaEsTuyo = DB::table('business_couriers')
+            ->where('business_id', $negocioId)
+            ->where('courier_id', $d->domiciliary_id)
+            ->where('status', 1)
             ->exists();
 
         return response()->json(['data' => [
@@ -77,7 +78,7 @@ class AltaDeDomiciliarioController extends Controller
 
         if ($request->filled('domiciliary_id')) {
             $request->validate([
-                'domiciliary_id' => 'integer|exists:domiciliary,domiciliary_id',
+                'domiciliary_id' => 'integer|exists:couriers,id',
                 'q' => 'required|string|min:6|max:255',
             ], [
                 'q.required' => 'Búscalo primero por su cédula, teléfono o correo.',
@@ -107,7 +108,7 @@ class AltaDeDomiciliarioController extends Controller
             'name' => 'required|string|max:255',
             'document' => 'required|string|max:20',
             'phone' => 'required|string|max:20',
-            'email' => 'required|email|max:255|unique:user,email',
+            'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:8|max:100',
         ], [
             'email.unique' => 'Ese correo ya tiene una cuenta. Si es un domiciliario, búscalo para vincularlo.',
@@ -126,29 +127,28 @@ class AltaDeDomiciliarioController extends Controller
         }
 
         $id = DB::transaction(function () use ($datos, $documento, $telefono, $negocioId) {
-            $userId = DB::table('user')->insertGetId([
+            $usuario = User::create([
                 'name' => trim($datos['name']),
                 'email' => mb_strtolower(trim($datos['email'])),
                 'password' => Hash::make($datos['password']),
                 'phone' => $telefono,
-                'rol' => 3,
-                'state' => 1,
+                'state' => true,
                 'qualification' => 0,
                 // Verificado: lo da de alta una tienda que lo conoce, y sin esto
                 // el login lo rechaza y no hay bandeja donde confirmar nada.
                 'email_verified_at' => now(),
-                'created_at' => now(),
-                'updated_at' => now(),
             ]);
+            // El rol 3 es una fila de `user_roles` en la V3 (ADR-002).
+            app(RolesDelUsuario::class)->asignar($usuario, RolesDelUsuario::DOMICILIARIO);
 
-            $domiId = DB::table('domiciliary')->insertGetId([
-                'user_id' => $userId,
+            $domiId = DB::table('couriers')->insertGetId([
+                'user_id' => $usuario->getKey(),
                 'document' => $documento,
-                'available' => 0,
+                'is_available' => false,
                 'qualification' => 0,
-                'state' => 1,
-                'registrado_por_negocio' => $negocioId,
-            ], 'domiciliary_id');
+                'status' => 1,
+                'registered_by_business_id' => $negocioId,
+            ]);
 
             $this->vincular($negocioId, $domiId);
 
@@ -266,20 +266,9 @@ class AltaDeDomiciliarioController extends Controller
 
     private function vincular(int $negocioId, int $domiciliarioId): void
     {
-        $existe = DB::table('business_domiciliary')
-            ->where('busines_id', $negocioId)
-            ->where('domiciliary_id', $domiciliarioId);
-
-        if ($existe->exists()) {
-            $existe->update(['state' => 1]);
-
-            return;
-        }
-
-        DB::table('business_domiciliary')->insert([
-            'busines_id' => $negocioId,
-            'domiciliary_id' => $domiciliarioId,
-            'state' => 1,
-        ]);
+        DB::table('business_couriers')->updateOrInsert(
+            ['business_id' => $negocioId, 'courier_id' => $domiciliarioId],
+            ['status' => 1],
+        );
     }
 }

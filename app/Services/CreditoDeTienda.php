@@ -42,7 +42,7 @@ class CreditoDeTienda
 
     public function estaAfiliado(int $negocioId, int $userId): bool
     {
-        return BusinessUserAffiliation::where('busines_id', $negocioId)
+        return BusinessUserAffiliation::where('business_id', $negocioId)
             ->where('user_id', $userId)
             ->exists();
     }
@@ -115,7 +115,7 @@ class CreditoDeTienda
     /** El panorama de la tienda, para su pantalla y para el panel. */
     public function resumenDeLaTienda(int $negocioId): array
     {
-        $tope = Business::where('busines_id', $negocioId)->value('credit_debt_cap');
+        $tope = Business::whereKey($negocioId)->value('credit_debt_cap');
         $asignado = $this->asignadoPorLaTienda($negocioId);
         $deuda = $this->deudaDeLaTienda($negocioId);
         $usado = round((float) StoreCreditMovement::whereIn(
@@ -147,7 +147,7 @@ class CreditoDeTienda
         }
 
         return DB::transaction(function () use ($negocioId, $userId, $limite, $porQuien) {
-            $negocio = Business::where('busines_id', $negocioId)->lockForUpdate()->first();
+            $negocio = Business::whereKey($negocioId)->lockForUpdate()->first();
 
             if (! $negocio) {
                 throw new RuntimeException('Negocio no encontrado.');
@@ -211,7 +211,7 @@ class CreditoDeTienda
             throw new RuntimeException('Este negocio no te ha dado crédito.');
         }
 
-        $tope = Business::where('busines_id', $negocioId)->value('credit_debt_cap');
+        $tope = Business::whereKey($negocioId)->value('credit_debt_cap');
 
         if ($tope === null || (float) $tope <= 0 || $this->deudaDeLaTienda($negocioId) >= (float) $tope) {
             throw new RuntimeException(

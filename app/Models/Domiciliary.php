@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Audit\Audit;
+use App\Models\Business\VinculoDelDomiciliario;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\OrderGeolocation;
 use App\Models\Order\OrdersSales;
@@ -102,10 +103,11 @@ class Domiciliary extends Audit
         return $this->hasMany(OrdersSales::class, 'domiciliary_id', 'domiciliary_id');
     }
 
-    /** @return BelongsToMany<Business, $this> */
+    /** @return BelongsToMany<Business, $this, VinculoDelDomiciliario> */
     public function businesses(): BelongsToMany
     {
-        return $this->belongsToMany(Business::class, 'business_domiciliary', 'domiciliary_id', 'busines_id')
-            ->withPivot('state');
+        return $this->belongsToMany(Business::class, 'business_couriers', 'courier_id', 'business_id')
+            ->using(VinculoDelDomiciliario::class)
+            ->withPivot('status');
     }
 }

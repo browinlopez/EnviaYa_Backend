@@ -12,6 +12,7 @@ use App\Http\Resources\Negocio\MiNegocioResource;
 use App\Models\Order\OrdersSales;
 use App\Queries\VentasDelNegocio;
 use App\Services\BusinessMediaService;
+use App\Support\PendienteEnV3;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -209,6 +210,14 @@ class MiNegocioController extends Controller
      */
     private function resumen(int $businessId): array
     {
+        // Las cifras salen de los pedidos, que siguen en MySQL hasta su módulo: en la V3 van en cero.
+        if (! PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
+            return [
+                'nuevos' => 0, 'espera_desde' => null, 'en_curso' => 0, 'en_curso_de_antes' => 0,
+                'hoy' => 0, 'hoy_mostrador' => 0, 'venta_hoy' => 0.0, 'venta_hoy_mostrador' => 0.0,
+            ];
+        }
+
         $base = fn () => OrdersSales::where('busines_id', $businessId)->confirmados();
         $ahora = now();
 
@@ -267,7 +276,7 @@ class MiNegocioController extends Controller
             ], 503);
         }
 
-        $negocio = DB::table('business')->where('busines_id', $negocioId)->first(['busines_id', 'name']);
+        $negocio = DB::table('businesses')->where('id', $negocioId)->first(['id as busines_id', 'name']);
 
         try {
             $subido = $medios->subir($negocio, $request->file('logo'), 'logo');
@@ -277,7 +286,7 @@ class MiNegocioController extends Controller
             return response()->json(['message' => 'No se pudo guardar el logo. '.$e->getMessage()], 422);
         }
 
-        DB::table('business')->where('busines_id', $negocioId)->update(['logo' => $subido['url']]);
+        DB::table('businesses')->where('id', $negocioId)->update(['logo' => $subido['url']]);
 
         return response()->json(['message' => 'Logo actualizado.', 'logo' => $subido['url']], 201);
     }

@@ -24,7 +24,7 @@ class DireccionesDelUsuarioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_id' => 'required|integer|exists:user,user_id',
+            'user_id' => 'required|integer|exists:users,id',
         ];
     }
 }

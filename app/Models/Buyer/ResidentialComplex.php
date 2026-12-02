@@ -5,14 +5,26 @@ declare(strict_types=1);
 namespace App\Models\Buyer;
 
 use App\Models\Audit\Audit;
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * @property int $id
+ * @property-read int $complex_id
+ */
 class ResidentialComplex extends Audit
 {
+    use NombresDeAntes;
+
     protected $table = 'residential_complexes';
 
-    protected $primaryKey = 'complex_id';
+    // Solo la llave y el estado, para las direcciones (3.2); el resto del conjunto pasa en su módulo.
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'complex_id' => ['id', 'int'],
+        'state' => ['status', 'int'],
+    ];
 
     /*
      * Ahora sí lleva `created_at` / `updated_at`.

@@ -6,7 +6,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\Buyer;
-use App\Models\Buyer\BuyerComplex;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\User;
 use App\Models\User\UserAddress;
@@ -131,7 +130,7 @@ class RegistroController extends Controller
 
                 app(RolesDelUsuario::class)->asignar($user, RolesDelUsuario::COMPRADOR);
 
-                $buyer = Buyer::create([
+                Buyer::create([
                     'user_id' => $user->user_id,
                     'qualification' => 0.00,
                     'state' => true,
@@ -156,12 +155,8 @@ class RegistroController extends Controller
                     'belongs_to_complex' => ! empty($validated['belongs_to_complex']) ? 1 : 0,
                 ]);
 
+                // `buyer_complex` es del módulo de conjuntos; mientras tanto el conjunto queda en la dirección.
                 if (! empty($validated['belongs_to_complex']) && ! empty($validated['complex_id'])) {
-                    BuyerComplex::create([
-                        'buyer_id' => $buyer->buyer_id,
-                        'complex_id' => $validated['complex_id'],
-                    ]);
-
                     /*
                      * Y su primera dirección, si dijo torre y apartamento.
                      *
