@@ -137,7 +137,7 @@ class CicloDeLaVenta
     }
 
     // → 5. Los triggers piden soltar lo apartado, anular el pago pendiente y cerrar la entrega antes.
-    public function cancelar(OrdersSales $venta, ?int $autor): void
+    public function cancelar(OrdersSales $venta, ?int $autor, ?string $motivo = null): void
     {
         $this->existencias->devolver($venta);
 
@@ -157,7 +157,13 @@ class CicloDeLaVenta
             $asignacion->forceFill(['ended_at' => now(), 'end_reason' => 'cancelled'])->save();
         }
 
-        $venta->forceFill(['status' => 'cancelled', 'cancelled_at' => now()])->save();
+        $motivo = trim((string) $motivo);
+        $venta->forceFill([
+            'status' => 'cancelled',
+            'cancelled_at' => now(),
+            'cancellation_reason' => $motivo !== '' ? mb_substr($motivo, 0, 500) : null,
+            'cancelled_by' => $autor,
+        ])->save();
         $venta->unsetRelation('entrega')->unsetRelation('pago');
     }
 

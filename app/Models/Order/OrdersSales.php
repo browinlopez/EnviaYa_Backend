@@ -45,6 +45,8 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $confirmed_at
  * @property Carbon|null $completed_at
  * @property Carbon|null $cancelled_at
+ * @property string|null $cancellation_reason
+ * @property int|null $cancelled_by
  * @property-read int $orderSales_id
  * @property-read int $busines_id
  * @property-read string $domicilio
@@ -110,7 +112,7 @@ class OrdersSales extends Audit
         'business_id', 'buyer_id', 'created_by', 'channel', 'fulfillment_type', 'status', 'currency',
         'subtotal', 'delivery_fee', 'discount', 'tax_total', 'courier_fee', 'platform_fee',
         'delivery_subsidy', 'cash_register_session_id', 'accepted_at', 'confirmed_at', 'completed_at',
-        'cancelled_at',
+        'cancelled_at', 'cancellation_reason', 'cancelled_by',
     ];
 
     protected $casts = [

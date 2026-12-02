@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Order\OrdersSales;
 use App\Services\PinDeEntrega;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
@@ -27,6 +28,8 @@ it('el comprador cancela en 1: suelta lo apartado, anula el pago y responde la f
         ->and($e->arroz->fresh()->amount)->toBe(10)
         ->and(DB::table('inventory_reservations')->where('sale_id', $id)->value('status'))->toBe('released')
         ->and(DB::table('payments')->where('sale_id', $id)->value('status'))->toBe('cancelled')
+        ->and(DB::table('sales')->where('id', $id)->first(['cancellation_reason', 'cancelled_by']))
+        ->toEqual((object) ['cancellation_reason' => 'Me equivoqué', 'cancelled_by' => $e->vecino->getKey()])
         ->and(DB::table('sale_status_history')->where('sale_id', $id)->orderBy('id')->pluck('status')->all())
         ->toBe(['pending', 'cancelled']);
 
@@ -52,7 +55,13 @@ it('la tienda cancela en 2 con motivo; el comprador ya no puede y otra tienda no
     $this->putJson("/v1/negocio/pedidos/{$id}/cancelar", ['motivo' => 'Otra vez'])->assertStatus(409);
 
     expect(Pedidos::enLaV3($id))->toEqual((object) ['status' => 'cancelled', 'fulfillment' => 'cancelled'])
-        ->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(0.0);
+        ->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(0.0)
+        ->and(DB::table('sales')->where('id', $id)->first(['cancellation_reason', 'cancelled_by']))
+        ->toEqual((object) ['cancellation_reason' => 'Se acabó el arroz', 'cancelled_by' => $e->dueno->getKey()]);
+
+    // Sin cancelar no hay motivo, y la base no acepta uno suelto.
+    $otro = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
+    expect(fn () => DB::transaction(fn () => DB::table('sales')->where('id', $otro)->update(['cancellation_reason' => 'x'])))->toThrow(QueryException::class);
 });
 
 it('no se vende de más: de dos pedidos por la última unidad, el segundo recibe 422 y no queda nada a medias', function () {

@@ -131,7 +131,9 @@ it('6: el domiciliario no pudo entregar y la tienda recibe la devolución, que c
         ->and(OrdersSales::find($id)->state)->toBe(OrdersSales::CANCELADO)
         ->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(0.0)
         ->and(DB::table('payments')->where('sale_id', $id)->value('status'))->toBe('cancelled')
-        ->and(DB::table('delivery_issues')->where('sale_id', $id)->value('return_received_at'))->not->toBeNull();
+        ->and(DB::table('delivery_issues')->where('sale_id', $id)->value('return_received_at'))->not->toBeNull()
+        ->and(DB::table('sales')->where('id', $id)->first(['cancellation_reason', 'cancelled_by']))
+        ->toEqual((object) ['cancellation_reason' => 'No entregado: El cliente no contesta', 'cancelled_by' => $e->dueno->getKey()]);
 });
 
 it('el domiciliario ve en su lista lo que hay por tomar en sus tiendas y lo toma él mismo', function () {

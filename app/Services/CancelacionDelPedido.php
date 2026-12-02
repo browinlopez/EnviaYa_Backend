@@ -38,14 +38,14 @@ class CancelacionDelPedido
     {
         $motivo = trim((string) $motivo) ?: $this->motivoPorDefecto($origen);
 
-        $hecho = DB::transaction(function () use ($order, $porQuien) {
+        $hecho = DB::transaction(function () use ($order, $porQuien, $motivo) {
             $fresco = OrdersSales::whereKey($order->id)->lockForUpdate()->first();
 
             if (! $fresco || $fresco->status === 'cancelled') {
                 return false;
             }
 
-            $this->ciclo->cancelar($fresco, $porQuien);
+            $this->ciclo->cancelar($fresco, $porQuien, $motivo);
 
             // Fiado, promociones y cupones siguen en MySQL: se deshacen cuando pasen sus módulos.
             if (PendienteEnV3::listo(PendienteEnV3::CREDITO)) {
