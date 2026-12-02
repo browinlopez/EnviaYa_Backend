@@ -10,100 +10,71 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
-/**
- * LAS LECTURAS DEL CATÁLOGO DEL PANEL INTERNO.
- *
- * §12 pide las consultas complejas en `Queries/` y §21 nombra este caso
- * exacto: «listado con 3+ filtros, paginación o múltiples relaciones». Esto
- * eran tres uniones, una subconsulta de agregado, dos filtros opcionales y un
- * bloque de indicadores, dentro de `ProductosApiController`.
- *
- * RECIBE LOS FILTROS, NO LA PETICIÓN. Pasar el `Request` aquí metería HTTP en
- * la capa de datos y ataría la consulta a los nombres de los parámetros de
- * una pantalla. §21 lo dice al revés: «Queries del módulo filtran en SQL por
- * tenant/usuario». Quien traduce la petición a filtros sigue siendo el
- * controlador.
- *
- * Y DEVUELVE EL CONSTRUCTOR, no las filas, en el caso del listado: la
- * paginación, la búsqueda y el orden los resuelve `ListadoPaginado`, que ya
- * existía y es infraestructura compartida. Ejecutar aquí obligaría a duplicar
- * eso o a devolver todo el catálogo.
- */
+// El catálogo del panel como ofertas (una fila por tienda), con las claves de MySQL del panel.
 class ProductosDelPanel
 {
-    /**
-     * El catálogo como OFERTAS: la misma referencia aparece una vez por tienda.
-     *
-     * El producto vive en `products` y su precio/existencias en
-     * `products_business`: la misma referencia puede aparecer varias veces,
-     * una por tienda, y cada fila es una oferta distinta.
-     *
-     * Las unidades vendidas van por subconsulta: unir el detalle de pedidos
-     * aquí duplicaría cada renglón una vez por tienda que ofrece el mismo
-     * producto.
-     */
+    // El precio y el saldo de la libra se guardan en gramos; el panel los sigue viendo por libra.
+    private const FACTOR = "(CASE WHEN pb.display_unit = 'lb' THEN 500 ELSE 1 END)";
+
+    private const UNIDAD = "(CASE WHEN pb.id IS NULL THEN NULL WHEN pb.display_unit = 'lb' THEN 'libra'"
+        ." WHEN pb.sale_unit = 'unit' THEN 'unidad' WHEN pb.sale_unit = 'g' THEN 'gramo'"
+        ." WHEN pb.sale_unit IN ('l', 'ml') THEN 'litro' ELSE pb.sale_unit END)";
+
+    private const ORIGEN = "(CASE p.source WHEN 'business' THEN 'tendero' WHEN 'staff' THEN 'equipo'"
+        ." WHEN 'automatic' THEN 'automatico' WHEN 'import' THEN 'excel' WHEN 'migration' THEN 'migracion'"
+        .' ELSE p.source END)';
+
     public function listado(?string $categoria = null, ?int $negocio = null, bool $nuevosDeTenderos = false): Builder
     {
         $q = DB::table('products as p')
-            ->leftJoin('products_business as pb', 'pb.products_id', '=', 'p.products_id')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'pb.busines_id')
-            ->leftJoin('category as c', 'c.category_id', '=', 'p.category_id')
+            ->leftJoin('business_products as pb', fn ($j) => $j->on('pb.product_id', '=', 'p.id')->where('pb.is_active', true))
+            ->leftJoin('v_inventory_availability as disp', 'disp.business_product_id', '=', 'pb.id')
+            ->leftJoin('businesses as b', 'b.id', '=', 'pb.business_id')
+            ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
             ->select([
-                'p.products_id', 'p.name', 'p.description', 'p.image', 'p.state',
-                // De dónde salió y si ya lo ven todas las tiendas.
-                'p.origen', 'p.barcode', 'p.brand', 'p.category_id',
-                'p.en_catalogo_general', 'p.busines_id_propietario', 'p.revisado_at', 'p.created_at',
-                'pb.busines_products_id', 'pb.price', 'pb.amount', 'pb.qualification',
-                // Lo que se mide tiene sus existencias en kilos o litros.
-                'pb.sale_unit', 'pb.stock_weight',
-                'b.busines_id', 'b.name as business_name', 'c.name as category_name',
-            ])
-            ->selectSub(
-                DB::table('orderssales_detail')
-                    ->selectRaw('COALESCE(SUM(amount), 0)')
-                    ->whereColumn('orderssales_detail.product_id', 'p.products_id'),
-                'sold',
-            );
+                'p.id as products_id', 'p.name', 'p.description', 'p.image', 'p.status as state',
+                DB::raw(self::ORIGEN.' as origen'), 'p.barcode', 'p.brand', 'p.category_id',
+                DB::raw('CAST(p.is_in_global_catalog AS integer) as en_catalogo_general'),
+                'p.owner_business_id as busines_id_propietario', 'p.reviewed_at as revisado_at', 'p.created_at',
+                'pb.id as busines_products_id', DB::raw('pb.price * '.self::FACTOR.' as price'),
+                DB::raw("CASE WHEN pb.id IS NULL THEN NULL WHEN pb.sale_unit = 'unit'"
+                    .' THEN CAST(FLOOR(COALESCE(disp.sellable_available, 0)) AS integer) ELSE 0 END as amount'),
+                'pb.qualification',
+                DB::raw(self::UNIDAD.' as sale_unit'),
+                DB::raw("CASE WHEN pb.id IS NULL OR pb.sale_unit = 'unit' THEN 0"
+                    .' ELSE ROUND(COALESCE(disp.sellable_available, 0) / '.self::FACTOR.', 3) END as stock_weight'),
+                'b.id as busines_id', 'b.name as business_name', 'c.name as category_name',
+                // Lo vendido sale de los pedidos, que aún no están en la V3 (módulo 3.4).
+                DB::raw('0 as sold'),
+            ]);
 
         if ($categoria) {
             $q->where('c.name', $categoria);
         }
 
-        /*
-         * LA BANDEJA: lo que dieron de alta los tenderos y el equipo aún no
-         * revisa. Una fila por producto --la de la tienda que lo creó--, no
-         * una por cada tienda que después lo agregó.
-         */
         if ($nuevosDeTenderos) {
-            $q->where('p.origen', 'tendero')
-                ->whereNull('p.revisado_at')
+            $q->where('p.source', 'business')
+                ->whereNull('p.reviewed_at')
                 ->where(fn ($w) => $w
-                    ->whereNull('p.busines_id_propietario')
-                    ->orWhereColumn('pb.busines_id', 'p.busines_id_propietario'));
+                    ->whereNull('p.owner_business_id')
+                    ->orWhereColumn('pb.business_id', 'p.owner_business_id'));
         }
 
-        // El join a `business` ya estaba —se usa para el nombre y para
-        // ordenar—, así que filtrar por negocio no cuesta una consulta más.
         if ($negocio) {
-            $q->where('b.busines_id', $negocio);
+            $q->where('b.id', $negocio);
         }
 
         return $q;
     }
 
-    /**
-     * Indicadores del catálogo, sobre todo lo filtrado.
-     *
-     * "Referencias" cuenta OFERTAS y no productos distintos: la misma
-     * referencia en tres tiendas son tres filas con tres precios y tres
-     * existencias, y es lo que se está mirando en la tabla.
-     */
-    public function resumen($q): array
+    // Precio por unidad V3 por saldo en unidades V3: el valor del inventario no depende de la libra.
+    /** @return array{total: int, inventario: float, agotados: int, sinImagen: int} */
+    public function resumen(Builder $q): array
     {
         $r = ListadoPaginado::soloAgregados($q, "
             COUNT(*) as total,
-            COALESCE(SUM(pb.price * CASE WHEN pb.sale_unit IS NOT NULL AND pb.sale_unit <> 'unidad' THEN pb.stock_weight ELSE pb.amount END), 0) as inventario,
-            SUM(CASE WHEN (CASE WHEN pb.sale_unit IS NOT NULL AND pb.sale_unit <> 'unidad' THEN pb.stock_weight ELSE pb.amount END) <= 0 THEN 1 ELSE 0 END) as agotados,
+            COALESCE(SUM(pb.price * COALESCE(disp.sellable_available, 0)), 0) as inventario,
+            SUM(CASE WHEN pb.id IS NOT NULL AND COALESCE(disp.sellable_available, 0) <= 0 THEN 1 ELSE 0 END) as agotados,
             SUM(CASE WHEN p.image IS NULL OR p.image = '' THEN 1 ELSE 0 END) as sin_imagen
         ");
 
@@ -115,43 +86,55 @@ class ProductosDelPanel
         ];
     }
 
-    /**
-     * Desglose por categoría, agregado en la base.
-     *
-     * La pantalla lo usa para su selector. Estaba resolviéndolo en el navegador
-     * recorriendo el catálogo entero — es decir, pedía las 755 ofertas ADEMÁS
-     * de la página, y con eso la paginación no ahorraba nada. Son unas decenas
-     * de filas: se calculan con un GROUP BY y se traen aparte.
-     *
-     * @return Collection<int, stdClass>
-     */
+    /** @return Collection<int, stdClass> */
     public function porCategoria(): Collection
     {
         return DB::table('products as p')
-            ->leftJoin('products_business as pb', 'pb.products_id', '=', 'p.products_id')
-            ->join('category as c', 'c.category_id', '=', 'p.category_id')
-            ->groupBy('c.category_id', 'c.name')
+            ->leftJoin('business_products as pb', fn ($j) => $j->on('pb.product_id', '=', 'p.id')->where('pb.is_active', true))
+            ->leftJoin('v_inventory_availability as disp', 'disp.business_product_id', '=', 'pb.id')
+            ->join('categories as c', 'c.id', '=', 'p.category_id')
+            ->groupBy('c.id', 'c.name')
             ->orderByDesc(DB::raw('COUNT(*)'))
             ->get([
                 DB::raw('c.name as name'),
                 DB::raw('COUNT(*) as items'),
-                DB::raw('SUM(CASE WHEN pb.amount = 0 THEN 1 ELSE 0 END) as agotados'),
-                DB::raw('COALESCE(SUM(pb.price * pb.amount), 0) as valor'),
+                DB::raw('SUM(CASE WHEN pb.id IS NOT NULL AND COALESCE(disp.sellable_available, 0) = 0 THEN 1 ELSE 0 END) as agotados'),
+                DB::raw('COALESCE(SUM(pb.price * COALESCE(disp.sellable_available, 0)), 0) as valor'),
             ]);
     }
 
-    /** Cuántos productos de tenderos esperan revisión: el contador de la pestaña. */
     public function pendientesDeTenderos(): int
     {
         return DB::table('products')
-            ->where('origen', 'tendero')
-            ->whereNull('revisado_at')
+            ->where('source', 'business')
+            ->whereNull('reviewed_at')
             ->count();
     }
 
-    /** Un producto del catálogo, por su identificador. */
+    // La fila de `products` con los nombres de MySQL: el panel la pinta tal cual.
     public function ficha(int|string $id): ?object
     {
-        return DB::table('products')->where('products_id', $id)->first();
+        return DB::table('products as p')->where('p.id', $id)->first([
+            'p.id as products_id', 'p.name', 'p.barcode', 'p.description', 'p.brand', 'p.category_id',
+            'p.image', 'p.status as state', 'p.created_at', 'p.updated_at', DB::raw(self::ORIGEN.' as origen'),
+            'p.group_id', 'p.variant as variante', 'p.content', 'p.presentation',
+            DB::raw('CAST(p.requires_refrigeration AS integer) as requiere_frio'),
+            'p.owner_business_id as busines_id_propietario',
+            DB::raw('CAST(p.is_in_global_catalog AS integer) as en_catalogo_general'),
+            'p.reviewed_at as revisado_at',
+        ]);
+    }
+
+    // Lo que el panel puede ordenar, con su columna real (el saldo sale de la vista).
+    /** @return array<string, string> */
+    public static function ordenables(): array
+    {
+        return [
+            'name' => 'p.name',
+            'price' => 'pb.price',
+            'amount' => 'disp.sellable_available',
+            'business_name' => 'b.name',
+            'category_name' => 'c.name',
+        ];
     }
 }

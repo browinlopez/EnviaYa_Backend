@@ -5,24 +5,40 @@ declare(strict_types=1);
 namespace App\Models\Product;
 
 use App\Models\Audit\Audit;
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int $id
+ * @property int $product_id
+ * @property-read int $products_id
+ * @property int|null $minutos_preparacion
+ * @property string|null $acompanamientos
+ * @property bool $es_vegetariano
+ */
 class RestaurantProducts extends Audit
 {
-    protected $primaryKey = 'restaurant_product_id';
+    use NombresDeAntes;
+
+    protected $table = 'restaurant_products';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'restaurant_product_id' => ['id', 'int'],
+        'products_id' => ['product_id', 'int'],
+        'minutos_preparacion' => ['preparation_minutes', 'int'],
+        'acompanamientos' => ['side_dishes', null],
+        'es_vegetariano' => ['is_vegetarian', 'boolean'],
+    ];
 
     protected $fillable = [
+        'product_id',
         'products_id',
         'food_type',
         'portion_size',
         'is_vegan',
         'is_gluten_free',
         'allergens',
-
-        /* Lo que le faltaba a un plato. `minutos_preparacion` es lo que hace
-           que la promesa de entrega deje de ser una adivinanza, y
-           `acompanamientos` es lo que HACE que un corrientazo sea un
-           corrientazo. */
         'minutos_preparacion',
         'acompanamientos',
         'es_vegetariano',
@@ -31,13 +47,13 @@ class RestaurantProducts extends Audit
     protected $casts = [
         'is_vegan' => 'boolean',
         'is_gluten_free' => 'boolean',
-        'es_vegetariano' => 'boolean',
-        'minutos_preparacion' => 'integer',
+        'is_vegetarian' => 'boolean',
+        'preparation_minutes' => 'integer',
     ];
 
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class, 'products_id', 'products_id');
+        return $this->belongsTo(Product::class, 'product_id');
     }
 }

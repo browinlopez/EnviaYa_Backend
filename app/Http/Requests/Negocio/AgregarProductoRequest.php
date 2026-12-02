@@ -25,7 +25,7 @@ class AgregarProductoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'products_id' => 'required|integer|exists:products,products_id',
+            'products_id' => 'required|integer|exists:products,id',
             'price' => 'required|numeric|min:0',
             'amount' => 'required|integer|min:0',
             /*

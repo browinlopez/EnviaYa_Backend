@@ -117,7 +117,7 @@ class FavoriteController extends Controller
                 // Ni siquiera se traen de la base si no van a viajar.
                 $ligero ? null : 'business.reviews',
             ]) + ($sinCatalogo ? [] : [
-                'business.products' => fn ($q) => $q->where('products.state', 1),
+                'business.products' => fn ($q) => $q->where('products.status', 1),
             ]))
             ->get();
 

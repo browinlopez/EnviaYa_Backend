@@ -76,7 +76,7 @@ class ImportadorDeCatalogo
         $actualizados = 0;
         $errores = [];
 
-        $categorias = Category::pluck('category_id', 'name')
+        $categorias = Category::pluck('id', 'name')
             ->mapWithKeys(fn ($id, $name) => [$this->normalizar($name) => (int) $id])
             ->all();
 
@@ -98,9 +98,9 @@ class ImportadorDeCatalogo
          * columnas, y con el array vacio no se lee nada: para una tienda
          * el camino queda exactamente como estaba.
          */
-        $tipo = (int) DB::table('business')
-            ->where('busines_id', $carga->busines_id)
-            ->value('type');
+        $tipo = (int) DB::table('businesses')
+            ->where('id', $carga->busines_id)
+            ->value('business_category_id');
 
         $aliasExtra = ProductTypeSchema::aliasDeCarga($tipo);
         $modeloExtra = ProductTypeSchema::model($tipo);
@@ -122,7 +122,10 @@ class ImportadorDeCatalogo
             }
 
             try {
-                $producto = $this->resolverProducto($f, $categorias, $numero, $errores, $porDefecto, (int) $carga->busines_id);
+                // En un punto de guardado: en PostgreSQL un fallo sin él tumba el resto de la carga.
+                $producto = DB::transaction(function () use ($f, $categorias, $numero, &$errores, $porDefecto, $carga) {
+                    return $this->resolverProducto($f, $categorias, $numero, $errores, $porDefecto, (int) $carga->busines_id);
+                });
             } catch (\Throwable $e) {
                 $errores[] = ['fila' => $numero, 'motivo' => $e->getMessage()];
 
@@ -133,17 +136,27 @@ class ImportadorDeCatalogo
                 continue; // el motivo ya quedó en $errores
             }
 
-            $existia = DB::table('products_business')
-                ->where('busines_id', $carga->busines_id)
-                ->where('products_id', $producto->products_id)
-                ->exists();
+            $unidad = DB::table('business_products')
+                ->where('business_id', $carga->busines_id)
+                ->where('product_id', $producto->id)
+                ->where('is_active', true)
+                ->value('sale_unit');
+            $existia = $unidad !== null;
 
-            $this->catalogo->agregarATienda(
-                (int) $carga->busines_id,
-                (int) $producto->products_id,
-                $f['precio'],
-                $f['cantidad'],
-            );
+            // La plantilla cuenta unidades: lo que se vende al peso no se pisa con su columna de cantidad.
+            try {
+                DB::transaction(fn () => $this->catalogo->agregarATienda(
+                    (int) $carga->busines_id,
+                    (int) $producto->id,
+                    $f['precio'],
+                    $existia && $unidad !== 'unit' ? null : $f['cantidad'],
+                ));
+            } catch (\Throwable $e) {
+                // Un producto privado de otra tienda o una cantidad que la V3 rechaza: la fila sola cae.
+                $errores[] = ['fila' => $numero, 'motivo' => 'Ese producto no se pudo poner en tu tienda.'];
+
+                continue;
+            }
 
             /*
              * LO DEL TIPO VA DESPUES, Y SU FALLO NO TUMBA LA FILA.
@@ -177,17 +190,15 @@ class ImportadorDeCatalogo
                 $delTipo = array_diff_key($extra, $comunes);
 
                 if ($comunes !== []) {
-                    DB::table('products')
-                        ->where('products_id', (int) $producto->products_id)
-                        ->update($comunes);
+                    $producto->fill($comunes)->save();
                 }
 
                 if ($modeloExtra && $delTipo !== []) {
                     try {
-                        $modeloExtra::updateOrCreate(
-                            ['products_id' => (int) $producto->products_id],
+                        DB::transaction(fn () => $modeloExtra::updateOrCreate(
+                            ['product_id' => (int) $producto->id],
                             $delTipo,
-                        );
+                        ));
                     } catch (\Throwable $e) {
                         $errores[] = [
                             'fila' => $numero,

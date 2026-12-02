@@ -57,6 +57,49 @@ class UnidadDeVenta
         return $unidad === self::GRAMO ? 5000.0 : 100.0;
     }
 
+    // En la V3 la libra vive en gramos: la marca `lb` es lo que deja a la API seguir diciendo «libra».
+    public const GRAMOS_POR_LIBRA = 500;
+
+    private const EN_LA_V3 = [
+        self::UNIDAD => 'unit',
+        self::KILO => 'kg',
+        self::GRAMO => 'g',
+        self::LITRO => 'l',
+        self::LIBRA => 'g',
+    ];
+
+    /** @return array{sale_unit: string, display_unit: string|null} */
+    public static function aLaV3(?string $unidad): array
+    {
+        $unidad = self::valida($unidad) ? $unidad : self::UNIDAD;
+
+        return [
+            'sale_unit' => self::EN_LA_V3[$unidad],
+            'display_unit' => $unidad === self::LIBRA ? 'lb' : null,
+        ];
+    }
+
+    public static function deLaV3(?string $saleUnit, ?string $displayUnit): string
+    {
+        if ($displayUnit === 'lb') {
+            return self::LIBRA;
+        }
+
+        // `ml` no lo escribe nadie todavía; si llega, se nombra como el litro para no romper la app.
+        return match ($saleUnit) {
+            'kg' => self::KILO,
+            'g' => self::GRAMO,
+            'l', 'ml' => self::LITRO,
+            default => self::UNIDAD,
+        };
+    }
+
+    // Cuántas unidades de la V3 hay en una de las que ve la app: 500 g por libra, 1 en el resto.
+    public static function factor(?string $displayUnit): int
+    {
+        return $displayUnit === 'lb' ? self::GRAMOS_POR_LIBRA : 1;
+    }
+
     public static function esPeso(?string $unidad): bool
     {
         return in_array($unidad, self::AL_PESO, true);

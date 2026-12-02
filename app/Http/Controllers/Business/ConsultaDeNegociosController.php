@@ -109,7 +109,7 @@ class ConsultaDeNegociosController extends Controller
         }
 
         if (! $sinCatalogo) {
-            $relaciones['products'] = fn ($q) => $q->where('products.state', 1);
+            $relaciones['products'] = fn ($q) => $q->where('products.status', 1);
         }
 
         $businesses = Business::with($relaciones)
@@ -282,7 +282,7 @@ class ConsultaDeNegociosController extends Controller
         if (! $sinCatalogo) {
             $relaciones = array_merge($relaciones, [
                 'products.category', 'products.group',
-                'products' => fn ($q) => $q->where('products.state', 1),
+                'products' => fn ($q) => $q->where('products.status', 1),
             ]);
         }
 
@@ -395,7 +395,7 @@ class ConsultaDeNegociosController extends Controller
                 'products.category',
                 'products.group',
                 $relacionDelOficio ? 'products.'.$relacionDelOficio : null,
-                'products' => fn ($q) => $q->where('products.state', 1),
+                'products' => fn ($q) => $q->where('products.status', 1),
             ]));
         } else {
             $business->setRelation('products', new EloquentCollection);

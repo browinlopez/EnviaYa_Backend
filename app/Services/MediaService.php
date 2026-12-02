@@ -145,10 +145,10 @@ class MediaService
 
         return match ($entidad) {
             'negocios' => DB::table('business')->where('busines_id', $id)->value('name'),
-            'productos' => DB::table('products')->where('products_id', $id)->value('name'),
+            'productos' => DB::table('products')->where('id', $id)->value('name'),
             'usuarios' => DB::table('user')->where('user_id', $id)->value('name'),
             'conjuntos' => DB::table('residential_complexes')->where('complex_id', $id)->value('name'),
-            'categorias' => DB::table('category_business')->where('id', $id)->value('name'),
+            'categorias' => DB::table('business_categories')->where('id', $id)->value('name'),
             // El banner no tiene columna `name`: su rótulo es el título.
             'banners' => DB::table('banners')->where('id', $id)->value('title'),
         };
@@ -394,8 +394,8 @@ class MediaService
 
         match ($entidad) {
             'negocios' => DB::table('business')->where('busines_id', $codigo)->update(['logo' => $url]),
-            'productos' => DB::table('products')->where('products_id', $codigo)->update(['image' => $url]),
-            'categorias' => DB::table('category_business')->where('id', $codigo)->update(['image' => $url]),
+            'productos' => DB::table('products')->where('id', $codigo)->update(['image' => $url]),
+            'categorias' => DB::table('business_categories')->where('id', $codigo)->update(['image' => $url]),
             // La fachada del conjunto. Es lo que responde de un vistazo «¿estoy
             // en el conjunto correcto?» en un panel donde el celador de un
             // edificio y el de otro ven la misma pantalla azul.

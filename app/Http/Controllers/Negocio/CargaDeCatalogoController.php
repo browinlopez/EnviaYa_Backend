@@ -50,8 +50,8 @@ class CargaDeCatalogoController extends Controller
     {
         $businessId = (int) $request->attributes->get('busines_id');
 
-        $carga = CatalogUpload::where('catalog_upload_id', $id)
-            ->where('busines_id', $businessId)
+        $carga = CatalogUpload::whereKey($id)
+            ->where('business_id', $businessId)
             ->first();
 
         if (! $carga) {
@@ -66,8 +66,8 @@ class CargaDeCatalogoController extends Controller
     {
         $businessId = (int) $request->attributes->get('busines_id');
 
-        $cargas = CatalogUpload::where('busines_id', $businessId)
-            ->orderByDesc('catalog_upload_id')
+        $cargas = CatalogUpload::where('business_id', $businessId)
+            ->orderByDesc('id')
             ->limit(20)
             ->get()
             ->map(fn ($c) => $this->comoFicha($c, false));

@@ -36,7 +36,7 @@ final class CategoriaDelNegocio
         }
 
         if (! array_key_exists($id, self::$nombres)) {
-            self::$nombres[$id] = DB::table('category')->where('category_id', $id)->value('name');
+            self::$nombres[$id] = DB::table('categories')->where('id', $id)->value('name');
         }
 
         $nombre = self::$nombres[$id];

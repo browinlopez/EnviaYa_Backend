@@ -16,7 +16,7 @@ final class PendienteEnV3
     public const CREDITO = 'credito';
 
     /** @var list<string> los que ya pasaron: su módulo los añade aquí al pasar a la V3 */
-    private static array $listos = [];
+    private static array $listos = [self::CATALOGO];
 
     // Mientras falte, quien llama responde vacío en vez de consultar una tabla que la V3 no tiene.
     public static function listo(string $modulo): bool

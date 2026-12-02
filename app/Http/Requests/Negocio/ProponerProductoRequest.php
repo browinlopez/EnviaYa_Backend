@@ -31,7 +31,7 @@ class ProponerProductoRequest extends FormRequest
             'barcode' => 'nullable|string|max:20',
             'brand' => 'nullable|string|max:120',
             'description' => 'nullable|string',
-            'category_id' => 'required|integer|exists:category,category_id',
+            'category_id' => 'required|integer|exists:categories,id',
             'image' => 'nullable|string|max:2048',
         ];
     }

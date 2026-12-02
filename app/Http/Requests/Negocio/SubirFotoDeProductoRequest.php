@@ -29,8 +29,9 @@ class SubirFotoDeProductoRequest extends FormRequest
         $id = (int) $this->route('id');
         $businessId = (int) $this->attributes->get('busines_id');
 
-        $propio = ProductBusiness::where('products_id', $id)
-            ->where('busines_id', $businessId)
+        $propio = ProductBusiness::where('product_id', $id)
+            ->where('business_id', $businessId)
+            ->where('is_active', true)
             ->exists();
 
         if (! $propio) {
@@ -39,8 +40,9 @@ class SubirFotoDeProductoRequest extends FormRequest
             return false;
         }
 
-        $otras = ProductBusiness::where('products_id', $id)
-            ->where('busines_id', '!=', $businessId)
+        $otras = ProductBusiness::where('product_id', $id)
+            ->where('business_id', '!=', $businessId)
+            ->where('is_active', true)
             ->count();
 
         if ($otras > 0) {
