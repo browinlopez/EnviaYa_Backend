@@ -9,6 +9,7 @@ use App\Models\Business;
 use App\Models\Buyer\Buyer;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Domiciliary;
+use App\Models\Operacion\CashMovement;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\User\UserAddress;
@@ -329,7 +330,9 @@ class OrdersSales extends Audit
     // Lo que el domiciliario quedó debiendo: el recaudo en efectivo de esta venta (`cash_movements`).
     public function getCashDueAttribute(): float|string|null
     {
-        $recaudo = DB::table('cash_movements')->where('sale_id', $this->id)->where('type', 'collection')->value('amount');
+        $recaudo = $this->relationLoaded('recaudo')
+            ? $this->recaudo?->amount
+            : DB::table('cash_movements')->where('sale_id', $this->id)->where('type', 'collection')->value('amount');
 
         return $recaudo === null ? null : number_format((float) $recaudo, 2, '.', '');
     }
@@ -487,6 +490,12 @@ class OrdersSales extends Audit
         return $this->hasOne(Payment::class, 'sale_id')->where('status', 'succeeded');
     }
 
+    /** @return HasOne<CashMovement, $this> */
+    public function recaudo(): HasOne
+    {
+        return $this->hasOne(CashMovement::class, 'sale_id')->where('type', CashMovement::RECAUDO);
+    }
+
     /** @return HasMany<PaymentIntent, $this> */
     public function paymentIntents(): HasMany
     {
@@ -515,8 +524,17 @@ class OrdersSales extends Audit
     /** @return HasOneThrough<Domiciliary, AsignacionDeEntrega, $this> */
     public function domiciliary(): HasOneThrough
     {
+        // Devuelto a la tienda, el pedido queda sin domiciliario hasta que otro lo tome (ADR-007 §1).
         return $this->hasOneThrough(Domiciliary::class, AsignacionDeEntrega::class, 'sale_id', 'id', 'id', 'courier_id')
+            ->where(fn ($q) => $q->whereNull('delivery_assignments.end_reason')
+                ->orWhere('delivery_assignments.end_reason', '<>', AsignacionDeEntrega::DEVUELTO))
             ->orderByDesc('delivery_assignments.id');
+    }
+
+    /** @param Builder<OrdersSales> $query */
+    public function scopeQueLleva(Builder $query, int $domiciliarioId): Builder
+    {
+        return $query->whereHas('asignaciones', fn ($q) => $q->noDevuelta()->where('courier_id', $domiciliarioId));
     }
 
     /** @return HasMany<OrdersSalesDetail, $this> */

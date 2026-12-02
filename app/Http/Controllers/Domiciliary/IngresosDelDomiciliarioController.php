@@ -9,9 +9,9 @@ use App\Http\Requests\Domiciliary\IngresosDelDomiciliarioRequest;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Services\AccesoAlConjunto;
+use App\Support\PendienteEnV3;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class IngresosDelDomiciliarioController extends Controller
 {
@@ -49,16 +49,14 @@ class IngresosDelDomiciliarioController extends Controller
          * misma en MySQL y en la base de pruebas.
          */
         $porDia = function (Carbon $desde, Carbon $hasta) use ($domiciliary_id) {
-            $filas = DB::table('orderssales')
-                ->where('domiciliary_id', $domiciliary_id)
-                ->where('state', OrdersSales::ENTREGADO)
-                ->whereBetween('delivery_date', [$desde, $hasta])
-                ->get(['delivery_date']);
+            $filas = OrdersSales::queLleva((int) $domiciliary_id)->enEstado(OrdersSales::ENTREGADO)->toBase()
+                ->whereBetween('f.fulfilled_at', [$desde, $hasta])
+                ->select('f.fulfilled_at')->pluck('fulfilled_at');
 
             $dias = [];
-            foreach ($filas as $f) {
+            foreach ($filas as $entregado) {
                 // DAYOFWEEK de MySQL: 1 = domingo … 7 = sábado.
-                $dia = Carbon::parse($f->delivery_date)->dayOfWeek + 1;
+                $dia = Carbon::parse($entregado)->dayOfWeek + 1;
                 $dias[$dia] = ($dias[$dia] ?? 0) + 1;
             }
 
@@ -100,9 +98,8 @@ class IngresosDelDomiciliarioController extends Controller
         /* =========================
        TOTAL HISTÓRICO
     ========================== */
-        $totalEntregas = DB::table('orderssales')
-            ->where('domiciliary_id', $domiciliary_id)
-            ->where('state', OrdersSales::ENTREGADO)
+        $totalEntregas = OrdersSales::queLleva((int) $domiciliary_id)
+            ->enEstado(OrdersSales::ENTREGADO)
             ->count();
 
         /*
@@ -137,6 +134,11 @@ class IngresosDelDomiciliarioController extends Controller
 
         if (! $domiciliario) {
             return response()->json(['message' => 'Esta cuenta no es de un domiciliario.'], 403);
+        }
+
+        // El código de la portería lee las tablas de conjuntos: llega con el módulo 3.7.
+        if (! PendienteEnV3::listo(PendienteEnV3::CONJUNTOS)) {
+            return response()->json(['message' => 'El código para la portería no está disponible por el momento.'], 422);
         }
 
         return response()->json(

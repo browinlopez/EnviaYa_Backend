@@ -252,7 +252,7 @@ class MediaService
             return DB::table('media_files')->insertGetId([
                 'entity_type' => $entidad,
                 'entity_id' => $codigo,
-                'tipo' => $tipo,
+                'type' => $tipo,
                 'object_key' => $key,
                 'original_name' => $archivo->getClientOriginalName(),
                 'mime_type' => $archivo->getMimeType(),
@@ -280,7 +280,7 @@ class MediaService
             'original_name' => $archivo->getClientOriginalName(),
             'mime_type' => $archivo->getMimeType(),
             'size_bytes' => $archivo->getSize(),
-            'tipo' => $tipo,
+            'type' => $tipo,
             'is_primary' => $esPrincipal,
         ]);
     }
@@ -329,7 +329,7 @@ class MediaService
         $id = DB::table('media_files')->insertGetId([
             'entity_type' => $entidad,
             'entity_id' => $codigo,
-            'tipo' => $tipo,
+            'type' => $tipo,
             'object_key' => $key,
             'original_name' => $nombreArchivo,
             'mime_type' => $mime,
@@ -347,7 +347,7 @@ class MediaService
             'original_name' => $nombreArchivo,
             'mime_type' => $mime,
             'size_bytes' => strlen($contenido),
-            'tipo' => $tipo,
+            'type' => $tipo,
             'is_primary' => false,
         ]);
     }
@@ -393,7 +393,7 @@ class MediaService
         $url = $key ? $this->url($key) : null;
 
         match ($entidad) {
-            'negocios' => DB::table('business')->where('busines_id', $codigo)->update(['logo' => $url]),
+            'negocios' => DB::table('businesses')->where('id', $codigo)->update(['logo' => $url]),
             'productos' => DB::table('products')->where('id', $codigo)->update(['image' => $url]),
             'categorias' => DB::table('business_categories')->where('id', $codigo)->update(['image' => $url]),
             // La fachada del conjunto. Es lo que responde de un vistazo «¿estoy
@@ -431,7 +431,7 @@ class MediaService
             $siguiente = DB::table('media_files')
                 ->where('entity_type', $entidad)
                 ->where('entity_id', $codigo)
-                ->where('tipo', 'logo')
+                ->where('type', 'logo')
                 ->orderByDesc('id')
                 ->first();
 
@@ -493,7 +493,7 @@ class MediaService
             'name' => $f->original_name ?: basename($f->object_key),
             'size' => (int) ($f->size_bytes ?? 0),
             'mime' => $f->mime_type,
-            'tipo' => $f->tipo,
+            'tipo' => $f->type,
             'is_primary' => (bool) $f->is_primary,
         ];
     }

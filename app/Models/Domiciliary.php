@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Models\Audit\Audit;
 use App\Models\Business\VinculoDelDomiciliario;
 use App\Models\Concerns\NombresDeAntes;
+use App\Models\Order\AsignacionDeEntrega;
 use App\Models\Order\OrderGeolocation;
 use App\Models\Order\OrdersSales;
 use App\Models\Reviews\DomiciliaryReview;
@@ -68,7 +69,7 @@ class Domiciliary extends Audit
     /** @return HasMany<DomiciliaryReview, $this> */
     public function reviews(): HasMany
     {
-        return $this->hasMany(DomiciliaryReview::class, 'domiciliary_id', 'domiciliary_id');
+        return $this->hasMany(DomiciliaryReview::class, 'courier_id');
     }
 
     /**
@@ -88,19 +89,16 @@ class Domiciliary extends Audit
      */
     public function geolocation(): HasMany
     {
-        return $this->hasMany(OrderGeolocation::class, 'domiciliary_id', 'domiciliary_id');
+        return $this->hasMany(OrderGeolocation::class, 'courier_id');
     }
 
-    /**
-     * Pedidos asignados a este domiciliario. Se usa sobre todo para contar
-     * los que tiene en curso (estado 3) y así aplicar el tope de entregas
-     * simultáneas antes de asignarle uno nuevo.
-     *
-     * @return HasMany<OrdersSales, $this>
-     */
-    public function orders(): HasMany
+    /** @return BelongsToMany<OrdersSales, $this> */
+    public function orders(): BelongsToMany
     {
-        return $this->hasMany(OrdersSales::class, 'domiciliary_id', 'domiciliary_id');
+        // Los que devolvió a la tienda ya no son suyos: los lleva quien los tomó después (ADR-007 §1).
+        return $this->belongsToMany(OrdersSales::class, 'delivery_assignments', 'courier_id', 'sale_id')
+            ->where(fn ($q) => $q->whereNull('delivery_assignments.end_reason')
+                ->orWhere('delivery_assignments.end_reason', '<>', AsignacionDeEntrega::DEVUELTO));
     }
 
     /** @return BelongsToMany<Business, $this, VinculoDelDomiciliario> */

@@ -76,11 +76,11 @@ class ContratoDelDomiciliarioController extends Controller
      */
     private function suyo(Request $request): ?object
     {
-        return DB::table('domiciliary as d')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+        return DB::table('couriers as d')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->where('d.user_id', $request->user()->user_id)
             ->first([
-                'd.domiciliary_id', 'd.user_id', 'd.document',
+                'd.id as domiciliary_id', 'd.user_id', 'd.document',
                 'd.contract_signed_at', 'd.contract_city', 'd.contract_media_id',
                 'u.name',
             ]);
@@ -166,8 +166,8 @@ class ContratoDelDomiciliarioController extends Controller
         }
 
         if ($documentoNuevo) {
-            DB::table('domiciliary')
-                ->where('domiciliary_id', $d->domiciliary_id)
+            DB::table('couriers')
+                ->where('id', $d->domiciliary_id)
                 ->update(['document' => $documentoNuevo]);
         }
 

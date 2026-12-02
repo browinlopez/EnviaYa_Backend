@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Events\OrderStatusUpdated;
 use App\Models\Order\OrdersSales;
 use App\Services\Ventas\CicloDeLaVenta;
-use App\Support\PendienteEnV3;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -71,11 +70,6 @@ class NovedadesDeEntrega
     {
         $this->validarMotivo($motivo, self::MOTIVOS_PARA_SOLTAR, $nota);
 
-        // La V3 no deja volver una entrega despachada a «lista»: soltar se decide en logística (3.6).
-        if (! PendienteEnV3::listo(PendienteEnV3::LOGISTICA)) {
-            throw new RuntimeException('Por ahora no se puede soltar un pedido en camino. Llama al negocio.');
-        }
-
         $hecho = DB::transaction(function () use ($pedido, $domiciliarioId, $userId, $motivo, $nota) {
             $fresco = OrdersSales::whereKey($pedido->id)->lockForUpdate()->first();
 
@@ -85,19 +79,15 @@ class NovedadesDeEntrega
             if ((int) $fresco->state !== OrdersSales::EN_CAMINO) {
                 throw new RuntimeException('Ese pedido ya no está en camino.');
             }
+            // ADR-007 §1 solo devuelve lo despachado: en la puerta, lo que no se entrega es una novedad.
+            if ($fresco->llego_at !== null) {
+                throw new RuntimeException('Ya llegaste con este pedido: si no lo puedes entregar, reporta una novedad.');
+            }
 
-            $fresco->state = OrdersSales::PREPARANDO;
-            $fresco->domiciliary_id = null;
-            $fresco->dispatched_at = null;
-            // El PIN era para ESTE viaje: el siguiente domiciliario recibe otro.
-            $fresco->pin_entrega = null;
-            $fresco->pin_intentos = 0;
-            $fresco->llego_at = null;
-            $fresco->save();
+            $texto = 'Soltado: '.self::MOTIVOS_PARA_SOLTAR[$motivo].($nota ? " — {$nota}" : '');
+            app(CicloDeLaVenta::class)->devolverALaTienda($fresco, $userId, $texto);
 
-            $this->historial($fresco, OrdersSales::PREPARANDO, 'Soltado: '.self::MOTIVOS_PARA_SOLTAR[$motivo].($nota ? " — {$nota}" : ''), $userId);
-
-            return $fresco;
+            return $fresco->refresh();
         });
 
         $hecho->loadMissing('business.owners');
@@ -226,19 +216,6 @@ class NovedadesDeEntrega
         if (in_array($motivo, self::CON_NOTA, true) && trim((string) $nota) === '') {
             throw new RuntimeException('Cuéntanos qué pasó.');
         }
-    }
-
-    private function historial(OrdersSales $pedido, int $estado, string $motivo, int $userId): void
-    {
-        DB::table('status_history')->insert([
-            'order_id' => $pedido->orderSales_id,
-            'status_history' => $estado,
-            'motivo' => mb_substr($motivo, 0, 250),
-            'state' => 1,
-            'created_by' => $userId,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
     }
 
     private function anunciar(OrdersSales $pedido): void

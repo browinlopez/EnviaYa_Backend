@@ -44,9 +44,9 @@ class PapelesDelDomiciliario
 
         $faltan = $d->contract_signed_at === null ? ['acuerdo'] : [];
 
-        $vigentes = DomiciliaryDocument::where('domiciliary_id', $d->domiciliary_id)
-            ->where('state', 1)
-            ->whereIn('type', self::REQUERIDOS)
+        $vigentes = DomiciliaryDocument::where('courier_id', $d->id)
+            ->where('status', 1)
+            ->whereIn('type', DomiciliaryDocument::enV3(self::REQUERIDOS))
             ->get()
             ->filter(fn ($doc) => in_array($doc->situacion(), ['vigente', 'por_vencer', 'sin_vencimiento'], true))
             ->pluck('type')

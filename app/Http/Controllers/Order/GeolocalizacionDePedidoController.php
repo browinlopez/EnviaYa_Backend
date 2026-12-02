@@ -21,6 +21,11 @@ class GeolocalizacionDePedidoController extends Controller
         // Validar los datos recibidos
         $data = $request->validated();
 
+        // `status` no admite nulo en la V3: sin estado queda el de la base (1).
+        if (($data['state'] ?? null) === null) {
+            unset($data['state']);
+        }
+
         // Crear registro en la base de datos
         $geo = OrderGeolocation::create($data);
 

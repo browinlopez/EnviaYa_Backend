@@ -465,7 +465,7 @@ class OrderController extends Controller
                 ], 422);
             }
 
-            $ciclo->entregar($order, $autor, $pagaCon);
+            $ciclo->entregar($order, $autor, $pagaCon, $esElDomiciliario ? 'pin_verified' : 'manual');
             Avisos::para($order->buyer->user_id, 'pedido_entregado', "Tu pedido de {$order->business->name} fue entregado. ¿Nos cuentas qué tal?", ['order_id' => $order->id]);
 
             return $order;

@@ -24,7 +24,7 @@ class UltimosPedidosRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'domiciliary_id' => 'required|exists:domiciliary,domiciliary_id',
+            'domiciliary_id' => 'required|exists:couriers,id',
         ];
     }
 }

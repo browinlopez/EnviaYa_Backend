@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Order\OrdersSales;
+use App\Services\Logistica\PruebasDeEntrega;
 use App\Support\ExtensionSegura;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -101,16 +102,18 @@ class EvidenciaDeEntrega
         $id = DB::table('media_files')->insertGetId([
             'entity_type' => 'order',
             'entity_id' => $pedido->orderSales_id,
-            'tipo' => 'entrega',
+            'type' => PruebasDeEntrega::FOTO,
             'object_key' => $ruta,
             'original_name' => $archivo->getClientOriginalName(),
             'mime_type' => $archivo->getMimeType(),
             'size_bytes' => $archivo->getSize(),
-            'is_primary' => 1,
+            'is_primary' => true,
             'uploaded_by' => $subidaPor,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        app(PruebasDeEntrega::class)->fotoDespuesDeEntregar((int) $pedido->id, (int) $id, $subidaPor);
 
         return ['id' => (int) $id, 'url' => $this->url($ruta), 'key' => $ruta];
     }
@@ -129,7 +132,7 @@ class EvidenciaDeEntrega
         $fila = DB::table('media_files')
             ->where('entity_type', 'order')
             ->where('entity_id', $orderId)
-            ->where('tipo', 'entrega')
+            ->where('type', PruebasDeEntrega::FOTO)
             ->orderByDesc('id')
             ->first(['object_key', 'created_at']);
 

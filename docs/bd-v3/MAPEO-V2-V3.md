@@ -41,8 +41,13 @@ sus pruebas.
 | Compras | `orderspurchase`, `orderspursh_detail` | `purchase_orders`, `purchase_order_items` | ASSUMPTION |
 | Pagos | `payments`, `payment_intents`, `payment_transactions`, `payment_events` | `payments` + `payment_intents` / `payment_transactions` / `payment_events` / `payment_refunds` | VERIFIED |
 | Pagos | `store_credits`, `store_credit_movements` (fiado) | `store_credits` + `store_credit_movements` + `v_store_credit_balances` | VERIFIED |
-| Logística | `order_geolocation` | `courier_location_history` | ASSUMPTION |
-| Logística | `novedades_de_entrega` | `delivery_issues` | ASSUMPTION |
+| Logística | `orderssales.domiciliary_id` (+ `status_history` al soltar) | `delivery_assignments` + `delivery_events` + `delivery_proofs` | VERIFIED |
+| Logística | `order_geolocation` | `courier_location_history` + `v_courier_current_locations` | VERIFIED |
+| Logística | `novedades_de_entrega` | `delivery_issues` | VERIFIED |
+| Logística | `domiciliary_documents` | `courier_documents` | VERIFIED |
+| Logística | `domiciliary_reviews`, `user_reviews` | `courier_reviews`, `user_reviews` | VERIFIED |
+| Logística | `cash_movements`, `cash_deposits` | iguales + `v_courier_cash_balances` | VERIFIED |
+| Logística | `safety_incidents` (SOS) | `safety_incidents` | VERIFIED |
 | Finanzas | `gastos_del_negocio`, `gastos_*` | `business_expenses`, `monthly_expenses` | ASSUMPTION |
 | Soporte | `pqrs`, `pqrs_notes` | `support_requests`, `support_request_notes` | ASSUMPTION |
 
@@ -189,6 +194,33 @@ hechos de ADR-006 que salieron al implementarlo quedaron aprobados por el dueño
 | lo usado del cupo (suma en PHP) | `v_store_credit_balances` (`balance`, `available`) | el cupo lo cuida `guard_store_credit_movement` |
 | `payment_methods.methods_id`, `state` | `id`, `status` (+ `code`) | `code` no se publica |
 | `payment_method_forms(methods_id, forms_id)` | `payment_method_forms(payment_method_id, payment_form_id)` | las diez parejas de producción en la semilla; el `pivot` sigue diciendo `methods_id`, `forms_id` |
+
+## Logística, columna a columna (VERIFIED, módulo 3.6)
+
+Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Logistica`. `OrderGeolocation`,
+`DomiciliaryDocument`, `DomiciliaryReview`, `UserReview`, `CashMovement`, `CashDeposit` y `SafetyIncident`
+publican los nombres de MySQL (`NombresDeAntes` y accesores). Los hechos de ADR-007 que salieron al
+implementarlo están **pendientes del OK del dueño**.
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `orderssales.domiciliary_id` | `delivery_assignments.courier_id` | una fila por viaje; el domiciliario del pedido es la última asignación que no se devolvió a la tienda |
+| soltar: `state` 3 → 2, `domiciliary_id = NULL`, fila en `status_history` | asignación con `ended_at` y `end_reason = returned_to_store`, evento `returned_to_store` con el motivo en `notes`, entrega `dispatched` → `ready` | MR-20261202_013; solo antes de «Llegué» |
+| — (despachar, tomar, llegar, entregar, fallar) | `delivery_events`: `assigned`, `accepted` (si lo toma él mismo), `picked_up`, `arrived`, `delivered`, `failed`, `cancelled` | inmutables |
+| evidencia en `media_files` (`entity_type = order`, `tipo = entrega`) | igual con `type = entrega` + `delivery_proofs` (`photo`) | al entregar: `pin_verified` (o `manual`) y una `photo` por foto; la foto que llega después se cuelga del mismo evento |
+| `orderssales.route_polyline`, `route_traced_at` | `sale_fulfillments.route_polyline`, `route_traced_at` | se traza al despachar; una entrega cerrada ya no se edita |
+| `order_geolocation.geolocation_id`, `domiciliary_id`, `orderSales_id`, `state` | `courier_location_history.id`, `courier_id`, `sale_id`, `status` | alias de lectura y escritura; lat/lng con 6 decimales |
+| última posición (consulta por moto) | `v_courier_current_locations` | la torre filtra por la ventana de 12 horas |
+| — | borrado de lo que pasa de 90 días | `ubicaciones:podar`, diario a las 4:00 (ADR-007 §2); el runtime ya tenía `DELETE` sobre la tabla |
+| `domiciliary_documents.domiciliary_id`, `issued_at`, `expires_at`, `state` | `courier_documents.courier_id`, `issued_date`, `expiration_date`, `status` | alias |
+| `domiciliary_documents.type` (`cedula`, `licencia`, `soat`, `tecnomecanica`, `arl`, `eps`, `examen_medico`, `otro`) | `type` (`identity_document`, `license`, `soat`, `vehicle_inspection`, `arl`, `eps`, `medical_exam`, `other`) | la API sigue en español |
+| `domiciliary_reviews.reviews_id`, `domiciliary_id`, `state` | `courier_reviews.id`, `courier_id`, `status` | sin venta: `has_review` sigue en 0 |
+| `user_reviews.reviews_id`, `domiciliary_id`, `state`, timestamps | `user_reviews.id`, `courier_id`, `status`, sin fechas | |
+| `cash_movements.domiciliary_id`, `order_id`, `type` (`recaudo`, `consignacion`, `ajuste`) | `courier_id`, `sale_id` (+ `payment_id`), `type` (`collection`, `deposit`, `adjustment`) | el recaudo nace con el pago; la consignación solo después de confirmar el depósito (trigger) |
+| saldo = suma en PHP | `v_courier_cash_balances.balance` | |
+| `cash_deposits.domiciliary_id`, `busines_id`, `canal` (`consignacion`, `mostrador`), `state` (`pendiente`, `confirmada`, `rechazada`) | `courier_id`, `business_id`, `channel` (`bank_deposit`, `store_counter`), `status` (`pending`, `confirmed`, `rejected`) | la API sigue en español; `idempotency_key` es UUID |
+| `business_domiciliary.state = 0` (quitar) | `business_couriers.status = 0` | no se borra: las asignaciones lo referencian |
+| `safety_incidents.domiciliary_id`, `order_id`, `state`, `type`, `severity` (`leve`, `moderado`, `grave`) | `courier_id`, `sale_id`, `status`, `type` en inglés, `severity` (`minor`, `moderate`, `severe`) | la API sigue en español |
 
 ## Nuevo en la V3, sin equivalente hoy
 
