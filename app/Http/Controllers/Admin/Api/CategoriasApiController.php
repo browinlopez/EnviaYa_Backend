@@ -210,6 +210,14 @@ class CategoriasApiController extends Controller
                 ], 422);
             }
 
+            // La oferta de cada tienda puede reclasificar el producto, y sin FK quedaría huérfana.
+            $enOfertas = DB::table('products_business')->where('category_id', $datos['id'])->count();
+            if ($enOfertas) {
+                return response()->json([
+                    'message' => "No se puede eliminar: {$enOfertas} oferta(s) de tiendas usan esta categoría.",
+                ], 422);
+            }
+
             $n = DB::table('category')->where('category_id', $datos['id'])->delete();
             abort_if(! $n, 404, 'La categoría no existe.');
         }
