@@ -9,7 +9,9 @@ use Laravel\Sanctum\Sanctum;
 use Tests\V3\Conjuntos\Conjunto;
 
 it('el administrador corrige la ficha del conjunto con los nombres de antes y sube su foto', function () {
-    config(['filesystems.disks.r2.key' => 'clave-de-prueba']);
+    // Sin depender del .env: en la CI no hay R2 configurado.
+    config(['filesystems.disks.r2.key' => 'clave', 'filesystems.disks.r2.secret' => 'secreto',
+        'filesystems.disks.r2.endpoint' => 'https://r2.test']);
     Storage::fake('r2');
     Storage::disk('r2')->buildTemporaryUrlsUsing(fn (string $ruta) => 'https://r2.test/'.$ruta);
     $c = Conjunto::armar();
