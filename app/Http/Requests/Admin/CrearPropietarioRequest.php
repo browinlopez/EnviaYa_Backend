@@ -25,7 +25,7 @@ class CrearPropietarioRequest extends FormRequest
     {
         return [
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:user,email',
+            'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:6',
             'phone' => 'nullable|string|max:20',
             'address' => 'nullable|string|max:255',
@@ -38,7 +38,7 @@ class CrearPropietarioRequest extends FormRequest
             'notes' => 'nullable|string',
             'state' => 'sometimes|boolean',
             'business_ids' => 'sometimes|array',
-            'business_ids.*' => 'integer|exists:business,busines_id',
+            'business_ids.*' => 'integer|exists:businesses,id',
         ];
     }
 }

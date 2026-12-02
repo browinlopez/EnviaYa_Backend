@@ -232,13 +232,6 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
         $this->rolesV3 = null;
     }
 
-    // Relaciones
-    /** @return BelongsTo<Rol, $this> */
-    public function rolRelation(): BelongsTo
-    {
-        return $this->belongsTo(Rol::class, 'rol', 'rol_id');
-    }
-
     /**
      * El área del panel a la que pertenece, si es personal de la empresa.
      *
@@ -325,24 +318,19 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
     /** @return BelongsToMany<Business, $this> */
     public function favoriteBusinesses(): BelongsToMany
     {
-        return $this->belongsToMany(Business::class, 'business_user_favorites', 'user_id', 'busines_id');
+        return $this->belongsToMany(Business::class, 'business_user_favorites', 'user_id', 'business_id');
     }
 
     /** @return BelongsToMany<Business, $this> */
     public function affiliatedBusinesses(): BelongsToMany
     {
-        return $this->belongsToMany(
-            Business::class,
-            'business_user_affiliations',
-            'user_id',
-            'busines_id'
-        );
+        return $this->belongsToMany(Business::class, 'business_customers', 'user_id', 'business_id');
     }
 
-    public function getTypeAttribute()
+    // La tabla `rol` no existe en la V3: el nombre sale del `rol` calculado (ADR-002).
+    public function getTypeAttribute(): ?string
     {
-        return $this->rolRelation?->name;
-        // Devuelve: "Buyer", "Owner", "Domiciliary", etc.
+        return RolesDelUsuario::nombreDelRol($this->rol);
     }
 
     /**

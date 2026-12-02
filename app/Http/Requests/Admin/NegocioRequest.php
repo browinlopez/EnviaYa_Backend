@@ -59,7 +59,7 @@ class NegocioRequest extends FormRequest
             // Es el ID de una categoría de negocio: si se aceptara cualquier
             // valor, la tienda quedaría fuera de todos los carruseles y sus
             // productos no podrían clasificarse en ninguna categoría.
-            'type' => 'sometimes|nullable|integer|exists:category_business,id',
+            'type' => 'sometimes|nullable|integer|exists:business_categories,id',
             'state' => 'sometimes|boolean',
             // El municipio acota la búsqueda de direcciones: sin él, "calle 18
             // carrera 37b" aparece en cualquier ciudad del país.

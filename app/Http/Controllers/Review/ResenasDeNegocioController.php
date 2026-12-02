@@ -28,8 +28,8 @@ class ResenasDeNegocioController extends Controller
          * notas distintas en la misma pantalla.
          */
         $reviews = BusinessReview::with('business.municipality', 'buyer.user')
-            ->where('busines_id', $request->business_id)
-            ->where('state', true)
+            ->where('business_id', $request->business_id)
+            ->where('status', 1)
             ->orderByRaw('created_at IS NULL, created_at DESC')
             ->get();
 

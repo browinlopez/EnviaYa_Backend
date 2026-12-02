@@ -79,22 +79,22 @@ class CoberturaController extends Controller
      */
     private function negocios(): array
     {
-        return DB::table('business as b')
+        return DB::table('businesses as b')
             ->leftJoin('municipalities as m', 'm.id', '=', 'b.municipality_id')
-            ->where('b.state', 1)
+            ->where('b.is_active', true)
             ->whereNotNull('b.latitude')
             ->whereNotNull('b.longitude')
             ->where('b.latitude', '<>', 0)
             ->where('b.longitude', '<>', 0)
             ->orderBy('b.name')
             ->get([
-                'b.busines_id',
+                'b.id as busines_id',
                 'b.name',
                 'b.address',
                 'b.latitude',
                 'b.longitude',
                 'b.municipality_id',
-                'b.type',
+                'b.business_category_id as type',
                 'm.name as municipio',
             ])
             ->map(fn ($fila) => [
@@ -120,14 +120,14 @@ class CoberturaController extends Controller
     {
         return DB::table('residential_complexes as rc')
             ->leftJoin('municipalities as m', 'm.id', '=', 'rc.municipality_id')
-            ->where('rc.state', 1)
+            ->where('rc.status', 1)
             ->whereNotNull('rc.latitude')
             ->whereNotNull('rc.longitude')
             ->where('rc.latitude', '<>', 0)
             ->where('rc.longitude', '<>', 0)
             ->orderBy('rc.name')
             ->get([
-                'rc.complex_id',
+                'rc.id as complex_id',
                 'rc.name',
                 'rc.address',
                 'rc.latitude',

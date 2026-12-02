@@ -22,8 +22,8 @@ use stdClass;
  */
 class PropietariosDelPanel
 {
-    /** Estado «entregado» de un pedido, para la columna de ventas. */
-    public function __construct(private readonly int $entregado) {}
+    // Estado «entregado»; público porque en la V3 aún no filtra nada hasta pasar los pedidos.
+    public function __construct(public readonly int $entregado) {}
 
     /**
      * Cada propietario con sus negocios y lo que han vendido.
@@ -37,32 +37,27 @@ class PropietariosDelPanel
      */
     public function listado(): Collection
     {
-        $propietarios = DB::table('owner as o')
-            ->leftJoin('user as u', 'u.user_id', '=', 'o.user_id')
+        $propietarios = DB::table('owners as o')
+            ->leftJoin('users as u', 'u.id', '=', 'o.user_id')
             // `document_types` usa `id` como llave y guarda el rótulo en
             // `name_es` / `name_en`; no tiene columna `name`.
             ->leftJoin('document_types as dt', 'dt.id', '=', 'o.document_type_id')
             ->orderBy('u.name')
             ->get([
-                'o.owner_id', 'o.user_id', 'o.document_type_id', 'o.document_number',
-                'o.birthdate', 'o.contact_secondary', 'o.notes', 'o.state', 'o.profile_photo',
+                'o.id as owner_id', 'o.user_id', 'o.document_type_id', 'o.document_number',
+                'o.birth_date as birthdate', 'o.contact_secondary', 'o.notes', 'o.status as state', 'o.profile_photo',
                 'u.name', 'u.email', 'u.phone', 'u.address',
-                'u.state as account_state',
+                'u.status as account_state',
                 'dt.code as document_type',
             ]);
 
-        // Los negocios se traen en una sola consulta y se reparten en
-        // memoria: un join dejaría una fila por negocio y habría que
-        // desduplicar el propietario.
-        $negocios = DB::table('owner_busines as ob')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'ob.busines_id')
-            ->leftJoin('orderssales as o', function ($j) {
-                $j->on('o.busines_id', '=', 'b.busines_id')->where('o.state', '=', $this->entregado);
-            })
-            ->groupBy('ob.owner_id', 'b.busines_id', 'b.name')
+        // En una consulta aparte y repartidos en memoria; lo vendido va en cero hasta pasar los pedidos.
+        $negocios = DB::table('business_owners as ob')
+            ->leftJoin('businesses as b', 'b.id', '=', 'ob.business_id')
+            ->orderBy('b.name')
             ->get([
-                'ob.owner_id', 'b.busines_id', 'b.name',
-                DB::raw('COALESCE(SUM(o.total), 0) as revenue'),
+                'ob.owner_id', 'b.id as busines_id', 'b.name',
+                DB::raw('0 as revenue'),
             ])
             ->groupBy('owner_id');
 
@@ -84,13 +79,13 @@ class PropietariosDelPanel
             'document_types' => DB::table('document_types')
                 ->orderBy('id')
                 ->get(['id', 'code', DB::raw('name_es as name')]),
-            'businesses' => DB::table('business as b')
-                ->leftJoin('owner_busines as ob', 'ob.busines_id', '=', 'b.busines_id')
-                ->leftJoin('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-                ->leftJoin('user as u', 'u.user_id', '=', 'o.user_id')
+            'businesses' => DB::table('businesses as b')
+                ->leftJoin('business_owners as ob', 'ob.business_id', '=', 'b.id')
+                ->leftJoin('owners as o', 'o.id', '=', 'ob.owner_id')
+                ->leftJoin('users as u', 'u.id', '=', 'o.user_id')
                 ->orderBy('b.name')
                 ->get([
-                    'b.busines_id', 'b.name', 'b.address', 'b.state',
+                    'b.id as busines_id', 'b.name', 'b.address', DB::raw('b.is_active::int as state'),
                     'ob.owner_id as current_owner_id',
                     'u.name as current_owner_name',
                 ]),

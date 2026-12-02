@@ -51,8 +51,24 @@ class RolesDelUsuario
         'complex' => 'complex_role_memberships',
     ];
 
+    // Los nombres que guardaba la tabla `rol` de MySQL; la app los mostraba tal cual.
+    private const NOMBRES = [
+        1 => 'comprador',
+        2 => 'tendero',
+        3 => 'domiciliario',
+        4 => 'admin',
+        5 => 'dueno_conjunto',
+        6 => 'celador',
+        7 => 'inversionista',
+    ];
+
     /** @var array<string, int> */
     private static array $ids = [];
+
+    public static function nombreDelRol(?int $rol): ?string
+    {
+        return $rol === null ? null : (self::NOMBRES[$rol] ?? null);
+    }
 
     /** @return list<string> roles V3 de la persona, como «ámbito:nombre» */
     public function rolesDe(int $userId): array

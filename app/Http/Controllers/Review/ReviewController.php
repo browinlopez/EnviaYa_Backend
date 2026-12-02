@@ -12,6 +12,7 @@ use App\Models\Reviews\BusinessReview;
 use App\Models\Reviews\DomiciliaryReview;
 use App\Models\Reviews\UserReview;
 use App\Models\User;
+use App\Support\PendienteEnV3;
 use Illuminate\Http\Request;
 
 class ReviewController extends Controller
@@ -21,10 +22,10 @@ class ReviewController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'user_id' => 'required|integer|exists:user,user_id',
+            'user_id' => 'required|integer|exists:users,id',
         ]);
 
-        $user = User::select('user_id', 'rol')->where('user_id', $request->user_id)->firstOrFail();
+        $user = User::findOrFail($request->user_id);
 
         $orderId = $request->order_id;
         $reviewCreated = false;
@@ -34,8 +35,8 @@ class ReviewController extends Controller
                 $request->validate([
                     'type' => 'required|in:business,domiciliary',
                     'id' => $request->type === 'business'
-                        ? 'required|integer|exists:business,busines_id'
-                        : 'required|integer|exists:domiciliary,domiciliary_id',
+                        ? 'required|integer|exists:businesses,id'
+                        : 'required|integer|exists:couriers,id',
                     'qualification' => 'required|numeric|min:1|max:5',
                     'comment' => 'nullable|string',
                 ]);
@@ -103,8 +104,8 @@ class ReviewController extends Controller
                 return response()->json(['message' => 'Este rol no puede crear reviews'], 403);
         }
 
-        // ✅ Actualizar la orden si se creó alguna review
-        if ($reviewCreated && $orderId) {
+        // Los pedidos siguen en MySQL hasta su módulo: la marca de «ya calificado» espera a ese paso.
+        if ($reviewCreated && $orderId && PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
             OrdersSales::where('orderSales_id', $orderId)->update(['has_review' => 1]);
         }
 
@@ -118,10 +119,16 @@ class ReviewController extends Controller
             $relations = ['user', 'domiciliary'];
         }
 
+        $review->loadMissing($relations);
+        // En MySQL `rol` y `access_level` eran columnas; en la V3 se calculan y hay que pedirlos (ADR-002).
+        if ($review instanceof BusinessReview || $review instanceof DomiciliaryReview) {
+            $review->buyer?->user?->append(['rol', 'access_level']);
+        }
+
         // La app comprueba data.review para saber si se creó
         return response()->json([
             'message' => 'Review creada',
-            'review' => $review->loadMissing($relations),
+            'review' => $review,
         ], 201);
     }
 

@@ -13,6 +13,7 @@ use App\Http\Resources\Negocio\ResenaDelNegocioResource;
 use App\Http\Resources\Producto\ProductoFavoritoResource;
 use App\Models\Business\BusinessUserFavorite;
 use App\Services\TarifaPorDistancia;
+use App\Support\PendienteEnV3;
 
 class FavoriteController extends Controller
 {
@@ -32,7 +33,7 @@ class FavoriteController extends Controller
         $businessId = $request->busines_id;
 
         $favorite = BusinessUserFavorite::where('user_id', $userId)
-            ->where('busines_id', $businessId)
+            ->where('business_id', $businessId)
             ->first();
 
         if ($favorite) {
@@ -94,21 +95,23 @@ class FavoriteController extends Controller
          * no mandan la bandera y siguen recibiendo lo de siempre.
          */
         $ligero = $request->boolean('light');
+        // El surtido es del catálogo, que aún no está en la V3: hasta entonces viaja vacío.
+        $sinCatalogo = $ligero || ! PendienteEnV3::listo(PendienteEnV3::CATALOGO);
 
         $favorites = BusinessUserFavorite::where('user_id', $userId)
-            ->whereHas('business', fn ($q) => $q->where('state', 1))
+            ->whereHas('business', fn ($q) => $q->where('is_active', true))
             ->with(array_filter([
                 'business.owners',
                 'business.municipality',
                 // Ni siquiera se traen de la base si no van a viajar.
                 $ligero ? null : 'business.reviews',
-            ]) + ($ligero ? [] : [
+            ]) + ($sinCatalogo ? [] : [
                 'business.products' => fn ($q) => $q->where('products.state', 1),
             ]))
             ->get();
 
         // Transformamos a un array similar al index
-        $formatted = $favorites->map(function ($favorite) use ($lat, $lon, $ligero) {
+        $formatted = $favorites->map(function ($favorite) use ($lat, $lon, $ligero, $sinCatalogo) {
             $business = $favorite->business;
 
             $km = $this->distancias->kilometros(
@@ -133,7 +136,7 @@ class FavoriteController extends Controller
                  * y en la de `NegocioFavoritoResource`; es un asunto de
                  * producto sin decidir, no una errata.
                  */
-                productos: $ligero
+                productos: $sinCatalogo
                     ? []
                     : ProductoFavoritoResource::collection($business->products)->resolve(),
                 resenas: $ligero

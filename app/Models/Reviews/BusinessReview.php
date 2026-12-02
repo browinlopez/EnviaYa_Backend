@@ -7,13 +7,21 @@ namespace App\Models\Reviews;
 use App\Models\Audit\Audit;
 use App\Models\Business;
 use App\Models\Buyer\Buyer;
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BusinessReview extends Audit
 {
+    use NombresDeAntes;
+
     protected $table = 'business_reviews';
 
-    protected $primaryKey = 'reviews_id';
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'reviews_id' => ['id', 'int'],
+        'busines_id' => ['business_id', 'int'],
+        'state' => ['status', 'int'],
+    ];
 
     // La tabla tiene created_at/updated_at pero estaban desactivados, así que
     // ninguna reseña guardaba cuándo se hizo y la app no podía ordenarlas ni
@@ -45,13 +53,13 @@ class BusinessReview extends Audit
     /** @return BelongsTo<Business, $this> */
     public function business(): BelongsTo
     {
-        return $this->belongsTo(Business::class, 'busines_id', 'busines_id');
+        return $this->belongsTo(Business::class, 'business_id');
     }
 
     /** @return BelongsTo<Buyer, $this> */
     public function buyer(): BelongsTo
     {
-        return $this->belongsTo(Buyer::class, 'buyer_id', 'buyer_id');
+        return $this->belongsTo(Buyer::class, 'buyer_id');
     }
 
     /**
@@ -71,16 +79,15 @@ class BusinessReview extends Audit
      */
     public static function recalcularPromedio(int $businesId): float
     {
-        $promedio = static::where('busines_id', $businesId)
-            ->where('state', true)
+        $promedio = static::where('business_id', $businesId)
+            ->where('status', 1)
             ->avg('qualification');
 
         // Tope de 5.00: la columna es decimal(3,2) y un promedio por encima
         // reventaría el INSERT.
         $promedio = min(round((float) $promedio, 2), 5.00);
 
-        Business::where('busines_id', $businesId)
-            ->update(['qualification' => $promedio]);
+        Business::whereKey($businesId)->update(['qualification' => $promedio]);
 
         return $promedio;
     }

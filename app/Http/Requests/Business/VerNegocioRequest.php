@@ -25,8 +25,8 @@ class VerNegocioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'busines_id' => 'required|integer|exists:business,busines_id',
-            'user_id' => 'sometimes|nullable|integer|exists:user,user_id',
+            'busines_id' => 'required|integer|exists:businesses,id',
+            'user_id' => 'sometimes|nullable|integer|exists:users,id',
         ];
     }
 }

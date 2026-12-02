@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Business;
+use App\Services\Identidad\RolesDelUsuario;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -40,12 +42,10 @@ class NegocioDelUsuario
             return collect();
         }
 
+        // La membresía activa de dueño es la misma que le da el rol 2 (ADR-003): una sola fuente.
         return Business::query()
-            ->join('owner_busines as ob', 'ob.busines_id', '=', 'business.busines_id')
-            ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-            ->where('o.user_id', $userId)
-            ->orderBy('business.name')
-            ->select('business.*')
+            ->whereIn('id', $this->membresias($userId)->select('m.business_id'))
+            ->orderBy('name')
             ->get();
     }
 
@@ -62,10 +62,14 @@ class NegocioDelUsuario
             return false;
         }
 
-        return DB::table('owner_busines as ob')
-            ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-            ->where('o.user_id', $userId)
-            ->where('ob.busines_id', $businessId)
-            ->exists();
+        return $this->membresias($userId)->where('m.business_id', (int) $businessId)->exists();
+    }
+
+    private function membresias(int $userId): Builder
+    {
+        return DB::table('business_memberships as m')
+            ->where('m.user_id', $userId)
+            ->where('m.is_active', true)
+            ->where('m.role_id', app(RolesDelUsuario::class)->idDelRol('business', 'owner'));
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Owner;
 
 use App\Models\Business;
+use App\Models\Business\VinculoDelDueno;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\DocumentType;
 use App\Models\User;
@@ -62,17 +63,14 @@ class Owner extends Authenticatable implements AuditableContract
     ];
 
     // Relación con negocios
-    /** @return BelongsToMany<Business, $this> */
+    /** @return BelongsToMany<Business, $this, VinculoDelDueno> */
     public function businesses(): BelongsToMany
     {
-        return $this->belongsToMany(
-            Business::class,
-            'owner_busines',
-            'owner_id',
-            'busines_id'
-        )->withPivot('state')
+        return $this->belongsToMany(Business::class, 'business_owners', 'owner_id', 'business_id')
+            ->using(VinculoDelDueno::class)
+            ->withPivot('status')
             // Por nombre, como negociosDe(): si no, la app y /negocio/* elegían locales distintos.
-            ->orderBy('business.name');
+            ->orderBy('businesses.name');
     }
 
     // Relación con tabla user
