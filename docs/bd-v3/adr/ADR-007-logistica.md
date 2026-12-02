@@ -36,7 +36,7 @@
 - Borrar posiciones viejas es irreversible. Los reclamos de más de 90 días se resuelven con la ruta
   del pedido y los eventos.
 
-### Hechos que salieron al implementarlo (PENDIENTES DEL OK DEL DUEÑO)
+### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-02)
 
 Son cosas que el esquema obligó a resolver o que el ADR no decía. **Ninguna está aprobada todavía**: se
 revisan en el PR del módulo 3.6. Cada una dice qué se hizo y la alternativa.
@@ -93,6 +93,9 @@ revisan en el PR del módulo 3.6. Cada una dice qué se hizo y la alternativa.
     comercial y por negocio del panel, a 3.8.
 16. **`media_files.tipo` pasa a `type`** en `MediaService`: arregla en la V3 las subidas de todos los
     módulos (papeles, acuerdo, logos), no solo las de logística.
+
+- Pendiente aprobado para el cierre (3.8): quitarle al rol de la app el permiso de borrar en las
+  tablas donde el código nunca borra (dinero, papeles, historiales), probado con su rol.
 
 ## Validation and rollback/recovery
 
