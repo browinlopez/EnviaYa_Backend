@@ -25,8 +25,10 @@ final class PendienteEnV3
 
     public const FINANZAS = 'finanzas';
 
+    public const CONJUNTOS = 'conjuntos';
+
     /** @var list<string> los que ya pasaron: su módulo los añade aquí al pasar a la V3 */
-    private static array $listos = [self::CATALOGO, self::PEDIDOS, self::PAGOS, self::CREDITO];
+    private static array $listos = [self::CATALOGO, self::PEDIDOS, self::PAGOS, self::CREDITO, self::LOGISTICA];
 
     // Mientras falte, quien llama responde vacío en vez de consultar una tabla que la V3 no tiene.
     public static function listo(string $modulo): bool

@@ -37,7 +37,7 @@ class EfectivoDeLaTienda
     public function flota(int $negocioId): Eloquentes
     {
         return Domiciliary::with('user')
-            ->whereHas('businesses', fn ($q) => $q->where('business.busines_id', $negocioId)->where('business_domiciliary.state', 1))
+            ->whereHas('businesses', fn ($q) => $q->where('businesses.id', $negocioId)->where('business_couriers.status', 1))
             ->get();
     }
 
@@ -48,12 +48,12 @@ class EfectivoDeLaTienda
      */
     public function ultimaEntregaPorDomiciliario(int $negocioId): Collection
     {
-        return CashDeposit::where('busines_id', $negocioId)
-            ->where('canal', CashDeposit::MOSTRADOR)
-            ->where('state', CashDeposit::CONFIRMADA)
-            ->selectRaw('domiciliary_id, MAX(confirmed_at) as ultima')
-            ->groupBy('domiciliary_id')
-            ->pluck('ultima', 'domiciliary_id');
+        return CashDeposit::where('business_id', $negocioId)
+            ->where('channel', CashDeposit::MOSTRADOR)
+            ->where('status', CashDeposit::CONFIRMADA)
+            ->selectRaw('courier_id, MAX(confirmed_at) as ultima')
+            ->groupBy('courier_id')
+            ->pluck('ultima', 'courier_id');
     }
 
     /**
@@ -66,15 +66,15 @@ class EfectivoDeLaTienda
      */
     public function entregasEnMostrador(int $negocioId): Eloquentes
     {
-        return CashDeposit::where('cash_deposits.busines_id', $negocioId)
-            ->where('cash_deposits.canal', CashDeposit::MOSTRADOR)
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'cash_deposits.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
-            ->leftJoin('user as r', 'r.user_id', '=', 'cash_deposits.confirmed_by')
+        return CashDeposit::where('cash_deposits.business_id', $negocioId)
+            ->where('cash_deposits.channel', CashDeposit::MOSTRADOR)
+            ->leftJoin('couriers as d', 'd.id', '=', 'cash_deposits.courier_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
+            ->leftJoin('users as r', 'r.id', '=', 'cash_deposits.confirmed_by')
             ->latest('cash_deposits.confirmed_at')
             ->limit(100)
             ->get([
-                'cash_deposits.id', 'cash_deposits.domiciliary_id', 'cash_deposits.amount',
+                'cash_deposits.id', 'cash_deposits.courier_id', 'cash_deposits.amount',
                 'cash_deposits.notes', 'cash_deposits.confirmed_at', 'cash_deposits.settlement_id',
                 'u.name as domiciliario', 'r.name as recibio',
             ]);
@@ -95,10 +95,10 @@ class EfectivoDeLaTienda
             return collect();
         }
 
-        return CashDeposit::whereIn('cash_deposits.domiciliary_id', $ids)
-            ->where('cash_deposits.canal', CashDeposit::CONSIGNACION)
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'cash_deposits.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+        return CashDeposit::whereIn('cash_deposits.courier_id', $ids)
+            ->where('cash_deposits.channel', CashDeposit::CONSIGNACION)
+            ->leftJoin('couriers as d', 'd.id', '=', 'cash_deposits.courier_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->latest('cash_deposits.created_at')
             ->limit(50)
             ->get(['cash_deposits.*', 'u.name as domiciliario']);

@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Models\Operacion\CashDeposit;
-use App\Models\Operacion\CashMovement;
-use Illuminate\Database\Eloquent\Collection as Eloquentes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -34,54 +32,33 @@ class EfectivoDeLaOperacion
     public function depositos(?string $estado = null, ?int $domiciliario = null): Collection
     {
         $q = CashDeposit::query()
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'cash_deposits.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+            ->leftJoin('couriers as d', 'd.id', '=', 'cash_deposits.courier_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->select([
                 'cash_deposits.*',
                 'u.name as domiciliary_name',
             ]);
 
         if ($estado) {
-            $q->where('cash_deposits.state', $estado);
+            $q->where('cash_deposits.status', CashDeposit::estadoEnV3($estado));
         }
 
         if ($domiciliario) {
-            $q->where('cash_deposits.domiciliary_id', $domiciliario);
+            $q->where('cash_deposits.courier_id', $domiciliario);
         }
 
         return $q->latest('cash_deposits.created_at')->limit(200)->get();
     }
 
-    /**
-     * Quién debe cuánto, ahora mismo. Es la pregunta que antes no se podía
-     * hacer.
-     *
-     * El `HAVING` deja fuera a quien está a cero: la pantalla es de deudas, y
-     * una lista con cuarenta ceros es una lista que nadie lee.
-     *
-     * LA DECLARACION DICE `CashMovement` Y NO `stdClass`, y lo corrigio
-     * PHPStan: la consulta arranca en `CashMovement::query()`, asi que lo que
-     * vuelve es una coleccion de ESE modelo con columnas extra --`name` y
-     * `balance`-- aunque el `get()` solo pida tres campos. Escribi `stdClass`
-     * por inercia de las otras Queries, que si usan `DB::table()`.
-     *
-     * Los genericos de `Collection` son INVARIANTES, asi que la declaracion
-     * tiene que decir exactamente lo que vuelve.
-     *
-     * @return Eloquentes<int, CashMovement>
-     */
-    public function saldos(): Eloquentes
+    // Quién debe cuánto ahora mismo, de la vista de saldos; los que están en cero no salen.
+    /** @return Collection<int, stdClass> */
+    public function saldos(): Collection
     {
-        return CashMovement::query()
-            ->join('domiciliary as d', 'd.domiciliary_id', '=', 'cash_movements.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
-            ->groupBy('cash_movements.domiciliary_id', 'u.name')
-            ->havingRaw('SUM(cash_movements.amount) <> 0')
-            ->orderByRaw('SUM(cash_movements.amount) DESC')
-            ->get([
-                'cash_movements.domiciliary_id',
-                'u.name',
-                DB::raw('SUM(cash_movements.amount) as balance'),
-            ]);
+        return DB::table('v_courier_cash_balances as s')
+            ->join('couriers as d', 'd.id', '=', 's.courier_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
+            ->where('s.balance', '<>', 0)
+            ->orderByDesc('s.balance')
+            ->get(['s.courier_id as domiciliary_id', 'u.name', 's.balance']);
     }
 }

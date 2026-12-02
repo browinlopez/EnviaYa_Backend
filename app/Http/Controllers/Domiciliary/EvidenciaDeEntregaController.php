@@ -82,16 +82,14 @@ class EvidenciaDeEntregaController extends Controller
      */
     private function suyo(Request $request, int $orderId): ?OrdersSales
     {
-        $domiciliarioId = DB::table('domiciliary')
+        $domiciliarioId = DB::table('couriers')
             ->where('user_id', $request->user()->user_id)
-            ->value('domiciliary_id');
+            ->value('id');
 
         if (! $domiciliarioId) {
             return null;
         }
 
-        return OrdersSales::where('orderSales_id', $orderId)
-            ->where('domiciliary_id', $domiciliarioId)
-            ->first();
+        return OrdersSales::whereKey($orderId)->queLleva((int) $domiciliarioId)->first();
     }
 }

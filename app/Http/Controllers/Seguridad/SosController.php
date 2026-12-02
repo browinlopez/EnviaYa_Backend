@@ -8,8 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Seguridad\LanzarSosRequest;
 use App\Models\Domiciliary;
 use App\Models\Operacion\SafetyIncident;
+use App\Services\NegocioDelUsuario;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * EL BOTÓN DE SOS.
@@ -81,7 +81,7 @@ class SosController extends Controller
 
         $repetido = SafetyIncident::query()
             ->where('reported_by', $usuario->user_id)
-            ->where('state', SafetyIncident::ABIERTO)
+            ->where('status', SafetyIncident::ABIERTO)
             ->where('created_at', '>=', now()->subMinutes(self::VENTANA_REPETIDO))
             ->latest('id')
             ->first();
@@ -103,7 +103,7 @@ class SosController extends Controller
 
         $incidente = SafetyIncident::create([
             'domiciliary_id' => $rol === self::DOMICILIARIO
-                ? Domiciliary::where('user_id', $usuario->user_id)->value('domiciliary_id')
+                ? Domiciliary::where('user_id', $usuario->user_id)->value('id')
                 : null,
 
             'business_id' => $rol === self::TENDERO ? $this->tiendaDe((int) $usuario->user_id) : null,
@@ -205,10 +205,7 @@ class SosController extends Controller
      */
     private function tiendaDe(int $userId): ?int
     {
-        $id = DB::table('owner_busines as ob')
-            ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-            ->where('o.user_id', $userId)
-            ->value('ob.busines_id');
+        $id = app(NegocioDelUsuario::class)->negociosDe($userId)->first()?->id;
 
         return $id !== null ? (int) $id : null;
     }

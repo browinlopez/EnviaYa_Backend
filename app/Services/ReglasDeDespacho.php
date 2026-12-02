@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Order\OrdersSales;
-use App\Support\PendienteEnV3;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -43,10 +42,8 @@ class ReglasDeDespacho
          * firmado y cédula, licencia y SOAT vigentes. Va primero porque es lo
          * único que no se arregla esperando: hay que cargarlos.
          */
-        // Documentos y efectivo encima son de logística (3.6): en la V3 se revisan al pasar ese módulo.
-        $conLogistica = PendienteEnV3::listo(PendienteEnV3::LOGISTICA);
         $papeles = app(PapelesDelDomiciliario::class);
-        if ($conLogistica && ($faltan = $papeles->faltantes($domiciliary))) {
+        if ($faltan = $papeles->faltantes($domiciliary)) {
             return [
                 'message' => 'Todavía no puede recibir pedidos: le falta '.$papeles->enPalabras($faltan).'.',
                 'reason' => 'papeles_incompletos',
@@ -117,7 +114,7 @@ class ReglasDeDespacho
          */
         $tope = $order->business?->max_courier_cash;
 
-        if ($conLogistica && $tope !== null && (int) $order->methods_id === self::EFECTIVO) {
+        if ($tope !== null && (int) $order->methods_id === self::EFECTIVO) {
             $encima = app(CustodiaDeEfectivo::class)
                 ->saldo($domiciliary->domiciliary_id);
 

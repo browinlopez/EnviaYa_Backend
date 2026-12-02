@@ -24,7 +24,7 @@ class DomiciliariosDeUnNegocioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'busines_id' => 'required|integer|exists:business,busines_id',
+            'busines_id' => 'required|integer|exists:businesses,id',
         ];
     }
 }

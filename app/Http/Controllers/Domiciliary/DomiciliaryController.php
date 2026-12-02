@@ -19,6 +19,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\User;
 use App\Services\Ajustes;
 use App\Services\CustodiaDeEfectivo;
+use App\Services\Identidad\RolesDelUsuario;
 use App\Services\PapelesDelDomiciliario;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -36,11 +37,12 @@ class DomiciliaryController extends Controller
 
         // Pedidos que cada domiciliario lleva encima ahora mismo, para que el
         // tendero vea a quién puede despacharle antes de intentarlo.
+        $enCamino = OrdersSales::enEstado(OrdersSales::EN_CAMINO)->select('sales.id');
         $business->domiciliaries->loadCount([
-            'orders as active_orders' => fn ($q) => $q->where('state', OrdersSales::EN_CAMINO),
+            'orders as active_orders' => fn ($q) => $q->whereIn('sales.id', $enCamino),
             // Los de esta tienda: «en la calle» cuadra con la Torre.
-            'orders as en_camino_tuyos' => fn ($q) => $q->where('state', OrdersSales::EN_CAMINO)
-                ->where('busines_id', $business->busines_id),
+            'orders as en_camino_tuyos' => fn ($q) => $q->whereIn('sales.id', $enCamino)
+                ->where('sales.business_id', $business->id),
         ]);
 
         $maxSimultaneos = (int) Ajustes::valor('operacion.entregas_simultaneas');
@@ -101,7 +103,6 @@ class DomiciliaryController extends Controller
                 'password' => Hash::make($request->password),
                 'phone' => $request->phone,
                 'address' => $request->address,
-                'rol' => 3,
                 'qualification' => $request->qualification ?? 0,
                 /*
                  * EL DEFECTO, QUE FALTABA. `CrearDomiciliarioRequest` declara
@@ -119,13 +120,15 @@ class DomiciliaryController extends Controller
                  */
                 'state' => $request->state ?? 1,
             ]);
+            // El rol 3 es una fila de `user_roles` en la V3 (ADR-002), no una columna.
+            app(RolesDelUsuario::class)->asignar($user, RolesDelUsuario::DOMICILIARIO);
 
             // Crear domiciliario asociado
             $domiciliary = Domiciliary::create([
                 'user_id' => $user->user_id,
                 'available' => $request->available ?? false,
-                'qualification' => $user->qualification,
-                'state' => $user->state,
+                'qualification' => $user->qualification ?? 0,
+                'state' => $request->state ?? 1,
                 'document' => $request->document ?? null,   // si tienes este campo
             ]);
 
@@ -137,7 +140,7 @@ class DomiciliaryController extends Controller
 
             if ($negocio) {
                 $domiciliary->businesses()->syncWithoutDetaching([
-                    $negocio => ['state' => 1],
+                    $negocio => ['status' => 1],
                 ]);
             }
 

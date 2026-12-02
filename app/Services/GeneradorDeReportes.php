@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Order\AsignacionDeEntrega;
 use App\Models\Order\OrdersSales;
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -106,7 +108,7 @@ class GeneradorDeReportes
             $f['business_id'] ? [
                 'key' => 'business_id',
                 'label' => 'Negocio',
-                'value' => DB::table('business')->where('busines_id', $f['business_id'])->value('name'),
+                'value' => DB::table('businesses')->where('id', $f['business_id'])->value('name'),
             ] : null,
             $f['municipality_id'] ? [
                 'key' => 'municipality_id',
@@ -116,7 +118,7 @@ class GeneradorDeReportes
             $f['business_category'] ? [
                 'key' => 'business_category',
                 'label' => 'Tipo de negocio',
-                'value' => DB::table('category_business')->where('id', $f['business_category'])->value('name'),
+                'value' => DB::table('business_categories')->where('id', $f['business_category'])->value('name'),
             ] : null,
             $f['complex_id'] ? [
                 'key' => 'complex_id',
@@ -136,7 +138,7 @@ class GeneradorDeReportes
      */
     private function pedidosDelPeriodo(array $v, array $f, bool $anterior = false)
     {
-        $q = DB::table('orderssales as o')->whereBetween('o.sale_date', $anterior
+        $q = DB::query()->fromSub($this->pedidosV3(), 'o')->whereBetween('o.sale_date', $anterior
             ? [$v['desde_antes'], $v['hasta_antes']]
             : [$v['desde'], $v['hasta']]);
 
@@ -145,14 +147,14 @@ class GeneradorDeReportes
         }
 
         if ($f['municipality_id'] || $f['business_category']) {
-            $q->join('business as b', 'b.busines_id', '=', 'o.busines_id');
+            $q->join('businesses as b', 'b.id', '=', 'o.busines_id');
 
             if ($f['municipality_id']) {
                 $q->where('b.municipality_id', $f['municipality_id']);
             }
 
             if ($f['business_category']) {
-                $q->where('b.type', $f['business_category']);
+                $q->where('b.business_category_id', $f['business_category']);
             }
         }
 
@@ -183,6 +185,25 @@ class GeneradorDeReportes
         return $q;
     }
 
+    // Los pedidos de la V3 con las columnas de `orderssales` que leen los reportes (ADR-005 §1).
+    private function pedidosV3(): Builder
+    {
+        $domiciliario = '(SELECT a.courier_id FROM delivery_assignments a WHERE a.sale_id = sales.id AND (a.end_reason IS NULL'
+            ." OR a.end_reason <> '".AsignacionDeEntrega::DEVUELTO."') ORDER BY a.id DESC LIMIT 1)";
+
+        return DB::table('sales')
+            ->leftJoin('sale_fulfillments as f', 'f.sale_id', '=', 'sales.id')
+            ->whereIn('sales.channel', OrdersSales::CANALES_DE_PEDIDO)
+            ->where('sales.status', '!=', 'draft')
+            ->select([
+                'sales.id as orderSales_id', 'sales.business_id as busines_id', 'sales.buyer_id',
+                DB::raw('('.OrdersSales::ESTADO_SQL.') as state'), 'sales.created_at as sale_date', 'f.dispatched_at',
+                DB::raw(OrdersSales::FECHA_DE_ENTREGA_SQL.' as delivery_date'), 'f.promised_minutes', 'sales.total',
+                'sales.subtotal', 'sales.delivery_fee as domicilio', 'sales.courier_fee as domiciliary_fee',
+                'sales.discount', DB::raw($domiciliario.' as domiciliary_id'),
+            ]);
+    }
+
     /**
      * Minutos entre dos marcas de tiempo, en el dialecto del motor.
      *
@@ -194,9 +215,11 @@ class GeneradorDeReportes
     {
         $driver = DB::connection()->getDriverName();
 
-        return in_array($driver, ['mysql', 'mariadb'], true)
-            ? "TIMESTAMPDIFF(MINUTE, {$a}, {$b})"
-            : "(julianday({$b}) - julianday({$a})) * 1440";
+        return match (true) {
+            in_array($driver, ['mysql', 'mariadb'], true) => "TIMESTAMPDIFF(MINUTE, {$a}, {$b})",
+            $driver === 'pgsql' => "(EXTRACT(EPOCH FROM ({$b} - {$a})) / 60)",
+            default => "(julianday({$b}) - julianday({$a})) * 1440",
+        };
     }
 
     /* ---------------------------- FINANCIERO --------------------------- */
@@ -338,15 +361,15 @@ class GeneradorDeReportes
         $minutos = $this->expresionMinutos('o.dispatched_at', 'o.delivery_date');
 
         $repartidores = $this->pedidosDelPeriodo($v, $f)
-            ->join('domiciliary as d', 'd.domiciliary_id', '=', 'o.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+            ->join('couriers as d', 'd.id', '=', 'o.domiciliary_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->where('o.state', OrdersSales::ENTREGADO)
-            ->groupBy('d.domiciliary_id', 'u.name')
-            ->orderByDesc(DB::raw('COUNT(o.orderSales_id)'))
+            ->groupBy('d.id', 'u.name')
+            ->orderByDesc(DB::raw('COUNT(*)'))
             ->get([
-                'd.domiciliary_id',
+                'd.id as domiciliary_id',
                 'u.name',
-                DB::raw('COUNT(o.orderSales_id) as delivered'),
+                DB::raw('COUNT(*) as delivered'),
                 DB::raw('COALESCE(SUM(o.domicilio), 0) as delivery_fees'),
                 DB::raw('COALESCE(SUM(o.domiciliary_fee), 0) as earnings'),
                 DB::raw("AVG(CASE WHEN o.dispatched_at IS NOT NULL AND o.delivery_date IS NOT NULL

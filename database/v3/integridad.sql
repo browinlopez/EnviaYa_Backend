@@ -237,6 +237,38 @@ DO $t$ BEGIN
         $$UPDATE app.payment_refunds SET status = 'succeeded', confirmed_at = now() WHERE id = 9005$$);
 END $t$;
 
+-- ADR-007 §1: un despachado vuelve a «listo» solo devuelto a la tienda, con su evento, y otro lo toma.
+INSERT INTO users (id, name, email) VALUES (9003, 'Domiciliario prueba', 'domi@example.test');
+INSERT INTO couriers (id, user_id) VALUES (9001, 9003);
+INSERT INTO business_couriers (business_id, courier_id) VALUES (9001, 9001);
+INSERT INTO sales (id, business_id, buyer_id, channel, fulfillment_type)
+VALUES (9006, 9001, 9001, 'app', 'delivery');
+INSERT INTO sale_items (id, sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
+VALUES (9006, 9006, 9001, 9001, 9001, 'Arroz 500 g', 1, 3000);
+INSERT INTO sale_addresses (sale_id, address_line) VALUES (9006, 'Calle 1 # 2-3');
+INSERT INTO sale_fulfillments (sale_id, business_id, type) VALUES (9006, 9001, 'delivery');
+UPDATE sales SET subtotal = 3000, status = 'confirmed', confirmed_at = now() WHERE id = 9006;
+UPDATE sale_fulfillments SET status = 'ready', ready_at = now() WHERE sale_id = 9006;
+INSERT INTO delivery_assignments (id, sale_id, business_id, courier_id) VALUES (9001, 9006, 9001, 9001);
+UPDATE sale_fulfillments SET status = 'dispatched', dispatched_at = now() WHERE sale_id = 9006;
+
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('volver a «listo» con la asignación viva',
+        $$UPDATE app.sale_fulfillments SET status = 'ready', dispatched_at = NULL WHERE sale_id = 9006$$);
+    PERFORM pg_temp.acepta('cerrar la asignación devolviéndola a la tienda',
+        $$UPDATE app.delivery_assignments SET ended_at = now(), end_reason = 'returned_to_store' WHERE id = 9001$$);
+    PERFORM pg_temp.rechaza('volver a «listo» sin el evento de la devolución',
+        $$UPDATE app.sale_fulfillments SET status = 'ready', dispatched_at = NULL WHERE sale_id = 9006$$);
+    PERFORM pg_temp.acepta('el evento de la devolución, con su motivo',
+        $$INSERT INTO app.delivery_events (delivery_assignment_id, event_type, notes) VALUES (9001, 'returned_to_store', 'prueba')$$);
+    PERFORM pg_temp.rechaza('volver a «listo» sin borrar la hora del despacho',
+        $$UPDATE app.sale_fulfillments SET status = 'ready' WHERE sale_id = 9006$$);
+    PERFORM pg_temp.acepta('volver a «listo» devuelto a la tienda',
+        $$UPDATE app.sale_fulfillments SET status = 'ready', dispatched_at = NULL WHERE sale_id = 9006$$);
+    PERFORM pg_temp.acepta('otro viaje con una asignación nueva',
+        $$INSERT INTO app.delivery_assignments (sale_id, business_id, courier_id) VALUES (9006, 9001, 9001)$$);
+END $t$;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 

@@ -24,14 +24,14 @@ class ActualizarDomiciliarioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_id' => 'required|integer|exists:user,user_id',
+            'user_id' => 'required|integer|exists:users,id',
             // Campos del domiciliario
             'available' => 'boolean',
             'state' => 'boolean',
             // Campos del usuario
             'name' => 'string|max:255',
             // El correo es la credencial de acceso: no puede chocar con otro.
-            'email' => 'email|max:255|unique:user,email,'.$this->input('user_id').',user_id',
+            'email' => 'email|max:255|unique:users,email,'.$this->input('user_id').',id',
             'phone' => 'string|max:20',
             'address' => 'string|max:255',
         ];

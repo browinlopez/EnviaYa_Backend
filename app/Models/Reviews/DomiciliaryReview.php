@@ -6,14 +6,35 @@ namespace App\Models\Reviews;
 
 use App\Models\Audit\Audit;
 use App\Models\Buyer\Buyer;
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\Domiciliary;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int $id
+ * @property int $courier_id
+ * @property int|null $buyer_id
+ * @property string $qualification
+ * @property string|null $comment
+ * @property int $status
+ * @property Carbon|null $created_at
+ * @property-read int $reviews_id
+ * @property-read int $domiciliary_id
+ * @property-read int $state
+ */
 class DomiciliaryReview extends Audit
 {
-    protected $table = 'domiciliary_reviews';
+    use NombresDeAntes;
 
-    protected $primaryKey = 'reviews_id';
+    protected $table = 'courier_reviews';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'reviews_id' => ['id', 'int'],
+        'domiciliary_id' => ['courier_id', 'int'],
+        'state' => ['status', 'int'],
+    ];
 
     // Ver nota en BusinessReview: la tabla ya tenía las columnas de fecha.
     public $timestamps = true;
@@ -43,13 +64,13 @@ class DomiciliaryReview extends Audit
     /** @return BelongsTo<Domiciliary, $this> */
     public function domiciliary(): BelongsTo
     {
-        return $this->belongsTo(Domiciliary::class, 'domiciliary_id', 'domiciliary_id');
+        return $this->belongsTo(Domiciliary::class, 'courier_id');
     }
 
     /** @return BelongsTo<Buyer, $this> */
     public function buyer(): BelongsTo
     {
-        return $this->belongsTo(Buyer::class, 'buyer_id', 'buyer_id');
+        return $this->belongsTo(Buyer::class, 'buyer_id');
     }
 
     /**
@@ -62,13 +83,13 @@ class DomiciliaryReview extends Audit
      */
     public static function recalcularPromedio(int $domiciliaryId): float
     {
-        $promedio = static::where('domiciliary_id', $domiciliaryId)
-            ->where('state', true)
+        $promedio = static::where('courier_id', $domiciliaryId)
+            ->where('status', 1)
             ->avg('qualification');
 
         $promedio = max(1.00, min(round((float) $promedio, 2), 5.00));
 
-        Domiciliary::where('domiciliary_id', $domiciliaryId)
+        Domiciliary::whereKey($domiciliaryId)
             ->update(['qualification' => $promedio]);
 
         return $promedio;

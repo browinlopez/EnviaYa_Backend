@@ -50,7 +50,7 @@ class DocumentosDelDomiciliarioController extends Controller
            él, cualquier tendero podría escribir en los papeles de alguien que
            no reparte para él. */
         $d = Domiciliary::with('user')
-            ->whereHas('businesses', fn ($q) => $q->where('business.busines_id', $negocioId)->where('business_domiciliary.state', 1))
+            ->whereHas('businesses', fn ($q) => $q->where('businesses.id', $negocioId)->where('business_couriers.status', 1))
             ->findOrFail($id);
 
         $datos = $request->validate([
@@ -91,13 +91,13 @@ class DocumentosDelDomiciliarioController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        $tienda = DB::table('business')->where('busines_id', $negocioId)->value('name');
+        $tienda = DB::table('businesses')->where('id', $negocioId)->value('name');
 
         DB::transaction(function () use ($d, $datos, $archivo, $tienda) {
-            DomiciliaryDocument::where('domiciliary_id', $d->domiciliary_id)
-                ->where('type', $datos['type'])
-                ->where('state', 1)
-                ->update(['state' => 0]);
+            DomiciliaryDocument::where('courier_id', $d->id)
+                ->where('type', DomiciliaryDocument::enV3($datos['type']))
+                ->where('status', 1)
+                ->update(['status' => 0]);
 
             DomiciliaryDocument::create([
                 'domiciliary_id' => $d->domiciliary_id,
@@ -125,12 +125,12 @@ class DocumentosDelDomiciliarioController extends Controller
     {
         $negocioId = (int) $request->attributes->get('busines_id');
 
-        $d = Domiciliary::whereHas('businesses', fn ($q) => $q->where('business.busines_id', $negocioId)->where('business_domiciliary.state', 1))
+        $d = Domiciliary::whereHas('businesses', fn ($q) => $q->where('businesses.id', $negocioId)->where('business_couriers.status', 1))
             ->findOrFail($id);
 
-        $mediaId = DomiciliaryDocument::where('domiciliary_id', $d->domiciliary_id)
-            ->where('type', $tipo)
-            ->where('state', 1)
+        $mediaId = DomiciliaryDocument::where('courier_id', $d->id)
+            ->where('type', DomiciliaryDocument::enV3($tipo))
+            ->where('status', 1)
             ->value('media_id');
 
         abort_unless($mediaId, 404, 'Ese documento no tiene archivo.');

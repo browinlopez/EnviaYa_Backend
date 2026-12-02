@@ -61,7 +61,7 @@ class PedidosDelDomiciliarioController extends Controller
          * Van con los datos del comprador porque tengo que llegar a su puerta
          * —y llamarlo si no encuentro el timbre—.
          */
-        $mios = OrdersSales::whereHas('asignaciones', fn ($q) => $q->where('courier_id', $domiciliary->id))
+        $mios = OrdersSales::queLleva($domiciliary->id)
             /* Y los que estoy DEVOLVIENDO: los llevo encima hasta que el
                negocio confirma que los recibió. */
             ->enEstado([OrdersSales::EN_CAMINO, OrdersSales::ENTREGADO, OrdersSales::DEVOLVIENDO])

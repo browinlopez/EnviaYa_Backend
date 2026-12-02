@@ -10,6 +10,7 @@ use App\Models\Order\EntregaDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Services\CobroContraEntrega;
 use App\Services\ExistenciasDelPedido;
+use App\Services\Logistica\PruebasDeEntrega;
 use App\Services\PinDeEntrega;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -20,6 +21,7 @@ class CicloDeLaVenta
     public function __construct(
         private readonly ExistenciasDelPedido $existencias,
         private readonly CobroContraEntrega $cobros,
+        private readonly PruebasDeEntrega $pruebas,
     ) {}
 
     // 1 → 2. Si algo falta por pesar la venta sigue `pending`: sus líneas todavía cambian.
@@ -68,6 +70,12 @@ class CicloDeLaVenta
             'assigned_at' => now(),
         ]);
         $this->evento($asignacion, 'assigned', $autor);
+
+        // Si lo toma él mismo de su lista, también lo aceptó; si se lo da la tienda, lo recibe en la mano.
+        if ($autor !== null && $autor === (int) $domiciliario->user_id) {
+            $this->evento($asignacion, 'accepted', $autor);
+        }
+
         $this->evento($asignacion, 'picked_up', (int) $domiciliario->user_id);
 
         $entrega->forceFill([
@@ -96,8 +104,39 @@ class CicloDeLaVenta
         }
     }
 
+    // 3 → 2 (ADR-007 §1): cierra la asignación con su motivo y la entrega vuelve a «lista» para otro.
+    public function devolverALaTienda(OrdersSales $venta, ?int $autor, string $motivo): void
+    {
+        $entrega = $this->entrega($venta);
+        $asignacion = $this->asignacionActiva($venta);
+
+        if ($entrega->status !== 'dispatched' || $asignacion === null) {
+            throw new RuntimeException('Ese pedido ya no está en camino.');
+        }
+
+        DB::table('delivery_events')->insert([
+            'delivery_assignment_id' => $asignacion->id,
+            'event_type' => AsignacionDeEntrega::DEVUELTO,
+            'actor_id' => $autor,
+            'notes' => mb_substr($motivo, 0, 500),
+            'created_at' => now(),
+        ]);
+        $asignacion->forceFill(['ended_at' => now(), 'end_reason' => AsignacionDeEntrega::DEVUELTO])->save();
+
+        // El PIN y los relojes eran de ese viaje: el siguiente los vuelve a poner al despachar.
+        $entrega->forceFill([
+            'status' => 'ready',
+            'dispatched_at' => null,
+            'arrived_at' => null,
+            'promised_minutes' => null,
+            'delivery_pin_hash' => null,
+            'pin_attempts' => 0,
+        ])->save();
+        $venta->unsetRelation('domiciliary');
+    }
+
     // 2/3 → 4: descuenta lo apartado, cobra, deja la prueba de entrega y cierra la venta.
-    public function entregar(OrdersSales $venta, ?int $autor, ?float $pagaCon = null): void
+    public function entregar(OrdersSales $venta, ?int $autor, ?float $pagaCon = null, string $prueba = 'manual'): void
     {
         $this->confirmar($venta);
         $entrega = $this->entrega($venta);
@@ -110,7 +149,8 @@ class CicloDeLaVenta
         $this->existencias->consumir($venta, $autor);
 
         if ($asignacion !== null) {
-            $this->evento($asignacion, 'delivered', $autor);
+            $entregado = $this->evento($asignacion, 'delivered', $autor);
+            $this->pruebas->alEntregar($venta, $entregado, $prueba, $autor);
         }
 
         $this->cobros->registrar($venta, $asignacion?->courier_id, $autor, $pagaCon);
@@ -187,9 +227,9 @@ class CicloDeLaVenta
         return AsignacionDeEntrega::where('sale_id', $venta->id)->whereNull('ended_at')->orderByDesc('id')->first();
     }
 
-    private function evento(AsignacionDeEntrega $asignacion, string $tipo, ?int $autor): void
+    private function evento(AsignacionDeEntrega $asignacion, string $tipo, ?int $autor): int
     {
-        DB::table('delivery_events')->insert([
+        return (int) DB::table('delivery_events')->insertGetId([
             'delivery_assignment_id' => $asignacion->id,
             'event_type' => $tipo,
             'actor_id' => $autor,

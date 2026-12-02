@@ -27,8 +27,8 @@ class GuardarPosicionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'domiciliary_id' => 'required|exists:domiciliary,domiciliary_id',
-            'orderSales_id' => 'required|exists:orderssales,orderSales_id',
+            'domiciliary_id' => 'required|exists:couriers,id',
+            'orderSales_id' => 'required|exists:sales,id',
             'latitude' => 'required|numeric',
             'longitude' => 'required|numeric',
             'state' => 'nullable|integer',

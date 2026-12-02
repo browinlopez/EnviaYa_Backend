@@ -23,7 +23,7 @@ class ResenasDeUnDomiciliarioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'domiciliary_id' => 'required|integer|exists:domiciliary,domiciliary_id',
+            'domiciliary_id' => 'required|integer|exists:couriers,id',
         ];
     }
 }

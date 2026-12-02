@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\Domiciliary;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class SafetyIncident extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'safety_incidents';
 
     public const ABIERTO = 0;
@@ -55,6 +58,22 @@ class SafetyIncident extends Model
      */
     public const MOTIVOS_SOS = ['robo', 'extorsion', 'accidente_transito', 'otro'];
 
+    // `type` y `severity` van en inglés en la V3; la app y el panel los siguen viendo en español.
+    public const TIPOS_V3 = [
+        'accidente_transito' => 'traffic_accident', 'caida' => 'fall', 'robo' => 'theft', 'agresion' => 'assault',
+        'extorsion' => 'extortion', 'falla_vehiculo' => 'vehicle_failure', 'condicion_insegura' => 'unsafe_condition',
+        'otro' => 'other',
+    ];
+
+    public const GRAVEDADES_V3 = ['leve' => 'minor', 'moderado' => 'moderate', 'grave' => 'severe'];
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'domiciliary_id' => ['courier_id', 'int'],
+        'order_id' => ['sale_id', 'int'],
+        'state' => ['status', 'int'],
+    ];
+
     protected $fillable = [
         'domiciliary_id',
         'business_id',
@@ -74,23 +93,43 @@ class SafetyIncident extends Model
     ];
 
     protected $casts = [
-        'domiciliary_id' => 'integer',
+        'courier_id' => 'integer',
         'business_id' => 'integer',
-        'order_id' => 'integer',
+        'sale_id' => 'integer',
         'occurred_at' => 'datetime',
         'latitude' => 'float',
         'longitude' => 'float',
         'had_injuries' => 'boolean',
         'days_off' => 'integer',
-        'state' => 'integer',
+        'status' => 'integer',
         'closed_at' => 'datetime',
         'reported_by' => 'integer',
     ];
 
+    public function getTypeAttribute(?string $valor): ?string
+    {
+        return $valor === null ? null : (array_flip(self::TIPOS_V3)[$valor] ?? $valor);
+    }
+
+    public function setTypeAttribute(?string $valor): void
+    {
+        $this->attributes['type'] = $valor === null ? null : (self::TIPOS_V3[$valor] ?? $valor);
+    }
+
+    public function getSeverityAttribute(?string $valor): ?string
+    {
+        return $valor === null ? null : (array_flip(self::GRAVEDADES_V3)[$valor] ?? $valor);
+    }
+
+    public function setSeverityAttribute(?string $valor): void
+    {
+        $this->attributes['severity'] = $valor === null ? null : (self::GRAVEDADES_V3[$valor] ?? $valor);
+    }
+
     /** @return BelongsTo<Domiciliary, $this> */
     public function domiciliary(): BelongsTo
     {
-        return $this->belongsTo(Domiciliary::class, 'domiciliary_id', 'domiciliary_id');
+        return $this->belongsTo(Domiciliary::class, 'courier_id');
     }
 
     /**

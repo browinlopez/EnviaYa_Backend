@@ -225,10 +225,10 @@ class AltaDeDomiciliarioController extends Controller
     {
         $negocioId = (int) $request->attributes->get('busines_id');
 
-        $vinculo = DB::table('business_domiciliary')
-            ->where('busines_id', $negocioId)
-            ->where('domiciliary_id', $id)
-            ->where('state', 1);
+        $vinculo = DB::table('business_couriers')
+            ->where('business_id', $negocioId)
+            ->where('courier_id', $id)
+            ->where('status', 1);
 
         /* 404 y no 403: confirmar que ese domiciliario existe pero es de otra
            tienda ya dice algo de la flota del vecino. */
@@ -238,9 +238,9 @@ class AltaDeDomiciliarioController extends Controller
             ], 404);
         }
 
-        $aBordo = OrdersSales::where('busines_id', $negocioId)
-            ->where('domiciliary_id', $id)
-            ->whereIn('state', OrdersSales::ACTIVOS)
+        $aBordo = OrdersSales::where('sales.business_id', $negocioId)
+            ->queLleva($id)
+            ->enEstado(OrdersSales::ACTIVOS)
             ->count();
 
         if ($aBordo > 0) {
@@ -259,7 +259,7 @@ class AltaDeDomiciliarioController extends Controller
             ], 422);
         }
 
-        $vinculo->update(['state' => 0]);
+        $vinculo->update(['status' => 0]);
 
         return response()->json(['message' => 'Ya no reparte para tu negocio.']);
     }

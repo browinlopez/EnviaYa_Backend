@@ -515,8 +515,9 @@ class ConsultaDePedidosController extends Controller
             'Esa posicion no es tuya.',
         );
 
-        $last = OrderGeolocation::where('domiciliary_id', $data['domiciliary_id'])
+        $last = OrderGeolocation::where('courier_id', $data['domiciliary_id'])
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->first();
 
         if ($last) {

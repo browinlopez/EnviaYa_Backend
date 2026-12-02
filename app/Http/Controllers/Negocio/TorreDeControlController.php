@@ -7,12 +7,13 @@ namespace App\Http\Controllers\Negocio;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Domiciliario\DomiciliarioEnElTableroResource;
 use App\Models\Business;
-use App\Models\Order\OrderGeolocation;
 use App\Models\Order\OrdersSales;
 use App\Services\Ajustes;
 use App\Services\CustodiaDeEfectivo;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * LA TORRE DE CONTROL DE LA FLOTA
@@ -84,11 +85,6 @@ class TorreDeControlController extends Controller
          * consultas cada quince segundos por cada tendero con la pantalla
          * puesta.
          *
-         * NO SE TOCA la consulta de posición de más abajo, que también es una
-         * por moto: esa es deliberada y su docblock explica por qué —la
-         * alternativa traía cuarenta mil filas para leer veinte—. Un número
-         * alto de consultas no es un N+1 que haya que arreglar; lo que hay que
-         * mirar es si crece y si lo que lo sustituye es mejor.
          */
         $saldos = $this->custodia->saldosDe($ids);
 
@@ -149,10 +145,10 @@ class TorreDeControlController extends Controller
             return collect();
         }
 
-        return OrdersSales::where('busines_id', $businessId)
-            ->whereIn('domiciliary_id', $ids)
-            ->where('state', OrdersSales::EN_CAMINO)
-            ->with(['buyer.user', 'address', 'details.product:products_id,name,image'])
+        return OrdersSales::where('sales.business_id', $businessId)
+            ->enEstado(OrdersSales::EN_CAMINO)
+            ->whereHas('asignaciones', fn ($q) => $q->whereNull('ended_at')->whereIn('courier_id', $ids))
+            ->with(['buyer.user', 'address', 'details.product:id,name,image', 'domiciliary'])
             ->get()
             ->map(fn (OrdersSales $o) => [
                 'domiciliary_id' => (int) $o->domiciliary_id,
@@ -195,42 +191,10 @@ class TorreDeControlController extends Controller
             ->groupBy('domiciliary_id');
     }
 
+    // La última posición sale de `v_courier_current_locations`: una fila por moto, por índice.
     /**
-     * La última posición conocida de cada uno, con su edad.
-     *
-     * UNA CONSULTA POR MOTO, Y A PROPÓSITO. Acá había una sola que se traía
-     * todas las posiciones de las últimas doce horas de toda la flota para
-     * quedarse con la primera de cada grupo. Con el reporte solo en primer
-     * plano eso eran cuatro filas y daba igual. Con el reporte durante todo el
-     * turno son ciento ochenta filas por hora por domiciliario: doce horas de
-     * veinte motos son cuarenta mil filas convertidas en objetos de PHP cada
-     * quince segundos, por cada panel abierto, para leer veinte.
-     *
-     * Veinte consultas que leen una fila cada una cuestan muchísimo menos que
-     * una que lee cuarenta mil. Y no crecen: con el índice
-     * `(domiciliary_id, created_at)` la última posición de una moto es el final
-     * de su tramo del índice, así que la base la encuentra sin ordenar ni
-     * recorrer nada, y seguirá costando lo mismo con la tabla en millones de
-     * filas. Lo que crecía era la consulta que ya no está.
-     *
-     * El desempate por `geolocation_id` es para los dos puntos que caen en el
-     * mismo segundo: sin él, cuál de los dos sale queda al azar.
-     *
-     * El tipo de abajo está escrito a la letra, y tiene que estarlo: los
-     * genéricos de `Collection` son INVARIANTES, así que `Collection<int,
-     * array>` NO acepta un `Collection<int, array{...}>` aunque la forma
-     * concreta sea un array. Decía `array` a secas y pasaba inadvertido
-     * mientras las relaciones no tenían tipo.
-     *
-     * `at` queda en `mixed` porque `optional()` borra el tipo de lo que
-     * envuelve. Se deja como está: cambiarlo a `?->` tocaría la línea que
-     * construye la respuesta del mapa, y no es lo que se vino a hacer.
-     *
-     * El `|null` del camino «sin posición» no va en el tipo porque el
-     * `filter()` del final se lo lleva.
-     *
      * @param  list<int>  $ids
-     * @return Collection<int, array{latitude: float, longitude: float, orderSales_id: int, at: mixed, hace_minutos: int|null}>
+     * @return Collection<int, array{latitude: float, longitude: float, orderSales_id: int, at: string, hace_minutos: int}>
      */
     private function ultimaPosicion(array $ids): Collection
     {
@@ -240,33 +204,22 @@ class TorreDeControlController extends Controller
 
         $corte = now()->subHours(self::HORAS_DE_POSICION);
 
-        return collect($ids)
-            ->mapWithKeys(function (int $id) use ($corte) {
-                $ultimo = OrderGeolocation::where('domiciliary_id', $id)
-                    ->where('created_at', '>=', $corte)
-                    ->orderByDesc('created_at')
-                    ->orderByDesc('geolocation_id')
-                    ->first();
+        return DB::table('v_courier_current_locations')
+            ->whereIn('courier_id', $ids)
+            ->get()
+            // Más vieja que la ventana no dice dónde está nadie: la pantalla la cuenta como «sin posición».
+            ->filter(fn ($p) => Carbon::parse($p->created_at)->gte($corte))
+            ->mapWithKeys(function ($p) {
+                $cuando = Carbon::parse($p->created_at);
 
-                if (! $ultimo) {
-                    return [$id => null];
-                }
-
-                return [$id => [
-                    'latitude' => (float) $ultimo->latitude,
-                    'longitude' => (float) $ultimo->longitude,
-                    'orderSales_id' => (int) $ultimo->orderSales_id,
-                    'at' => optional($ultimo->created_at)->toIso8601String(),
-                    // La edad va calculada desde acá: el reloj del navegador
-                    // del tendero puede estar corrido, y «hace 14 min» tiene
-                    // que significar catorce minutos de verdad.
-                    'hace_minutos' => $ultimo->created_at
-                        ? (int) $ultimo->created_at->diffInMinutes(now())
-                        : null,
+                return [(int) $p->courier_id => [
+                    'latitude' => (float) $p->latitude,
+                    'longitude' => (float) $p->longitude,
+                    'orderSales_id' => (int) $p->sale_id,
+                    'at' => $cuando->toIso8601String(),
+                    // Con el reloj del servidor: el del navegador del tendero puede estar corrido.
+                    'hace_minutos' => (int) $cuando->diffInMinutes(now()),
                 ]];
-            })
-            // Quien no tiene posición dentro de la ventana no va en el mapa, y
-            // la pantalla lo cuenta como «sin posición».
-            ->filter();
+            });
     }
 }

@@ -47,10 +47,10 @@ class EfectivoController extends Controller
             return response()->json(['message' => 'Esta cuenta no es de un domiciliario.'], 403);
         }
 
-        $movimientos = CashMovement::where('domiciliary_id', $domiciliario->domiciliary_id)
+        $movimientos = CashMovement::where('courier_id', $domiciliario->id)
             ->latest('created_at')
             ->limit(50)
-            ->get(['id', 'type', 'amount', 'order_id', 'deposit_id', 'created_at']);
+            ->get(['id', 'type', 'amount', 'sale_id', 'deposit_id', 'created_at']);
 
         /*
          * El tope MÁS BAJO de los negocios a los que reparte.
@@ -60,9 +60,9 @@ class EfectivoController extends Controller
          * despacharle. Enseñarle el más alto le haría creer que tiene margen
          * cuando ya hay una tienda que no le va a dar más pedidos en efectivo.
          */
-        $tope = DB::table('business_domiciliary as bd')
-            ->join('business as b', 'b.busines_id', '=', 'bd.busines_id')
-            ->where('bd.domiciliary_id', $domiciliario->domiciliary_id)
+        $tope = DB::table('business_couriers as bd')
+            ->join('businesses as b', 'b.id', '=', 'bd.business_id')
+            ->where('bd.courier_id', $domiciliario->id)
             ->whereNotNull('b.max_courier_cash')
             ->min('b.max_courier_cash');
 
@@ -73,7 +73,7 @@ class EfectivoController extends Controller
             'cash_limit' => $tope !== null ? (float) $tope : null,
             'cash_room' => $tope !== null ? max(0, round((float) $tope - $saldo, 2)) : null,
             'movements' => $movimientos,
-            'deposits' => CashDeposit::where('domiciliary_id', $domiciliario->domiciliary_id)
+            'deposits' => CashDeposit::where('courier_id', $domiciliario->id)
                 ->latest('created_at')->limit(20)->get(),
         ]);
     }
@@ -148,7 +148,7 @@ class EfectivoController extends Controller
         $usuarioId = (int) $request->user()->user_id;
 
         try {
-            $deposito = $datos['state'] === CashDeposit::CONFIRMADA
+            $deposito = $datos['state'] === 'confirmada'
                 ? $this->custodia->confirmarDeposito($deposito, $usuarioId, $datos['notes'] ?? null)
                 : $this->custodia->rechazarDeposito($deposito, $usuarioId, $datos['notes'] ?? null);
         } catch (RuntimeException $e) {
@@ -156,7 +156,7 @@ class EfectivoController extends Controller
         }
 
         return response()->json([
-            'message' => $datos['state'] === CashDeposit::CONFIRMADA
+            'message' => $datos['state'] === 'confirmada'
                 ? 'Depósito confirmado. El saldo bajó.'
                 : 'Depósito rechazado. El saldo no cambió.',
             'deposit' => (new DepositoResource($deposito))->resolve(),
