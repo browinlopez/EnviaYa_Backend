@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Domiciliary;
 
+use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domiciliary\ActualizarDomiciliarioRequest;
 use App\Http\Requests\Domiciliary\CrearDomiciliarioRequest;
@@ -28,9 +29,15 @@ use Illuminate\Support\Facades\Hash;
 
 class DomiciliaryController extends Controller
 {
+    use ComprobarPertenencia;
+
     // Listar todos los domiciliarios de un negocio
     public function listDomiciliariesByBusiness(DomiciliariosDeUnNegocioRequest $request)
     {
+        // La ruta vieja trae el negocio en el cuerpo; sin esto se veía la flota de cualquier tienda.
+        if ($no = $this->negarNegocioAjeno($request, $request->busines_id)) {
+            return $no;
+        }
 
         $business = Business::with(['domiciliaries.user'])
             ->findOrFail($request->busines_id);
