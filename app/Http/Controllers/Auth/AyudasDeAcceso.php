@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Mail\VerifyEmailCustomMail;
 use App\Models\User;
+use App\Services\Identidad\EnlaceDeVerificacion;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -20,7 +21,7 @@ trait AyudasDeAcceso
     {
         $actionUrl = config('app.url') // 👈 BACKEND
             .'/verify-email?token='
-            .$user->email_verification_token;
+            .app(EnlaceDeVerificacion::class)->emitir($user);
 
         Mail::to($user->email)->send(
             new VerifyEmailCustomMail($actionUrl)

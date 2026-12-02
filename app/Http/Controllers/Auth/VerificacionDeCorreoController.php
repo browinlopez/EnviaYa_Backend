@@ -9,9 +9,9 @@ use App\Http\Requests\Auth\ReenviarVerificacionDesdeLaWebRequest;
 use App\Http\Requests\Auth\ReenviarVerificacionRequest;
 use App\Http\Requests\Auth\VerificarCorreoRequest;
 use App\Models\User;
+use App\Services\Identidad\EnlaceDeVerificacion;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class VerificacionDeCorreoController extends Controller
 {
@@ -20,7 +20,7 @@ class VerificacionDeCorreoController extends Controller
     public function verify(VerificarCorreoRequest $request)
     {
 
-        $user = User::where('email_verification_token', $request->token)->first();
+        $user = app(EnlaceDeVerificacion::class)->buscar((string) $request->token);
 
         if (! $user) {
             /*
@@ -201,15 +201,6 @@ class VerificacionDeCorreoController extends Controller
      */
     private function renovarEnlaceSiHaceFalta(User $user): void
     {
-        if (
-            ! $user->email_verification_token ||
-            ! $user->email_verification_expires_at ||
-            $user->email_verification_expires_at->isPast()
-        ) {
-            $user->update([
-                'email_verification_token' => Str::random(60),
-                'email_verification_expires_at' => now()->addMinutes(60),
-            ]);
-        }
+        app(EnlaceDeVerificacion::class)->emitir($user);
     }
 }

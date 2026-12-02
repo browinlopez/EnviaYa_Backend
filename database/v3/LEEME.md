@@ -19,6 +19,15 @@ El script se puede correr las veces que quieras. Crea el contenedor `vecipaya-pg
 `vecipaya_v3` y `vecipaya_v3_test`, aplica las migraciones, carga los catálogos y corre las
 pruebas de integridad.
 
+## Pruebas y cuentas de prueba
+
+- Las pruebas de los módulos ya pasados corren sobre `vecipaya_v3_test`, cada una en una
+  transacción que se deshace: `vendor/bin/pest -c phpunit.v3.xml` (carpeta `tests/V3`).
+- Una cuenta por rol en `vecipaya_v3`: define `V3_CLAVE_DE_PRUEBA` solo en tu sesión y corre
+  `php artisan v3:cuentas-de-prueba`. Los correos son `*@vecipaya.test`; la clave no se guarda
+  en ningún archivo. Se puede repetir: repone las mismas siete cuentas.
+- Para levantar la app sobre la V3: `DB_CONNECTION=pgsql_v3` y `AUDIT_TABLE=audit.audits`.
+
 ## Qué hay aquí
 
 | Archivo | Para qué |

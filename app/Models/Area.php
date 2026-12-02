@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Concerns\NombresDeAntes;
 use App\Support\PanelModules;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,7 +15,12 @@ use Illuminate\Support\Facades\DB;
  */
 class Area extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'areas';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['state' => ['status', 'int']];
 
     /**
      * Niveles de acceso dentro de un área.
@@ -34,7 +40,7 @@ class Area extends Model
 
     protected $casts = [
         'is_system' => 'boolean',
-        'state' => 'integer',
+        'status' => 'integer',
     ];
 
     /** @return HasMany<User, $this> */
@@ -61,7 +67,7 @@ class Area extends Model
     {
         $matriz = $this->is_system
             ? array_fill_keys(PanelModules::claves(), ['view' => true, 'manage' => true])
-            : DB::table('area_module')
+            : DB::table('area_modules')
                 ->where('area_id', $this->id)
                 ->get()
                 ->mapWithKeys(fn ($f) => [
@@ -103,7 +109,7 @@ class Area extends Model
     public function guardarPermisos(array $matriz): void
     {
         DB::transaction(function () use ($matriz) {
-            DB::table('area_module')->where('area_id', $this->id)->delete();
+            DB::table('area_modules')->where('area_id', $this->id)->delete();
 
             $filas = [];
 
@@ -132,7 +138,7 @@ class Area extends Model
             }
 
             if ($filas) {
-                DB::table('area_module')->insert($filas);
+                DB::table('area_modules')->insert($filas);
             }
         });
     }

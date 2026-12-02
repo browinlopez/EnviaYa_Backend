@@ -9,6 +9,7 @@ use App\Http\Requests\Auth\EntrarRequest;
 use App\Http\Resources\Usuario\UsuarioResource;
 use App\Models\User;
 use App\Services\Totp;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -165,14 +166,17 @@ class AuthController extends Controller
     }
 
     /** Lo que cada rol necesita de su cuenta, igual al entrar y al refrescar. */
-    private static function conSusRelaciones(User $user): User
+    public static function conSusRelaciones(User $user): User
     {
+        // `businesses` va vacía hasta que el módulo de negocios pase a la V3; la clave se conserva.
         if ($user->rol == 1) {
             $user->load('buyer');
         } elseif ($user->rol == 2) {
-            $user->load(['owner.businesses']);
+            $user->load('owner');
+            $user->owner?->setRelation('businesses', new Collection);
         } elseif ($user->rol == 3) {
-            $user->load(['domiciliary.businesses']);
+            $user->load('domiciliary');
+            $user->domiciliary?->setRelation('businesses', new Collection);
         }
 
         return $user;

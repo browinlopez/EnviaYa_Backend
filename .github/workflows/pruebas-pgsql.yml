@@ -1,10 +1,10 @@
 # Base V3 en PostgreSQL: desde cero, con el runner de Laravel, y sus pruebas de integridad.
-# Va aparte de SQLite y MySQL para que se lea en el PR cuál cayó; la app aún no usa esta base.
+# Va aparte de SQLite y MySQL para que se lea en el PR cuál cayó; en v3/postgres es la suite que manda.
 name: Base V3 sobre PostgreSQL
 
 on:
   push:
-    branches: [Devs, main, master]
+    branches: [Devs, main, master, v3/postgres]
   pull_request:
 
 jobs:
@@ -38,6 +38,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
       - name: Preparar PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
@@ -92,3 +94,27 @@ jobs:
         run: >-
           php artisan tinker --execute="echo DB::connection('pgsql_v3')->selectOne('select current_user as u')->u;"
           | grep -qx vecipaya_app
+
+      # En v3/postgres las de SQLite y MySQL no corren: los chequeos de calidad van aquí.
+      - name: Comprobar que todas las clases cargan
+        run: php scripts/check_classes_load.php
+
+      - name: Formato (Pint)
+        run: ./vendor/bin/pint --test
+
+      - name: Analisis estatico (PHPStan + Larastan)
+        run: ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+      - name: Validaciones en linea (trinquete)
+        run: python3 scripts/validaciones_en_linea.py --trinquete
+
+      - name: Contrato OpenAPI al dia
+        run: php scripts/openapi.php --revisar
+
+      - name: Comentarios nuevos de una linea
+        if: github.event_name == 'pull_request'
+        run: php scripts/comentarios.php --base "origin/${{ github.base_ref }}"
+
+      # Los módulos ya pasados a la V3, contra la base de pruebas recién migrada (DB_V3_DATABASE).
+      - name: Pruebas de la V3 (Pest sobre PostgreSQL)
+        run: vendor/bin/pest -c phpunit.v3.xml

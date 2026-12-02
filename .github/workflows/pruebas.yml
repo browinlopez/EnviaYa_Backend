@@ -15,7 +15,9 @@ name: Pruebas
 on:
   push:
     branches: [Devs, main, master]
+  # En la rama de integración V3 corre la suite de PostgreSQL (pruebas-pgsql.yml), no esta.
   pull_request:
+    branches: [Devs, main, master]
 
 jobs:
   pest:

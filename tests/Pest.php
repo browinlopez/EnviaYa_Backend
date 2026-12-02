@@ -14,6 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+use Tests\V3\TestCaseV3;
 
 /*
 |--------------------------------------------------------------------------
@@ -29,6 +30,9 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+// Las de la V3 corren sobre PostgreSQL ya migrado (phpunit.v3.xml), sin migrate:fresh.
+pest()->extend(TestCaseV3::class)->in('V3');
 
 /*
 |--------------------------------------------------------------------------

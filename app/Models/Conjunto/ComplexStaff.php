@@ -6,6 +6,7 @@ namespace App\Models\Conjunto;
 
 use App\Models\Audit\Audit;
 use App\Models\Buyer\ResidentialComplex;
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -27,6 +28,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ComplexStaff extends Audit
 {
+    use NombresDeAntes;
+
     protected $table = 'complex_staff';
 
     public const DUENO = 'dueno';
@@ -49,12 +52,15 @@ class ComplexStaff extends Audit
         'created_by',
     ];
 
-    protected $casts = ['state' => 'boolean'];
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['state' => ['is_active', 'boolean']];
+
+    protected $casts = ['is_active' => 'boolean'];
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id', 'user_id');
+        return $this->belongsTo(User::class, 'user_id', 'id');
     }
 
     /** @return BelongsTo<ResidentialComplex, $this> */
@@ -70,7 +76,7 @@ class ComplexStaff extends Audit
             return null;
         }
 
-        return self::where('user_id', $userId)->where('state', true)->first();
+        return self::where('user_id', $userId)->where('is_active', true)->first();
     }
 
     public function esDueno(): bool

@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\Area;
-use App\Models\Rol;
 use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -100,14 +101,10 @@ class CrearAdministrador extends Command
             return self::FAILURE;
         }
 
-        /*
-         * `rol` es una clave foránea. Sin la fila 4, el insert revienta con un
-         * "FOREIGN KEY constraint failed" que no le dice nada a quien está
-         * intentando entrar por primera vez a un servidor recién montado.
-         */
-        if (! Rol::find(4)) {
-            $this->error('No existe el rol 4 (administración) en la tabla `rol`.');
-            $this->line('Siémbralo antes: php artisan db:seed --class=RolesAndPermissionsSeeder');
+        // Sin el catálogo de roles V3 la cuenta quedaría sin puerta; se avisa antes de crearla.
+        if (! DB::table('roles')->where('scope', 'platform')->where('name', 'admin_gestor')->exists()) {
+            $this->error('Falta el catálogo de roles V3 (admin_gestor).');
+            $this->line('Corre antes las migraciones de database/migrations_v3.');
 
             return self::FAILURE;
         }
@@ -125,7 +122,6 @@ class CrearAdministrador extends Command
             [
                 'name' => $nombre,
                 'password' => Hash::make($clave),
-                'rol' => 4,
                 'state' => 1,
                 'email_verified_at' => now(),
             ],
@@ -134,8 +130,8 @@ class CrearAdministrador extends Command
         // Fuera del fillable: se asignan aparte a propósito, porque son los
         // que deciden qué ve la cuenta y no deben poder llegar por un formulario.
         $usuario->area_id = $area->id;
-        $usuario->access_level = $nivel;
         $usuario->save();
+        app(RolesDelUsuario::class)->cambiar($usuario, RolesDelUsuario::ADMIN, ['nivel' => $nivel]);
 
         $this->newLine();
         $this->info($existia ? 'Cuenta repuesta.' : 'Cuenta creada.');
