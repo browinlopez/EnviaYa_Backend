@@ -8,9 +8,12 @@ use App\Models\Area;
 use App\Models\Business;
 use App\Models\Domiciliary;
 use App\Models\Owner\Owner;
+use App\Models\Product\Category;
 use App\Models\User;
+use App\Services\CatalogoDeProductos;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\VinculosDelRol;
+use App\Support\UnidadDeVenta;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -29,6 +32,23 @@ class CuentasDePruebaV3 extends Command
 
     public const CONJUNTO = 'Conjunto Prueba';
 
+    // Códigos 200… (uso interno de tienda): no chocan con ningún producto real del catálogo.
+    /** @var list<array{0: string, 1: string, 2: string, 3: string, 4: int, 5: int, 6: int|null}> */
+    public const SURTIDO = [
+        ['2000000000017', 'Arroz blanco 500 g', 'Abarrotes', 'unidad', 3500, 40, null],
+        ['2000000000024', 'Aceite de girasol 1 L', 'Abarrotes', 'unidad', 9800, 15, null],
+        ['2000000000031', 'Huevos AA x 30', 'Lácteos y huevos', 'unidad', 18000, 10, null],
+        ['2000000000048', 'Leche entera 1 L', 'Lácteos y huevos', 'unidad', 4200, 24, 10],
+        ['2000000000055', 'Pan tajado 500 g', 'Panadería', 'unidad', 6500, 8, null],
+        ['2000000000062', 'Gaseosa 1,5 L', 'Bebidas', 'unidad', 5500, 20, null],
+        ['2000000000079', 'Jabón de barra', 'Aseo', 'unidad', 2800, 30, null],
+        ['2000000000086', 'Queso campesino', 'Lácteos y huevos', 'libra', 9000, 6, null],
+        ['2000000000093', 'Carne molida de res', 'Carnes', 'libra', 14000, 4, null],
+        ['2000000000109', 'Frijol cargamanto', 'Abarrotes', 'libra', 6000, 10, null],
+        ['2000000000116', 'Papa pastusa', 'Frutas y verduras', 'kg', 3200, 25, null],
+        ['2000000000123', 'Aceite a granel', 'Abarrotes', 'litro', 8800, 10, null],
+    ];
+
     /** @var array<string, array{0: string, 1: int}> correo => [nombre, rol de la app] */
     public const CUENTAS = [
         'comprador@vecipaya.test' => ['Vecina Prueba', 1],
@@ -44,7 +64,7 @@ class CuentasDePruebaV3 extends Command
 
     protected $description = 'Crea o repone una cuenta de prueba por rol en la base V3 (clave en V3_CLAVE_DE_PRUEBA)';
 
-    public function handle(RolesDelUsuario $roles, VinculosDelRol $vinculos): int
+    public function handle(RolesDelUsuario $roles, VinculosDelRol $vinculos, CatalogoDeProductos $catalogo): int
     {
         if (app()->isProduction()) {
             $this->error('Las cuentas de prueba no se crean en producción.');
@@ -63,7 +83,7 @@ class CuentasDePruebaV3 extends Command
         // Modelos, servicios y DB::table van todos a la V3 mientras corre el comando.
         DB::setDefaultConnection((string) $this->option('conexion'));
 
-        DB::transaction(function () use ($roles, $vinculos, $clave) {
+        DB::transaction(function () use ($roles, $vinculos, $clave, $catalogo) {
             $negocio = $this->negocio();
             $conjunto = $this->conjunto();
             $area = Area::where('code', 'sistema')->value('id');
@@ -101,6 +121,8 @@ class CuentasDePruebaV3 extends Command
                     );
                 }
             }
+
+            $this->surtido($catalogo, $negocio, (int) User::where('email', 'negocio@vecipaya.test')->value('id'));
         });
 
         $this->table(['Correo', 'Rol'], array_map(
@@ -130,6 +152,29 @@ class CuentasDePruebaV3 extends Command
         ])->save();
 
         return (int) $negocio->getKey();
+    }
+
+    // Repetir lo deja igual: el producto se busca por su código y el saldo se ajusta al mismo número.
+    private function surtido(CatalogoDeProductos $catalogo, int $negocio, int $dueno): void
+    {
+        foreach (self::SURTIDO as [$codigo, $nombre, $categoria, $unidad, $precio, $saldo, $vence]) {
+            $categoriaId = (int) Category::firstOrCreate(
+                ['name' => $categoria],
+                ['status' => 1, 'business_category_id' => 1],
+            )->id;
+            DB::table('category_business_categories')->insertOrIgnore([
+                'category_id' => $categoriaId,
+                'business_category_id' => 1,
+            ]);
+
+            $producto = $catalogo->proponer(['name' => $nombre, 'barcode' => $codigo, 'category_id' => $categoriaId], 'equipo');
+
+            $catalogo->agregarATienda($negocio, (int) $producto->id, (float) $precio, (float) $saldo, array_filter([
+                'sale_unit' => $unidad,
+                'por_valor' => $unidad === UnidadDeVenta::LITRO ? true : null,
+                'expiration_date' => $vence ? now()->addDays($vence)->toDateString() : null,
+            ], fn ($v) => $v !== null), $dueno);
+        }
     }
 
     private function conjunto(): int

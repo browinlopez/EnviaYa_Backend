@@ -450,10 +450,14 @@ class ResumenDelPanel
                 'products_no_image' => DB::table('products')
                     ->where(fn ($q) => $q->whereNull('image')->orWhere('image', ''))
                     ->count(),
-                'products_out_of_stock' => DB::table('products_business')->where('amount', 0)->count(),
-                'categories_unassigned' => DB::table('category as c')
-                    ->whereNotExists(fn ($q) => $q->from('category_category_business as ccb')
-                        ->whereColumn('ccb.category_id', 'c.category_id'))
+                'products_out_of_stock' => DB::table('business_products as pb')
+                    ->leftJoin('v_inventory_availability as disp', 'disp.business_product_id', '=', 'pb.id')
+                    ->where('pb.is_active', true)
+                    ->whereRaw('COALESCE(disp.sellable_available, 0) <= 0')
+                    ->count(),
+                'categories_unassigned' => DB::table('categories as c')
+                    ->whereNotExists(fn ($q) => $q->from('category_business_categories as ccb')
+                        ->whereColumn('ccb.category_id', 'c.id'))
                     ->count(),
             ];
         }

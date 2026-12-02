@@ -26,7 +26,9 @@ pruebas de integridad.
 - Una cuenta por rol en `vecipaya_v3`: define `V3_CLAVE_DE_PRUEBA` solo en tu sesión y corre
   `php artisan v3:cuentas-de-prueba`. Los correos son `*@vecipaya.test`; la clave no se guarda
   en ningún archivo. Se puede repetir: repone las mismas siete cuentas, la «Tienda de prueba» (en
-  Bogotá, tipo 1) de `negocio@vecipaya.test` y su domiciliario vinculado.
+  Bogotá, tipo 1) de `negocio@vecipaya.test` y su domiciliario vinculado. La tienda trae doce
+  productos (por unidad, kilo, libra y litro; la leche con vencimiento) con su saldo inicial como
+  movimientos de apertura del kardex; repetirlo deja el mismo saldo.
 - Para levantar la app sobre la V3: `DB_CONNECTION=pgsql_v3` y `AUDIT_TABLE=audit.audits`.
 
 ## Qué hay aquí

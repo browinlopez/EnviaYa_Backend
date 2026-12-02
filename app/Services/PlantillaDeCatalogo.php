@@ -128,7 +128,7 @@ class PlantillaDeCatalogo
             ->setCreator("VeciPa'Ya")
             ->setTitle('Plantilla del catálogo');
 
-        $negocio = DB::table('business')->where('busines_id', $negocioId)->first(['name', 'type']);
+        $negocio = DB::table('businesses')->where('id', $negocioId)->first(['name', 'business_category_id as type']);
         $nombreTienda = $negocio->name ?? null;
         $categorias = $this->categorias($negocioId);
         $productos = $conProductos ? $this->productos($negocioId) : [];
@@ -705,12 +705,12 @@ class PlantillaDeCatalogo
      */
     private function categorias(int $negocioId): array
     {
-        $tipo = DB::table('business')->where('busines_id', $negocioId)->value('type');
+        $tipo = DB::table('businesses')->where('id', $negocioId)->value('business_category_id');
 
-        $usadas = DB::table('products_business as pb')
-            ->join('products as p', 'p.products_id', '=', 'pb.products_id')
-            ->join('category as c', 'c.category_id', '=', 'p.category_id')
-            ->where('pb.busines_id', $negocioId)
+        $usadas = DB::table('business_products as pb')
+            ->join('products as p', 'p.id', '=', 'pb.product_id')
+            ->join('categories as c', 'c.id', '=', 'p.category_id')
+            ->where('pb.business_id', $negocioId)->where('pb.is_active', true)
             ->distinct()
             ->pluck('c.name')
             ->all();
@@ -732,13 +732,13 @@ class PlantillaDeCatalogo
          * pivote las haría desaparecer de la plantilla sin que nadie lo
          * pidiera.
          */
-        $delTipo = DB::table('category')
-            ->where(fn ($q) => $q->where('state', 1)->orWhereNull('state'))
+        $delTipo = DB::table('categories')
+            ->where('status', 1)
             ->when($tipo, fn ($q) => $q->where(fn ($w) => $w
                 ->whereExists(fn ($e) => $e
                     ->selectRaw('1')
-                    ->from('category_category_business as p')
-                    ->whereColumn('p.category_id', 'category.category_id')
+                    ->from('category_business_categories as p')
+                    ->whereColumn('p.category_id', 'categories.id')
                     ->where('p.business_category_id', $tipo),
                 )
                 ->orWhere('business_category_id', $tipo)
@@ -757,7 +757,7 @@ class PlantillaDeCatalogo
     private function productos(int $negocioId): array
     {
         return ProductBusiness::with('product.category')
-            ->where('busines_id', $negocioId)
+            ->where('business_id', $negocioId)->where('is_active', true)
             ->get()
             ->filter(fn ($pb) => $pb->product !== null)
             ->map(fn ($pb) => [

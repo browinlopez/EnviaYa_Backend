@@ -10,7 +10,6 @@ use App\Http\Requests\Product\EsquemaDeProductoRequest;
 use App\Models\Business;
 use App\Models\Product\Category;
 use App\Support\ProductTypeSchema;
-use Illuminate\Support\Facades\DB;
 
 class EsquemaDeProductoController extends Controller
 {
@@ -39,13 +38,10 @@ class EsquemaDeProductoController extends Controller
                 // Una categoría puede servir a varios tipos de negocio, así que
                 // el filtro va contra la tabla de vínculos, no contra la columna.
                 'categories' => Category::active()
-                    ->whereIn(
-                        'category_id',
-                        DB::table('category_category_business')
-                            ->where('business_category_id', $type)
-                            ->pluck('category_id')
-                    )
-                    ->get(['category_id', 'name']),
+                    ->whereIn('id', Category::idsDelTipo($type))
+                    ->orderBy('name')
+                    ->get(['id', 'name'])
+                    ->map(fn (Category $c) => ['category_id' => (int) $c->id, 'name' => $c->name]),
             ],
         ));
     }

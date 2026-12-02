@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Order\OrdersSales;
 use App\Models\Product\ProductBusiness;
+use App\Support\PendienteEnV3;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Facades\DB;
 
@@ -33,7 +34,8 @@ class ExistenciasDelPedido
     /** Resta las líneas del pedido. No hace nada si ya estaban restadas. */
     public function descontar(OrdersSales $pedido): void
     {
-        if ($pedido->stock_descontado) {
+        // En la V3 el pedido aparta y descuenta con `Inventario\InventarioV3`; lo cablea el módulo 3.4.
+        if ($pedido->stock_descontado || ! PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
             return;
         }
 
@@ -44,7 +46,7 @@ class ExistenciasDelPedido
     /** Devuelve lo que el pedido había restado. Nada si no restó nada. */
     public function devolver(OrdersSales $pedido): void
     {
-        if (! $pedido->stock_descontado) {
+        if (! $pedido->stock_descontado || ! PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
             return;
         }
 
@@ -125,6 +127,10 @@ class ExistenciasDelPedido
      */
     public function ajustarPorPesaje(OrdersSales $pedido, array $deltas): void
     {
+        if (! PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
+            return;
+        }
+
         foreach ($deltas as $productoId => $delta) {
             if (abs($delta) < 0.0005) {
                 continue;

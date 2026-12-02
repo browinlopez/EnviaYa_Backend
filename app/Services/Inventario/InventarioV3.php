@@ -1,0 +1,252 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Inventario;
+
+use App\Models\Product\Lote;
+use App\Models\Product\ProductBusiness;
+use Carbon\CarbonInterface;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+
+// El único que mueve el saldo: escribe movimientos y reservas; los triggers V3 hacen el resto.
+final class InventarioV3
+{
+    public const HORAS_DE_LA_RESERVA = 48;
+
+    private const INTENTOS = 3;
+
+    /** @return array{on_hand: float, reserved: float, fisico: float, vendible: float}|null */
+    public function saldo(int $ofertaId): ?array
+    {
+        $fila = DB::table('v_inventory_availability')->where('business_product_id', $ofertaId)
+            ->first(['on_hand', 'reserved', 'physical_available', 'sellable_available']);
+
+        return $fila === null ? null : [
+            'on_hand' => (float) $fila->on_hand,
+            'reserved' => (float) $fila->reserved,
+            'fisico' => (float) $fila->physical_available,
+            'vendible' => (float) $fila->sellable_available,
+        ];
+    }
+
+    // El saldo con que nace una oferta; en cero no crea nada para que aún pueda cambiar de unidad.
+    public function abrir(ProductBusiness $oferta, float $saldo, ?int $autor): ?int
+    {
+        $cantidad = $this->enLaV3($oferta, $saldo);
+
+        if ($this->tieneSaldo($oferta)) {
+            return $this->ajustarA($oferta, $saldo, $autor);
+        }
+
+        if ($cantidad <= 0) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($oferta, $cantidad, $autor) {
+            $this->crearFilaDeSaldo($oferta);
+
+            return $this->mover($oferta, 'opening', $cantidad, 'apertura', $autor, 'Saldo inicial');
+        });
+    }
+
+    // «Tengo N»: N es lo que queda libre (como el `amount` de antes); la diferencia es un ajuste.
+    public function ajustarA(ProductBusiness $oferta, float $saldoNuevo, ?int $autor, ?string $clave = null): ?int
+    {
+        $objetivo = $this->enLaV3($oferta, $saldoNuevo);
+
+        if (! $this->tieneSaldo($oferta)) {
+            return $objetivo > 0 ? $this->abrir($oferta, $saldoNuevo, $autor) : null;
+        }
+
+        for ($intento = 1; ; $intento++) {
+            $fila = DB::table('inventory_stocks')->where('business_product_id', $oferta->id)
+                ->first(['on_hand', 'reserved']);
+            $delta = round($objetivo - ((float) $fila->on_hand - (float) $fila->reserved), 3);
+
+            if ($delta == 0.0) {
+                return null;
+            }
+
+            // La versión es el último movimiento: dos ajustes sobre el mismo saldo chocan en el único.
+            $version = (int) DB::table('inventory_movements')->where('business_product_id', $oferta->id)->max('id');
+            $evento = $clave !== null ? "ajuste:{$clave}" : "ajuste:v{$version}";
+            $tipo = $delta > 0 ? 'adjustment_in' : 'adjustment_out';
+
+            try {
+                return $this->mover($oferta, $tipo, $delta, $evento, $autor, 'Ajuste del dueño');
+            } catch (UniqueConstraintViolationException $e) {
+                if ($clave !== null) {
+                    return null;
+                }
+
+                if ($intento >= self::INTENTOS) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    // Un lote sin código por oferta; al nacer se lleva el saldo suelto para que la vista lo vea vencer.
+    public function fijarVencimiento(ProductBusiness $oferta, ?string $fecha, ?int $autor): void
+    {
+        DB::transaction(function () use ($oferta, $fecha, $autor) {
+            $lote = Lote::where('business_product_id', $oferta->id)->first();
+
+            if ($lote !== null || $fecha === null) {
+                $lote?->forceFill(['expiration_date' => $fecha])->save();
+
+                return;
+            }
+
+            $lote = Lote::create([
+                'business_product_id' => $oferta->id,
+                'lot_code' => Lote::CODIGO,
+                'expiration_date' => $fecha,
+            ]);
+            $oferta->setRelation('lote', $lote);
+
+            $suelto = round($this->saldoDelLote($oferta->id, null), 3);
+
+            if ($suelto > 0) {
+                $this->mover($oferta, 'adjustment_out', -$suelto, "lote:{$lote->id}:sale", $autor, 'Al lote', null);
+                $this->mover($oferta, 'adjustment_in', $suelto, "lote:{$lote->id}:entra", $autor, 'Al lote', $lote->id);
+            }
+        });
+    }
+
+    // Aparta la línea entera de una venta (`sale_items`, ya en unidades de la V3).
+    public function reservar(int $lineaId, ?CarbonInterface $vence = null): int
+    {
+        $linea = DB::table('sale_items')->where('id', $lineaId)->first();
+        $loteId = Lote::where('business_product_id', $linea->business_product_id)->value('id');
+
+        return $this->comoSinExistencias(fn () => DB::transaction(fn () => (int) DB::table('inventory_reservations')
+            ->insertGetId([
+                'business_product_id' => $linea->business_product_id,
+                'sale_id' => $linea->sale_id,
+                'sale_item_id' => $linea->id,
+                'business_id' => $linea->business_id,
+                'product_id' => $linea->product_id,
+                'quantity' => $linea->quantity,
+                'status' => 'active',
+                'expires_at' => $vence ?? now()->addHours(self::HORAS_DE_LA_RESERVA),
+                'batch_id' => $loteId,
+            ])));
+    }
+
+    public function liberar(int $lineaId): int
+    {
+        return DB::transaction(fn () => DB::table('inventory_reservations')
+            ->where('sale_item_id', $lineaId)->where('status', 'active')
+            ->update(['status' => 'released']));
+    }
+
+    // Al entregar: un movimiento `sale` por reserva; el trigger la marca consumida y baja el físico.
+    public function consumir(int $lineaId, ?int $autor): int
+    {
+        $reservas = DB::table('inventory_reservations')->where('sale_item_id', $lineaId)
+            ->where('status', 'active')->orderBy('id')->get();
+
+        return $this->comoSinExistencias(fn () => DB::transaction(function () use ($reservas, $autor) {
+            foreach ($reservas as $r) {
+                DB::table('inventory_movements')->insert([
+                    'business_product_id' => $r->business_product_id,
+                    'batch_id' => $r->batch_id,
+                    'reservation_id' => $r->id,
+                    'sale_item_id' => $r->sale_item_id,
+                    'movement_type' => 'sale',
+                    'quantity_delta' => -(float) $r->quantity,
+                    'event_key' => "venta:reserva:{$r->id}",
+                    'created_by' => $autor,
+                ]);
+            }
+
+            return $reservas->count();
+        }));
+    }
+
+    public function tieneSaldo(ProductBusiness $oferta): bool
+    {
+        return DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->exists();
+    }
+
+    // De la unidad de la app a la V3: libras a gramos; lo que va por unidad no admite decimales.
+    public function enLaV3(ProductBusiness $oferta, float $saldo): float
+    {
+        $cantidad = round($saldo * $oferta->factorDeLaUnidad(), 3);
+
+        if ($cantidad < 0 || ($oferta->unidadEnLaV3() === 'unit' && $cantidad != floor($cantidad))) {
+            throw new CantidadInvalida('La cantidad no es válida para cómo se vende este producto.');
+        }
+
+        return $cantidad;
+    }
+
+    private function crearFilaDeSaldo(ProductBusiness $oferta): void
+    {
+        DB::table('inventory_stocks')->insertOrIgnore([
+            'business_product_id' => $oferta->id,
+            'unit_code' => $oferta->unidadEnLaV3(),
+        ]);
+    }
+
+    private function mover(
+        ProductBusiness $oferta,
+        string $tipo,
+        float $delta,
+        string $evento,
+        ?int $autor,
+        string $nota,
+        int|false|null $loteId = false,
+    ): int {
+        $loteId = $loteId === false ? Lote::where('business_product_id', $oferta->id)->value('id') : $loteId;
+
+        return $this->comoSinExistencias(fn () => DB::transaction(fn () => (int) DB::table('inventory_movements')
+            ->insertGetId([
+                'business_product_id' => $oferta->id,
+                'batch_id' => $loteId,
+                'movement_type' => $tipo,
+                'quantity_delta' => $delta,
+                'event_key' => $evento,
+                'notes' => $nota,
+                'created_by' => $autor,
+            ])));
+    }
+
+    private function saldoDelLote(int $ofertaId, ?int $loteId): float
+    {
+        $movido = (float) DB::table('inventory_movements')->where('business_product_id', $ofertaId)
+            ->where('batch_id', $loteId)->sum('quantity_delta');
+        $apartado = (float) DB::table('inventory_reservations')->where('business_product_id', $ofertaId)
+            ->where('batch_id', $loteId)->where('status', 'active')->sum('quantity');
+
+        return $movido - $apartado;
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $escribir
+     * @return T
+     */
+    private function comoSinExistencias(callable $escribir): mixed
+    {
+        try {
+            return $escribir();
+        } catch (UniqueConstraintViolationException $e) {
+            throw $e;
+        } catch (QueryException $e) {
+            // Los rechazos de los triggers del kardex: saldo, lote vencido o la oferta sin fila de saldo.
+            $sinFila = (string) $e->getCode() === '23503' && str_contains($e->getMessage(), 'tock missing');
+
+            if ((string) $e->getCode() === '23514' || $sinFila) {
+                throw new SinExistencias('No hay existencias suficientes para eso.', 0, $e);
+            }
+
+            throw $e;
+        }
+    }
+}

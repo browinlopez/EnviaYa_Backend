@@ -14,6 +14,7 @@ use App\Models\Negocio\GastoDelNegocio;
 use App\Models\Order\OrdersSales;
 use App\Models\Product\ProductBusiness;
 use App\Services\CuentaDelNegocio;
+use App\Support\PendienteEnV3;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -64,26 +65,27 @@ class CuantoTeQuedaController extends Controller
     {
         $negocio = $this->negocio($request);
 
-        $vendidos = DB::table('orderssales_detail as d')
+        // Lo vendido sale de los pedidos, que pasan a la V3 en el módulo 3.4: mientras, cero.
+        $vendidos = PendienteEnV3::listo(PendienteEnV3::PEDIDOS) ? DB::table('orderssales_detail as d')
             ->join('orderssales as o', 'o.orderSales_id', '=', 'd.orderSales_id')
             ->where('o.busines_id', $negocio)
             ->where('o.state', OrdersSales::ENTREGADO)
             ->where('o.delivery_date', '>=', now()->subDays(60))
             ->groupBy('d.product_id')
-            ->pluck(DB::raw('COUNT(*) as veces'), 'd.product_id');
+            ->pluck(DB::raw('COUNT(*) as veces'), 'd.product_id') : collect();
 
-        $productos = DB::table('products_business as pb')
-            ->join('products as p', 'p.products_id', '=', 'pb.products_id')
-            ->where('pb.busines_id', $negocio)
-            ->get(['pb.products_id', 'p.name', 'p.image', 'pb.price', 'pb.costo', 'pb.sale_unit'])
-            ->map(fn ($r) => [
-                'products_id' => (int) $r->products_id,
-                'nombre' => (string) $r->name,
-                'imagen' => $r->image,
+        $productos = ProductBusiness::withoutEagerLoads()->with('product:id,name,image')
+            ->where('business_id', $negocio)
+            ->where('is_active', true)
+            ->get()
+            ->map(fn (ProductBusiness $r) => [
+                'products_id' => (int) $r->product_id,
+                'nombre' => (string) $r->product?->name,
+                'imagen' => $r->product?->image,
                 'precio' => (float) $r->price,
-                'costo' => $r->costo !== null ? (float) $r->costo : null,
+                'costo' => $r->costo,
                 'unidad' => $r->sale_unit,
-                'vendidos' => (int) ($vendidos[$r->products_id] ?? 0),
+                'vendidos' => (int) ($vendidos[$r->product_id] ?? 0),
             ])
             ->sortBy([['vendidos', 'desc'], ['nombre', 'asc']])
             ->values();
@@ -103,9 +105,18 @@ class CuantoTeQuedaController extends Controller
         $cambiados = 0;
 
         foreach ($datos['costos'] as $c) {
-            $cambiados += ProductBusiness::where('busines_id', $negocio)
-                ->where('products_id', $c['products_id'])
-                ->update(['costo' => $c['costo'] ?? null]);
+            $oferta = ProductBusiness::where('business_id', $negocio)
+                ->where('product_id', $c['products_id'])
+                ->where('is_active', true)
+                ->first();
+
+            // El costo va por la unidad en que se guarda: el de la libra se pasa a gramos.
+            if ($oferta) {
+                $costo = $c['costo'] ?? null;
+                $oferta->fill(['unit_cost' => $costo === null ? null : round((float) $costo / $oferta->factorDeLaUnidad(), 4)])
+                    ->save();
+                $cambiados++;
+            }
         }
 
         return response()->json(['message' => 'Costos guardados.', 'cambiados' => $cambiados]);

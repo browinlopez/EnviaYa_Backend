@@ -11,6 +11,7 @@ use App\Models\Negocio\LineaDeVentaDeMostrador;
 use App\Models\Negocio\VentaDeMostrador;
 use App\Models\Product\ProductBusiness;
 use App\Services\CobroDeMostradorConQr;
+use App\Support\PendienteEnV3;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -123,6 +124,11 @@ class VentaDeMostradorController extends Controller
 
             foreach ($lineas as $l) {
                 LineaDeVentaDeMostrador::create(['venta_id' => $venta->venta_id] + $l);
+
+                // En la V3 la venta de mostrador descuenta con `InventarioV3`; la pasa el módulo 3.4.
+                if (! PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
+                    continue;
+                }
 
                 /*
                  * El inventario se mueve igual que con un pedido, y como en

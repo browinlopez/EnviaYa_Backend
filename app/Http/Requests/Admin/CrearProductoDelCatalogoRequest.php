@@ -27,8 +27,8 @@ class CrearProductoDelCatalogoRequest extends FormRequest
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'image' => 'nullable|string',
-            'category_id' => 'nullable|integer|exists:category,category_id',
-            'busines_id' => 'nullable|integer|exists:business,busines_id',
+            'category_id' => 'nullable|integer|exists:categories,id',
+            'busines_id' => 'nullable|integer|exists:businesses,id',
             'price' => 'nullable|numeric|min:0',
             'amount' => 'nullable|integer|min:0',
         ];

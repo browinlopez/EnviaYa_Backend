@@ -10,7 +10,7 @@ use App\Http\Requests\Product\ListarProductosRequest;
 use App\Http\Resources\Producto\ProductoDelCatalogoPropioResource;
 use App\Models\Business;
 use App\Models\Product\Product;
-use App\Models\Product\ProductBusiness;
+use App\Services\CatalogoDeProductos;
 use App\Services\NegocioDelUsuario;
 use App\Support\ProductTypeSchema;
 use Illuminate\Http\Request;
@@ -65,10 +65,10 @@ class ProductController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'category_id' => 'required|integer|exists:category,category_id',
+            'category_id' => 'required|integer|exists:categories,id',
             'price' => 'required|numeric|min:0',
             'amount' => 'required|integer|min:0',
-            'business_id' => 'required|integer|exists:business,busines_id',
+            'business_id' => 'required|integer|exists:businesses,id',
 
             /*
              * MARCA Y CÓDIGO DE BARRAS, QUE FALTABAN LOS DOS.
@@ -145,14 +145,15 @@ class ProductController extends Controller
                 'state' => true,
             ], $comunes));
 
-            // Relación con el negocio
-            ProductBusiness::create([
-                'busines_id' => $business->busines_id,
-                'products_id' => $product->products_id,
-                'price' => $request->price,
-                'amount' => $request->amount,
-                'qualification' => 0,
-            ]);
+            // La oferta y su saldo inicial pasan por el catálogo: el saldo solo lo mueve el kardex.
+            app(CatalogoDeProductos::class)->agregarATienda(
+                (int) $business->id,
+                (int) $product->id,
+                (float) $request->price,
+                (float) $request->amount,
+                [],
+                $request->user()?->getKey(),
+            );
 
             /*
              * Datos adicionales en la tabla del tipo, SI el tipo tiene.
@@ -217,7 +218,7 @@ class ProductController extends Controller
      */
     private function assertCategoryMatchesType(int $categoryId, int $type): void
     {
-        $pertenece = DB::table('category_category_business')
+        $pertenece = DB::table('category_business_categories')
             ->where('category_id', $categoryId)
             ->where('business_category_id', $type)
             ->exists();

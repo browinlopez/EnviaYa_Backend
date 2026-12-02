@@ -6,64 +6,109 @@ namespace App\Models\Product;
 
 use App\Models\Audit\Audit;
 use App\Models\Business;
+use App\Models\Concerns\OfertaComoAntes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
+// Lo que una tienda ofrece de un producto; el saldo no vive aquí sino en el kardex (ADR-004 §2).
+/**
+ * @property int $id
+ * @property int $business_id
+ * @property int $product_id
+ * @property int|null $category_id
+ * @property string|null $display_unit
+ * @property bool $allows_value_based_sale
+ * @property bool $is_active
+ * @property string $currency
+ * @property string|null $sku
+ * @property-read int $busines_products_id
+ * @property-read int $busines_id
+ * @property-read int $products_id
+ * @property-read string $price
+ * @property-read string $sale_unit
+ * @property-read string|null $min_qty
+ * @property-read string|null $step_qty
+ * @property-read bool $por_valor
+ * @property-read float|null $costo
+ * @property-read int $amount
+ * @property-read string $stock_weight
+ * @property-read string|null $expiration_date
+ * @property-read string $qualification
+ * @property-read Product|null $product
+ * @property-read Disponibilidad|null $disponibilidad
+ * @property-read Lote|null $lote
+ */
 class ProductBusiness extends Audit
 {
-    protected $table = 'products_business';
+    use OfertaComoAntes;
 
-    protected $primaryKey = 'busines_products_id'; // 👈 es tabla pivote con PK compuesta
+    protected $table = 'business_products';
 
-    public $timestamps = false;
+    public $timestamps = true;
 
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'busines_products_id' => ['id', 'int'],
+        'busines_id' => ['business_id', 'int'],
+        'products_id' => ['product_id', 'int'],
+        'por_valor' => ['allows_value_based_sale', 'boolean'],
+    ];
+
+    // Las columnas V3 se escriben ya traducidas (`CatalogoDeProductos::columnasDeLaOferta`).
     protected $fillable = [
-        'busines_id',
-        'products_id',
+        'business_id',
+        'product_id',
+        'category_id',
         'price',
-        // Lo que le cuesta a esta tienda, por la misma unidad en que lo vende.
-        'costo',
-        'amount',
-        'qualification',
-        // El vencimiento es del LOTE de esta tienda, no del producto compartido.
-        'expiration_date',
-        /*
-         * Como lo vende ESTA tienda: por unidad o al peso. Es del par
-         * tienda-producto y no del producto, porque la misma referencia va
-         * empacada en una tienda y al peso en la de al lado. Ver
-         * `App\Support\UnidadDeVenta`.
-         *
-         * `price` no cambia de nombre ni de tipo: pasa a significar «precio
-         * por `sale_unit`» --precio por kilo si se vende por kilo--. Dos
-         * columnas de precio serian dos sitios diciendo lo mismo, y uno de
-         * ellos acabaria desactualizado.
-         */
         'sale_unit',
-        'stock_weight',
+        'display_unit',
         'min_qty',
         'step_qty',
-        // Si se puede pedir por plata: «$1.500 de queso». Ver la migración.
-        'por_valor',
+        'allows_value_based_sale',
+        'unit_cost',
+        'qualification',
+        'is_active',
     ];
 
     protected $casts = [
-        'price' => 'decimal:2',
-        // `decimal(3,2)`, igual que `price`: cadena en los dos motores.
-        'qualification' => 'decimal:2',
-        'stock_weight' => 'decimal:3',
-        'min_qty' => 'decimal:3',
-        'step_qty' => 'decimal:3',
-        'por_valor' => 'boolean',
+        'allows_value_based_sale' => 'boolean',
+        'is_active' => 'boolean',
     ];
+
+    // El saldo y el lote viajan con la oferta: sin ellos `amount` sería una consulta por fila.
+    protected $with = ['disponibilidad', 'lote'];
 
     /** @return BelongsTo<Business, $this> */
     public function business(): BelongsTo
     {
-        return $this->belongsTo(Business::class, 'busines_id', 'busines_id');
+        return $this->belongsTo(Business::class, 'business_id');
     }
 
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class, 'products_id', 'products_id');
+        return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    /** @return HasOne<Disponibilidad, $this> */
+    public function disponibilidad(): HasOne
+    {
+        return $this->hasOne(Disponibilidad::class, 'business_product_id');
+    }
+
+    /** @return HasOne<Lote, $this> */
+    public function lote(): HasOne
+    {
+        return $this->hasOne(Lote::class, 'business_product_id');
+    }
+
+    public function getExpirationDateAttribute(): ?string
+    {
+        return $this->lote?->expiration_date?->toDateString();
+    }
+
+    protected function disponibleEnLaV3(): float
+    {
+        return (float) ($this->disponibilidad->sellable_available ?? 0);
     }
 }

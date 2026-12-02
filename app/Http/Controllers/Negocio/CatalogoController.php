@@ -9,6 +9,7 @@ use App\Http\Requests\Negocio\BuscarEnElCatalogoRequest;
 use App\Http\Requests\Negocio\CrearProductoPropioRequest;
 use App\Http\Requests\Negocio\ProponerProductoRequest;
 use App\Services\CatalogoDeProductos;
+use App\Services\Inventario\CantidadInvalida;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -114,11 +115,12 @@ class CatalogoController extends Controller
          * dos productos: se devuelve el que ya estaba.
          */
         $repetido = DB::table('products as p')
-            ->join('products_business as pb', 'pb.products_id', '=', 'p.products_id')
-            ->where('pb.busines_id', $negocio)
-            ->where('p.busines_id_propietario', $negocio)
+            ->join('business_products as pb', 'pb.product_id', '=', 'p.id')
+            ->where('pb.business_id', $negocio)
+            ->where('pb.is_active', true)
+            ->where('p.owner_business_id', $negocio)
             ->whereRaw('LOWER(p.name) = ?', [mb_strtolower(trim($datos['name']))])
-            ->value('p.products_id');
+            ->value('p.id');
 
         if ($repetido) {
             return response()->json([
@@ -127,7 +129,11 @@ class CatalogoController extends Controller
             ]);
         }
 
-        $fila = $this->catalogo->crearPropio($negocio, $datos);
+        try {
+            $fila = $this->catalogo->crearPropio($negocio, $datos, $request->user()?->getKey());
+        } catch (CantidadInvalida $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'message' => 'Listo, ya lo puedes vender.',

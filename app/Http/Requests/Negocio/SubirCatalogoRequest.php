@@ -52,7 +52,7 @@ class SubirCatalogoRequest extends FormRequest
              * de venta no traen columna de categoría, y sin esto la carga
              * entera se rechazaba fila por fila.
              */
-            'categoria_id' => 'nullable|integer|exists:category,category_id',
+            'categoria_id' => 'nullable|integer|exists:categories,id',
         ];
     }
 }

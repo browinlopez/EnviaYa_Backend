@@ -4,67 +4,48 @@ declare(strict_types=1);
 
 namespace App\Models\Product;
 
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+// Cómo llama una tienda (o todas, con `business_id` nulo) a un producto sin código de barras.
 /**
- * Cómo llama una tienda a un producto del catálogo.
- *
- * El código de barras ya hace esto cuando existe: es el mismo número en todas
- * partes. Esto es para lo que no lo tiene —en el inventario real de una tienda,
- * el 42% de las filas— y para los nombres que no coinciden: el archivo dice
- * «ACETAMINOFEN» y el catálogo tiene «ACETAMINOFEN TABLETAS 500MG XUNIDAD».
- *
- * Que esos dos sean el mismo producto es una decisión humana. Esta tabla es
- * donde se guarda para que la siguiente carga no la tenga que volver a tomar
- * —ni, peor, tomarla mal y duplicar el producto.
+ * @property int $id
+ * @property int $product_id
+ * @property string $alias
+ * @property int|null $business_id
+ * @property string $source
  */
 class ProductAlias extends Model
 {
-    protected $table = 'product_aliases';
+    use NombresDeAntes;
 
-    protected $primaryKey = 'alias_id';
+    protected $table = 'product_aliases';
 
     public $timestamps = true;
 
-    protected $fillable = ['products_id', 'alias', 'busines_id', 'origen'];
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'alias_id' => ['id', 'int'],
+        'products_id' => ['product_id', 'int'],
+        'busines_id' => ['business_id', 'int'],
+    ];
 
-    /**
-     * «Vale para todas las tiendas».
-     *
-     * Un 0 y no un NULL, y no es un capricho: en SQL dos NULL se consideran
-     * distintos, así que un único sobre (alias, busines_id) NO impide dos
-     * aliases generales iguales —que es justamente el caso que hay que
-     * impedir, porque entonces la consulta elige a ciegas entre dos productos.
-     * Con 0 el único funciona. El precio es que esa columna no puede llevar
-     * clave foránea, porque 0 no es ningún negocio.
-     */
-    public const TODAS = 0;
+    protected $fillable = ['product_id', 'alias', 'business_id', 'source'];
+
+    // La V3 compara los NULL como iguales en su único (NULLS NOT DISTINCT): «todas» ya es NULL.
+    public const TODAS = null;
 
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class, 'products_id', 'products_id');
+        return $this->belongsTo(Product::class, 'product_id');
     }
 
-    /**
-     * El nombre tal como se guarda y se busca: sin tildes, en mayúsculas y con
-     * los espacios colapsados.
-     *
-     * Normalizar en un solo sitio es lo que hace que el índice sirva. Y lo de
-     * los espacios no es cosmético: tres de los doce duplicados que aparecieron
-     * en producción eran el mismo nombre con un espacio de más.
-     */
+    // Sin tildes, en mayúsculas y con los espacios colapsados: un espacio de más duplicaba productos.
     public static function normalizar(string $nombre): string
     {
-        /*
-         * Tabla explícita y no `iconv`. Con TRANSLIT, «É» se convierte en
-         * «'E» y «Ñ» en «~N»; el apóstrofo y la virgulilla se iban después
-         * como símbolos y quedaban «CAF E TOSTAO» y «PI NA», dos palabras
-         * donde había una. Es el mismo fallo que apareció leyendo los nombres
-         * del archivo del punto de venta, y en un catálogo colombiano hay
-         * tildes y eñes en todas partes.
-         */
+        // Tabla explícita y no `iconv`: con TRANSLIT la «É» salía «'E» y partía las palabras.
         $n = strtr($nombre, [
             'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n',
             'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N',
@@ -73,17 +54,11 @@ class ProductAlias extends Model
         ]);
 
         $n = mb_strtoupper($n, 'UTF-8');
-        $n = preg_replace('/[^A-Z0-9 ]+/u', ' ', $n);
+        $n = (string) preg_replace('/[^A-Z0-9 ]+/u', ' ', $n);
 
-        return trim(preg_replace('/\s+/', ' ', $n));
+        return trim((string) preg_replace('/\s+/', ' ', $n));
     }
 
-    /**
-     * El producto que una tienda llama así, si alguien ya lo decidió.
-     *
-     * Primero el alias de ESA tienda y después el general: un local puede
-     * tener una manía propia con un nombre que en el resto significa otra cosa.
-     */
     public static function resolver(string $nombre, ?int $businessId = null): ?int
     {
         $clave = self::normalizar($nombre);
@@ -92,10 +67,15 @@ class ProductAlias extends Model
             return null;
         }
 
-        return self::where('alias', $clave)
-            ->whereIn('busines_id', array_filter([self::TODAS, $businessId], fn ($v) => $v !== null))
-            // El de la tienda primero; el general es el que vale para todas.
-            ->orderByDesc('busines_id')
-            ->value('products_id');
+        $id = self::where('alias', $clave)
+            ->where(fn ($q) => $q->whereNull('business_id')->when(
+                $businessId !== null,
+                fn ($w) => $w->orWhere('business_id', $businessId),
+            ))
+            // El de la tienda primero: un local puede llamar distinto lo que en el resto es otra cosa.
+            ->orderByRaw('business_id IS NULL')
+            ->value('product_id');
+
+        return $id === null ? null : (int) $id;
     }
 }

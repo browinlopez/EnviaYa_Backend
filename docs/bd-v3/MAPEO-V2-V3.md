@@ -26,9 +26,13 @@ sus pruebas.
 | Negocios | `category_business` | `business_categories` | VERIFIED |
 | Negocios | `user_address`, `alias` | `user_addresses` (+ `complex_towers` / `complex_units`), `address_aliases` | VERIFIED |
 | Negocios | `countries`, `departments`, `municipalities` | iguales | VERIFIED |
-| Catálogo | `products` | `products` | ASSUMPTION |
-| Catálogo | `products_business` | `business_products` + `inventory_stocks` / `inventory_movements` | ASSUMPTION |
-| Catálogo | `category` | `categories` | ASSUMPTION |
+| Catálogo | `products` | `products` | VERIFIED |
+| Catálogo | `products_business` | `business_products` + `inventory_stocks` / `inventory_movements` / `inventory_batches` | VERIFIED |
+| Catálogo | `category` | `categories` | VERIFIED |
+| Catálogo | `category_category_business` | `category_business_categories` | VERIFIED |
+| Catálogo | `category_business` | `business_categories` | VERIFIED |
+| Catálogo | `product_groups`, `product_aliases`, `catalog_uploads` | iguales | VERIFIED |
+| Catálogo | `pharmacy_products`, `restaurant_products`, `car_parts_products`, `grocery_products` | iguales | VERIFIED |
 | Ventas | `orderssales`, `ventas_mostrador` | `sales` (canal `app` / `pos` / `chat`) | ASSUMPTION |
 | Ventas | `orderssales_detail`, `ventas_mostrador_lineas` | `sale_items` | ASSUMPTION |
 | Ventas | `status_history` | `sale_status_history` | ASSUMPTION |
@@ -87,6 +91,37 @@ nombres de MySQL (`NombresDeAntes`, accesores y pivotes `VinculoDelDueno` /
 | `user_address.tower`, `apartment` (texto) | `complex_unit_id` → `complex_units.unit_code` y `complex_towers.code` | se buscan o crean al guardar; el texto se normaliza («T2», «Torre 2», «torre 02» → `2`; «Apto 502» → `502`). La API devuelve el código, no el texto tecleado. Con `complex_id` la torre y el apartamento son obligatorios (CHECK de la V3) |
 | `alias.alias_id` | `address_aliases.id` | alias de lectura |
 | `buyer_complex` | — (pendiente del módulo de conjuntos) | mientras tanto el conjunto queda en la dirección y en `buyers.is_complex_resident` |
+
+## Catálogo e inventario, columna a columna (VERIFIED, módulo 3.3)
+
+Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Catalogo`. Los modelos publican los
+nombres de MySQL (`NombresDeAntes`, `Concerns\OfertaComoAntes` y el pivote `OfertaEnLaTienda`). El
+saldo ya no es una columna: lo escribe `Inventario\InventarioV3` con movimientos (ADR-004).
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `products.products_id`, `state` | `products.id`, `status` | alias de lectura; `state` sigue en 0/1 |
+| `products.variante`, `requiere_frio` | `variant`, `requires_refrigeration` (boolean) | |
+| `products.origen` | `source` | en inglés: `tendero`→`business`, `equipo`→`staff`, `automatico`→`automatic`, `excel`→`import`, `migracion`→`migration`; la API sigue viendo `origen` en español |
+| `products.busines_id_propietario`, `en_catalogo_general`, `revisado_at` | `owner_business_id`, `is_in_global_catalog`, `reviewed_at` | CHECK: un producto con dueño no puede ser general; pasarlo al general deja `owner_business_id` nulo (ADR-004, por aprobar) |
+| `products_business.busines_products_id`, `busines_id`, `products_id` | `business_products.id`, `business_id`, `product_id` | alias de lectura |
+| `products_business.sale_unit` (`unidad`, `kg`, `libra`, `gramo`, `litro`) | `sale_unit` (`unit`, `kg`, `g`, `l`) + `display_unit` (`lb`, MR-20261201_004) | la libra va en gramos: precio ÷ 500; porciones y saldo × 500; la API sigue diciendo `libra` |
+| `products_business.price` | `price` (por `sale_unit`) | numeric(16,4) (MR-20261201_005): el de la libra, por gramo, vuelve exacto; la API lo sigue dando con 2 decimales |
+| `products_business.costo` | `unit_cost` (numeric 16,4) | por la misma unidad que el precio |
+| `products_business.por_valor` | `allows_value_based_sale` | |
+| `products_business.min_qty`, `step_qty` | iguales, en la unidad V3 | la libra tiene porción mínima de 250 g (media libra, como hoy) |
+| `products_business.amount`, `stock_weight` | `v_inventory_availability.sellable_available` | se leen, no se escriben: físico − apartado − vencido. `amount` para lo que va por unidad, `stock_weight` para lo que se mide |
+| `products_business.expiration_date` | `inventory_batches` (un lote `unico` por oferta) | el saldo vive en el lote; lo vencido deja de ser vendible |
+| — | `business_products.is_active` | quitar un producto lo retira: el kardex no deja borrar la oferta |
+| `category.category_id`, `state` | `categories.id`, `status` | alias de lectura |
+| `category_category_business` | `category_business_categories` | mismas columnas |
+| `product_aliases.alias_id`, `products_id`, `busines_id` (0 = todas) | `id`, `product_id`, `business_id` (NULL = todas) | el único es `NULLS NOT DISTINCT` |
+| `product_groups.group_id`, `origen` | `id`, `source` | |
+| `catalog_uploads.catalog_upload_id`, `busines_id`, `archivo`, `nombre_original`, `estado`, `filas`, `creados`, `actualizados`, `rechazados`, `resumen` | `id`, `business_id`, `file_path`, `original_filename`, `status`, `row_count`, `created_count`, `updated_count`, `rejected_count`, `summary` | `status` en inglés (`pending`, `processing`, `completed`, `failed`); la API sigue en español |
+| `pharmacy_products.registro_invima`, `requiere_formula` | `invima_registration`, `requires_prescription` | |
+| `restaurant_products.minutos_preparacion`, `acompanamientos`, `es_vegetariano` | `preparation_minutes`, `side_dishes`, `is_vegetarian` | |
+| `car_parts_products.posicion`, `condicion` | `position`, `condition` | |
+| — | `product_price_history` | lo llena el trigger al cambiar el precio; `old_price`/`new_price` en numeric(16,4), como el precio |
 
 ## Nuevo en la V3, sin equivalente hoy
 

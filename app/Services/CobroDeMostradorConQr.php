@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Negocio\VentaDeMostrador;
+use App\Support\PendienteEnV3;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -181,7 +182,8 @@ class CobroDeMostradorConQr
                 ->where('estado_pago', 'esperando')
                 ->update(['estado_pago' => $estado, 'updated_at' => now()]) === 1;
 
-            if ($cambio) {
+            // Devolver al kardex V3 es de `InventarioV3`; lo cablea el módulo 3.4 con la venta de mostrador.
+            if ($cambio && PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
                 foreach ($venta->lineas()->get() as $l) {
                     $q = DB::table('products_business')
                         ->where('busines_id', $venta->busines_id)

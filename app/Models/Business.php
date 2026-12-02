@@ -12,6 +12,7 @@ use App\Models\Concerns\NombresDeAntes;
 use App\Models\Maps\Municipality;
 use App\Models\Order\OrdersSales;
 use App\Models\Owner\Owner;
+use App\Models\Product\OfertaEnLaTienda;
 use App\Models\Product\Product;
 use App\Models\Product\ProductBusiness;
 use App\Models\Reviews\BusinessReview;
@@ -254,77 +255,20 @@ class Business extends Audit
         return $this->belongsTo(Municipality::class, 'municipality_id', 'id');
     }
 
-    // relaciones
-    /**
-     * El surtido de la tienda, con las columnas del par tienda-producto.
-     *
-     * LAS TRES ÚLTIMAS SON EL ARREGLO DE LA VENTA AL PESO, y conviene saber
-     * qué pasaba sin ellas.
-     *
-     * `sale_unit`, `min_qty` y `step_qty` están en `products_business` desde
-     * la migración del peso, y dos sitios las leen —la ficha del negocio y el
-     * listado de destacados— con la forma `$product->pivot->sale_unit ??
-     * 'unidad'`. Pero no estaban en este `withPivot`, así que la relación no
-     * las traía: el pivote llegaba sin esas claves, el `??` se disparaba
-     * siempre y la respuesta decía `unidad` aunque la tienda hubiera
-     * configurado kilos.
-     *
-     * NO DABA NINGÚN ERROR. Un pivote al que le falta una columna devuelve
-     * null, no revienta, así que el camino entero —migración, columna,
-     * lectura, serialización— estaba bien escrito y no funcionaba.
-     *
-     * Medido antes de tocarlo, de dos maneras: una prueba que siembra un
-     * producto en `kg` y recibía `unidad`, y a mano contra la base de
-     * desarrollo —se puso una fila a `kg`, se cargó por la relación y salió
-     * `NULL`—.
-     *
-     * LO QUE ARREGLA, EN PANTALLA:
-     *
-     *  · la app recibe la unidad de verdad, que es con lo que decide si
-     *    ofrece el +/- de unidades o los botones de plata y de porción
-     *    —«3.000 de queso», «500 g»—;
-     *  · y la ficha del negocio deja de etiquetar como «en promoción» lo que
-     *    se vende al peso. Ese filtro es
-     *    `in_array($pivot->sale_unit, ['kg','libra','gramo'])` y, viendo
-     *    siempre `unidad`, nunca excluía nada: la etiqueta prometía una
-     *    rebaja que el motor de descuentos no aplica a esas líneas, así que
-     *    el cliente llegaba al total esperando otro número.
-     *
-     * NO CAMBIA NINGUNA RESPUESTA DE HOY, y eso también está medido: las 639
-     * filas de `products_business` están en `unidad`, así que no hay ni un
-     * producto al peso configurado todavía. Comprobado byte a byte en los
-     * cuatro endpoints del catálogo. Esto no enciende un comportamiento
-     * nuevo: hace que el que ya existía deje de estar roto el día que alguien
-     * lo use.
-     *
-     * `stock_weight` NO se añade. Es la existencia en kilos y la escribe y la
-     * lee `ExistenciasDelPedido` por `DB::table`, que no pasa por aquí; traer
-     * una columna que nadie lee desde la relación es peso en cada consulta
-     * del catálogo, que es la lectura de más tráfico de la plataforma.
-     *
-     * @return BelongsToMany<Product, $this>
-     */
+    // El surtido activo con el saldo vendible de la vista: `pivot->amount` sale de ahí (ADR-004 §5).
+    /** @return BelongsToMany<Product, $this, OfertaEnLaTienda> */
     public function products(): BelongsToMany
     {
-        return $this->belongsToMany(
-            Product::class,
-            'products_business',
-            'busines_id',
-            'products_id'
-        )->withPivot([
-            'price',
-            'amount',
-            'qualification',
-            'sale_unit',
-            'min_qty',
-            'step_qty',
-            'por_valor',
-            'stock_weight',
-            // La categoría de ESTE negocio para el producto, si la tiene.
-            'category_id',
-            // Lo que le cuesta. Sólo lo publica el catálogo del dueño.
-            'costo',
-        ]);
+        return $this->belongsToMany(Product::class, 'business_products', 'business_id', 'product_id')
+            ->using(OfertaEnLaTienda::class)
+            ->withPivot([
+                'id', 'price', 'qualification', 'sale_unit', 'display_unit', 'min_qty', 'step_qty',
+                'allows_value_based_sale', 'category_id', 'unit_cost', 'is_active',
+            ])
+            ->wherePivot('is_active', true)
+            ->leftJoin('v_inventory_availability as existencias', 'existencias.business_product_id', '=', 'business_products.id')
+            ->select('products.*')
+            ->addSelect('existencias.sellable_available as pivot_disponible');
     }
 
     /** @return HasMany<OrdersSales, $this> */
@@ -342,7 +286,7 @@ class Business extends Audit
     /** @return HasMany<ProductBusiness, $this> */
     public function productBusinesses(): HasMany
     {
-        return $this->hasMany(ProductBusiness::class, 'busines_id', 'id');
+        return $this->hasMany(ProductBusiness::class, 'business_id');
     }
 
     // Solo los vínculos vivos: uno desvinculado no debe seguir en la torre, el despacho ni el efectivo.
