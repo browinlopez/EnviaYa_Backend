@@ -238,6 +238,33 @@ class RolesDelUsuario
         return self::$ids[$clave];
     }
 
+    // El chat guardaba el número de rol de la app; en la V3 `role_id` apunta al catálogo `roles`.
+    public function idEnLaV3(int $rol): int
+    {
+        foreach (self::ORIGEN as $ambito => $nombres) {
+            $nombre = array_search($rol, $nombres, true);
+
+            if ($nombre !== false) {
+                return $this->idDelRol($ambito, (string) $nombre);
+            }
+        }
+
+        return $this->idDelRol('platform', 'buyer');
+    }
+
+    public function rolDeLaV3(int $id): ?int
+    {
+        foreach (self::ORIGEN as $ambito => $nombres) {
+            foreach ($nombres as $nombre => $rol) {
+                if ($this->idDelRol($ambito, $nombre) === $id) {
+                    return $rol;
+                }
+            }
+        }
+
+        return null;
+    }
+
     private function dePlataforma(int $userId, string $nombre): void
     {
         DB::table('user_roles')->insertOrIgnore([

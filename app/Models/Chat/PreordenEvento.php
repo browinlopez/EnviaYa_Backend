@@ -6,24 +6,17 @@ namespace App\Models\Chat;
 
 use Illuminate\Database\Eloquent\Model;
 
-/**
- * @property int $id
- * @property int $preorder_id
- * @property int|null $user_id
- * @property string $accion
- * @property array<string, mixed>|null $antes
- * @property array<string, mixed>|null $despues
- */
+// El historial de la preorden (`preorder_events`): quién la creó, ajustó, confirmó, canceló o pagó.
 class PreordenEvento extends Model
 {
     public const UPDATED_AT = null;
 
     protected $table = 'preorder_events';
 
-    protected $fillable = ['preorder_id', 'user_id', 'accion', 'antes', 'despues'];
+    protected $fillable = ['preorder_id', 'user_id', 'action', 'before_data', 'after_data'];
 
     protected $casts = [
-        'antes' => 'array',
-        'despues' => 'array',
+        'before_data' => 'array',
+        'after_data' => 'array',
     ];
 }

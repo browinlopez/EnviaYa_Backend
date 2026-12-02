@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Order\OrdersSales;
+use App\Support\PendienteEnV3;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Las tres reglas para asignarle un pedido a un domiciliario.
@@ -41,8 +43,10 @@ class ReglasDeDespacho
          * firmado y cédula, licencia y SOAT vigentes. Va primero porque es lo
          * único que no se arregla esperando: hay que cargarlos.
          */
+        // Documentos y efectivo encima son de logística (3.6): en la V3 se revisan al pasar ese módulo.
+        $conLogistica = PendienteEnV3::listo(PendienteEnV3::LOGISTICA);
         $papeles = app(PapelesDelDomiciliario::class);
-        if ($faltan = $papeles->faltantes($domiciliary)) {
+        if ($conLogistica && ($faltan = $papeles->faltantes($domiciliary))) {
             return [
                 'message' => 'Todavía no puede recibir pedidos: le falta '.$papeles->enPalabras($faltan).'.',
                 'reason' => 'papeles_incompletos',
@@ -65,11 +69,25 @@ class ReglasDeDespacho
 
         $maxSimultaneos = (int) Ajustes::valor('operacion.entregas_simultaneas');
 
-        $enCurso = OrdersSales::where('domiciliary_id', $domiciliary->domiciliary_id)
-            ->confirmados()
-            ->where('state', OrdersSales::EN_CAMINO)
-            ->where('orderSales_id', '!=', $order->orderSales_id)
-            ->count();
+        // La V3 exige que la tienda tenga vinculado al domiciliario (`business_couriers` activo).
+        $vinculado = DB::table('business_couriers')->where('business_id', $order->business_id)
+            ->where('courier_id', $domiciliary->id)->where('status', 1)->exists();
+
+        if (! $vinculado) {
+            return [
+                'message' => 'Ese domiciliario no está vinculado a este negocio.',
+                'reason' => 'no_vinculado',
+            ];
+        }
+
+        $enCurso = DB::table('delivery_assignments as a')
+            ->join('sale_fulfillments as f', 'f.sale_id', '=', 'a.sale_id')
+            ->where('a.courier_id', $domiciliary->id)
+            ->whereNull('a.ended_at')
+            ->whereIn('f.status', ['dispatched', 'arrived'])
+            ->where('a.sale_id', '!=', $order->id)
+            ->distinct()
+            ->count('a.sale_id');
 
         if ($enCurso >= $maxSimultaneos) {
             return [
@@ -99,7 +117,7 @@ class ReglasDeDespacho
          */
         $tope = $order->business?->max_courier_cash;
 
-        if ($tope !== null && (int) $order->methods_id === self::EFECTIVO) {
+        if ($conLogistica && $tope !== null && (int) $order->methods_id === self::EFECTIVO) {
             $encima = app(CustodiaDeEfectivo::class)
                 ->saldo($domiciliary->domiciliary_id);
 

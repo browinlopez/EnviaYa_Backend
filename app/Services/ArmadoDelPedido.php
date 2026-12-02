@@ -4,296 +4,221 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Buyer\Buyer;
+use App\Models\Order\DescuentoDeLaVenta;
+use App\Models\Order\DireccionDeLaVenta;
+use App\Models\Order\EntregaDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
+use App\Models\Payment\Payment;
+use App\Models\Product\ProductBusiness;
+use App\Models\User\UserAddress;
+use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Escribe el pedido y sus lineas.
- *
- * Es la parte de `OrderController::store` que toca la base. Sale aparte
- * porque encierra una regla que no se ve leyendo el controlador: un
- * reintento de pago NO crea otro pedido, reutiliza el que quedo a medias.
- * Perder eso al tocar el metodo significa tres pedidos por cada cliente que
- * le da dos veces a pagar.
- *
- * Va SIEMPRE dentro de la transaccion de quien llama: el alta, el detalle y
- * el canje del cupon son una sola cosa.
- */
+// El pedido V3: venta, líneas en unidades del kardex, dirección, entrega, pago y reservas.
 class ArmadoDelPedido
 {
     public function __construct(
-        private readonly CouponService $cupones,
         private readonly ExistenciasDelPedido $existencias,
-        private readonly RedencionDePromociones $promociones,
         private readonly EconomiaDelPedido $economia,
     ) {}
 
+    /**
+     * @param  iterable<array<string, mixed>>  $lineas
+     * @param  Collection<int, mixed>  $precios
+     * @param  array<string, mixed>  $cifras
+     * @param  Collection<int, ProductBusiness>  $surtido
+     */
     public function guardar(
-        $comprador,
+        Buyer $comprador,
         int $negocioId,
-        ?int $direccionId,
+        ?UserAddress $direccion,
         int $metodoId,
         iterable $lineas,
-        $precios,
+        Collection $precios,
         array $cifras,
         bool $esProgramado,
-        $fechaDeEntrega,
+        mixed $fechaDeEntrega,
         bool $esRecogida,
-        $horaDeRecogida,
+        mixed $horaDeRecogida,
         int $compradorUserId,
-        ?float $conCuantoPaga = null,
-        /* El surtido, para saber en que unidad se vende cada producto. */
-        $surtido = null,
+        ?float $conCuantoPaga,
+        Collection $surtido,
+        string $canal = 'app',
     ): OrdersSales {
-
-        /*
-         * REINTENTAR NO CREA OTRO PEDIDO.
-         *
-         * Cuando el cobro se rechazaba, la app avisaba y la persona volvía
-         * a darle a pagar: eso repetía esta petición entera y dejaba OTRO
-         * pedido. Tres intentos, tres pedidos —y con la lista de la tienda
-         * sin filtrar, tres veces el mismo encargo esperando a que alguien
-         * lo preparara—.
-         *
-         * Se reutiliza el que quedó a medias si es del mismo comprador, la
-         * misma tienda y el mismo importe, y es reciente. Fuera de esa
-         * ventana se asume que es una compra nueva que casualmente cuesta
-         * lo mismo, y se crea aparte.
-         */
-        $aMedias = OrdersSales::where('buyer_id', $comprador->buyer_id)
-            ->where('busines_id', $negocioId)
-            ->whereIn('payment_state', OrdersSales::SIN_PAGO)
-            ->where('total', $cifras['total'])
-            ->where('created_at', '>=', now()->subMinutes(30))
-            ->latest('orderSales_id')
-            ->first();
-
-        $datosDelPedido = [
-            'buyer_id' => $comprador->buyer_id,
-            'busines_id' => $negocioId,
-            'address_id' => $direccionId,
-            'methods_id' => $metodoId,
-            'total' => $cifras['total'],
-            'subtotal' => $cifras['subtotal'],
-            'domicilio' => $cifras['domicilio'],
-            'discount' => $cifras['descuento'],
-            'coupon_id' => $cifras['cupon']?->id,
-            'domiciliary_fee' => $cifras['domiciliaryFee'],
-            // Congeladas al crear, como todo lo que decide dinero.
-            'platform_fee' => $cifras['platformFee'],
-            'delivery_subsidy' => $cifras['rebajaDomicilio'],
-            /*
-             * Con cuanto dice el cliente que va a pagar, para que la tienda
-             * mande el cambio preparado. Solo tiene sentido en efectivo: en
-             * los demas medios no hay cambio que devolver.
-             */
-            'cash_tendered' => in_array($metodoId, PagoEnLinea::CONTRA_ENTREGA, true)
-                ? $conCuantoPaga
-                : null,
-            'sale_date' => now(),
-            /*
-             * Solo los programados nacen con fecha: ahí `delivery_date` es
-             * la hora PEDIDA por el cliente. En el resto es la hora REAL de
-             * entrega y se sella al pasar a estado 4, así que ponerla en
-             * `now()` al crear daba por entregado todo pedido nuevo. Los
-             * informes que filtran por `delivery_date IS NOT NULL` contaban
-             * esos pedidos con un tiempo de entrega de cero minutos y se
-             * llevaban el promedio al suelo.
-             */
-            /*
-             * A LA HORA DE AQUÍ. La app manda la hora en ISO con zona
-             * (`2026-11-25T20:00:00.000Z`, que son las 3 p. m. en Colombia) y
-             * se guardaba tal cual: el pedido de las 3 quedaba para las 8 de
-             * la noche. La columna no lleva zona, así que se escribe en la de
-             * la aplicación, la misma en que se leen `sale_date` y `now()`.
-             */
-            'delivery_date' => $esProgramado ? self::aLaHoraLocal($fechaDeEntrega) : null,
-            'is_scheduled' => $esProgramado,
-            'pickup' => $esRecogida,
-            /*
-             * EL CÓDIGO PARA RECOGER. El cliente lo ve en su app y lo dice en
-             * el mostrador; sin él, la tienda no puede entregarlo. Es el mismo
-             * PIN del domiciliario, que en un pedido a domicilio nace al
-             * despachar. Ver `PinDeEntrega`.
-             */
-            'pin_entrega' => $esRecogida ? PinDeEntrega::generar() : null,
-            'pin_intentos' => 0,
-            'pickup_time' => $esRecogida && $horaDeRecogida
-                ? self::aLaHoraLocal($horaDeRecogida)
-                : null,
-            'state' => 1,
-            /*
-             * La misma lista que decide si se abre el cobro, no una copia.
-             * Estaba escrito `[2, 5]` a mano en dos archivos distintos: añadir
-             * un medio en uno y olvidarlo en el otro deja pedidos esperando un
-             * pago que nadie abrio, o cobrando dos veces.
-             */
-            'payment_state' => in_array($metodoId, PagoEnLinea::CON_PASARELA)
-                ? OrdersSales::ESPERANDO_PAGO
-                : ($metodoId === CreditoDeTienda::METODO ? OrdersSales::A_CREDITO : 'pending_cash'),
-        ];
-
-        /*
-         * Se REUTILIZA la fila, no se borra.
-         *
-         * Ese pedido a medias puede tener un cobro todavía en curso apuntando
-         * a él. Si se borrara y ese cobro acabara aprobándose, el webhook no
-         * encontraría dónde apuntarlo: la persona habría pagado y no habría
-         * pedido. Reutilizando la fila, ese aviso tardío sigue cayendo en el
-         * sitio correcto.
-         */
-        if ($aMedias) {
-            $aMedias->update($datosDelPedido);
-            $order = $aMedias;
-
-            /*
-             * LO QUE RESTÓ EL INTENTO ANTERIOR SE DEVUELVE ANTES DE BORRARLO.
-             *
-             * Las líneas de abajo se reescriben con el carrito de ahora, y se
-             * vuelven a restar. Si no se devolviera primero lo del intento
-             * anterior, cada clic en «pagar» restaría el carrito otra vez: tres
-             * reintentos, tres veces el inventario.
-             */
-            $this->existencias->devolver($order);
-
-            // El detalle se reescribe abajo con lo que hay ahora en el
-            // carrito, que puede no ser lo mismo que en el primer intento.
-            OrdersSalesDetail::where('orderSales_id', $order->orderSales_id)->delete();
-        } else {
-            $order = OrdersSales::create($datosDelPedido);
-        }
-
-        $hayQuePesar = false;
-
-        /*
-         * Lo que le cuesta cada producto a la tienda, CONGELADO en la línea
-         * igual que el precio: si mañana le sube, la cuenta de lo vendido
-         * hoy no cambia. Ver `CuentaDelNegocio`.
-         */
-        $costos = DB::table('products_business')
-            ->where('busines_id', $order->busines_id)
-            ->whereIn('products_id', collect($lineas)->pluck('product_id')->all())
-            ->pluck('costo', 'products_id');
+        $venta = OrdersSales::create([
+            'business_id' => $negocioId,
+            'buyer_id' => $comprador->id,
+            'created_by' => $compradorUserId,
+            'channel' => $canal,
+            'fulfillment_type' => $esRecogida ? 'pickup' : 'delivery',
+            'status' => 'pending',
+            'delivery_fee' => round((float) $cifras['domicilio'], 2),
+            'discount' => 0,
+            'courier_fee' => round((float) $cifras['domiciliaryFee'], 2),
+            'platform_fee' => round((float) $cifras['platformFee'], 2),
+            'delivery_subsidy' => round((float) $cifras['rebajaDomicilio'], 2),
+        ]);
 
         foreach ($lineas as $p) {
-            $unidad = $surtido[$p['product_id']]->sale_unit ?? UnidadDeVenta::UNIDAD;
-            $alPeso = UnidadDeVenta::esPeso($unidad);
-
-            /*
-             * Solo se pesa lo pedido por MEDIDA. «$1.500 de queso» ya tiene
-             * precio cerrado: el tendero corta lo que alcance y no hay nada
-             * que registrar --pesarlo sería un paso de más en cada pedido--.
-             */
-            if ($alPeso && ($p['pedido_por'] ?? 'cantidad') !== 'valor') {
-                $hayQuePesar = true;
-            }
-
-            OrdersSalesDetail::create([
-                'orderSales_id' => $order->orderSales_id,
-                'product_id' => $p['product_id'],
-                /*
-                 * `amount` vale 1 en una linea por peso. No null --la columna
-                 * es NOT NULL y hay veintidos lectores--, no el peso redondeado
-                 * --truncaria-- y no cero --haria invisible la venta en todo
-                 * `SUM`--. Con 1, el codigo que no se entero del cambio lee
-                 * "una linea de este producto": un error acotado y legible en
-                 * vez de "1,8 kg son 1 kg".
-                 */
-                'amount' => $alPeso ? 1 : $p['amount'],
-                'unit_price' => (float) $precios[$p['product_id']],
-                'unit_cost' => $costos[$p['product_id']] ?? null,
-                // Congelada, igual que el precio: si el tendero cambia manana
-                // la unidad del producto, los pedidos de ayer no se releen.
-                'sale_unit' => $unidad,
-                'pedido_por' => $alPeso ? ($p['pedido_por'] ?? 'cantidad') : null,
-                'qty_requested' => $alPeso ? $this->cantidadPedida($p, $precios) : null,
-                /*
-                 * El importe, CONGELADO y calculado por el mismo metodo que
-                 * sumo el subtotal: si cada uno lo calculara por su cuenta,
-                 * apareceria una diferencia de un peso entre el pedido, el
-                 * comprobante y el panel.
-                 */
-                'line_total' => $alPeso
-                    ? $this->economia->importeDeLinea($p, $precios, $surtido)
-                    : null,
-            ]);
+            $this->linea($venta, $p, $precios, $surtido);
         }
 
-        /*
-         * Si lleva algo al peso, el pedido nace "por pesar" y el tablero lo
-         * marca desde que entra. Es una dimension aparte del estado del
-         * pedido: un estado nuevo rompia el panel, los informes y las dos apps
-         * ya publicadas.
-         */
-        if ($hayQuePesar) {
-            $order->weighing_state = OrdersSales::POR_PESAR;
-            $order->save();
+        // El subtotal es la suma de las líneas guardadas: el trigger lo exige igual al confirmar.
+        $venta->subtotal = (string) DB::table('sale_items')->where('sale_id', $venta->id)->sum('line_total');
+        $venta->discount = (string) $this->guardarDescuentos($venta, $cifras);
+        $venta->save();
+
+        if (! $esRecogida && $direccion !== null) {
+            $this->copiarDireccion($venta, $direccion, $comprador);
         }
 
-        /*
-         * Las unidades salen del inventario con el pedido, en la misma
-         * transacción: si algo falla más abajo, vuelven solas. Pueden quedar en
-         * negativo — ver ExistenciasDelPedido.
-         */
-        $this->existencias->descontar($order);
+        $programada = $esProgramado ? $fechaDeEntrega : ($esRecogida ? $horaDeRecogida : null);
+        $entrega = EntregaDeLaVenta::create([
+            'sale_id' => $venta->id,
+            'business_id' => $negocioId,
+            'type' => $esRecogida ? 'pickup' : 'delivery',
+            'status' => 'pending',
+            'scheduled_at' => $programada ? Carbon::parse($programada) : null,
+        ]);
 
-        // El uso se consume ya con la orden creada, dentro de la misma
-        // transacción: si algo falla más abajo, el cupón se libera solo.
-        if ($cifras['cupon']) {
-            $this->cupones->canjear(
-                $cifras['cupon'],
-                (int) $compradorUserId,
-                (int) $order->orderSales_id,
-                $cifras['descuento'],
-            );
+        if ($esRecogida) {
+            PinDeEntrega::emitir($entrega);
         }
 
-        /*
-         * Y las promociones de la tienda, por el mismo motivo y en el mismo
-         * sitio. `EconomiaDelPedido` ya dejó en `$cifras` cuáles rebajaron
-         * este carrito, así que acá no se vuelve a decidir nada: solo se deja
-         * constancia y se gasta el uso.
-         */
-        $this->promociones->canjear($order, $cifras['promociones'] ?? []);
+        $venta->refresh();
+        $this->dejarPagoPendiente($venta, $metodoId, $conCuantoPaga);
+        $this->existencias->descontar($venta, $programada ? Carbon::parse($programada) : null);
 
-        return $order;
+        return $venta->fresh() ?? $venta;
     }
 
     /**
-     * Cuanto se pidio, en la unidad del producto.
-     *
-     * En "3.000 de queso" la cantidad no la dice el cliente: se deduce de la
-     * plata y del precio, y es lo que el tendero usa de referencia al pesar y
-     * contra lo que se mide el tope de desvio. En "500 g de tomate" viene
-     * dada.
+     * @param  array<string, mixed>  $p
+     * @param  Collection<int, mixed>  $precios
+     * @param  Collection<int, ProductBusiness>  $surtido
      */
-    private function cantidadPedida(array $linea, $precios): ?float
+    private function linea(OrdersSales $venta, array $p, Collection $precios, Collection $surtido): void
+    {
+        $oferta = $surtido[(int) $p['product_id']];
+        $factor = $oferta->factorDeLaUnidad();
+        $precio = (float) $precios[(int) $p['product_id']];
+        $alPeso = UnidadDeVenta::esPeso($oferta->sale_unit);
+
+        if ($alPeso) {
+            $cantidad = round((float) $this->cantidadPedida($p, $precios) * $factor, 3);
+            $unitario = PrecioDeLaLinea::unitario($this->economia->importeDeLinea($p, $precios, $surtido), $cantidad);
+        } else {
+            $cantidad = (float) $p['amount'];
+            $unitario = round($precio / $factor, 4);
+        }
+
+        OrdersSalesDetail::create([
+            'sale_id' => $venta->id,
+            'business_id' => $venta->business_id,
+            'business_product_id' => $oferta->id,
+            'product_id' => $oferta->product_id,
+            'product_name' => (string) ($oferta->product->name ?? 'Producto'),
+            'product_sku' => $oferta->sku,
+            'sale_unit' => $oferta->unidadEnLaV3(),
+            'quantity' => $cantidad,
+            'requested_quantity' => $alPeso ? $cantidad : null,
+            'requested_by_unit' => $alPeso ? (($p['pedido_por'] ?? null) === 'valor' ? 'valor' : 'cantidad') : null,
+            'unit_price' => $unitario,
+            'unit_cost' => $oferta->getRawOriginal('unit_cost'),
+        ]);
+    }
+
+    private function copiarDireccion(OrdersSales $venta, UserAddress $direccion, Buyer $comprador): void
+    {
+        $direccion->loadMissing('municipality', 'complex');
+        $usuario = $comprador->user;
+
+        DireccionDeLaVenta::create([
+            'sale_id' => $venta->id,
+            'user_address_id' => $direccion->id,
+            'address_line' => trim(implode(', ', array_filter([$direccion->street, $direccion->address]))) ?: 'Sin dirección',
+            'municipality_name' => $direccion->municipality?->name,
+            'complex_name' => $direccion->complex?->name,
+            'tower' => $direccion->tower,
+            'apartment' => $direccion->apartment,
+            'latitude' => $direccion->latitude,
+            'longitude' => $direccion->longitude,
+            'recipient_name' => $usuario?->name,
+            'recipient_phone' => $usuario?->phone,
+        ]);
+    }
+
+    // El descuento que ya calculó `EconomiaDelPedido`: una fila por cupón o promoción.
+    /** @param array<string, mixed> $cifras */
+    private function guardarDescuentos(OrdersSales $venta, array $cifras): float
+    {
+        $filas = [];
+
+        if ($cifras['cupon'] !== null && (float) $cifras['descuentoCupon'] > 0) {
+            $filas[] = ['type' => 'coupon', 'coupon_id' => $cifras['cupon']->id, 'amount' => (float) $cifras['descuentoCupon'],
+                'funding_source' => $cifras['cupon']->business_id ? 'business' : 'platform'];
+        }
+
+        foreach ($cifras['promociones'] ?? [] as $promo) {
+            $filas[] = ['type' => 'promotion', 'promotion_id' => (int) $promo['promotion_id'],
+                'amount' => (float) $promo['ahorro'], 'funding_source' => 'business'];
+        }
+
+        foreach ($filas as $fila) {
+            DescuentoDeLaVenta::create($fila + ['sale_id' => $venta->id, 'business_id' => $venta->business_id]);
+        }
+
+        return round(array_sum(array_column($filas, 'amount')), 2);
+    }
+
+    // ADR-005: el medio de pago vive en `payments`; el pedido nace con su pago pendiente.
+    private function dejarPagoPendiente(OrdersSales $venta, int $metodoId, ?float $conCuantoPaga): void
+    {
+        $total = (float) $venta->total;
+
+        if ($total <= 0) {
+            return;
+        }
+
+        Payment::create([
+            'sale_id' => $venta->id,
+            'business_id' => $venta->business_id,
+            'payment_method_id' => $metodoId,
+            'amount' => $total,
+            'currency' => $venta->currency ?? 'COP',
+            'status' => 'pending',
+            'idempotency_key' => 'pedido:'.$venta->id,
+            'cash_tendered' => in_array($metodoId, PagoEnLinea::CONTRA_ENTREGA, true)
+                && $conCuantoPaga !== null && $conCuantoPaga >= $total ? $conCuantoPaga : null,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $linea
+     * @param  Collection<int, mixed>  $precios
+     */
+    private function cantidadPedida(array $linea, Collection $precios): float
     {
         if (($linea['pedido_por'] ?? null) === 'valor') {
             $precio = (float) ($precios[$linea['product_id']] ?? 0);
 
-            return $precio > 0
-                ? round(((float) ($linea['requested_value'] ?? 0)) / $precio, 3)
-                : null;
+            return $precio > 0 ? ((float) ($linea['requested_value'] ?? 0)) / $precio : 0.0;
         }
 
-        $pedida = $linea['requested_qty'] ?? null;
-
-        return $pedida === null ? null : (float) $pedida;
+        return (float) ($linea['requested_qty'] ?? 0);
     }
 
-    /** Una fecha que llega con zona (o sin ella), escrita en la de la app. */
-    public static function aLaHoraLocal($fecha): ?string
+    public static function aLaHoraLocal(mixed $fecha): ?string
     {
         if (! $fecha) {
             return null;
         }
 
-        return Carbon::parse($fecha)
-            ->setTimezone(config('app.timezone'))
-            ->format('Y-m-d H:i:s');
+        return Carbon::parse($fecha)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s');
     }
 }

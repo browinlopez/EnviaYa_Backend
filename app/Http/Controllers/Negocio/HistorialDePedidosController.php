@@ -60,17 +60,17 @@ class HistorialDePedidosController extends Controller
 
         [$desde, $hasta] = $this->ventana($datos);
 
-        $base = fn () => OrdersSales::where('busines_id', $businessId)
+        $base = fn () => OrdersSales::where('sales.business_id', $businessId)
             ->confirmados()
-            ->whereIn('state', [OrdersSales::ENTREGADO, OrdersSales::CANCELADO])
-            ->whereBetween('sale_date', [$desde, $hasta]);
+            ->whereIn('sales.status', ['completed', 'cancelled'])
+            ->whereBetween('sales.created_at', [$desde, $hasta]);
 
         $consulta = $base();
 
         if (($datos['estado'] ?? 'todos') === 'entregados') {
-            $consulta->where('state', OrdersSales::ENTREGADO);
+            $consulta->where('sales.status', 'completed');
         } elseif (($datos['estado'] ?? 'todos') === 'cancelados') {
-            $consulta->where('state', OrdersSales::CANCELADO);
+            $consulta->where('sales.status', 'cancelled');
         }
 
         /*
@@ -81,17 +81,20 @@ class HistorialDePedidosController extends Controller
          */
         $pago = $datos['pago'] ?? 'todos';
 
+        // El medio vive en `payments` (ADR-005): se filtra por el pago más reciente de la venta.
+        $medio = '(SELECT p.payment_method_id FROM payments p WHERE p.sale_id = sales.id ORDER BY p.id DESC LIMIT 1)';
+
         if ($pago === 'efectivo') {
-            $consulta->where('methods_id', 1);
+            $consulta->whereRaw("{$medio} = 1");
         } elseif ($pago === 'fiado') {
-            $consulta->where('methods_id', CreditoDeTienda::METODO);
+            $consulta->whereRaw("{$medio} = ?", [CreditoDeTienda::METODO]);
         } elseif ($pago === 'app') {
-            $consulta->whereNotIn('methods_id', [1, CreditoDeTienda::METODO]);
+            $consulta->whereRaw("{$medio} NOT IN (1, ?)", [CreditoDeTienda::METODO]);
         }
 
         $pedidos = $consulta
-            ->with(['buyer.user:user_id,name', 'domiciliary.user:user_id,name'])
-            ->orderByDesc('sale_date')
+            ->with(['buyer.user:id,name', 'domiciliary.user:id,name'])
+            ->orderByDesc('sales.created_at')
             ->paginate($datos['por_pagina'] ?? self::POR_PAGINA, ['*'], 'pagina', $datos['pagina'] ?? 1)
             /*
              * Sólo lo que la tabla enseña. Con los modelos completos salían el
@@ -124,7 +127,7 @@ class HistorialDePedidosController extends Controller
          * Los filtros acotan la TABLA, que es donde se busca un pedido
          * concreto.
          */
-        $entregados = (clone $base())->where('state', OrdersSales::ENTREGADO);
+        $entregados = (clone $base())->where('sales.status', 'completed');
         $ventas = VentasDelNegocio::entre($businessId, $desde, $hasta);
 
         return response()->json([
@@ -135,7 +138,7 @@ class HistorialDePedidosController extends Controller
             'totales' => [
                 'pedidos' => (int) (clone $base())->count(),
                 'entregados' => (int) (clone $entregados)->count(),
-                'cancelados' => (int) (clone $base())->where('state', OrdersSales::CANCELADO)->count(),
+                'cancelados' => (int) (clone $base())->where('sales.status', 'cancelled')->count(),
                 /*
                  * LO VENDIDO, con la definición de `VentasDelNegocio`: los
                  * pedidos entregados (sin el domicilio, que es del
@@ -172,11 +175,13 @@ class HistorialDePedidosController extends Controller
      */
     private function aTiempo($entregados): array
     {
-        $medibles = (clone $entregados)
-            ->whereNotNull('dispatched_at')
-            ->whereNotNull('delivery_date')
-            ->whereNotNull('promised_minutes')
-            ->get(['dispatched_at', 'delivery_date', 'promised_minutes']);
+        $medibles = (clone $entregados)->withoutEagerLoads()
+            ->join('sale_fulfillments as f', 'f.sale_id', '=', 'sales.id')
+            ->whereNotNull('f.dispatched_at')
+            ->whereNotNull('f.fulfilled_at')
+            ->whereNotNull('f.promised_minutes')
+            ->toBase()
+            ->get(['f.dispatched_at', 'f.fulfilled_at as delivery_date', 'f.promised_minutes']);
 
         if ($medibles->isEmpty()) {
             return ['medidos' => 0, 'a_tiempo' => 0, 'porcentaje' => null];

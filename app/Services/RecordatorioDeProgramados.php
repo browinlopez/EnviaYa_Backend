@@ -57,12 +57,12 @@ class RecordatorioDeProgramados
         $ahora ??= now();
 
         $pedidos = OrdersSales::query()
-            ->where('is_scheduled', true)
-            ->whereIn('state', [OrdersSales::NUEVO, OrdersSales::PREPARANDO])
-            ->where(fn ($q) => $q->whereNull('recordado_at')->orWhereNull('recordado_15_at'))
-            ->whereNotNull('delivery_date')
-            ->where('delivery_date', '<=', $ahora->copy()->addMinutes(self::MINUTOS_ANTES))
-            ->where('delivery_date', '>=', $ahora->copy()->subHours(2))
+            ->confirmados()
+            ->enEstado([OrdersSales::NUEVO, OrdersSales::PREPARANDO])
+            ->whereRaw(OrdersSales::PROGRAMADO_SQL)
+            ->where(fn ($q) => $q->whereNull('f.reminded_at')->orWhereNull('f.reminded_15_at'))
+            ->where('f.scheduled_at', '<=', $ahora->copy()->addMinutes(self::MINUTOS_ANTES))
+            ->where('f.scheduled_at', '>=', $ahora->copy()->subHours(2))
             ->with(['business.owners', 'buyer'])
             ->get();
 
@@ -121,11 +121,13 @@ class RecordatorioDeProgramados
             );
         }
 
-        $pedido->recordado_at ??= now();
+        // Las marcas de recordatorio viven en la entrega (`sale_fulfillments`).
+        $entrega = $pedido->entrega;
+        $entrega->reminded_at ??= now();
         if ($minutos === 15) {
-            $pedido->recordado_15_at = now();
+            $entrega->reminded_15_at = now();
         }
-        $pedido->save();
+        $entrega->save();
 
         if ($primeraVez && ! $pedido->pickup && (int) $pedido->state === OrdersSales::PREPARANDO) {
             AvisoDePedidoParaTomar::anunciar($pedido);

@@ -5,57 +5,144 @@ declare(strict_types=1);
 namespace App\Models\Order;
 
 use App\Models\Audit\Audit;
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\Product\Product;
+use App\Models\Product\ProductBusiness;
+use App\Support\UnidadDeVenta;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+// La línea V3 (`sale_items`, en unidades del kardex) leída como `orderssales_detail`.
+/**
+ * @property int $id
+ * @property int $sale_id
+ * @property int $business_id
+ * @property int $business_product_id
+ * @property int $product_id
+ * @property string $product_name
+ * @property string $quantity
+ * @property string|null $requested_quantity
+ * @property string|null $requested_by_unit
+ * @property string|null $line_total
+ * @property Carbon|null $weighed_at
+ * @property int|null $weighed_by
+ * @property-read int $orderDet_id
+ * @property-read int $orderSales_id
+ * @property-read int $amount
+ * @property-read string $unit_price
+ * @property-read string $sale_unit
+ * @property-read string|null $pedido_por
+ * @property-read string|null $qty_requested
+ * @property-read string|null $qty_final
+ * @property-read ProductBusiness|null $oferta
+ * @property-read Product|null $product
+ */
 class OrdersSalesDetail extends Audit
 {
-    protected $table = 'orderssales_detail';
+    use NombresDeAntes;
 
-    protected $primaryKey = 'orderDet_id';
+    protected $table = 'sale_items';
 
     public $timestamps = false;
 
-    /*
-     * `amount` SIGUE SIENDO ENTERO, y en una línea por peso vale 1.
-     *
-     * Lo que se vendió de verdad está en `qty_requested` / `qty_final`, y lo
-     * que se cobra en `line_total`. Migrar `amount` a decimal habría cambiado
-     * el significado de veintidós sitios en silencio —el descuento de
-     * inventario, lo que viaja a la pasarela, el comprobante, el ranking de
-     * destacados—, así que el peso entra por columnas nuevas y el código que
-     * no se enteró sigue siendo correcto, porque solo opera sobre productos
-     * cuya unidad es `unidad`.
-     *
-     * Para leer el importe de una línea hay UNA regla y vive en
-     * `App\Support\ImporteDeLinea`:  line_total ?? unit_price * amount.
-     */
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'orderDet_id' => ['id', 'int'],
+        'orderSales_id' => ['sale_id', 'int'],
+    ];
+
     protected $fillable = [
-        'orderSales_id', 'product_id', 'amount', 'unit_price',
-        'sale_unit', 'pedido_por', 'qty_requested', 'qty_final',
-        'line_total', 'weighed_at', 'weighed_by',
-        // El costo de la tienda al vender, congelado como el precio.
-        'unit_cost',
+        'sale_id', 'business_id', 'business_product_id', 'product_id', 'product_name', 'product_sku', 'sale_unit',
+        'quantity', 'requested_quantity', 'requested_by_unit', 'unit_price', 'unit_cost', 'weighed_at', 'weighed_by',
     ];
 
     protected $casts = [
-        'unit_price' => 'decimal:2',
-        'qty_requested' => 'decimal:3',
-        'qty_final' => 'decimal:3',
-        'line_total' => 'decimal:2',
-        'unit_cost' => 'decimal:2',
         'weighed_at' => 'datetime',
     ];
+
+    // La unidad de la app depende de la oferta (la libra vive en gramos): viaja con la línea.
+    protected $with = ['oferta'];
+
+    public function factor(): int
+    {
+        return UnidadDeVenta::factor($this->oferta?->display_unit);
+    }
+
+    public function alPeso(): bool
+    {
+        return ($this->attributes['sale_unit'] ?? 'unit') !== 'unit';
+    }
+
+    public function porPesar(): bool
+    {
+        return ($this->attributes['requested_by_unit'] ?? null) === 'cantidad';
+    }
+
+    public function getSaleUnitAttribute(?string $valor): string
+    {
+        return UnidadDeVenta::deLaV3($valor, $this->oferta?->display_unit);
+    }
+
+    // Lo que va al peso contaba 1 en `amount`; lo pedido de verdad va en `qty_requested`/`qty_final`.
+    public function getAmountAttribute(): int
+    {
+        return $this->alPeso() ? 1 : (int) round((float) ($this->attributes['quantity'] ?? 0));
+    }
+
+    public function getUnitPriceAttribute(mixed $valor): string
+    {
+        return number_format((float) $valor * $this->factor(), 2, '.', '');
+    }
+
+    public function getLineTotalAttribute(mixed $valor): ?string
+    {
+        return $this->alPeso() && $valor !== null ? number_format((float) $valor, 2, '.', '') : null;
+    }
+
+    public function getUnitCostAttribute(mixed $valor): ?string
+    {
+        return $valor === null ? null : number_format((float) $valor * $this->factor(), 2, '.', '');
+    }
+
+    public function getPedidoPorAttribute(): ?string
+    {
+        return $this->alPeso() ? ($this->attributes['requested_by_unit'] ?? null) : null;
+    }
+
+    public function getQtyRequestedAttribute(): ?string
+    {
+        $pedida = $this->attributes['requested_quantity'] ?? null;
+
+        return $this->alPeso() && $pedida !== null ? $this->enLaUnidadDeLaApp((float) $pedida) : null;
+    }
+
+    public function getQtyFinalAttribute(): ?string
+    {
+        return $this->alPeso() && $this->weighed_at !== null
+            ? $this->enLaUnidadDeLaApp((float) $this->attributes['quantity'])
+            : null;
+    }
 
     /** @return BelongsTo<OrdersSales, $this> */
     public function order(): BelongsTo
     {
-        return $this->belongsTo(OrdersSales::class, 'orderSales_id', 'orderSales_id');
+        return $this->belongsTo(OrdersSales::class, 'sale_id');
     }
 
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class, 'product_id', 'products_id');
+        return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    /** @return BelongsTo<ProductBusiness, $this> */
+    public function oferta(): BelongsTo
+    {
+        return $this->belongsTo(ProductBusiness::class, 'business_product_id')->without(['disponibilidad', 'lote']);
+    }
+
+    private function enLaUnidadDeLaApp(float $cantidad): string
+    {
+        return number_format($cantidad / $this->factor(), 3, '.', '');
     }
 }

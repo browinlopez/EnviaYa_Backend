@@ -6,8 +6,8 @@ namespace App\Policies;
 
 use App\Models\Order\OrdersSales;
 use App\Models\User;
+use App\Services\NegocioDelUsuario;
 use Illuminate\Auth\Access\Response;
-use Illuminate\Support\Facades\DB;
 
 /**
  * QUIÉN PUEDE TOCAR UN PEDIDO.
@@ -112,11 +112,7 @@ class OrdersSalesPolicy
             return true;
         }
 
-        return DB::table('owner_busines as ob')
-            ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-            ->where('ob.busines_id', $pedido->busines_id)
-            ->where('o.user_id', $suyo)
-            ->exists();
+        return $this->esDuenoDelNegocio($suyo, $pedido->business_id);
     }
 
     /**
@@ -131,10 +127,7 @@ class OrdersSalesPolicy
             return false;
         }
 
-        return DB::table('owner_busines as ob')
-            ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-            ->where('o.user_id', $userId)
-            ->where('ob.busines_id', $businessId)
-            ->exists();
+        // La membresía activa de dueño (ADR-003), la misma que da el rol 2.
+        return app(NegocioDelUsuario::class)->administra($userId, $businessId);
     }
 }

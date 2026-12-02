@@ -7,12 +7,10 @@ namespace App\Http\Controllers\Review;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\Buyer;
-use App\Models\Order\OrdersSales;
 use App\Models\Reviews\BusinessReview;
 use App\Models\Reviews\DomiciliaryReview;
 use App\Models\Reviews\UserReview;
 use App\Models\User;
-use App\Support\PendienteEnV3;
 use Illuminate\Http\Request;
 
 class ReviewController extends Controller
@@ -31,9 +29,6 @@ class ReviewController extends Controller
         }
 
         $user = User::findOrFail($request->user_id);
-
-        $orderId = $request->order_id;
-        $reviewCreated = false;
 
         switch ($user->rol) {
             case 1: // Buyer
@@ -86,7 +81,6 @@ class ReviewController extends Controller
 
                     DomiciliaryReview::recalcularPromedio((int) $request->id);
                 }
-                $reviewCreated = true;
                 break;
 
             case 3: // Domiciliario
@@ -102,17 +96,13 @@ class ReviewController extends Controller
                     'comment' => $request->comment,
                     'state' => 1,
                 ]);
-                $reviewCreated = true;
                 break;
 
             default:
                 return response()->json(['message' => 'Este rol no puede crear reviews'], 403);
         }
 
-        // Los pedidos siguen en MySQL hasta su módulo: la marca de «ya calificado» espera a ese paso.
-        if ($reviewCreated && $orderId && PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
-            OrdersSales::where('orderSales_id', $orderId)->update(['has_review' => 1]);
-        }
+        // La V3 no ata la reseña a la venta: el `has_review` del pedido sale en 0 (ADR-005).
 
         // 🔹 Cargar solo las relaciones existentes según tipo de review
         $relations = [];

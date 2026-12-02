@@ -50,8 +50,8 @@ class CancelacionDelPedidoController extends Controller
          * cliente, así que acá no hay forma de cancelar el pedido de otro.
          */
         $order = OrdersSales::with('buyer')
-            ->where('orderSales_id', $id)
-            ->where('busines_id', $businessId)
+            ->whereKey($id)
+            ->where('business_id', $businessId)
             ->first();
 
         if (! $order) {

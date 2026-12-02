@@ -33,11 +33,11 @@ sus pruebas.
 | Catálogo | `category_business` | `business_categories` | VERIFIED |
 | Catálogo | `product_groups`, `product_aliases`, `catalog_uploads` | iguales | VERIFIED |
 | Catálogo | `pharmacy_products`, `restaurant_products`, `car_parts_products`, `grocery_products` | iguales | VERIFIED |
-| Ventas | `orderssales`, `ventas_mostrador` | `sales` (canal `app` / `pos` / `chat`) | ASSUMPTION |
-| Ventas | `orderssales_detail`, `ventas_mostrador_lineas` | `sale_items` | ASSUMPTION |
-| Ventas | `status_history` | `sale_status_history` | ASSUMPTION |
-| Ventas | `coupon_redemptions`, `orders_promotions` | `sale_discounts` | ASSUMPTION |
-| Ventas | preórdenes en `messages.content` (JSON) | `preorders` + `preorder_items` | ASSUMPTION |
+| Ventas | `orderssales`, `ventas_mostrador` | `sales` (canal `app` / `pos` / `chat`) + `sale_fulfillments` + `sale_addresses` + `payments` (el medio) | VERIFIED |
+| Ventas | `orderssales_detail`, `ventas_mostrador_lineas` | `sale_items` + `inventory_reservations` | VERIFIED |
+| Ventas | `status_history` | `sale_status_history` (lo llena el trigger, sin motivo) | VERIFIED |
+| Ventas | `coupon_redemptions`, `orders_promotions` | `sale_discounts` (catálogos de cupones y promociones: mercadeo) | VERIFIED (solo la escritura del descuento) |
+| Ventas | preórdenes en `messages.content` (JSON) y `preorders` | `preorders` + `preorder_items` + `preorder_events` | VERIFIED |
 | Compras | `orderspurchase`, `orderspursh_detail` | `purchase_orders`, `purchase_order_items` | ASSUMPTION |
 | Pagos | `payments` | `payments` + `payment_intents` / `payment_transactions` / `payment_refunds` | ASSUMPTION |
 | Logística | `order_geolocation` | `courier_location_history` | ASSUMPTION |
@@ -122,6 +122,44 @@ saldo ya no es una columna: lo escribe `Inventario\InventarioV3` con movimientos
 | `restaurant_products.minutos_preparacion`, `acompanamientos`, `es_vegetariano` | `preparation_minutes`, `side_dishes`, `is_vegetarian` | |
 | `car_parts_products.posicion`, `condicion` | `position`, `condition` | |
 | — | `product_price_history` | lo llena el trigger al cambiar el precio; `old_price`/`new_price` en numeric(16,4), como el precio |
+
+## Ventas y pedidos, columna a columna (VERIFIED, módulo 3.4)
+
+Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Ventas`. `OrdersSales` y
+`OrdersSalesDetail` publican los nombres de MySQL (`NombresDeAntes` y accesores); el estado 1–6 se
+calcula (ADR-005 §1; SQL en `OrdersSales::ESTADO_SQL`). Los hechos que salieron de ADR-005 quedaron
+aprobados por el dueño el 2026-12-02.
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `orderssales.orderSales_id`, `busines_id`, `buyer_id` | `sales.id`, `business_id`, `buyer_id` (`buyers.id`) | alias de lectura |
+| `orderssales.state` (1–6) | `sales.status` + `sale_fulfillments.status` (+ `sales.accepted_at`) | calculado; 2 con pesaje pendiente = `pending` aceptado (MR-20261201_007) |
+| `subtotal`, `discount`, `total` | iguales; `total` generada | `subtotal` = suma de `sale_items.line_total` (lo exige `guard_sale`) |
+| `domicilio`, `domiciliary_fee`, `platform_fee`, `delivery_subsidy` | `delivery_fee`, `courier_fee`, `platform_fee`, `delivery_subsidy` | |
+| `methods_id`, `forms_id`, `payment_state` | `payments.payment_method_id`, `payment_form_id`, `status` | el pedido nace con su pago `pending`; `paid` = `succeeded` |
+| `cash_tendered`, `cash_received`, `change_given` | `payments.cash_tendered` | solo si cubre el total (CHECK) |
+| `pickup`, `is_scheduled`, `delivery_date`, `pickup_time` | `sales.fulfillment_type`, `sale_fulfillments.scheduled_at`, `fulfilled_at` | ver hecho 16 de ADR-005 |
+| `sale_date`, `ready_at`, `dispatched_at`, `llego_at` | `sales.created_at`, `sale_fulfillments.ready_at`, `dispatched_at`, `arrived_at` | |
+| `promised_minutes`, `route_polyline`, `route_traced_at`, `recordado_at`, `recordado_15_at` | `sale_fulfillments.promised_minutes`, `route_polyline`, `route_traced_at`, `reminded_at`, `reminded_15_at` | |
+| `pin_entrega`, `pin_intentos` | `sale_fulfillments.delivery_pin_hash` (HMAC), `pin_attempts` | el PIN se deriva (ADR-005 §3) |
+| `domiciliary_id` | `delivery_assignments.courier_id` | la asignación más reciente |
+| `address_id` | `sale_addresses.user_address_id` (+ copia de la dirección) | MR-20261201_007 |
+| `weighing_state`, `weighed_at` | calculado de `sale_items.weighed_at` | 0 sin pesaje, 1 por pesar, 2 pesado |
+| `coupon_id` | `sale_discounts.coupon_id` | |
+| `has_review`, `cash_due` | — / `cash_movements` (`collection`) | `has_review` sale en 0 |
+| `stock_descontado` | `inventory_reservations` / movimientos `sale` | aparta al pedir, descuenta al entregar; ni el pedido ni el mostrador se frenan por saldo, que puede quedar negativo como hoy (excepción de ADR-005, MR-20261202_008 y _010) |
+| `status_history.motivo`, `created_by` (al cancelar) | `sales.cancellation_reason`, `cancelled_by` | MR-20261202_009 |
+| `orderssales_detail.orderDet_id`, `orderSales_id` | `sale_items.id`, `sale_id` | |
+| `amount`, `qty_requested`, `qty_final` | `quantity`, `requested_quantity` (unidad del kardex) | `amount` = 1 en lo que va al peso; la libra se lee en libras |
+| `unit_price`, `line_total`, `unit_cost` | `unit_price` numeric(16,4) (MR-20261201_006), `line_total` generada, `unit_cost` | en lo pesado o pedido por valor, precio efectivo |
+| `sale_unit`, `pedido_por` | `sale_unit` (V3) + oferta `display_unit`, `requested_by_unit` | |
+| `ventas_mostrador` (+`_lineas`) | `sales` canal `pos`, `fulfillment_type = immediate`, `cash_register_session_id` | caja `principal` y turno diario automáticos (ADR-005 §2) |
+| `preorders.status` (`pending`/`confirmed`/`paid`/`cancelled`) | `preorders.status` + `confirmed_at` + `sale_id` | `confirmed` en la V3 = ya es venta |
+| `preorders.items`, `total`, `ajustada`, `de`, `order_id` | `preorder_items`, calculado, `is_adjusted`, `origin`, `sale_id` | |
+| `preorder_events.accion`, `antes`, `despues` | `action`, `before_data`, `after_data` | |
+| `chats.chat_id`, `busines_id`; `messages.message_id`; `chat_participants.participant_id` | `id`, `business_id`; `id`; `id` | `role_id` apunta a `roles`: el modelo lo traduce al número de rol de la app |
+| `notifications.notification_id`, `tipo`, `datos`, `read`, `date`, `state` | `id`, `type`, `data`, `is_read`, `notified_at`, `status` | lo justo para los avisos del pedido |
+| `novedades_de_entrega` | `delivery_issues` | la entrega fallida (estado 6) |
 
 ## Nuevo en la V3, sin equivalente hoy
 

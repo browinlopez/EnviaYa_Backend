@@ -19,6 +19,7 @@ use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\Message;
 use App\Models\User;
 use App\Services\Avisos;
+use App\Services\NegocioDelUsuario;
 use App\Services\PreordenDelChat;
 use App\Support\ResumenDeMensaje;
 use Illuminate\Http\Request;
@@ -55,8 +56,8 @@ class ChatController extends Controller
              * segundo: espera a que el primero confirme y ya encuentra el chat.
              * Se bloquean en el mismo orden siempre para no cruzarse.
              */
-            User::whereIn('user_id', collect([$sender->user_id, $recipient->user_id])->sort()->values())
-                ->orderBy('user_id')
+            User::whereIn('id', collect([$sender->user_id, $recipient->user_id])->sort()->values())
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
 
@@ -82,8 +83,8 @@ class ChatController extends Controller
 
             $chat = Chat::where('type', 'private')
                 ->where(fn ($q) => $negocioId === null
-                    ? $q->whereNull('busines_id')
-                    : $q->where('busines_id', $negocioId))
+                    ? $q->whereNull('business_id')
+                    : $q->where('business_id', $negocioId))
                 ->whereHas('participants', fn ($q) => $q->where('user_id', $sender->user_id))
                 ->whereHas('participants', fn ($q) => $q->where('user_id', $recipient->user_id))
                 ->first();
@@ -95,27 +96,22 @@ class ChatController extends Controller
                     'busines_id' => $negocioId,
                 ]);
 
-                // Agregar participantes usando 'rol' de la tabla user
-                ChatParticipant::insert([
-                    [
+                // Uno por uno y no `insert`: el modelo traduce el rol de la app al catálogo V3.
+                foreach ([$sender, $recipient] as $quien) {
+                    ChatParticipant::create([
                         'chat_id' => $chat->chat_id,
-                        'user_id' => $sender->user_id,
-                        'role_id' => $sender->rol,
+                        'user_id' => $quien->user_id,
+                        'role_id' => $quien->rol,
                         'joined_at' => now(),
-                    ],
-                    [
-                        'chat_id' => $chat->chat_id,
-                        'user_id' => $recipient->user_id,
-                        'role_id' => $recipient->rol,
-                        'joined_at' => now(),
-                    ],
-                ]);
+                    ]);
+                }
             }
             $message = Message::create([
                 'chat_id' => $chat->chat_id,
                 'user_id' => $sender->user_id,
                 'role_id' => $sender->rol,
                 'content' => $request->content,
+                'created_at' => now(),
             ]);
 
             if ($tarjeta !== null) {
@@ -416,11 +412,11 @@ class ChatController extends Controller
             $q->where('user_id', $request->user_id);
         })
             ->when($negocioId, fn ($q) => $q->where(
-                fn ($w) => $w->where('busines_id', $negocioId)->orWhereNull('busines_id'),
+                fn ($w) => $w->where('business_id', $negocioId)->orWhereNull('business_id'),
             ))
             ->with([
                 'participants.user',
-                'negocio:busines_id,name',
+                'negocio:id,name',
                 'messages' => fn ($q) => $q->latest('created_at')->limit(1),
             ])
             ->get()
@@ -444,7 +440,7 @@ class ChatController extends Controller
             // Por número de mensaje y no por hora: ver la migración
             // `hasta_donde_leyo_cada_uno`.
             ->where(fn ($q) => $q->whereNull('p.last_read_message_id')
-                ->orWhereColumn('m.message_id', '>', 'p.last_read_message_id'))
+                ->orWhereColumn('m.id', '>', 'p.last_read_message_id'))
             ->groupBy('m.chat_id')
             ->selectRaw('m.chat_id, COUNT(*) as cuantos')
             ->pluck('cuantos', 'chat_id');
@@ -477,10 +473,8 @@ class ChatController extends Controller
      */
     private function negocioDeLaConversacion(Request $request, User $emisor, User $destino): ?int
     {
-        $suyos = fn (User $u) => DB::table('owner_busines as ob')
-            ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-            ->where('o.user_id', $u->user_id)
-            ->pluck('ob.busines_id')
+        $suyos = fn (User $u) => app(NegocioDelUsuario::class)->negociosDe((int) $u->getKey())
+            ->pluck('id')
             ->map(fn ($x) => (int) $x)
             ->unique()
             ->values();
@@ -515,7 +509,7 @@ class ChatController extends Controller
             return;
         }
 
-        $ultimo = DB::table('messages')->where('chat_id', $chatId)->max('message_id');
+        $ultimo = DB::table('messages')->where('chat_id', $chatId)->max('id');
         if ($ultimo === null) {
             return;
         }
@@ -532,10 +526,10 @@ class ChatController extends Controller
          */
         DB::table('notifications')
             ->where('user_id', $userId)
-            ->where('tipo', 'mensaje_nuevo')
-            ->where('read', false)
-            ->where('datos->chat_id', $chatId)
-            ->update(['read' => true]);
+            ->where('type', 'mensaje_nuevo')
+            ->where('is_read', false)
+            ->where('data->chat_id', (string) $chatId)
+            ->update(['is_read' => true]);
     }
 
     /**

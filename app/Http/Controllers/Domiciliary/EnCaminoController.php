@@ -11,6 +11,7 @@ use App\Http\Requests\Domiciliary\SoltarPedidoRequest;
 use App\Models\Order\OrdersSales;
 use App\Services\Avisos;
 use App\Services\NovedadesDeEntrega;
+use App\Services\Ventas\CicloDeLaVenta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -54,8 +55,8 @@ class EnCaminoController extends Controller
 
         /* Dos toques a «Llegué» no son dos avisos: el cliente ya lo sabe. */
         if (! $pedido->llego_at) {
-            $pedido->llego_at = now();
-            $pedido->save();
+            app(CicloDeLaVenta::class)->llegar($pedido, (int) $request->user()->user_id);
+            $pedido->refresh();
 
             $pedido->loadMissing('buyer');
             if ($pedido->buyer?->user_id) {
@@ -135,16 +136,17 @@ class EnCaminoController extends Controller
     /** @return array{0: ?OrdersSales, 1: int} */
     private function suyo(Request $request, int $orderId): array
     {
-        $domiciliarioId = (int) DB::table('domiciliary')
+        $domiciliarioId = (int) DB::table('couriers')
             ->where('user_id', $request->user()->user_id)
-            ->value('domiciliary_id');
+            ->value('id');
 
         if (! $domiciliarioId) {
             return [null, 0];
         }
 
-        $pedido = OrdersSales::where('orderSales_id', $orderId)
-            ->where('domiciliary_id', $domiciliarioId)
+        // Es suyo si la asignación vigente de la entrega es de él.
+        $pedido = OrdersSales::whereKey($orderId)
+            ->whereHas('asignaciones', fn ($q) => $q->where('courier_id', $domiciliarioId)->whereNull('ended_at'))
             ->first();
 
         return [$pedido, $domiciliarioId];

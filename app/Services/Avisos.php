@@ -10,6 +10,7 @@ use App\Models\Notification;
 use App\Models\Order\OrdersSales;
 use App\Models\User;
 use App\Services\Push\EntregaDelPush;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -119,15 +120,15 @@ class Avisos
 
         // Con el local en el aviso, la app se pasa a él antes de abrir el pedido.
         if ($pedido !== null && ! isset($datos['business_id'])) {
-            $negocio = OrdersSales::whereKey($pedido)->value('busines_id');
+            $negocio = OrdersSales::withoutEagerLoads()->whereKey($pedido)->value('business_id');
             if ($negocio) {
                 $datos['business_id'] = (int) $negocio;
             }
         }
         if ($pedido !== null && in_array($tipo, self::UNA_VEZ_POR_PEDIDO, true)) {
             $yaEsta = Notification::where('user_id', $userId)
-                ->where('tipo', $tipo)
-                ->where('datos->order_id', $pedido)
+                ->where('type', $tipo)
+                ->where('data->order_id', (string) $pedido)
                 ->first();
             if ($yaEsta) {
                 return $yaEsta;
@@ -135,15 +136,16 @@ class Avisos
         }
 
         try {
-            $aviso = Notification::create([
+            // Con punto de guardado: en PostgreSQL un error suelto rompe la transacción del pedido.
+            $aviso = DB::transaction(fn () => Notification::create([
                 'user_id' => $userId,
                 'tipo' => $tipo,
                 'message' => $mensaje,
                 'datos' => $datos,
                 'read' => false,
                 'date' => now(),
-                'state' => true,
-            ]);
+                'state' => 1,
+            ]));
         } catch (\Throwable $e) {
             // Si no se puede ni guardar, no hay aviso que dar. Se registra y se
             // sigue: ninguna operación debe caerse por no poder avisar.
@@ -192,7 +194,7 @@ class Avisos
                      * abierta desde la notificación, todavía no sabe quién
                      * entró.
                      */
-                    ['tipo' => $tipo, 'rol' => (string) (User::whereKey($userId)->value('rol') ?? '')] + array_map(
+                    ['tipo' => $tipo, 'rol' => (string) (User::find($userId)->rol ?? '')] + array_map(
                         fn ($v) => is_scalar($v) ? (string) $v : json_encode($v),
                         $datos,
                     ) + array_filter([

@@ -6,49 +6,51 @@ namespace App\Models\Chat;
 
 use App\Models\Audit\Audit;
 use App\Models\Business;
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+// La conversación V3 (`chats`) con las claves de antes; de ella cuelgan las preórdenes.
+/**
+ * @property int $id
+ * @property string $type
+ * @property int|null $business_id
+ * @property-read int $chat_id
+ * @property-read int|null $busines_id
+ */
 class Chat extends Audit
 {
-    protected $table = 'chats';
+    use NombresDeAntes;
 
-    protected $primaryKey = 'chat_id';
+    protected $table = 'chats';
 
     public $timestamps = false;
 
-    protected $fillable = [
-        'type', // private, group, etc.
-
-        /*
-         * DE QUE MOSTRADOR ES ESTA CONVERSACION.
-         *
-         * Nulo cuando no es de ninguno: un domiciliario hablando de una
-         * entrega, o soporte respondiendo un reclamo. Nulo ahi es una
-         * respuesta --«esto no es de un mostrador»--, no un hueco.
-         */
-        'busines_id',
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'chat_id' => ['id', 'int'],
+        'busines_id' => ['business_id', 'int'],
     ];
 
-    /**
-     * El negocio del chat, si es con una tienda.
-     *
-     * @return BelongsTo<Business, $this>
-     */
+    protected $fillable = ['type', 'business_id', 'busines_id'];
+
+    protected $casts = ['created_at' => 'datetime'];
+
+    /** @return BelongsTo<Business, $this> */
     public function negocio(): BelongsTo
     {
-        return $this->belongsTo(Business::class, 'busines_id', 'busines_id');
+        return $this->belongsTo(Business::class, 'business_id');
     }
 
     /** @return HasMany<ChatParticipant, $this> */
     public function participants(): HasMany
     {
-        return $this->hasMany(ChatParticipant::class, 'chat_id', 'chat_id');
+        return $this->hasMany(ChatParticipant::class, 'chat_id');
     }
 
     /** @return HasMany<Message, $this> */
     public function messages(): HasMany
     {
-        return $this->hasMany(Message::class, 'chat_id', 'chat_id');
+        return $this->hasMany(Message::class, 'chat_id')->orderBy('id');
     }
 }
