@@ -219,9 +219,9 @@ class CatalogoDeProductos
         $columnas = $v3;
 
         if ($precio !== null) {
-            $columnas['price'] = round($precio / $factor, 2);
+            $columnas['price'] = round($precio / $factor, 4);
         } elseif ($oferta->exists && $unidad !== $antes) {
-            $columnas['price'] = round((float) $oferta->price / $factor, 2);
+            $columnas['price'] = round((float) $oferta->price / $factor, 4);
         } elseif (! $oferta->exists) {
             $columnas['price'] = 0;
         }
@@ -238,10 +238,10 @@ class CatalogoDeProductos
             $columnas['step_qty'] = $paso !== null ? round((float) $paso * $factor, 3) : null;
         }
 
-        // ADR-004 §1: la porción mínima de la libra es de 500 g.
+        // ADR-004: la porción mínima de la libra es media libra (250 g), como hoy ofrece la app.
         if ($v3['display_unit'] === 'lb') {
             $guardado = $columnas['min_qty'] ?? ($unidadNueva ? null : (float) $oferta->getRawOriginal('min_qty'));
-            $columnas['min_qty'] = max(UnidadDeVenta::GRAMOS_POR_LIBRA, (float) $guardado);
+            $columnas['min_qty'] = max(UnidadDeVenta::PORCION_MINIMA_DE_LA_LIBRA, (float) $guardado);
         }
 
         if (array_key_exists('por_valor', $api)) {

@@ -60,6 +60,8 @@ class UnidadDeVenta
     // En la V3 la libra vive en gramos: la marca `lb` es lo que deja a la API seguir diciendo «libra».
     public const GRAMOS_POR_LIBRA = 500;
 
+    public const PORCION_MINIMA_DE_LA_LIBRA = 250;
+
     private const EN_LA_V3 = [
         self::UNIDAD => 'unit',
         self::KILO => 'kg',

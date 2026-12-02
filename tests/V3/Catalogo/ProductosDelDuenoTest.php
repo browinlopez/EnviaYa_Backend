@@ -49,7 +49,7 @@ it('editar las existencias registra el ajuste, el vencimiento crea el lote y se 
     $ultimo = collect(Surtido::movimientos($oferta))->last();
 
     expect($fila['sale_unit'])->toBe('libra')->and($fila['stock_weight'])->toBe(8.5)
-        ->and($fila['price'])->toEqual(9500)->and($fila['min_qty'])->toEqual(1)
+        ->and($fila['price'])->toEqual(9500)->and($fila['min_qty'])->toEqual(0.5)
         ->and($fila['expiration_date'])->toBe(now()->addDays(3)->toDateString())
         ->and($ultimo->movement_type)->toBe('adjustment_in')->and((float) $ultimo->quantity_delta)->toBe(1250.0)
         ->and($ultimo->batch_id)->not->toBeNull();

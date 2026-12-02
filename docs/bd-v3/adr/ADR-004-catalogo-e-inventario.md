@@ -21,8 +21,9 @@
 
 ## Decision
 
-1. **La libra se guarda como gramos**, con porción mínima de 500 g. La API y la app la siguen
-   mostrando como `libra`, y el kardex cuadra en gramos.
+1. **La libra se guarda como gramos**, con porción mínima de 250 g (media libra; el dueño la cambió
+   de 500 g el 2026-12-01, ver hecho 3). La API y la app la siguen mostrando como `libra`, y el
+   kardex cuadra en gramos.
 2. **El dueño sigue escribiendo el saldo** («tengo 20»). El backend calcula la diferencia y
    registra un movimiento `adjustment_in` o `adjustment_out` con autor y clave de idempotencia.
    Al crear la oferta, el saldo inicial es un movimiento `opening`.
@@ -42,20 +43,24 @@
 - Una oferta vencida deja de ser vendible sola (la vista excluye lotes vencidos). Hoy no pasa.
 - Mientras el módulo 3.4 no exista, el pedido sobre la V3 no reserva ni descuenta.
 
-### Hechos que salieron al implementarlo (PENDIENTES DEL OK DEL DUEÑO)
+### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-01)
 
-Nada de esto cambia las decisiones de arriba; son cosas que el esquema obligó a resolver. Cada una
-dice qué se implementó y la alternativa.
+Son cosas que el esquema obligó a resolver. El dueño resolvió el 2 (precio con 4 decimales) y el 3
+(mínimo de 250 g); el resto quedó aprobado tal como se implementó.
 
 1. **La libra queda marcada en la oferta.** Guardarla en gramos borra la palabra «libra»; deducirla
    de `min_qty = 500` confunde la libra con «gramos de a 500». Se añadió `business_products.display_unit`
    (`lb` o nulo) con su CHECK ([MR-20261201_004](../migraciones/MR-20261201_004-catalogo.md)).
    Alternativa: deducirla de `min_qty`.
-2. VERIFIED: `price` es `numeric(16,2)`. El precio de la libra se guarda por gramo, así que vuelve
-   exacto solo en múltiplos de 5 pesos (9.000 sí; 9.002 vuelve 9.000). El costo usa
-   `unit_cost numeric(16,4)` y no pierde. Alternativa: una migración que dé 4 decimales a `price`.
-3. **La porción mínima de la libra es 500 g**, como dice la decisión 1. Hoy la app ofrece media libra;
-   con esto el mínimo es una libra. Alternativa: mínimo de 250 g.
+2. **Resuelto: `price` con 4 decimales.** Con `numeric(16,2)` el precio de la libra, guardado por
+   gramo, volvía exacto solo en múltiplos de 5 pesos (9.002 volvía 9.000). Una migración lo pasa a
+   `numeric(16,4)`, junto con `product_price_history.old_price/new_price`, y recrea la vista
+   `v_inventory_availability` y el trigger del historial que dependen de él
+   ([MR-20261201_005](../migraciones/MR-20261201_005-precio-con-cuatro-decimales.md)). 9.002 la
+   libra se guarda como 18,004 por gramo y vuelve 9.002. La API sigue dando el precio con 2
+   decimales. El costo ya usaba `unit_cost numeric(16,4)`.
+3. **Resuelto: la porción mínima de la libra es 250 g** (media libra), así la app sigue ofreciendo
+   ½ libra como hoy. El escalón no cambia: el que mande el dueño, o nulo.
 4. **«Tengo N» es lo libre, no lo que hay en el estante**: el saldo nuevo es `N + apartado`, igual que
    el `amount` de hoy, que ya bajaba al pedir. La app sigue leyendo `amount`/`stock_weight` como lo
    vendible (físico − apartado − vencido). Con un lote vencido el dueño ve 0 hasta cambiar la fecha.

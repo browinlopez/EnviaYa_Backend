@@ -36,7 +36,7 @@ class ProductosDelPanel
                 DB::raw(self::ORIGEN.' as origen'), 'p.barcode', 'p.brand', 'p.category_id',
                 DB::raw('CAST(p.is_in_global_catalog AS integer) as en_catalogo_general'),
                 'p.owner_business_id as busines_id_propietario', 'p.reviewed_at as revisado_at', 'p.created_at',
-                'pb.id as busines_products_id', DB::raw('pb.price * '.self::FACTOR.' as price'),
+                'pb.id as busines_products_id', DB::raw('ROUND(pb.price * '.self::FACTOR.', 2) as price'),
                 DB::raw("CASE WHEN pb.id IS NULL THEN NULL WHEN pb.sale_unit = 'unit'"
                     .' THEN CAST(FLOOR(COALESCE(disp.sellable_available, 0)) AS integer) ELSE 0 END as amount'),
                 'pb.qualification',

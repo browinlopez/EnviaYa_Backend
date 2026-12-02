@@ -34,7 +34,7 @@ it('la ficha de la tienda trae su surtido: precio al afiliado, libra como libra,
         ->and(array_keys($productos[0]))->toEqualCanonicalizing(CLAVES_DE_LA_FICHA)
         ->and($productos[0]['product_id'])->toBe((int) $queso->product_id)
         ->and($productos[0]['price'])->toBe('9000.00')->and($productos[0]['sale_unit'])->toBe('libra')
-        ->and($productos[0]['min_qty'])->toEqual(1)->and($productos[0]['category'])->toBe($categoria->name)
+        ->and($productos[0]['min_qty'])->toEqual(0.5)->and($productos[0]['category'])->toBe($categoria->name)
         ->and($productos[0]['promocion'])->toBeNull()
         ->and(collect($productos)->pluck('product_id'))->not->toContain((int) $sinPrecio->product_id);
 

@@ -106,10 +106,10 @@ saldo ya no es una columna: lo escribe `Inventario\InventarioV3` con movimientos
 | `products.busines_id_propietario`, `en_catalogo_general`, `revisado_at` | `owner_business_id`, `is_in_global_catalog`, `reviewed_at` | CHECK: un producto con dueño no puede ser general; pasarlo al general deja `owner_business_id` nulo (ADR-004, por aprobar) |
 | `products_business.busines_products_id`, `busines_id`, `products_id` | `business_products.id`, `business_id`, `product_id` | alias de lectura |
 | `products_business.sale_unit` (`unidad`, `kg`, `libra`, `gramo`, `litro`) | `sale_unit` (`unit`, `kg`, `g`, `l`) + `display_unit` (`lb`, MR-20261201_004) | la libra va en gramos: precio ÷ 500; porciones y saldo × 500; la API sigue diciendo `libra` |
-| `products_business.price` | `price` (por `sale_unit`) | numeric(16,2): el de la libra, por gramo, queda en múltiplos de 5 pesos |
+| `products_business.price` | `price` (por `sale_unit`) | numeric(16,4) (MR-20261201_005): el de la libra, por gramo, vuelve exacto; la API lo sigue dando con 2 decimales |
 | `products_business.costo` | `unit_cost` (numeric 16,4) | por la misma unidad que el precio |
 | `products_business.por_valor` | `allows_value_based_sale` | |
-| `products_business.min_qty`, `step_qty` | iguales, en la unidad V3 | la libra tiene porción mínima de 500 g |
+| `products_business.min_qty`, `step_qty` | iguales, en la unidad V3 | la libra tiene porción mínima de 250 g (media libra, como hoy) |
 | `products_business.amount`, `stock_weight` | `v_inventory_availability.sellable_available` | se leen, no se escriben: físico − apartado − vencido. `amount` para lo que va por unidad, `stock_weight` para lo que se mide |
 | `products_business.expiration_date` | `inventory_batches` (un lote `unico` por oferta) | el saldo vive en el lote; lo vencido deja de ser vendible |
 | — | `business_products.is_active` | quitar un producto lo retira: el kardex no deja borrar la oferta |
@@ -121,7 +121,7 @@ saldo ya no es una columna: lo escribe `Inventario\InventarioV3` con movimientos
 | `pharmacy_products.registro_invima`, `requiere_formula` | `invima_registration`, `requires_prescription` | |
 | `restaurant_products.minutos_preparacion`, `acompanamientos`, `es_vegetariano` | `preparation_minutes`, `side_dishes`, `is_vegetarian` | |
 | `car_parts_products.posicion`, `condicion` | `position`, `condition` | |
-| — | `product_price_history` | lo llena el trigger al cambiar el precio |
+| — | `product_price_history` | lo llena el trigger al cambiar el precio; `old_price`/`new_price` en numeric(16,4), como el precio |
 
 ## Nuevo en la V3, sin equivalente hoy
 

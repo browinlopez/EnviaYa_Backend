@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Product\ProductBusiness;
+use App\Queries\ProductosDelPanel;
 use App\Services\CatalogoDeProductos;
 use App\Services\Inventario\CantidadInvalida;
 use App\Services\Inventario\InventarioV3;
@@ -55,16 +56,16 @@ it('«tengo N» sube, baja y llega a cero con ajustes; repetir no mueve nada', f
         ->and((float) Surtido::saldo($oferta)->on_hand)->toBe(7.0);
 });
 
-it('la libra se guarda en gramos con porción mínima de 500 g y se lee otra vez como libra', function () {
+it('la libra se guarda en gramos con porción mínima de media libra y se lee otra vez como libra', function () {
     $negocio = Tiendas::crear();
     $oferta = Surtido::oferta($negocio, 9000, 6, ['sale_unit' => 'libra']);
     $fila = DB::table('business_products')->where('id', $oferta->id)->first();
 
     expect($fila->sale_unit)->toBe('g')->and($fila->display_unit)->toBe('lb')
-        ->and((float) $fila->price)->toBe(18.0)->and((float) $fila->min_qty)->toBe(500.0)
+        ->and((float) $fila->price)->toBe(18.0)->and((float) $fila->min_qty)->toBe(250.0)
         ->and((float) Surtido::saldo($oferta)->on_hand)->toBe(3000.0)
         ->and($oferta->sale_unit)->toBe('libra')->and($oferta->price)->toBe('9000.00')
-        ->and($oferta->min_qty)->toBe('1.000')->and($oferta->stock_weight)->toBe('6.000')
+        ->and($oferta->min_qty)->toBe('0.500')->and($oferta->stock_weight)->toBe('6.000')
         ->and($oferta->amount)->toBe(0);
 
     // Media libra de saldo son 250 g; el gramo se guarda tal cual.
@@ -194,4 +195,19 @@ it('cambiar el precio deja su historial, escrito por el trigger', function () {
     $historial = DB::table('product_price_history')->where('business_product_id', $oferta->id)->first();
 
     expect((float) $historial->old_price)->toBe(1000.0)->and((float) $historial->new_price)->toBe(1200.0);
+});
+
+it('el precio de la libra vuelve exacto: cuatro decimales por gramo, dos en la API', function () {
+    $negocio = Tiendas::crear();
+    $oferta = Surtido::oferta($negocio, 9002, 2, ['sale_unit' => 'libra']);
+    $oferta->fill(app(CatalogoDeProductos::class)->columnasDeLaOferta($oferta, 9003, []))->save();
+
+    $historial = DB::table('product_price_history')->where('business_product_id', $oferta->id)->first();
+    $panel = DB::table('business_products')->where('id', $oferta->id)->value('price');
+
+    expect((string) $panel)->toBe('18.0060')
+        ->and(ProductBusiness::find($oferta->id)->price)->toBe('9003.00')
+        ->and((float) $historial->old_price)->toBe(18.004)->and((float) $historial->new_price)->toBe(18.006)
+        ->and(collect((new ProductosDelPanel)->listado(negocio: (int) $negocio->id)->get())
+            ->firstWhere('busines_products_id', $oferta->id)->price)->toBe('9003.00');
 });
