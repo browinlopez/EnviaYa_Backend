@@ -51,7 +51,7 @@
    ve igual. El precio pactado se toma de `preorder_items`.
 5. **Inventario (ADR-004):** al crear la venta se crea una reserva por línea, al entregar se consume
    con un movimiento `sale` y al cancelar se libera. El pesaje ajusta la línea y la reserva antes de
-   entregar.
+   entregar. Una venta no se frena por saldo (ver «Standard exception»).
 6. `sale_items.unit_price` pasa a 4 decimales con una migración, igual que `business_products.price`.
 
 ## Consequences and risks
@@ -145,20 +145,32 @@ la 8 y la 10 cambiaron (ver abajo) y el resto quedó aprobado tal como se implem
 
 ## Standard exception (if any)
 
-**Regla que se exceptúa:** el saldo de inventario no baja de cero (`ck_inventory_stocks_balance`:
-`on_hand >= 0 AND reserved <= on_hand`, y `apply_inventory_movement` rechaza una salida que deja
-`on_hand < reserved`).
+**Regla que se exceptúa:** el saldo de inventario no baja de cero ni se aparta más de lo que hay
+(`ck_inventory_stocks_balance`: `on_hand >= 0 AND reserved <= on_hand`; `apply_inventory_movement`
+rechaza una salida que deja `on_hand < reserved`; `apply_inventory_reservation` no aparta más de
+`on_hand - reserved`).
 
-- **Aprobada por:** el dueño del producto, 2026-12-02 (revisión del PR #37): «se puede vender aun con
-  inventario negativo porque no todos los dueños van a actualizar su inventario».
-- **Alcance:** solo los movimientos `sale` de una venta de mostrador (`channel = 'pos'`) sin reserva.
-  Para que eso no deje a nadie trabado, tampoco se frenan el consumo de una reserva ya hecha (el
-  mostrador pudo vender esas unidades después de apartarlas) ni una entrada (`quantity_delta >= 0`);
-  las dos solo importan cuando el saldo ya quedó por debajo, y eso solo lo puede causar el mostrador.
-- **Lo que sigue igual:** `reserved >= 0`; una reserva de la app o del chat no aparta más de lo
-  vendible; un ajuste o una salida que no sea del mostrador no baja de lo apartado ni de cero.
-- **Cómo se ve:** el saldo negativo sale tal cual en `amount`/`stock_weight` y en
-  `v_inventory_availability`; es la señal de «actualiza tu inventario».
-- **Pruebas:** `integridad.sql` (la app no aparta de más, el mostrador sí deja el saldo en negativo,
-  un ajuste de salida desde negativo se rechaza) y `tests/V3/Ventas/MostradorTest`.
+- **Aprobada por:** el dueño del producto, 2026-12-02 (revisión del PR #37), en dos pasos:
+  - el mostrador: «se puede vender aun con inventario negativo porque no todos los dueños van a
+    actualizar su inventario» (migración 000010,
+    [MR-20261202_008](../migraciones/MR-20261202_008-mostrador-con-saldo-negativo.md));
+  - la app y el chat: «como hoy: la app también puede quedar en negativo» (migración 000012,
+    [MR-20261202_010](../migraciones/MR-20261202_010-pedido-de-la-app-con-saldo-negativo.md)).
+    VERIFIED en MySQL: `ExistenciasDelPedido` resta sin mirar y el saldo puede quedar negativo; nada
+    rechaza el pedido ni la aceptación por saldo.
+- **Alcance:** una venta nunca se frena por saldo. El movimiento `sale` del mostrador (`pos`, sin
+  reserva) y la reserva de un pedido de la app o del chat no exigen saldo; tampoco el consumo de una
+  reserva ya hecha ni una entrada (`quantity_delta >= 0`), que solo importan cuando el saldo ya quedó
+  por debajo. Una oferta sin fila de saldo la estrena con la venta; un lote vencido no se aparta y la
+  venta sale del saldo suelto.
+- **Lo que sigue igual:** `reserved >= 0`; una reserva no pasa de su línea ni de su vencimiento; un
+  ajuste o una salida que no sea venta no baja de lo apartado ni de cero; unidades enteras en lo que
+  va por unidad.
+- **Cómo se ve:** lo vendible negativo sale tal cual en `amount`/`stock_weight` y en
+  `v_inventory_availability`; es la señal de «actualiza tu inventario». «Tengo N» lo pone en N con una
+  entrada.
+- **Pruebas:** `integridad.sql` (la app aparta de más, apartar más que la línea se rechaza, el
+  mostrador deja el saldo en negativo, un ajuste de salida desde negativo se rechaza),
+  `tests/V3/Ventas/MostradorTest`, `tests/V3/Ventas/CancelacionYExistenciasTest` y
+  `tests/V3/Catalogo/InventarioTest`.
 - **Revisión:** al pasar el módulo de compras (recepciones) o si el dueño pide alertas de saldo.

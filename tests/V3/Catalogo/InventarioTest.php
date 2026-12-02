@@ -7,7 +7,6 @@ use App\Queries\ProductosDelPanel;
 use App\Services\CatalogoDeProductos;
 use App\Services\Inventario\CantidadInvalida;
 use App\Services\Inventario\InventarioV3;
-use App\Services\Inventario\SinExistencias;
 use App\Services\Inventario\UnidadQueNoCambia;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -132,10 +131,15 @@ it('el vencimiento es un solo lote por oferta y lo vencido deja de ser vendible'
         ->and(ProductBusiness::find($oferta->id)->expiration_date)->toBe(now()->subDay()->toDateString())
         ->and(DB::table('inventory_movements')->where('business_product_id', $oferta->id)->whereNull('batch_id')
             ->sum('quantity_delta'))->toEqual(0)
-        ->and(fn () => $inventario->reservar($linea))->toThrow(SinExistencias::class);
+        ->and(ProductBusiness::find($oferta->id)->amount)->toBe(0);
+
+    // Un pedido no se frena por saldo (ADR-005): aparta sin el lote vencido y lo vendible baja de cero.
+    $inventario->reservar($linea);
+    expect(DB::table('inventory_reservations')->where('sale_item_id', $linea)->value('batch_id'))->toBeNull()
+        ->and($inventario->saldo((int) $oferta->id)['vendible'])->toBe(-1.0);
 });
 
-it('apartar, soltar y descontar mueven reservado y físico, y nunca se vende de más', function () {
+it('apartar, soltar y descontar mueven reservado y físico; el pedido puede apartar de más', function () {
     $oferta = Surtido::oferta(Tiendas::crear(), 2000, 10);
     $inventario = app(InventarioV3::class);
     [$venta, $linea] = Surtido::venta($oferta, 4);
@@ -149,8 +153,10 @@ it('apartar, soltar y descontar mueven reservado y físico, y nunca se vende de 
 
     $inventario->reservar($linea);
     [, $grande] = Surtido::venta($oferta, 7);
-    expect(fn () => $inventario->reservar($grande))->toThrow(SinExistencias::class)
-        ->and((float) Surtido::saldo($oferta)->reserved)->toBe(4.0);
+    $inventario->reservar($grande);
+    expect((float) Surtido::saldo($oferta)->reserved)->toBe(11.0)
+        ->and(ProductBusiness::find($oferta->id)->amount)->toBe(-1);
+    $inventario->liberar($grande);
 
     Surtido::confirmar($venta);
     expect($inventario->consumir($linea, null))->toBe(1);

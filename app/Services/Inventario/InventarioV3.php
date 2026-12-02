@@ -121,7 +121,8 @@ final class InventarioV3
     public function reservar(int $lineaId, ?CarbonInterface $vence = null): int
     {
         $linea = DB::table('sale_items')->where('id', $lineaId)->first();
-        $loteId = Lote::where('business_product_id', $linea->business_product_id)->value('id');
+        $this->asegurarFilaDeSaldo($linea);
+        $loteId = $this->loteVendible((int) $linea->business_product_id);
 
         return $this->comoSinExistencias(fn () => DB::transaction(fn () => (int) DB::table('inventory_reservations')
             ->insertGetId([
@@ -172,24 +173,36 @@ final class InventarioV3
     public function venderEnMostrador(int $lineaId, ?int $autor): int
     {
         $linea = DB::table('sale_items')->where('id', $lineaId)->first();
-        DB::table('inventory_stocks')->insertOrIgnore([
-            'business_product_id' => $linea->business_product_id,
-            'unit_code' => $linea->sale_unit,
-        ]);
-
-        // Un lote vencido no se vende; lo del mostrador sale entonces del saldo suelto.
-        $lote = Lote::where('business_product_id', $linea->business_product_id)->first();
-        $vencido = $lote?->expiration_date !== null && $lote->expiration_date->lt(now()->startOfDay());
+        $this->asegurarFilaDeSaldo($linea);
 
         return DB::transaction(fn () => (int) DB::table('inventory_movements')->insertGetId([
             'business_product_id' => $linea->business_product_id,
-            'batch_id' => $vencido ? null : $lote?->id,
+            'batch_id' => $this->loteVendible((int) $linea->business_product_id),
             'sale_item_id' => $linea->id,
             'movement_type' => 'sale',
             'quantity_delta' => -(float) $linea->quantity,
             'event_key' => "mostrador:linea:{$linea->id}",
             'created_by' => $autor,
         ]));
+    }
+
+    // Una venta no se frena por saldo (ADR-005): la oferta sin existencias registradas estrena su fila.
+    private function asegurarFilaDeSaldo(object $linea): void
+    {
+        DB::table('inventory_stocks')->insertOrIgnore([
+            'business_product_id' => $linea->business_product_id,
+            'unit_code' => $linea->sale_unit,
+        ]);
+    }
+
+    // Un lote vencido no se vende: lo de una venta sale entonces del saldo suelto.
+    private function loteVendible(int $ofertaId): ?int
+    {
+        $lote = Lote::where('business_product_id', $ofertaId)->first();
+
+        return $lote === null || ($lote->expiration_date !== null && $lote->expiration_date->lt(now()->startOfDay()))
+            ? null
+            : (int) $lote->id;
     }
 
     public function tieneSaldo(ProductBusiness $oferta): bool

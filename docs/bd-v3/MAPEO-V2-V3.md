@@ -147,7 +147,7 @@ aprobados por el dueño el 2026-12-02.
 | `weighing_state`, `weighed_at` | calculado de `sale_items.weighed_at` | 0 sin pesaje, 1 por pesar, 2 pesado |
 | `coupon_id` | `sale_discounts.coupon_id` | |
 | `has_review`, `cash_due` | — / `cash_movements` (`collection`) | `has_review` sale en 0 |
-| `stock_descontado` | `inventory_reservations` / movimientos `sale` | aparta al pedir, descuenta al entregar; el mostrador descuenta sin apartar y puede dejar el saldo negativo (excepción de ADR-005, MR-20261202_008) |
+| `stock_descontado` | `inventory_reservations` / movimientos `sale` | aparta al pedir, descuenta al entregar; ni el pedido ni el mostrador se frenan por saldo, que puede quedar negativo como hoy (excepción de ADR-005, MR-20261202_008 y _010) |
 | `status_history.motivo`, `created_by` (al cancelar) | `sales.cancellation_reason`, `cancelled_by` | MR-20261202_009 |
 | `orderssales_detail.orderDet_id`, `orderSales_id` | `sale_items.id`, `sale_id` | |
 | `amount`, `qty_requested`, `qty_final` | `quantity`, `requested_quantity` (unidad del kardex) | `amount` = 1 en lo que va al peso; la libra se lee en libras |

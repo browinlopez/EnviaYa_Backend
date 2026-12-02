@@ -115,9 +115,6 @@ it('lo apartado por un pedido se entrega aunque el mostrador haya vendido esas u
     expect((float) Surtido::saldo($e->arroz)->on_hand)->toBe(5.0)->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(8.0)
         ->and($e->arroz->fresh()->amount)->toBe(-3);
 
-    // Un pedido nuevo de la app sí respeta el saldo: no aparta lo que no hay.
-    $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)])->assertStatus(422);
-
     $e->mover($e->dueno, $id, 2)->assertOk();
     $e->mover($e->domi, $id, 3, ['user_id' => $e->domi->getKey()])->assertOk();
     $e->mover($e->domi, $id, 4, ['pin' => PinDeEntrega::de($id)])->assertOk()->assertJsonPath('order.state', 4);

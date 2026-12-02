@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Order\OrdersSales;
+use App\Services\Inventario\InventarioV3;
 use App\Services\PinDeEntrega;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -64,16 +65,48 @@ it('la tienda cancela en 2 con motivo; el comprador ya no puede y otra tienda no
     expect(fn () => DB::transaction(fn () => DB::table('sales')->where('id', $otro)->update(['cancellation_reason' => 'x'])))->toThrow(QueryException::class);
 });
 
-it('no se vende de más: de dos pedidos por la última unidad, el segundo recibe 422 y no queda nada a medias', function () {
+it('como hoy, dos vecinos piden la última unidad y los dos pasan; entregados, el saldo queda en -1', function () {
     $e = Pedidos::armar();
     $ultima = Surtido::oferta($e->negocio, 2000, 1);
+    $otra = Pedidos::armar();
+    $otra->negocio = $e->negocio;
 
-    $e->pedir([Pedidos::unidades($ultima->product_id, 1)])->assertCreated();
-    $e->pedir([Pedidos::unidades($ultima->product_id, 1)])->assertStatus(422)->assertJsonPath('reason', 'sin_existencias');
+    $uno = (int) $e->pedir([Pedidos::unidades($ultima->product_id, 1)])->assertCreated()->json('order.order_id');
+    $dos = (int) $otra->pedir([Pedidos::unidades($ultima->product_id, 1)], ['pickup' => true, 'address_id' => null])
+        ->assertCreated()->json('order.order_id');
 
-    expect(DB::table('sales')->where('business_id', $e->negocio->id)->count())->toBe(1)
-        ->and((float) Surtido::saldo($ultima)->reserved)->toBe(1.0)
-        ->and($ultima->fresh()->amount)->toBe(0);
+    // Lo vendible queda en -1: el dueño lo ve en `amount` y en la vista.
+    expect((float) Surtido::saldo($ultima)->reserved)->toBe(2.0)->and((float) Surtido::saldo($ultima)->on_hand)->toBe(1.0)
+        ->and($ultima->fresh()->amount)->toBe(-1)
+        ->and((float) DB::table('v_inventory_availability')->where('business_product_id', $ultima->id)->value('sellable_available'))
+        ->toBe(-1.0);
+
+    // Cancelar uno suelta lo suyo; pedirlo otra vez vuelve a pasar.
+    Sanctum::actingAs($e->vecino);
+    $this->putJson("/v1/orders/{$uno}/cancel")->assertOk();
+    expect((float) Surtido::saldo($ultima)->reserved)->toBe(1.0)->and($ultima->fresh()->amount)->toBe(0);
+    $tres = (int) $e->pedir([Pedidos::unidades($ultima->product_id, 1)])->assertCreated()->json('order.order_id');
+
+    $e->mover($e->dueno, $dos, 2)->assertOk();
+    $e->mover($e->dueno, $dos, 4, ['pin' => PinDeEntrega::de($dos)])->assertOk();
+    $e->mover($e->dueno, $tres, 2)->assertOk();
+    $e->mover($e->domi, $tres, 3, ['user_id' => $e->domi->getKey()])->assertOk();
+    $e->mover($e->domi, $tres, 4, ['pin' => PinDeEntrega::de($tres)])->assertOk();
+
+    expect((float) Surtido::saldo($ultima)->on_hand)->toBe(-1.0)->and((float) Surtido::saldo($ultima)->reserved)->toBe(0.0)
+        ->and($ultima->fresh()->amount)->toBe(-1);
+
+    // «Tengo 4» desde el negativo deja 4 libres, con una entrada.
+    app(InventarioV3::class)->ajustarA($ultima->fresh(), 4, null);
+    expect((float) Surtido::saldo($ultima)->on_hand)->toBe(4.0)->and($ultima->fresh()->amount)->toBe(4);
+});
+
+it('una oferta sin existencias registradas también se pide; el saldo nace en el pedido', function () {
+    $e = Pedidos::armar();
+    $nueva = Surtido::oferta($e->negocio, 1500, 0);
+
+    $e->pedir([Pedidos::unidades($nueva->product_id, 2)])->assertCreated();
+    expect((float) Surtido::saldo($nueva)->reserved)->toBe(2.0)->and($nueva->fresh()->amount)->toBe(-2);
 });
 
 it('no despacha lo que falta por pesar y el pesaje ajusta línea y reserva sin cambiar lo cobrado', function () {

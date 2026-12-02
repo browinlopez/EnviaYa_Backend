@@ -13,7 +13,6 @@ use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Services\Ajustes;
 use App\Services\Inventario\InventarioV3;
-use App\Services\Inventario\SinExistencias;
 use App\Services\Ventas\CicloDeLaVenta;
 use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
@@ -33,11 +32,7 @@ class PesajeDelPedidoController extends Controller
         $usuarioId = (int) ($request->user()?->user_id);
         $tope = (float) Ajustes::valor('operacion.desvio_peso_max');
 
-        try {
-            $resultado = DB::transaction(fn () => $this->pesar($request, $businessId, $usuarioId, $tope));
-        } catch (SinExistencias) {
-            return response()->json(['message' => 'No tienes tanto de ese producto para ese peso. Revisa tus existencias.'], 422);
-        }
+        $resultado = DB::transaction(fn () => $this->pesar($request, $businessId, $usuarioId, $tope));
 
         try {
             broadcast(new OrderStatusUpdated($resultado->fresh()));

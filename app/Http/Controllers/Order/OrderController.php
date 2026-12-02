@@ -24,7 +24,6 @@ use App\Services\CancelacionDelPedido;
 use App\Services\CreditoDeTienda;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
-use App\Services\Inventario\SinExistencias;
 use App\Services\PagoEnLinea;
 use App\Services\PinDeEntrega;
 use App\Services\PlazoPorDistancia;
@@ -260,13 +259,6 @@ class OrderController extends Controller
             }
 
             DB::commit();
-        } catch (SinExistencias) {
-            DB::rollBack();
-
-            return response()->json([
-                'message' => 'Uno de los productos ya no tiene existencias suficientes. Revisa tu carrito.',
-                'reason' => 'sin_existencias',
-            ], 422);
         } catch (\RuntimeException $e) {
             DB::rollBack();
 

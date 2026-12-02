@@ -181,7 +181,7 @@ INSERT INTO resultado
 SELECT 'el saldo quedó en 6 sin escribirlo a mano', on_hand = 6, 'on_hand = ' || on_hand
 FROM app.inventory_stocks WHERE business_product_id = 9001;
 
--- Excepción del mostrador (ADR-005): vende con saldo negativo; la app y los ajustes siguen sin poder.
+-- Excepción (ADR-005): mostrador y pedidos venden con saldo negativo; los ajustes de salida no.
 INSERT INTO sales (id, business_id, buyer_id, channel, fulfillment_type)
 VALUES (9003, 9001, 9001, 'app', 'pickup');
 INSERT INTO sale_items (id, sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
@@ -194,9 +194,12 @@ VALUES (9004, 9004, 9001, 9001, 9001, 'Arroz 500 g', 10, 3000);
 UPDATE sales SET subtotal = 30000, status = 'confirmed', confirmed_at = now() WHERE id = 9004;
 
 DO $t$ BEGIN
-    PERFORM pg_temp.rechaza('apartar para la app más de lo que hay',
+    PERFORM pg_temp.acepta('la app aparta más de lo que hay (como hoy, el saldo puede quedar negativo)',
         $$INSERT INTO app.inventory_reservations (business_product_id, sale_id, sale_item_id, business_id, product_id, quantity, expires_at)
           VALUES (9001, 9003, 9003, 9001, 9001, 50, now() + interval '1 day')$$);
+    PERFORM pg_temp.rechaza('apartar más que la línea de la venta',
+        $$INSERT INTO app.inventory_reservations (business_product_id, sale_id, sale_item_id, business_id, product_id, quantity, expires_at)
+          VALUES (9001, 9003, 9003, 9001, 9001, 1, now() + interval '1 day')$$);
     PERFORM pg_temp.acepta('el mostrador vende más de lo que hay (saldo negativo)',
         $$INSERT INTO app.inventory_movements (business_product_id, sale_item_id, movement_type, quantity_delta, event_key)
           VALUES (9001, 9004, 'sale', -10, 'mostrador-9004')$$);
