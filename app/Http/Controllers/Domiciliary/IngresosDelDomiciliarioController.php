@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Domiciliary;
 
+use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domiciliary\IngresosDelDomiciliarioRequest;
 use App\Models\Domiciliary;
@@ -15,10 +16,19 @@ use Illuminate\Support\Facades\DB;
 
 class IngresosDelDomiciliarioController extends Controller
 {
+    use ComprobarPertenencia;
+
     public function incomeDomiciliary(IngresosDelDomiciliarioRequest $request)
     {
 
         $domiciliary_id = $request->domiciliary_id;
+
+        // La app solo la pide para el propio domiciliario; el equipo (rol 4) conserva su alcance.
+        $duenoDeLaCuenta = Domiciliary::whereKey($domiciliary_id)->value('user_id');
+
+        if ($no = $this->negarCuentaAjena($request, $duenoDeLaCuenta)) {
+            return $no;
+        }
 
         $daysOfWeek = [
             2 => 'Lunes',
