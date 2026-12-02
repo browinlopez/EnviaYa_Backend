@@ -33,14 +33,6 @@ class PaymentMethods extends Audit
 
     protected $hidden = ['code'];
 
-    // La V3 no guarda logo del medio: la respuesta lo seguía trayendo, vacío.
-    protected $appends = ['logo'];
-
-    public function getLogoAttribute(): ?string
-    {
-        return null;
-    }
-
     /** @return BelongsToMany<PaymentForms, $this> */
     public function forms(): BelongsToMany
     {

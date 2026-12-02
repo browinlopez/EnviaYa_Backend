@@ -1212,6 +1212,20 @@ INSERT INTO payment_forms (id, name, code) VALUES
     (3, 'Pago único', 'single_payment')
 ON CONFLICT (id) DO NOTHING;
 
+-- Qué forma admite cada medio: las mismas parejas y ids de producción (2026-12-01).
+INSERT INTO payment_method_forms (id, payment_method_id, payment_form_id) VALUES
+    (1, 1, 1),
+    (2, 2, 2),
+    (3, 2, 3),
+    (4, 3, 2),
+    (5, 3, 3),
+    (6, 4, 2),
+    (7, 5, 2),
+    (8, 5, 3),
+    (9, 6, 2),
+    (10, 6, 3)
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO document_types (id, code, name_en, name_es) VALUES
     (1, 'CC', 'Citizenship ID', 'Cédula de ciudadanía'),
     (2, 'TI', 'Identity Card', 'Tarjeta de identidad'),
@@ -1239,6 +1253,7 @@ DO $$ BEGIN
     PERFORM setval(pg_get_serial_sequence('app.municipalities', 'id'), (SELECT max(id) FROM app.municipalities));
     PERFORM setval(pg_get_serial_sequence('app.payment_methods', 'id'), (SELECT max(id) FROM app.payment_methods));
     PERFORM setval(pg_get_serial_sequence('app.payment_forms', 'id'), (SELECT max(id) FROM app.payment_forms));
+    PERFORM setval(pg_get_serial_sequence('app.payment_method_forms', 'id'), (SELECT max(id) FROM app.payment_method_forms));
     PERFORM setval(pg_get_serial_sequence('app.document_types', 'id'), (SELECT max(id) FROM app.document_types));
     PERFORM setval(pg_get_serial_sequence('app.address_aliases', 'id'), (SELECT max(id) FROM app.address_aliases));
     PERFORM setval(pg_get_serial_sequence('app.business_categories', 'id'), (SELECT max(id) FROM app.business_categories));

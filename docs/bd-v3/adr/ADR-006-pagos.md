@@ -38,10 +38,10 @@
   `status`, `redirect_url`, `qr_payload`…) como alias de las tablas nuevas.
 - Los reportes que sumaban pagos `pending` como ingreso cambian: solo cuenta lo `succeeded`.
 
-### Hechos que salieron al implementarlo (PENDIENTES del OK del dueño)
+### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-02)
 
-> **Esta sección no está aprobada.** Son cosas que el esquema obligó a resolver o que el ADR no
-> decía. Cada una dice qué se hizo y la alternativa. Se revisan en el PR del módulo 3.5.
+Son cosas que el esquema obligó a resolver o que el ADR no decía. El dueño las revisó en el PR #40 y
+quedaron aprobadas tal como se implementaron; la 8 es **temporal hasta finanzas (3.8)**.
 
 1. **Cobrar el fiado y lo confirmado por Bold con la venta todavía abierta** (migración 000013,
    [MR-20261202_011](../migraciones/MR-20261202_011-captura-en-linea-y-fiado-con-la-venta-abierta.md)).
@@ -80,9 +80,10 @@
    `operacion.comision_qr`) y se cierra. Cancelar el QR que nadie pagó cancela la venta sin mover el
    inventario. Hoy se descontaba al mostrar el QR y se devolvía si no pagaban. Alternativa: descontar al
    mostrar el QR y registrar una entrada al cancelar.
-8. **Fiado: la deuda de la tienda con la plataforma no se mira hasta finanzas (3.8).** El freno «una
-   tienda en rojo no fía» lee las liquidaciones (`settlements`), que son de 3.8: mientras tanto cuenta
-   como cero y una tienda con deuda podría seguir fiando. Lo demás sigue igual (solo afiliados, tope de la
+8. **Fiado: la deuda de la tienda con la plataforma no se mira hasta finanzas (3.8)** — aprobado como
+   **temporal**: se vuelve a encender al pasar 3.8 (`PendienteEnV3::FINANZAS`). El freno «una tienda en
+   rojo no fía» lee las liquidaciones (`settlements`), que son de 3.8: mientras tanto cuenta como cero y
+   una tienda con deuda podría seguir fiando. Lo demás sigue igual (solo afiliados, tope de la
    tienda, cupo del cliente, ahora también en el trigger). El pedido a crédito sigue diciendo
    `payment_state = store_credit`; los movimientos se guardan en inglés (`charge`, `repayment`,
    `reversal`) y la API sigue diciendo `consumo`, `abono`, `reverso`. El comprobante del abono se guarda al
@@ -95,8 +96,9 @@
 11. **Detalles de forma:** la clave `payments` del pedido trae `status` con el vocabulario de antes
     (`approved`, `rejected`, `running`), `payment_status` 0/1, `payment_date` (= `paid_at`),
     `redirect_url`, `qr_payload` y `qr_expires_at` (de la respuesta de Bold guardada en la transacción) y
-    `refund_status`. La lista de medios trae `logo` en `null` (la V3 no lo guarda) y `forms` vacío
-    (`payment_method_forms` no tiene filas en la semilla). El intento guarda en `payload` solo
+    `refund_status`. La lista de medios sale igual que hoy (`methods_id`, `name`, `state` y `forms` con su
+    `pivot`; sin `logo`, que producción tampoco tiene), con forma congelada; `payment_method_forms`
+    trae en la semilla las diez parejas de producción. El intento guarda en `payload` solo
     referencia, monto y descripción, sin datos del comprador.
 
 ## Validation and rollback/recovery

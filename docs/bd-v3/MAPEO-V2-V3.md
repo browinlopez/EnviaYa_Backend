@@ -166,7 +166,7 @@ aprobados por el dueño el 2026-12-02.
 
 Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Pagos`. `Payment`, `PaymentIntent`,
 `StoreCredit` y `StoreCreditMovement` publican los nombres de MySQL (`NombresDeAntes` y accesores). Los
-hechos de ADR-006 que salieron al implementarlo están **pendientes del OK del dueño**.
+hechos de ADR-006 que salieron al implementarlo quedaron aprobados por el dueño el 2026-12-02 (el 8, temporal hasta 3.8).
 
 | Hoy (MySQL) | V3 | Nota |
 |---|---|---|
@@ -187,7 +187,8 @@ hechos de ADR-006 que salieron al implementarlo están **pendientes del OK del d
 | `store_credit_movements.type` (`consumo`, `abono`, `reverso`) | `type` (`charge`, `repayment`, `reversal`) | la API sigue en español; el cargo apunta al pago y el reverso a la devolución |
 | `store_credit_movements.order_id`, `comprobante_media_id` | `sale_id`, `receipt_media_id` | el movimiento no se edita |
 | lo usado del cupo (suma en PHP) | `v_store_credit_balances` (`balance`, `available`) | el cupo lo cuida `guard_store_credit_movement` |
-| `payment_methods.methods_id`, `state`, `logo` | `id`, `status`, — (+ `code`) | `logo` sale nulo; `code` no se publica |
+| `payment_methods.methods_id`, `state` | `id`, `status` (+ `code`) | `code` no se publica |
+| `payment_method_forms(methods_id, forms_id)` | `payment_method_forms(payment_method_id, payment_form_id)` | las diez parejas de producción en la semilla; el `pivot` sigue diciendo `methods_id`, `forms_id` |
 
 ## Nuevo en la V3, sin equivalente hoy
 

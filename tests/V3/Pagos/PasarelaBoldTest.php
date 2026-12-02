@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Identidad\Personas;
+use Tests\V3\Negocios\Tiendas;
 use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
 
@@ -194,11 +195,15 @@ it('si Bold no abre el cobro, el pedido no existe', function () {
     expect(DB::table('sales')->where('business_id', $e->negocio->id)->count())->toBe(0);
 });
 
-it('lista solo los medios que se cobran, con los nombres de antes', function () {
+it('lista solo los medios que se cobran, con la forma congelada y las formas de pago de producción', function () {
     Sanctum::actingAs(Personas::con(1));
     $medios = $this->getJson('/v1/paymentMethods')->assertOk()->json();
 
-    expect(array_column($medios, 'methods_id'))->toBe([1, 2, 4, 5, 7])
-        ->and(array_keys($medios[0]))->toContain('methods_id', 'name', 'state', 'logo', 'forms')
-        ->and($medios[0])->not->toHaveKey('code');
+    expect(Tiendas::forma($medios))->toBe(Tiendas::congelada('GET /v1/paymentMethods'))
+        ->and(array_column($medios, 'methods_id'))->toBe([1, 2, 4, 5, 7])
+        ->and(array_keys($medios[0]))->toBe(['methods_id', 'name', 'state', 'forms'])
+        ->and($medios[0]['forms'])->toBe([['forms_id' => 1, 'name' => 'Pago contra entrega', 'state' => 1,
+            'pivot' => ['methods_id' => 1, 'forms_id' => 1]]])
+        ->and(array_column($medios[1]['forms'], 'forms_id'))->toBe([2, 3])
+        ->and($medios[4]['forms'])->toBe([]);
 });

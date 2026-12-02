@@ -5,8 +5,8 @@
 - **Deploy environment:** local y CI (no producción)
 - **Migration runner:** Laravel (`--database=pgsql_v3_migrador --path=database/migrations_v3`)
 - **Change classification:** dos funciones de trigger reemplazadas (afloja el orden devolución → cancelación)
-- **Status:** applied (local) — **pendiente del OK del dueño** (hecho 2 de
-  [ADR-006](../adr/ADR-006-pagos.md#hechos-que-salieron-al-implementarlo-pendientes-del-ok-del-dueño))
+- **Status:** applied (local) — **aprobada por el dueño el 2026-12-02** (hecho 2 de
+  [ADR-006](../adr/ADR-006-pagos.md#hechos-que-salieron-al-implementarlo-aprobados-por-el-dueño-el-2026-12-02))
 
 ## Scope and DDL
 
@@ -61,4 +61,4 @@ CREATE OR REPLACE FUNCTION app.guard_payment_refund() … -- en una venta cancel
 3. Postflight: `\sf app.guard_sale` y `\sf app.guard_payment_refund`.
 4. Failure response: `migrate:rollback` de la migración o recrear la base local.
 
-**Human approval:** pendiente (dueño del producto).
+**Human approval:** dueño del producto, 2026-12-02.

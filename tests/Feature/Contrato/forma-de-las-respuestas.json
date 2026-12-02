@@ -17,6 +17,19 @@
             "status": "string"
         }
     },
+    "GET /v1/paymentMethods": {
+        "estado": 200,
+        "forma": {
+            "[].forms[].forms_id": "int",
+            "[].forms[].name": "string",
+            "[].forms[].pivot.forms_id": "int",
+            "[].forms[].pivot.methods_id": "int",
+            "[].forms[].state": "int",
+            "[].methods_id": "int",
+            "[].name": "string",
+            "[].state": "int"
+        }
+    },
     "GET /v1/pse/bancos": {
         "estado": 200,
         "forma": {
