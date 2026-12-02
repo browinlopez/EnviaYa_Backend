@@ -118,7 +118,8 @@ function cuerpoDeAprobacionDeBold(string $id = 'NOTIF-1'): array
 }
 
 beforeEach(function () {
-    config(['services.bold.entorno' => 'pruebas', 'services.bold.webhook_secret' => '']);
+    // Sin llave y sin modo pruebas se rechaza todo: estas pruebas firman con una llave propia.
+    config(['services.bold.entorno' => 'prueba', 'services.bold.webhook_secret' => 'secreto-de-prueba']);
 });
 
 it('el mismo aviso dos veces deja un solo evento y un solo anuncio', function () {

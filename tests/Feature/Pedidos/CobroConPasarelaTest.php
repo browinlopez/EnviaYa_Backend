@@ -218,7 +218,7 @@ test('si el cobro no sale, NO queda pedido', function () {
         ],
     ));
 
-    $antes = DB::table('orderssales')->count();
+    $antes = OrdersSales::confirmados()->count();
 
     test()->postJson('/v1/orders/orders', [
         'user_id' => $t['comprador']->user_id,
@@ -229,7 +229,9 @@ test('si el cobro no sale, NO queda pedido', function () {
         'payment_method' => ['type' => 'CARD'],
     ])->assertStatus(422);
 
-    expect(DB::table('orderssales')->count())->toBe($antes);
+    // El intento queda rechazado como rastro del cobro, pero no es un pedido para nadie.
+    expect(OrdersSales::confirmados()->count())->toBe($antes)
+        ->and(OrdersSales::latest('orderSales_id')->value('payment_state'))->toBe(OrdersSales::PAGO_RECHAZADO);
 
     // Y el inventario tampoco se toca: no hubo venta.
     $quedan = DB::table('products_business')

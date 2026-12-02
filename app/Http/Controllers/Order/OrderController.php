@@ -26,6 +26,7 @@ use App\Services\CobroContraEntrega;
 use App\Services\CreditoDeTienda;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
+use App\Services\LiberacionDelCobroFallido;
 use App\Services\PagoEnLinea;
 use App\Services\PinDeEntrega;
 use App\Services\PlazoPorDistancia;
@@ -51,6 +52,7 @@ class OrderController extends Controller
         ArmadoDelPedido $armado,
         PagoEnLinea $pasarela,
         TarifaPorDistancia $distancias,
+        LiberacionDelCobroFallido $liberacion,
     ) {
         /* ========= COMPATIBILIDAD DE NOMBRES =========
            La app migrada a la API nueva manda business_id / payment_method_id
@@ -275,6 +277,9 @@ class OrderController extends Controller
         }
 
         DB::beginTransaction();
+        // Tras el commit no queda transacción propia: un rollBack ahí desharía la de quien nos llame.
+        $abierta = true;
+        $cobrando = false;
 
         try {
             $preorden = null;
@@ -402,7 +407,12 @@ class OrderController extends Controller
 
             $intent = null;
 
+            // A Bold se le llama con el pedido ya guardado: un cobro nunca queda sin pedido al que apuntar.
+            DB::commit();
+            $abierta = false;
+
             if (in_array($request->methods_id, PagoEnLinea::CON_PASARELA)) {
+                $cobrando = true;
                 // Devuelve el intent porque su referencia viaja en la respuesta:
                 // la app la necesita para consultar el estado del cobro.
                 $cobro = $pasarela->cobrar(
@@ -445,9 +455,8 @@ class OrderController extends Controller
                         .'Inténtalo de nuevo o elige pago en efectivo.',
                     );
                 }
+                $cobrando = false;
             }
-
-            DB::commit();
 
             /*
              * Avisar a la tienda de que le entró un pedido.
@@ -522,7 +531,7 @@ class OrderController extends Controller
                 ] : null,
             ], 201);
         } catch (\RuntimeException $e) {
-            DB::rollBack();
+            $this->deshacer($abierta, $cobrando, $liberacion, $order ?? null, $e);
 
             /*
              * Rechazos de cupón (vencido, agotado, tope por persona). El mensaje
@@ -532,7 +541,7 @@ class OrderController extends Controller
              */
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (\Exception $e) {
-            DB::rollBack();
+            $this->deshacer($abierta, $cobrando, $liberacion, $order ?? null, $e);
 
             /*
              * UN PEDIDO QUE NO SE CREA TIENE QUE DEJAR RASTRO.
@@ -566,6 +575,25 @@ class OrderController extends Controller
                 'message' => $message,
                 'error' => $e->getMessage(),
             ], 422);
+        } catch (\Throwable $e) {
+            $this->deshacer($abierta, $cobrando, $liberacion, $order ?? null, $e);
+
+            throw $e;
+        }
+    }
+
+    // Antes del commit basta el rollBack; durante el cobro el pedido ya existe y hay que soltarlo.
+    private function deshacer(
+        bool $abierta,
+        bool $cobrando,
+        LiberacionDelCobroFallido $liberacion,
+        ?OrdersSales $order,
+        \Throwable $e,
+    ): void {
+        if ($abierta) {
+            DB::rollBack();
+        } elseif ($cobrando && $order !== null) {
+            $liberacion->liberar($order, $e);
         }
     }
 
