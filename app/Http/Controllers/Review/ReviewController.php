@@ -25,6 +25,11 @@ class ReviewController extends Controller
             'user_id' => 'required|integer|exists:users,id',
         ]);
 
+        // Sin esto cualquiera calificaba a nombre de otra cuenta mandando su id.
+        if ($ajena = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $ajena;
+        }
+
         $user = User::findOrFail($request->user_id);
 
         $orderId = $request->order_id;
