@@ -42,12 +42,12 @@ class CreditosDelNegocioController extends Controller
     {
         $negocioId = (int) $request->attributes->get('busines_id');
 
-        $afiliados = BusinessUserAffiliation::where('busines_id', $negocioId)->pluck('user_id');
-        $conCupo = StoreCredit::where('busines_id', $negocioId)->pluck('user_id');
+        $afiliados = BusinessUserAffiliation::where('business_id', $negocioId)->pluck('user_id');
+        $conCupo = StoreCredit::where('business_id', $negocioId)->pluck('user_id');
 
-        $usuarios = User::whereIn('user_id', $afiliados->merge($conCupo)->unique()->values())
+        $usuarios = User::whereIn('id', $afiliados->merge($conCupo)->unique()->values())
             ->orderBy('name')
-            ->get(['user_id', 'name', 'email', 'phone']);
+            ->get(['id', 'name', 'email', 'phone']);
 
         $clientes = $usuarios->map(function (User $u) use ($negocioId, $afiliados) {
             return (new ClienteConCreditoResource(
@@ -100,7 +100,7 @@ class CreditosDelNegocioController extends Controller
          * archivo se subía a la carpeta de cualquier usuario del sistema y
          * quedaba suelto cuando el abono fallaba después.
          */
-        if (! StoreCredit::where('busines_id', $negocioId)->where('user_id', $userId)->exists()) {
+        if (! StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->exists()) {
             return response()->json(['message' => 'Ese cliente no tiene crédito en tu negocio.'], 422);
         }
 
@@ -116,7 +116,7 @@ class CreditosDelNegocioController extends Controller
                 $archivo = $this->medios->subir(
                     'usuarios',
                     $userId,
-                    User::where('user_id', $userId)->value('name'),
+                    User::whereKey($userId)->value('name'),
                     $request->file('comprobante'),
                     'documentos',
                     $request->user()?->user_id,
@@ -130,19 +130,16 @@ class CreditosDelNegocioController extends Controller
         }
 
         try {
-            $movimiento = $this->creditos->abonar(
+            $this->creditos->abonar(
                 $negocioId,
                 $userId,
                 (float) $datos['amount'],
                 $request->user()?->user_id,
                 $datos['notes'] ?? null,
+                $mediaId,
             );
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
-        }
-
-        if ($mediaId) {
-            $movimiento->update(['comprobante_media_id' => $mediaId]);
         }
 
         return response()->json([
@@ -157,7 +154,7 @@ class CreditosDelNegocioController extends Controller
     {
         $negocioId = (int) $request->attributes->get('busines_id');
 
-        $credito = StoreCredit::where('busines_id', $negocioId)->where('user_id', $userId)->first();
+        $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->first();
 
         if (! $credito) {
             return response()->json([
@@ -169,11 +166,11 @@ class CreditosDelNegocioController extends Controller
         $movimientos = StoreCreditMovement::where('store_credit_id', $credito->id)
             ->orderByDesc('id')
             ->limit(100)
-            ->get(['id', 'type', 'amount', 'order_id', 'notes', 'comprobante_media_id', 'created_at']);
+            ->get(['id', 'type', 'amount', 'sale_id', 'notes', 'receipt_media_id', 'created_at']);
 
         // Los comprobantes de una vez, no uno por movimiento.
         $archivos = DB::table('media_files')
-            ->whereIn('id', $movimientos->pluck('comprobante_media_id')->filter()->all())
+            ->whereIn('id', $movimientos->pluck('receipt_media_id')->filter()->all())
             ->get(['id', 'object_key', 'original_name', 'mime_type'])
             ->keyBy('id');
 
@@ -181,14 +178,14 @@ class CreditosDelNegocioController extends Controller
             'cupo' => $this->creditos->cupo($negocioId, $userId),
             'movimientos' => $movimientos->map(fn ($m) => [
                 'id' => $m->id,
-                'tipo' => $m->type,
+                'tipo' => $m->tipoDeAntes(),
                 'valor' => (float) $m->amount,
-                'order_id' => $m->order_id,
+                'order_id' => $m->sale_id,
                 'nota' => $m->notes,
                 'fecha' => $m->created_at?->toIso8601String(),
                 /* Sin enlace del bucket: el archivo se pide a
                    `movimientos/{id}/comprobante`, con la sesión del tendero. */
-                'comprobante' => ($f = $archivos->get($m->comprobante_media_id)) ? [
+                'comprobante' => ($f = $archivos->get($m->receipt_media_id)) ? [
                     'nombre' => $f->original_name ?: basename($f->object_key),
                     'es_pdf' => $f->mime_type === 'application/pdf',
                 ] : null,
@@ -201,10 +198,10 @@ class CreditosDelNegocioController extends Controller
     {
         $negocioId = (int) $request->attributes->get('busines_id');
 
-        $credito = StoreCredit::where('busines_id', $negocioId)->where('user_id', $userId)->firstOrFail();
+        $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->firstOrFail();
         $mediaId = StoreCreditMovement::where('store_credit_id', $credito->id)
             ->where('id', $movimientoId)
-            ->value('comprobante_media_id');
+            ->value('receipt_media_id');
 
         abort_unless($mediaId, 404, 'Este abono no tiene comprobante.');
 

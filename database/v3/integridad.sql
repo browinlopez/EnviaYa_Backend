@@ -212,6 +212,31 @@ INSERT INTO resultado
 SELECT 'el mostrador dejó el saldo en -4', on_hand = -4, 'on_hand = ' || on_hand
 FROM app.inventory_stocks WHERE business_product_id = 9001;
 
+-- ADR-006: el fiado y lo confirmado por la pasarela se cobran con la venta abierta; el efectivo no.
+INSERT INTO sales (id, business_id, buyer_id, channel, fulfillment_type)
+VALUES (9005, 9001, 9001, 'app', 'pickup');
+INSERT INTO sale_items (id, sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
+VALUES (9005, 9005, 9001, 9001, 9001, 'Arroz 500 g', 1, 3000);
+UPDATE sales SET subtotal = 3000 WHERE id = 9005;
+
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('cobrar el efectivo antes de confirmar la venta',
+        $$UPDATE app.payments SET status = 'succeeded', paid_at = now() WHERE id = 9001$$);
+    PERFORM pg_temp.acepta('el fiado nace cobrado con la venta pendiente',
+        $$INSERT INTO app.payments (id, sale_id, business_id, payment_method_id, amount, status, paid_at, idempotency_key)
+          VALUES (9005, 9005, 9001, (SELECT id FROM app.payment_methods WHERE code = 'store_credit'), 3000, 'succeeded', now(), 'fiado-9005')$$);
+    PERFORM pg_temp.rechaza('cancelar con lo cobrado sin devolución',
+        $$UPDATE app.sales SET status = 'cancelled', cancelled_at = now() WHERE id = 9005$$);
+    PERFORM pg_temp.acepta('apartar la devolución total',
+        $$INSERT INTO app.payment_refunds (id, payment_id, amount, idempotency_key, reason) VALUES (9005, 9005, 3000, 'dev-9005', 'prueba')$$);
+    PERFORM pg_temp.acepta('cancelar con la devolución en curso',
+        $$UPDATE app.sales SET status = 'cancelled', cancelled_at = now() WHERE id = 9005$$);
+    PERFORM pg_temp.rechaza('otra devolución sobre la venta ya cancelada',
+        $$INSERT INTO app.payment_refunds (payment_id, amount, idempotency_key, reason) VALUES (9005, 1, 'dev-otra', 'prueba')$$);
+    PERFORM pg_temp.acepta('confirmar la devolución en curso de la venta cancelada',
+        $$UPDATE app.payment_refunds SET status = 'succeeded', confirmed_at = now() WHERE id = 9005$$);
+END $t$;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 

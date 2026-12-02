@@ -39,7 +39,8 @@ sus pruebas.
 | Ventas | `coupon_redemptions`, `orders_promotions` | `sale_discounts` (catálogos de cupones y promociones: mercadeo) | VERIFIED (solo la escritura del descuento) |
 | Ventas | preórdenes en `messages.content` (JSON) y `preorders` | `preorders` + `preorder_items` + `preorder_events` | VERIFIED |
 | Compras | `orderspurchase`, `orderspursh_detail` | `purchase_orders`, `purchase_order_items` | ASSUMPTION |
-| Pagos | `payments` | `payments` + `payment_intents` / `payment_transactions` / `payment_refunds` | ASSUMPTION |
+| Pagos | `payments`, `payment_intents`, `payment_transactions`, `payment_events` | `payments` + `payment_intents` / `payment_transactions` / `payment_events` / `payment_refunds` | VERIFIED |
+| Pagos | `store_credits`, `store_credit_movements` (fiado) | `store_credits` + `store_credit_movements` + `v_store_credit_balances` | VERIFIED |
 | Logística | `order_geolocation` | `courier_location_history` | ASSUMPTION |
 | Logística | `novedades_de_entrega` | `delivery_issues` | ASSUMPTION |
 | Finanzas | `gastos_del_negocio`, `gastos_*` | `business_expenses`, `monthly_expenses` | ASSUMPTION |
@@ -160,6 +161,33 @@ aprobados por el dueño el 2026-12-02.
 | `chats.chat_id`, `busines_id`; `messages.message_id`; `chat_participants.participant_id` | `id`, `business_id`; `id`; `id` | `role_id` apunta a `roles`: el modelo lo traduce al número de rol de la app |
 | `notifications.notification_id`, `tipo`, `datos`, `read`, `date`, `state` | `id`, `type`, `data`, `is_read`, `notified_at`, `status` | lo justo para los avisos del pedido |
 | `novedades_de_entrega` | `delivery_issues` | la entrega fallida (estado 6) |
+
+## Pagos y fiado, columna a columna (VERIFIED, módulo 3.5)
+
+Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Pagos`. `Payment`, `PaymentIntent`,
+`StoreCredit` y `StoreCreditMovement` publican los nombres de MySQL (`NombresDeAntes` y accesores). Los
+hechos de ADR-006 que salieron al implementarlo están **pendientes del OK del dueño**.
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `payments.payments_id`, `orderSales_id`, `methods_id`, `forms_id` | `payments.id`, `sale_id`, `payment_method_id`, `payment_form_id` | alias de lectura |
+| `payments.payment_status` (0/1) | `payments.status = 'succeeded'` (+ `paid_at`) | 1 solo con `succeeded`; los reportes cuentan solo eso |
+| `payments.status` (`approved`, `running`, estado de Bold…) | `payments.status` (`pending`, `succeeded`, `failed`, `cancelled`) | la API sigue diciendo `approved`, `rejected`, `running` |
+| `payments.payment_date` | `payments.paid_at` (o `created_at` si no se ha cobrado) | |
+| `payments.provider`, `provider_payment_id` | iguales | único por proveedor; `bold` en línea, nulo en efectivo y fiado |
+| `payments.provider_snapshot`, `redirect_url`, `qr_payload`, `qr_expires_at` | `payment_transactions.response` (+ `next_actions`) | la consulta posterior no borra el QR ni el enlace |
+| `payments.refund_status`, `refund_reason`, `refund_snapshot`, `refunded_at` | `payment_refunds` (`status`, `reason`, `provider_refund_id`, `confirmed_at`) | solo totales; `anulada` = `void:<transacción>` (hecho 6) |
+| `payments.subtotal`, `total`, `domicilio`, `domiciliary_fee`, `valor_promocion` | — (están en `sales`) | `amount` es lo cobrado |
+| `payment_intents.orderSales_id`, `bold_reference_id`, `payload`, `response` | `sale_id`, `provider_reference`, `payload`, `response` | `payload` sin datos del comprador |
+| `payment_transactions` | `payment_transactions` (+ `sale_id`, `currency`) | una por intento; solo cambia mientras está `pending` |
+| `payment_events.notification_id` (único) | `payment_events` (`provider`, `notification_id`) único + `payment_intent_id`, `processed_at`, `processing_error` | el aviso sin procesar se retoma en el reintento |
+| `orderssales.payment_state` | calculado | `store_credit` (fiado), `paid`, `rejected`, `pending_online` (pasarela), `pending_cash` |
+| `ventas_mostrador.estado_pago`, `bold_referencia`, `qr_payload`, `comision_pasarela` | pago de la venta `pos` (`pending`/`succeeded`/`failed`/`cancelled`), `payment_intents.provider_reference`, la transacción, `payments.gateway_fee` | `esperando`, `pagada`, `rechazada`, `cancelada` |
+| `store_credits.busines_id` | `store_credits.business_id` | alias de lectura |
+| `store_credit_movements.type` (`consumo`, `abono`, `reverso`) | `type` (`charge`, `repayment`, `reversal`) | la API sigue en español; el cargo apunta al pago y el reverso a la devolución |
+| `store_credit_movements.order_id`, `comprobante_media_id` | `sale_id`, `receipt_media_id` | el movimiento no se edita |
+| lo usado del cupo (suma en PHP) | `v_store_credit_balances` (`balance`, `available`) | el cupo lo cuida `guard_store_credit_movement` |
+| `payment_methods.methods_id`, `state`, `logo` | `id`, `status`, — (+ `code`) | `logo` sale nulo; `code` no se publica |
 
 ## Nuevo en la V3, sin equivalente hoy
 

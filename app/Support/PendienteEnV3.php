@@ -23,8 +23,10 @@ final class PendienteEnV3
 
     public const FACTURACION = 'facturacion';
 
+    public const FINANZAS = 'finanzas';
+
     /** @var list<string> los que ya pasaron: su módulo los añade aquí al pasar a la V3 */
-    private static array $listos = [self::CATALOGO, self::PEDIDOS];
+    private static array $listos = [self::CATALOGO, self::PEDIDOS, self::PAGOS, self::CREDITO];
 
     // Mientras falte, quien llama responde vacío en vez de consultar una tabla que la V3 no tiene.
     public static function listo(string $modulo): bool

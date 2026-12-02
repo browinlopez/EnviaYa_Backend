@@ -25,6 +25,7 @@ class ArmadoDelPedido
     public function __construct(
         private readonly ExistenciasDelPedido $existencias,
         private readonly EconomiaDelPedido $economia,
+        private readonly CreditoDeTienda $credito,
     ) {}
 
     /**
@@ -56,7 +57,8 @@ class ArmadoDelPedido
             'created_by' => $compradorUserId,
             'channel' => $canal,
             'fulfillment_type' => $esRecogida ? 'pickup' : 'delivery',
-            'status' => 'pending',
+            // ADR-006 §2: con pasarela nace escondido (`draft`) y aparece cuando Bold confirma el cobro.
+            'status' => in_array($metodoId, PagoEnLinea::CON_PASARELA, true) ? 'draft' : 'pending',
             'delivery_fee' => round((float) $cifras['domicilio'], 2),
             'discount' => 0,
             'courier_fee' => round((float) $cifras['domiciliaryFee'], 2),
@@ -91,7 +93,7 @@ class ArmadoDelPedido
         }
 
         $venta->refresh();
-        $this->dejarPagoPendiente($venta, $metodoId, $conCuantoPaga);
+        $this->dejarPagoPendiente($venta, $metodoId, $conCuantoPaga, $compradorUserId);
         $this->existencias->descontar($venta, $programada ? Carbon::parse($programada) : null);
 
         return $venta->fresh() ?? $venta;
@@ -176,12 +178,18 @@ class ArmadoDelPedido
         return round(array_sum(array_column($filas, 'amount')), 2);
     }
 
-    // ADR-005: el medio de pago vive en `payments`; el pedido nace con su pago pendiente.
-    private function dejarPagoPendiente(OrdersSales $venta, int $metodoId, ?float $conCuantoPaga): void
+    // ADR-005: el medio vive en `payments`. La pasarela abre su pago aparte; el fiado nace cobrado.
+    private function dejarPagoPendiente(OrdersSales $venta, int $metodoId, ?float $conCuantoPaga, int $compradorUserId): void
     {
         $total = (float) $venta->total;
 
-        if ($total <= 0) {
+        if ($total <= 0 || in_array($metodoId, PagoEnLinea::CON_PASARELA, true)) {
+            return;
+        }
+
+        if ($metodoId === CreditoDeTienda::METODO) {
+            $this->credito->cobrar($venta, $compradorUserId);
+
             return;
         }
 

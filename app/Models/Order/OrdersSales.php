@@ -239,9 +239,10 @@ class OrdersSales extends Audit
         return $query->conEntrega()->whereRaw('('.self::ESTADO_SQL.') <> ?', [$estado]);
     }
 
+    // ADR-006 §2: el pedido con pasarela queda en `draft` hasta que Bold confirma el cobro.
     public function esperandoPago(): bool
     {
-        return false;
+        return ($this->attributes['status'] ?? null) === 'draft';
     }
 
     // ADR-005 §1: el número de antes sale de la venta y de su entrega.
@@ -343,12 +344,16 @@ class OrdersSales extends Audit
         return $this->pago?->payment_method_id;
     }
 
-    // Lo que decía `payment_state`: el efectivo espera al cobro, el fiado es de la tienda.
+    // Lo que decía `payment_state`: fiado, pasarela que espera a Bold o efectivo por cobrar.
     public function getPaymentStateAttribute(): string
     {
+        $pago = $this->pago;
+
         return match (true) {
-            $this->pago?->status === 'succeeded' => 'paid',
             $this->methods_id === CreditoDeTienda::METODO => self::A_CREDITO,
+            $pago?->status === 'succeeded' => 'paid',
+            $pago?->status === 'failed' => self::PAGO_RECHAZADO,
+            $pago?->payment_intent_id !== null || $this->esperandoPago() => self::ESPERANDO_PAGO,
             default => 'pending_cash',
         };
     }

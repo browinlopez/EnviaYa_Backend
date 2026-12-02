@@ -45,13 +45,12 @@ class CancelacionDelPedido
                 return false;
             }
 
+            // ADR-006 §3: lo cobrado se devuelve antes de cancelar; el fiado al instante, Bold después.
+            $this->credito->reversar($fresco, $porQuien, $motivo);
+            $this->devoluciones->apartar($fresco, $motivo, $porQuien);
             $this->ciclo->cancelar($fresco, $porQuien, $motivo);
 
-            // Fiado, promociones y cupones siguen en MySQL: se deshacen cuando pasen sus módulos.
-            if (PendienteEnV3::listo(PendienteEnV3::CREDITO)) {
-                $this->credito->reversar($fresco, $porQuien);
-            }
-
+            // Promociones y cupones siguen en MySQL: se deshacen cuando pase mercadeo.
             if (PendienteEnV3::listo(PendienteEnV3::PROMOCIONES)) {
                 $this->promociones->devolver($fresco);
                 $this->cupones->devolver((int) $fresco->id);
@@ -65,7 +64,7 @@ class CancelacionDelPedido
         }
 
         $order->refresh();
-        $devolucion = PendienteEnV3::listo(PendienteEnV3::PAGOS) ? $this->devoluciones->devolver($order, $motivo) : null;
+        $devolucion = $this->devoluciones->devolver($order, $motivo);
         $aviso = DevolucionDelPedido::queDecirle($devolucion, (float) $order->total);
         $this->avisar($order, $origen, $motivo, $devolucion, $aviso);
 

@@ -34,7 +34,7 @@ class PaymentStatusUpdated implements ShouldBroadcast
         // front trate igual un evento por socket que uno de polling.
         return [
             'orderSales_id' => $this->payment->orderSales_id,
-            'status' => $this->payment->status,
+            'status' => $this->payment->estadoComoAntes(),
             'payment_status' => $this->payment->payment_status === 1 ? 'APPROVED' : 'REJECTED',
         ];
     }

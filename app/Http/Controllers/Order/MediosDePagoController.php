@@ -32,8 +32,9 @@ class MediosDePagoController extends Controller
     public function paymentMethods()
     {
         $methods = PaymentMethods::with('forms')
-            ->where('state', 1)
-            ->whereIn('methods_id', PagoEnLinea::metodosQueSeCobran())
+            ->where('status', 1)
+            ->whereIn('id', PagoEnLinea::metodosQueSeCobran())
+            ->orderBy('id')
             ->get();
 
         return response()->json($methods);
