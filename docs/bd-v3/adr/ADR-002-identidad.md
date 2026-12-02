@@ -54,18 +54,22 @@
   Devs.
 - Una persona podrá tener varios roles más adelante. Hoy la app sigue viendo uno solo.
 
-### Hechos que salieron al implementarlo (pendientes del visto bueno del dueño)
+### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-01)
 
 - VERIFIED: la V3 tenía `areas` pero no qué módulo del panel ve cada una (`area_module`). Sin eso
   el panel quedaba cerrado para toda área que no fuera la de sistema. Se añadió
   `app.area_modules` con su migración ([MR-20261201_002](../migraciones/MR-20261201_002-identidad.md)).
 - VERIFIED: una cuenta de negocio sin negocio vinculado no tiene fila en `business_memberships`,
   así que su `rol` sale `null` hasta que se le vincule uno (antes era 2 desde el alta).
+  El dueño decidió dejarlo así: sin tienda no hay rol de negocio. El módulo 3.2 debe revisar que
+  la app y el alta de tienda manejen ese `rol` vacío.
 - VERIFIED: Laravel escribe las fechas sin zona y en la hora de la app (`America/Bogota`); con la
   sesión en UTC quedaban corridas cinco horas y el enlace del correo nacía vencido. La conexión
   `pgsql_v3` usa ahora la zona de la app; las columnas siguen siendo `timestamptz`.
 - El token del correo se deriva de la clave de la app y del vencimiento (HMAC), y en la base solo
   queda su huella: así reenviar el correo manda el mismo enlace mientras siga vigente, como hoy.
+- Cambiar el rol desde el panel deja a la persona con un solo rol de plataforma, como hoy.
+- Los listados del panel buscan sin distinguir mayúsculas (`ilike` en PostgreSQL), como hoy.
 
 ## Validation and rollback/recovery
 
