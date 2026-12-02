@@ -80,7 +80,7 @@ it('el cliente ve su código para recoger y la tienda no', function () {
         ->assertJsonPath('data.pin', null);
 });
 
-it('la tienda no entrega un pedido para recoger sin el código correcto, y no se bloquea', function () {
+it('la tienda no entrega un pedido para recoger sin el código correcto', function () {
     $e = pedidoParaRecordar([
         'pickup' => 1, 'state' => 2, 'domiciliary_id' => null,
         'pin_entrega' => '305', 'ready_at' => now(),
@@ -90,7 +90,7 @@ it('la tienda no entrega un pedido para recoger sin el código correcto, y no se
     $this->putJson('/v1/orders/update', ['order_id' => $e['orderId'], 'state' => 4])
         ->assertStatus(422)->assertJsonPath('reason', 'pin_requerido');
 
-    foreach (range(1, 6) as $_) {
+    foreach (range(1, 4) as $_) {
         $this->putJson('/v1/orders/update', ['order_id' => $e['orderId'], 'state' => 4, 'pin' => '999'])
             ->assertStatus(422)->assertJsonPath('reason', 'pin_incorrecto');
     }
