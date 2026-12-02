@@ -42,6 +42,15 @@ class PinDeEntrega
             return null;
         }
 
+        // También en el mostrador: sin tope, los mil códigos se probaban uno por uno.
+        if ($enLaTienda && $entrega->pin_attempts >= self::INTENTOS) {
+            return [
+                'message' => 'Se acabaron los intentos del código. Cancela el pedido y que el cliente lo haga de nuevo.',
+                'reason' => 'pin_bloqueado',
+                'status' => 423,
+            ];
+        }
+
         if (! $enLaTienda && $entrega->pin_attempts >= self::INTENTOS) {
             return [
                 'message' => 'Se acabaron los intentos del PIN. Pídeselo al negocio: lo ve en el pedido.',
@@ -68,15 +77,17 @@ class PinDeEntrega
 
         $entrega->forceFill(['pin_attempts' => $entrega->pin_attempts + 1])->save();
 
+        $quedan = self::INTENTOS - $entrega->pin_attempts;
+
         if ($enLaTienda) {
             return [
-                'message' => 'Ese código no es. Pídele que lo mire en su pedido, en la app.',
+                'message' => $quedan > 0
+                    ? "Ese código no es. Pídele que lo mire en su pedido, en la app. Te quedan {$quedan} intentos."
+                    : 'Ese código no es, y se acabaron los intentos. Cancela el pedido y que lo haga de nuevo.',
                 'reason' => 'pin_incorrecto',
                 'status' => 422,
             ];
         }
-
-        $quedan = self::INTENTOS - $entrega->pin_attempts;
 
         return [
             'message' => $quedan > 0
