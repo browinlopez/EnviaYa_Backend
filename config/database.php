@@ -172,6 +172,38 @@ return [
             'sslmode' => 'prefer',
         ],
 
+        // Base V3 en PostgreSQL: la app entra con el rol de runtime, que no es dueño de nada.
+        'pgsql_v3' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_V3_HOST', '127.0.0.1'),
+            'port' => env('DB_V3_PORT', '5434'),
+            'database' => env('DB_V3_DATABASE', 'vecipaya_v3'),
+            'username' => env('DB_V3_USERNAME', 'vecipaya_app'),
+            'password' => env('DB_V3_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'app',
+            'sslmode' => env('DB_V3_SSLMODE', 'prefer'),
+            'timezone' => 'UTC',
+        ],
+
+        // Solo para migrar la V3: el dueño del esquema, separado del runtime (norma §3).
+        'pgsql_v3_migrador' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_V3_HOST', '127.0.0.1'),
+            'port' => env('DB_V3_PORT', '5434'),
+            'database' => env('DB_V3_DATABASE', 'vecipaya_v3'),
+            'username' => env('DB_V3_MIGRATOR_USERNAME', 'vecipaya_migrador'),
+            'password' => env('DB_V3_MIGRATOR_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'app',
+            'sslmode' => env('DB_V3_SSLMODE', 'prefer'),
+            'timezone' => 'UTC',
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),
