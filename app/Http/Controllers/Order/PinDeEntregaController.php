@@ -80,14 +80,15 @@ class PinDeEntregaController extends Controller
          * EL CÓDIGO PARA RECOGER SOLO LO VE EL CLIENTE. Si la tienda lo
          * viera, pedirlo en el mostrador no probaría nada.
          */
-        $paraRecoger = $paraElCliente
-            && $pedido->pickup
+        $porRecoger = $pedido->pickup
             && in_array($pedido->state, [OrdersSales::NUEVO, OrdersSales::PREPARANDO], true);
+        $paraRecoger = $paraElCliente && $porRecoger;
 
         return [
             'pin' => ($enCamino || $paraRecoger) ? $pedido->pin_entrega : null,
             'para_recoger' => $paraRecoger,
-            'bloqueado' => $enCamino && $pedido->pin_intentos >= PinDeEntrega::INTENTOS,
+            // El mostrador también se bloquea: la tienda ve aquí que solo le queda cancelar.
+            'bloqueado' => ($enCamino || $porRecoger) && $pedido->pin_intentos >= PinDeEntrega::INTENTOS,
             'llego_at' => $pedido->llego_at,
         ];
     }
