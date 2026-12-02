@@ -8,7 +8,9 @@ use App\Events\DomiciliaryLocationUpdated;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Order\GuardarPosicionRequest;
+use App\Models\Domiciliary;
 use App\Models\Order\OrderGeolocation;
+use App\Models\Order\OrdersSales;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -20,6 +22,17 @@ class GeolocalizacionDePedidoController extends Controller
     {
         // Validar los datos recibidos
         $data = $request->validated();
+
+        // Los ids del cuerpo no son credencial: el domiciliario sale de la sesión.
+        $user = $request->user();
+        $mio = (int) $user->rol === 3
+            ? Domiciliary::where('user_id', $user->user_id)->value('domiciliary_id')
+            : null;
+        $asignado = OrdersSales::whereKey($data['orderSales_id'])->value('domiciliary_id');
+
+        if (! $mio || (int) $data['domiciliary_id'] !== (int) $mio || (int) $asignado !== (int) $mio) {
+            return response()->json(['message' => 'Ese pedido no lo llevas tú.'], 403);
+        }
 
         // Crear registro en la base de datos
         $geo = OrderGeolocation::create($data);
