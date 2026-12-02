@@ -180,10 +180,11 @@ class ProductController extends Controller
             ], 201);
         } catch (\Exception $e) {
             DB::rollBack();
+            // El detalle va al log: en la respuesta delataba tablas y columnas.
+            report($e);
 
             return response()->json([
-                'message' => 'Error al crear producto',
-                'error' => $e->getMessage(),
+                'message' => 'No se pudo crear el producto. Intenta de nuevo.',
             ], 500);
         }
     }

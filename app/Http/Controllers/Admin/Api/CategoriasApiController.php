@@ -210,6 +210,14 @@ class CategoriasApiController extends Controller
                 ], 422);
             }
 
+            // La FK de la oferta es RESTRICT: sin esto la base rechaza el borrado y sale un 500.
+            $enOfertas = DB::table('business_products')->where('category_id', $datos['id'])->count();
+            if ($enOfertas) {
+                return response()->json([
+                    'message' => "No se puede eliminar: {$enOfertas} oferta(s) de tiendas usan esta categoría.",
+                ], 422);
+            }
+
             $n = DB::table('categories')->where('id', $datos['id'])->delete();
             abort_if(! $n, 404, 'La categoría no existe.');
         }
