@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Seguridad;
 
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class ChatReport extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'chat_reports';
 
     public const ABIERTO = 0;
@@ -42,8 +45,19 @@ class ChatReport extends Model
         'otro',
     ];
 
+    // El CHECK de la V3 va en inglés; la app sigue mandando y leyendo el motivo en español.
+    public const MOTIVOS_V3 = [
+        'extorsion' => 'extortion', 'amenazas' => 'threats', 'mensajes_ofensivos' => 'offensive_messages',
+        'estafa' => 'fraud', 'suplantacion' => 'impersonation', 'otro' => 'other',
+    ];
+
     /** Cuántos mensajes se guardan como prueba. */
     public const MENSAJES_DE_PRUEBA = 20;
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'state' => ['status', 'int'],
+    ];
 
     protected $fillable = [
         'chat_id',
@@ -61,20 +75,30 @@ class ChatReport extends Model
         'reported_by' => 'integer',
         'reported_user_id' => 'integer',
         'business_id' => 'integer',
-        'state' => 'integer',
+        'status' => 'integer',
         'evidence' => 'array',
         'closed_at' => 'datetime',
     ];
 
+    public function getReasonAttribute(?string $valor): ?string
+    {
+        return $valor === null ? null : (array_flip(self::MOTIVOS_V3)[$valor] ?? $valor);
+    }
+
+    public function setReasonAttribute(?string $valor): void
+    {
+        $this->attributes['reason'] = $valor === null ? null : (self::MOTIVOS_V3[$valor] ?? $valor);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function reportado(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'reported_user_id', 'user_id');
+        return $this->belongsTo(User::class, 'reported_user_id');
     }
 
     /** @return BelongsTo<User, $this> */
     public function denunciante(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'reported_by', 'user_id');
+        return $this->belongsTo(User::class, 'reported_by');
     }
 }

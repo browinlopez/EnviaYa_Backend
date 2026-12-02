@@ -31,10 +31,10 @@ class FallosDeLaAppApiController extends Controller
     public function fallos(Request $request)
     {
         $q = DB::table('client_errors as e')
-            ->leftJoin('user as u', 'u.user_id', '=', 'e.user_id')
+            ->leftJoin('users as u', 'u.id', '=', 'e.user_id')
             ->select([
-                'e.id', 'e.platform', 'e.app_version', 'e.pantalla',
-                'e.mensaje', 'e.traza', 'e.created_at',
+                'e.id', 'e.platform', 'e.app_version', 'e.screen as pantalla',
+                'e.message as mensaje', 'e.stack_trace as traza', 'e.created_at',
                 'u.name as user_name', 'u.email as user_email',
             ]);
 
@@ -53,11 +53,11 @@ class FallosDeLaAppApiController extends Controller
         return response()->json(ListadoPaginado::responder(
             $request,
             $q,
-            buscables: ['e.mensaje', 'e.pantalla', 'u.name', 'u.email'],
+            buscables: ['e.message', 'e.screen', 'u.name', 'u.email'],
             ordenables: [
                 'id' => 'e.id',
                 'created_at' => 'e.created_at',
-                'pantalla' => 'e.pantalla',
+                'pantalla' => 'e.screen',
                 'app_version' => 'e.app_version',
             ],
             ordenPorDefecto: 'created_at',
@@ -77,15 +77,15 @@ class FallosDeLaAppApiController extends Controller
 
         $filas = DB::table('client_errors')
             ->select([
-                'mensaje',
-                'pantalla',
+                'message as mensaje',
+                'screen as pantalla',
                 DB::raw('COUNT(*) as veces'),
                 DB::raw('COUNT(DISTINCT user_id) as personas'),
                 DB::raw('MAX(created_at) as ultimo'),
                 DB::raw('MIN(created_at) as primero'),
             ])
             ->where('created_at', '>=', $desde)
-            ->groupBy('mensaje', 'pantalla')
+            ->groupBy('message', 'screen')
             ->orderByDesc('veces')
             ->limit(50)
             ->get();

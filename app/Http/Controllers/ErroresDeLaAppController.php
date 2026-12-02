@@ -44,7 +44,7 @@ class ErroresDeLaAppController extends Controller
                 'user_id' => $request->user()?->user_id,
                 'platform' => $datos['plataforma'] ?? null,
                 'app_version' => $datos['app_version'] ?? null,
-                'pantalla' => $datos['pantalla'] ?? null,
+                'screen' => $datos['pantalla'] ?? null,
                 /*
                  * Corte EXACTO, sin los puntos suspensivos que añade
                  * `Str::limit` por defecto: la columna tiene un tope duro y un
@@ -52,13 +52,13 @@ class ErroresDeLaAppController extends Controller
                  * descubrió con la prueba de abajo, que esperaba 4000 y
                  * recibía 4003.
                  */
-                'mensaje' => Str::limit($datos['mensaje'], 500, ''),
+                'message' => Str::limit($datos['mensaje'], 500, ''),
                 /*
                  * La traza se recorta: en React Native trae referencias al
                  * paquete entero y son cientos de kilobytes. Las primeras
                  * líneas dicen dónde fue; el resto es ruido de la librería.
                  */
-                'traza' => Str::limit((string) ($datos['traza'] ?? ''), 4000, ''),
+                'stack_trace' => Str::limit((string) ($datos['traza'] ?? ''), 4000, ''),
                 'created_at' => now(),
             ]);
         } catch (\Throwable $e) {

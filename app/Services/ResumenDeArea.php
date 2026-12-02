@@ -235,8 +235,8 @@ class ResumenDeArea
                 'titulo' => 'PQRS fuera de plazo',
                 'urgente' => true,
                 'ruta' => '/pqrs',
-                'contar' => fn () => DB::table('pqrs')
-                    ->whereIn('state', [0, 1])
+                'contar' => fn () => DB::table('support_requests')
+                    ->whereIn('status', [0, 1])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', Carbon::now())
                     ->count(),
@@ -258,7 +258,7 @@ class ResumenDeArea
                         ->where('created_at', '>=', $desde)
                         ->where('qualification', '<=', 2)
                         ->count()
-                        + DB::table('domiciliary_reviews')
+                        + DB::table('courier_reviews')
                             ->where('created_at', '>=', $desde)
                             ->where('qualification', '<=', 2)
                             ->count();

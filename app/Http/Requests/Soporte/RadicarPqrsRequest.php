@@ -51,7 +51,7 @@ class RadicarPqrsRequest extends FormRequest
              * el pedido de otra persona además confirmaría que ese pedido
              * existe, que es justo lo que no se quiere decir.
              */
-            'order_id' => 'sometimes|nullable|integer|exists:orderssales,orderSales_id',
+            'order_id' => 'sometimes|nullable|integer|exists:sales,id',
         ];
     }
 }
