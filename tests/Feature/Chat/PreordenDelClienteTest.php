@@ -5,6 +5,7 @@ use App\Models\Chat\Preorden;
 use App\Models\Rol;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -137,6 +138,30 @@ test('confirmada, se cobra al precio pactado y no se paga dos veces', function (
     expect((float) DB::table('orderssales')->latest('orderSales_id')->value('subtotal'))->toBe(16000.0);
 
     $this->postJson('/v1/orders/orders', $cuerpo)->assertStatus(409)->assertJsonPath('reason', 'preorden_pagada');
+});
+
+test('si Bold falla al cobrar la preorden, se puede reintentar', function () {
+    $e = preordenDelCliente();
+    $id = mandarPreorden($e, $e['tarjeta'], $e['user'], $e['tendero'])->json('data.message_id');
+    confirmarComoNegocio($e, $id, ['items' => [[...$e['tarjeta']['items'][0], 'quantity' => 2, 'price' => 8000]]]);
+    DB::table('payment_methods')->insertOrIgnore(['methods_id' => 2, 'name' => 'Tarjeta', 'state' => 1]);
+    config(['services.bold.base_url' => 'https://api.bold.test', 'services.bold.api_key' => 'clave-de-prueba']);
+    Http::fake([
+        '*/v1/payment-intent' => Http::response(['payload' => ['status' => 'ACTIVE']], 201),
+        '*/v1/payment' => Http::sequence()
+            ->push(['errors' => [['code' => 'X']]], 500)
+            ->push(['payload' => ['transaction_id' => 'TX-P', 'status' => 'PROCESSING',
+                'next_actions' => ['qr_payload' => 'QR']]], 201),
+    ]);
+
+    Sanctum::actingAs($e['user']);
+    $cuerpo = cuerpoPedido($e, [
+        'preorder_message_id' => $id, 'methods_id' => 2, 'payment_method' => ['type' => 'CARD'],
+        'products' => [['product_id' => $e['productId'], 'amount' => 2]],
+    ]);
+
+    $this->postJson('/v1/orders/orders', $cuerpo)->assertStatus(422);
+    $this->postJson('/v1/orders/orders', $cuerpo)->assertCreated();
 });
 
 test('lo que se paga es exactamente lo confirmado', function () {

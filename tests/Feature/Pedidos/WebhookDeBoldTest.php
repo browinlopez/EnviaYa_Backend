@@ -287,7 +287,8 @@ it('EN PRUEBAS se acepta la firma con clave vacia, que es como firma Bold', func
      * ensayar, y es la pieza que decide si un pedido pagado aparece o se queda
      * escondido para siempre.
      */
-    config(['services.bold.entorno' => 'prueba']);
+    // La llave vacía solo vale con el modo pruebas declarado a mano.
+    config(['services.bold.entorno' => 'prueba', 'services.bold.modo_pruebas' => true]);
 
     $e = pedidoEsperandoCobroDeBold();
 

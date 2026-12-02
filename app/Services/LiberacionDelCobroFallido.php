@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\Order\OrdersSales;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+// El pedido ya se guardó antes de llamar a Bold: si el cobro no sale, se suelta lo que apartó.
+class LiberacionDelCobroFallido
+{
+    public function __construct(
+        private readonly ExistenciasDelPedido $existencias,
+        private readonly CouponService $cupones,
+        private readonly RedencionDePromociones $promociones,
+    ) {}
+
+    public function liberar(OrdersSales $order, \Throwable $motivo): void
+    {
+        $soltado = DB::transaction(function () use ($order) {
+            $fresco = OrdersSales::whereKey($order->getKey())->lockForUpdate()->first();
+
+            // Si el cobro alcanzó a aprobarse, el pedido es de verdad y no se toca.
+            if (! $fresco || $fresco->payment_state !== OrdersSales::ESPERANDO_PAGO) {
+                return false;
+            }
+
+            $this->existencias->devolver($fresco);
+            $this->cupones->devolver((int) $fresco->orderSales_id);
+            $this->promociones->devolver($fresco);
+
+            // Borrar la constancia deja que el reintento sobre este mismo pedido vuelva a contar el uso.
+            DB::table('orders_promotions')
+                ->where('orderSales_id', (int) $fresco->orderSales_id)
+                ->where('state', RedencionDePromociones::DEVUELTA)
+                ->delete();
+
+            $fresco->payment_state = OrdersSales::PAGO_RECHAZADO;
+            $fresco->save();
+
+            return true;
+        });
+
+        $order->refresh();
+
+        // Queda el rastro por si Bold alcanzó a cobrar algo: el pedido rechazado es dónde apuntarlo.
+        Log::warning('Cobro con pasarela fallido: pedido liberado', [
+            'order_id' => $order->orderSales_id,
+            'liberado' => $soltado,
+            'payment_state' => $order->payment_state,
+            'error' => $motivo->getMessage(),
+        ]);
+    }
+}

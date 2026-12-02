@@ -305,9 +305,10 @@ class PreordenDelChat
         }
         $t = [...$t, 'items' => $fila->items];
         $estado = $fila->status;
-        // Un cobro en línea a medias se reintenta sobre el mismo pedido: eso no es pagar dos veces.
+        // Un cobro en línea a medias o rechazado se reintenta sobre el mismo pedido: no es pagar dos veces.
         $pedido = $fila->order_id ? OrdersSales::find((int) $fila->order_id) : null;
-        if ($estado === self::PAGADA && ! $pedido?->esperandoPago()) {
+        $sinPago = $pedido !== null && in_array($pedido->payment_state, OrdersSales::SIN_PAGO, true);
+        if ($estado === self::PAGADA && ! $sinPago) {
             return 'preorden_pagada';
         }
         if ($estado === self::PAGADA) {

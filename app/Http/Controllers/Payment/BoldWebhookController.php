@@ -176,44 +176,24 @@ class BoldWebhookController extends Controller
         }
 
         $secret = (string) config('services.bold.webhook_secret', '');
-        $enPruebas = (string) config('services.bold.entorno') !== 'produccion';
+        $modoPruebas = (bool) config('services.bold.modo_pruebas', false)
+            && config('services.bold.entorno') !== 'produccion';
 
-        /*
-         * EN PRODUCCIÓN, SIN LLAVE NO PASA NADA.
-         *
-         * Una firma HMAC con secreto vacío la puede calcular cualquiera, y
-         * esta ruta es la que marca pedidos como pagados. Mejor rechazar todo
-         * —y que se note— que aceptar cobros que nadie firmó.
-         */
-        if (! $enPruebas && $secret === '') {
-            Log::error('Bold webhook: falta la llave secreta de Bold en producción; se rechaza todo');
+        // Un HMAC con llave vacía lo calcula cualquiera: sin llave solo pasa el sandbox declarado.
+        if ($secret === '' && ! $modoPruebas) {
+            Log::error('Bold webhook: falta la llave secreta de Bold y no hay modo pruebas; se rechaza');
 
             return false;
         }
 
         $encoded = base64_encode($rawBody);
+        $llaves = [$secret];
 
-        /*
-         * EN PRUEBAS BOLD FIRMA CON CLAVE VACÍA.
-         *
-         * Lo dice su documentación: «En modo pruebas la firma usa una clave
-         * vacía» (https://developers.bold.co/webhook). No es un descuido: en
-         * sandbox no hay plata, así que no hace falta repartir secretos para
-         * que cada quien ensaye su integración.
-         *
-         * Esto antes no se contemplaba, y la consecuencia era que el botón
-         * «Probar el webhook» del panel daba 400 SIEMPRE: nosotros firmábamos
-         * con nuestra llave secreta y Bold venía firmado con nada. O sea que
-         * el webhook era imposible de ensayar —y es justo la pieza que decide
-         * si un pedido pagado aparece o se queda escondido para siempre.
-         *
-         * Se admiten las dos llaves en pruebas, la vacía y la nuestra, porque
-         * todavía no está claro cuál firma los pagos de la API de pagos en
-         * línea: la página de Bold solo nombra las llaves de Botón de pagos y
-         * de API Datáfono, y la de pagos en línea no aparece. Mientras Bold lo
-         * aclare, el ensayo funciona venga firmado con cualquiera de las dos.
-         */
-        $llaves = $enPruebas ? array_unique(['', $secret]) : [$secret];
+        if ($modoPruebas) {
+            // Bold sandbox firma con llave vacía; que quede a la vista si esto llega a un servidor real.
+            Log::warning('Bold webhook: BOLD_MODO_PRUEBAS activo, se admite la firma con llave vacía');
+            $llaves = array_unique(['', $secret]);
+        }
 
         foreach ($llaves as $llave) {
             if (hash_equals(hash_hmac('sha256', $encoded, $llave), $signature)) {
