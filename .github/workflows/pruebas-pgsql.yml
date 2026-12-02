@@ -90,4 +90,5 @@ jobs:
 
       - name: La app entra con su rol y no con el dueño
         run: >-
-          php artisan tinker --execute="exit(DB::connection('pgsql_v3')->selectOne('select current_user as u')->u === 'vecipaya_app' ? 0 : 1);"
+          php artisan tinker --execute="echo DB::connection('pgsql_v3')->selectOne('select current_user as u')->u;"
+          | grep -qx vecipaya_app
