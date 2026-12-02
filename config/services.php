@@ -168,6 +168,10 @@ return [
         /* 'prueba' o 'produccion'. Ya no es solo una etiqueta: de aqui sale
            la pareja de llaves que se usa, arriba del archivo. */
         'entorno' => $boldEntorno,
+
+        // Firma con llave vacía solo si se pide a mano y nunca con BOLD_ENTORNO=produccion.
+        'modo_pruebas' => $boldEntorno !== 'produccion'
+            && filter_var(env('BOLD_MODO_PRUEBAS', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     // Tarifa de domicilio en COP. El total de la orden se calcula en el

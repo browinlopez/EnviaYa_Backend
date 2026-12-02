@@ -8,6 +8,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 // ADR-006 §2: intento, transacción y pago pendiente con Bold; solo el aviso verificado lo cobra.
@@ -41,14 +42,21 @@ class PagoEnLinea
 
     public function __construct(private readonly BoldService $bold) {}
 
-    // El cobro de un pedido de la app: el monto es el total del servidor, nunca el del carrito.
+    // Dentro de la transacción del pedido: el cobro deja sus filas antes de que Bold sepa de él.
+    /** @param array<string, mixed>|null $medio */
+    public function prepararCobro(OrdersSales $venta, int $metodoId, ?array $medio = null): Payment
+    {
+        return $this->preparar($venta, 'ORD-', "Pago orden #{$venta->id}", $metodoId, $this->medio($metodoId, $medio ?? []));
+    }
+
+    // Después del commit: el monto es el total del servidor, nunca el del carrito.
     /**
      * @param  array<string, mixed>|null  $medio
      * @param  array<string, mixed>|null  $pagador
      */
-    public function cobrar(OrdersSales $venta, int $metodoId, ?array $medio = null, ?array $pagador = null): Payment
+    public function cobrar(Payment $pago, ?array $medio = null, ?array $pagador = null): Payment
     {
-        $venta->loadMissing('buyer.user', 'direccion', 'business');
+        $venta = OrdersSales::with('buyer.user', 'direccion', 'business')->findOrFail($pago->sale_id);
         $usuario = $venta->buyer?->user;
         $direccion = [
             'street1' => $venta->direccion->address_line ?? ($venta->business->address ?? 'Recoge en el negocio'),
@@ -65,17 +73,17 @@ class PagoEnLinea
             'email' => $usuario->email ?? 'correo@ejemplo.com',
         ];
 
-        return $this->abrir($venta, 'ORD-', "Pago orden #{$venta->id}", $metodoId, $cliente + ['billing_address' => $direccion],
+        return $this->enviar($pago, $cliente + ['billing_address' => $direccion],
             $pagador ?? $cliente + [
                 'person_type' => 'NATURAL_PERSON', 'document_type' => 'CEDULA', 'document_number' => '1234567890',
                 'billing_address' => $direccion,
             ],
-            $this->medio($metodoId, $medio ?? []),
+            $this->medio((int) $pago->payment_method_id, $medio ?? []),
             ['key' => 'order_id', 'value' => (string) $venta->id],
         );
     }
 
-    // El cobro de Bold en tres filas: intento, transacción con lo que respondió y pago pendiente.
+    // Las filas se confirman antes de llamar a Bold: un cobro nunca queda sin intento ni pago.
     /**
      * @param  array<string, mixed>  $cliente
      * @param  array<string, mixed>  $pagador
@@ -92,15 +100,17 @@ class PagoEnLinea
         array $medio,
         array $metadatos,
     ): Payment {
+        $pago = DB::transaction(fn () => $this->preparar($venta, $prefijo, $descripcion, $metodoId, $medio));
+
+        return $this->enviar($pago, $cliente, $pagador, $medio, $metadatos);
+    }
+
+    // Intento, transacción y pago pendientes, sin respuesta de Bold todavía.
+    /** @param array<string, mixed> $medio */
+    private function preparar(OrdersSales $venta, string $prefijo, string $descripcion, int $metodoId, array $medio): Payment
+    {
         $referencia = $prefijo.$venta->id.'-'.Str::upper(Str::random(8));
         $monto = ['currency' => 'COP', 'total_amount' => (int) round((float) $venta->total)];
-        $pedido = ['reference_id' => $referencia, 'amount' => $monto, 'description' => $descripcion];
-
-        $respuesta = $this->bold->createIntent($pedido + [
-            // Por aquí vuelve la persona desde el banco (PSE); Bold la exige en https.
-            'callback_url' => rtrim((string) config('services.sitio.url'), '/').'/pago/volver?ref='.$referencia,
-            'customer' => $cliente,
-        ]);
 
         $intento = PaymentIntent::create([
             'sale_id' => $venta->id,
@@ -108,29 +118,17 @@ class PagoEnLinea
             'provider_reference' => $referencia,
             'amount' => $venta->total,
             'currency' => $venta->currency ?? 'COP',
-            'status' => 'active',
-            'payload' => $pedido,
-            'response' => $respuesta,
-        ]);
-
-        $cobro = $this->bold->makePayment([
-            'reference_id' => $referencia,
-            'payer' => $pagador,
-            'payment_method' => $medio,
-            'amount' => $monto,
-            'metadata' => $metadatos,
-            'device_fingerprint' => self::DISPOSITIVO,
+            'status' => 'pending',
+            'payload' => ['reference_id' => $referencia, 'amount' => $monto, 'description' => $descripcion],
         ]);
 
         $transaccion = PaymentTransaction::create([
             'payment_intent_id' => $intento->id,
             'sale_id' => $venta->id,
             'currency' => $intento->currency,
-            'provider_transaction_id' => $cobro['transaction_id'] ?? null,
             'method' => (string) $medio['name'],
             'status' => 'pending',
             'amount' => $venta->total,
-            'response' => $cobro,
         ]);
 
         $pago = Payment::create([
@@ -144,6 +142,42 @@ class PagoEnLinea
             'status' => 'pending',
             'idempotency_key' => 'intento:'.$intento->id,
         ]);
+
+        return $pago->setRelation('intent', $intento)->setRelation('transaction', $transaccion);
+    }
+
+    /**
+     * @param  array<string, mixed>  $cliente
+     * @param  array<string, mixed>  $pagador
+     * @param  array<string, mixed>  $medio
+     * @param  array<string, string>  $metadatos
+     */
+    private function enviar(Payment $pago, array $cliente, array $pagador, array $medio, array $metadatos): Payment
+    {
+        $intento = $pago->intent()->firstOrFail();
+        $transaccion = PaymentTransaction::where('payment_intent_id', $intento->id)->orderByDesc('id')->firstOrFail();
+        $pedido = (array) $intento->payload;
+        $referencia = (string) $intento->provider_reference;
+
+        $respuesta = $this->bold->createIntent($pedido + [
+            // Por aquí vuelve la persona desde el banco (PSE); Bold la exige en https.
+            'callback_url' => rtrim((string) config('services.sitio.url'), '/').'/pago/volver?ref='.$referencia,
+            'customer' => $cliente,
+        ]);
+        $intento->forceFill(['status' => 'active', 'response' => $respuesta])->save();
+
+        $cobro = $this->bold->makePayment([
+            'reference_id' => $referencia,
+            'payer' => $pagador,
+            'payment_method' => $medio,
+            'amount' => $pedido['amount'],
+            'metadata' => $metadatos,
+            'device_fingerprint' => self::DISPOSITIVO,
+        ]);
+        $transaccion->forceFill([
+            'provider_transaction_id' => $cobro['transaction_id'] ?? null,
+            'response' => $cobro,
+        ])->save();
 
         return $pago->setRelation('intent', $intento)->setRelation('transaction', $transaccion);
     }

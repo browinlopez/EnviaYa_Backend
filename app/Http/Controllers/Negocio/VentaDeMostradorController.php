@@ -100,7 +100,8 @@ class VentaDeMostradorController extends Controller
         $venta = DB::transaction(fn () => $this->abrirVenta($negocio, $quien, $lineas));
 
         try {
-            DB::transaction(fn () => $this->qr->cobrar($venta));
+            // Sin transacción alrededor: el cobro confirma sus filas antes de llamar a Bold.
+            $this->qr->cobrar($venta);
         } catch (\RuntimeException $e) {
             Log::warning('No se pudo generar el QR del mostrador', ['venta' => $venta->id, 'error' => $e->getMessage()]);
             $this->qr->cancelar($venta, $quien);
