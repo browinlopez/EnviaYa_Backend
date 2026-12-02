@@ -41,12 +41,15 @@ class PinDeEntrega
             return null;
         }
 
-        /*
-         * EN EL MOSTRADOR NO SE BLOQUEA. El bloqueo frena a quien prueba
-         * números en una puerta; en la tienda quien escribe es el tendero,
-         * con la persona delante, y bloquear dejaría al cliente de verdad
-         * sin su pedido.
-         */
+        // También en el mostrador: sin tope, los mil códigos se probaban uno por uno.
+        if ($enLaTienda && (int) $pedido->pin_intentos >= self::INTENTOS) {
+            return [
+                'message' => 'Se acabaron los intentos del código. Cancela el pedido y que el cliente lo haga de nuevo.',
+                'reason' => 'pin_bloqueado',
+                'status' => 423,
+            ];
+        }
+
         if (! $enLaTienda && (int) $pedido->pin_intentos >= self::INTENTOS) {
             return [
                 'message' => 'Se acabaron los intentos del PIN. Pídeselo al negocio: lo ve en el pedido.',
@@ -77,8 +80,12 @@ class PinDeEntrega
             $pedido->pin_intentos = (int) $pedido->pin_intentos + 1;
             $pedido->save();
 
+            $quedan = self::INTENTOS - (int) $pedido->pin_intentos;
+
             return [
-                'message' => 'Ese código no es. Pídele que lo mire en su pedido, en la app.',
+                'message' => $quedan > 0
+                    ? "Ese código no es. Pídele que lo mire en su pedido, en la app. Te quedan {$quedan} intentos."
+                    : 'Ese código no es, y se acabaron los intentos. Cancela el pedido y que lo haga de nuevo.',
                 'reason' => 'pin_incorrecto',
                 'status' => 422,
             ];

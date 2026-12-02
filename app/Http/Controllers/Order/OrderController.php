@@ -128,6 +128,11 @@ class OrderController extends Controller
 
         /* ========= VALIDACIONES REALES ========= */
 
+        // El `user_id` del cuerpo pedía a nombre de otro y con su dirección guardada.
+        if ($no = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $no;
+        }
+
         $buyer = Buyer::where('user_id', $request->user_id)->first();
         if (! $buyer) {
             return response()->json(['message' => 'Usuario comprador no encontrado'], 404);
