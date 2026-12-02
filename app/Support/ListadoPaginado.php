@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Grammars\PostgresGrammar;
 use Illuminate\Http\Request;
 
 /**
@@ -48,6 +49,9 @@ class ListadoPaginado
         $base = clone $q;
         $base->columns = null;
         $base->bindings['select'] = [];
+        // PostgreSQL rechaza un ORDER BY suelto junto a un agregado; para sumar el orden sobra.
+        $base->orders = null;
+        $base->bindings['order'] = [];
 
         return $base->selectRaw($sql, $ligados)->first();
     }
@@ -105,9 +109,11 @@ class ListadoPaginado
         $termino = trim((string) $request->query('search', ''));
 
         if ($termino !== '' && $buscables) {
-            $q->where(function (Builder $sub) use ($buscables, $termino) {
+            // En PostgreSQL `like` distingue mayúsculas; MySQL no, y la búsqueda debe seguir igual.
+            $como = $q->getGrammar() instanceof PostgresGrammar ? 'ilike' : 'like';
+            $q->where(function (Builder $sub) use ($buscables, $termino, $como) {
                 foreach ($buscables as $columna) {
-                    $sub->orWhere($columna, 'like', "%{$termino}%");
+                    $sub->orWhere($columna, $como, "%{$termino}%");
                 }
             });
         }

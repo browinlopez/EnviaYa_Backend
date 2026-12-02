@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Models\Business;
 use App\Models\Owner\Owner;
-use App\Models\Rol;
 use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -62,9 +61,9 @@ class CrearTendero extends Command
 
     public function handle(): int
     {
-        if (! Rol::find(self::ROL_TENDERO)) {
-            $this->error('No existe el rol 2 (dueño de negocio) en la tabla `rol`.');
-            $this->line('Siémbralo antes: php artisan db:seed --class=RolesAndPermissionsSeeder');
+        if (! DB::table('roles')->where('scope', 'business')->where('name', 'owner')->exists()) {
+            $this->error('Falta el catálogo de roles V3 (owner de negocio).');
+            $this->line('Corre antes las migraciones de database/migrations_v3.');
 
             return self::FAILURE;
         }
@@ -72,8 +71,8 @@ class CrearTendero extends Command
         $negocioId = (int) $this->option('negocio');
 
         if (! $negocioId) {
-            $negocios = Business::where('state', 1)->orderBy('name')
-                ->get(['busines_id', 'name', 'address']);
+            $negocios = DB::table('businesses')->where('is_active', true)->orderBy('name')
+                ->get(['id', 'name', 'address']);
 
             if ($negocios->isEmpty()) {
                 $this->error('No hay negocios registrados todavía.');
@@ -85,7 +84,7 @@ class CrearTendero extends Command
             $this->line('  <options=bold>NEGOCIOS</>');
             foreach ($negocios as $n) {
                 $this->line(sprintf('    %3d  %-36s %s',
-                    $n->busines_id, $n->name, mb_strimwidth($n->address ?? '', 0, 40, '…')));
+                    $n->id, $n->name, mb_strimwidth($n->address ?? '', 0, 40, '…')));
             }
             $this->newLine();
             $this->line('  Vuelve con <options=bold>--negocio=N</>');
@@ -94,7 +93,7 @@ class CrearTendero extends Command
             return self::FAILURE;
         }
 
-        $negocio = Business::find($negocioId);
+        $negocio = DB::table('businesses')->where('id', $negocioId)->first(['id', 'name', 'phone', 'address']);
 
         if (! $negocio) {
             $this->error("No existe el negocio {$negocioId}.");
@@ -143,7 +142,8 @@ class CrearTendero extends Command
          */
         $existente = User::where('email', $email)->first();
 
-        if ($existente && (int) $existente->rol !== self::ROL_TENDERO) {
+        // Una cuenta sin ningún rol V3 todavía (rol null) se puede convertir en la de la tienda.
+        if ($existente && ! in_array($existente->rol, [null, self::ROL_TENDERO], true)) {
             $this->error("El correo {$email} ya es de una cuenta con rol {$existente->rol}.");
             $this->line('Si de verdad quieres convertirla, cámbiale el rol desde el panel primero.');
 
@@ -158,7 +158,6 @@ class CrearTendero extends Command
                 [
                     'name' => $nombre,
                     'password' => Hash::make($clave),
-                    'rol' => self::ROL_TENDERO,
                     'phone' => $this->option('telefono') ?: $negocio->phone,
                     'address' => $negocio->address,
                     'state' => 1,
@@ -180,10 +179,11 @@ class CrearTendero extends Command
 
             // El vínculo con el negocio: lo que convierte la cuenta en la
             // dueña de ESTA tienda y lo que usa `OrderController` para avisar.
-            DB::table('owner_busines')->updateOrInsert(
-                ['owner_id' => $owner->owner_id, 'busines_id' => $negocio->busines_id],
-                ['state' => 1],
+            DB::table('business_owners')->updateOrInsert(
+                ['owner_id' => $owner->owner_id, 'business_id' => $negocio->id],
+                ['status' => 1],
             );
+            app(RolesDelUsuario::class)->asignar($usuario, RolesDelUsuario::NEGOCIO, ['business_id' => (int) $negocio->id]);
         });
 
         $this->newLine();
@@ -191,7 +191,7 @@ class CrearTendero extends Command
             ? '  <options=bold>Cuenta repuesta.</>'
             : '  <options=bold>Cuenta creada.</>');
         $this->newLine();
-        $this->line(sprintf('    negocio    %d · %s', $negocio->busines_id, $negocio->name));
+        $this->line(sprintf('    negocio    %d · %s', $negocio->id, $negocio->name));
         $this->line(sprintf('    usuario    %d · %s', $usuario->user_id, $usuario->email));
         $this->line(sprintf('    owner      %d', $owner->owner_id));
         $this->line('    rol        2 (dueño de negocio)');

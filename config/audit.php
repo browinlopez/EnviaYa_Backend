@@ -171,7 +171,7 @@ return [
 
     'drivers' => [
         'database' => [
-            'table' => 'audits',
+            'table' => env('AUDIT_TABLE', 'audits'),
             'connection' => null,
         ],
     ],

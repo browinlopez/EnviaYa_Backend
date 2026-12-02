@@ -9,12 +9,13 @@ sus pruebas.
 
 | Módulo | Hoy (MySQL) | V3 | Estado |
 |---|---|---|---|
-| Identidad | `user` | `users` | ASSUMPTION |
-| Identidad | `rol`, `model_has_roles`, `role_has_permissions` | `roles`, `user_roles`, `role_permissions`, `permissions` | ASSUMPTION |
-| Identidad | `area_module` | `areas` + permisos por rol | ASSUMPTION |
-| Identidad | `buyer` | `buyers` | ASSUMPTION |
-| Identidad | `owner` | `owners` | ASSUMPTION |
-| Identidad | `domiciliary` | `couriers` | ASSUMPTION |
+| Identidad | `user` | `users` | VERIFIED |
+| Identidad | `user.rol`, `user.access_level` | `roles`, `user_roles`, `business_memberships`, `complex_role_memberships` | VERIFIED |
+| Identidad | `model_has_roles`, `role_has_permissions` (Spatie, sin uso) | — (no se pasan) | VERIFIED |
+| Identidad | `areas`, `area_module` | `areas`, `area_modules` (nueva, MR-20261201_002) | VERIFIED |
+| Identidad | `buyer` | `buyers` | VERIFIED |
+| Identidad | `owner` | `owners` | VERIFIED |
+| Identidad | `domiciliary` | `couriers` | VERIFIED |
 | Negocios | `business` | `organizations` + `businesses` | ASSUMPTION |
 | Negocios | `owner_busines` | `business_owners` / `business_memberships` | ASSUMPTION |
 | Negocios | `business_user_affiliations` | `business_memberships` | ASSUMPTION |
@@ -35,6 +36,27 @@ sus pruebas.
 | Logística | `novedades_de_entrega` | `delivery_issues` | ASSUMPTION |
 | Finanzas | `gastos_del_negocio`, `gastos_*` | `business_expenses`, `monthly_expenses` | ASSUMPTION |
 | Soporte | `pqrs`, `pqrs_notes` | `support_requests`, `support_request_notes` | ASSUMPTION |
+
+## Identidad, columna a columna (VERIFIED, módulo 3.1)
+
+La API sigue publicando los nombres de MySQL: los modelos los traducen (`NombresDeAntes` y los
+accesores de `User`). Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Identidad`.
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `user.user_id` | `users.id` | `user_id` sigue en la respuesta como alias de lectura |
+| `user.state` (tinyint, nulo) | `users.status` (smallint, 1 por defecto) | `state` sale como booleano, igual que antes |
+| `user.rol` | calculado | 1 `user_roles`→`buyer` · 2 `business_memberships` activa→`owner` · 3 `courier` · 4 `admin_gestor`/`admin_consulta` · 5 `complex_role_memberships` activa→`complex_admin` · 6 →`guard` · 7 `investor`. Prioridad 4>7>5>6>2>3>1 (ADR-002) |
+| `user.access_level` | calculado | `consulta` solo con `admin_consulta` y sin `admin_gestor`; si no, `gestor` |
+| `user.email_verification_token` | `users.email_verification_token_hash` (SHA-256) | la respuesta lo devuelve `null`; el token solo viaja en el correo |
+| `user.area_id`, `email_verified_*`, `policy_*`, `two_factor_*`, `remember_token`, `must_change_password` | iguales en `users` | `policy_ip` pasa a `inet` |
+| — | `users.deleted_at` | nuevo; oculto en la respuesta y sin uso todavía |
+| `buyer.buyer_id`, `state`, `belongs_to_complex` | `buyers.id`, `status`, `is_complex_resident` (boolean) | la respuesta sigue con 0/1 |
+| `owner.owner_id`, `birthdate`, `state` | `owners.id`, `birth_date`, `status` | |
+| `domiciliary.domiciliary_id`, `available`, `state`, `registrado_por_negocio` | `couriers.id`, `is_available` (boolean), `status`, `registered_by_business_id` | `available` sale 0/1 |
+| `complex_staff.state` | `complex_staff.is_active` | la ficha del conjunto; el rol 5/6 sale de `complex_role_memberships` |
+| `areas.state` | `areas.status` | |
+| `owner_busines` | `business_owners` (+ `business_memberships` con rol `owner`) | lo escribe `negocio:tendero`; el resto pasa con el módulo de negocios |
 
 ## Nuevo en la V3, sin equivalente hoy
 

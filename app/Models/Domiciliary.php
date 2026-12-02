@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Audit\Audit;
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\OrderGeolocation;
 use App\Models\Order\OrdersSales;
 use App\Models\Reviews\DomiciliaryReview;
@@ -12,13 +13,37 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property bool|null $is_available
+ * @property string|null $document
+ * @property int|null $contract_media_id
+ * @property string|null $contract_signed_at
+ * @property string|null $contract_city
+ * @property string $qualification
+ * @property int $status
+ * @property int|null $registered_by_business_id
+ * @property-read int $domiciliary_id
+ * @property int|null $available
+ * @property int $state
+ * @property int|null $registrado_por_negocio
+ */
 class Domiciliary extends Audit
 {
-    protected $table = 'domiciliary';
+    use NombresDeAntes;
 
-    protected $primaryKey = 'domiciliary_id';
+    protected $table = 'couriers';
 
     public $timestamps = false;
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'domiciliary_id' => ['id', 'int'],
+        'available' => ['is_available', 'bool'],
+        'state' => ['status', 'int'],
+        'registrado_por_negocio' => ['registered_by_business_id', null],
+    ];
 
     protected $fillable = ['user_id', 'available', 'document',  'qualification', 'state', 'registrado_por_negocio'];
 
@@ -36,7 +61,7 @@ class Domiciliary extends Audit
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id', 'user_id');
+        return $this->belongsTo(User::class, 'user_id', 'id');
     }
 
     /** @return HasMany<DomiciliaryReview, $this> */

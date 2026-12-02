@@ -185,7 +185,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'app',
             'sslmode' => env('DB_V3_SSLMODE', 'prefer'),
-            'timezone' => 'UTC',
+            // Laravel manda las fechas sin zona y en la hora de la app: la sesión debe leerlas igual.
+            'timezone' => 'America/Bogota',
         ],
 
         // Solo para migrar la V3: el dueño del esquema, separado del runtime (norma §3).
@@ -236,6 +237,9 @@ return [
         'table' => 'migrations',
         'update_date_on_publish' => true,
     ],
+
+    // Clave de las cuentas de prueba de la V3: llega del entorno de quien la corre, nunca del repo.
+    'v3_clave_de_prueba' => env('V3_CLAVE_DE_PRUEBA'),
 
     /*
     |--------------------------------------------------------------------------

@@ -107,7 +107,9 @@ class UsuarioResource extends JsonResource
          * 4— sale sin ninguna de las tres, igual que antes.
          */
         $u = $this->resource;
-        $datos = Arr::only($u->toArray(), self::CAMPOS);
+        // `rol` y `access_level` ya no son columnas: salen de los roles V3, en el orden de siempre.
+        $todo = $u->toArray() + ['rol' => $u->rol, 'access_level' => $u->access_level];
+        $datos = array_replace(array_intersect_key(array_flip(self::CAMPOS), $todo), Arr::only($todo, self::CAMPOS));
 
         /*
          * Añadida a propósito el 26 de noviembre, y a mano porque el modelo

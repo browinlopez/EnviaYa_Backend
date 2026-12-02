@@ -8,7 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AsignarAreaRequest;
 use App\Http\Requests\Admin\CrearAreaRequest;
 use App\Models\Area;
+use App\Models\User;
 use App\Services\Ajustes;
+use App\Services\Identidad\RolesDelUsuario;
 use App\Support\PanelModules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -93,7 +95,7 @@ class AreasApiController extends Controller
 
         // Cuántas personas hay en cada área, de una sola consulta: pedirlo por
         // fila sería una consulta por área en cada carga de la pantalla.
-        $personas = DB::table('user')
+        $personas = DB::table('users')
             ->whereNotNull('area_id')
             ->groupBy('area_id')
             ->pluck(DB::raw('COUNT(*)'), 'area_id');
@@ -181,7 +183,7 @@ class AreasApiController extends Controller
             ], 422);
         }
 
-        $personas = DB::table('user')->where('area_id', $area->id)->count();
+        $personas = DB::table('users')->where('area_id', $area->id)->count();
         if ($personas) {
             return response()->json([
                 'message' => "No se puede eliminar: {$personas} persona(s) pertenecen a esta área. Reasígnalas primero.",
@@ -206,13 +208,13 @@ class AreasApiController extends Controller
     public function miembros()
     {
         return response()->json(
-            DB::table('user as u')
+            DB::table('users as u')
                 ->leftJoin('areas as a', 'a.id', '=', 'u.area_id')
-                ->where('u.rol', 4)
+                ->whereRaw(RolesDelUsuario::sqlDelRol('u.id').' = 4')
                 ->orderBy('u.name')
                 ->get([
-                    'u.user_id', 'u.name', 'u.email', 'u.state',
-                    'u.area_id', 'u.access_level',
+                    'u.id as user_id', 'u.name', 'u.email', 'u.status as state', 'u.area_id',
+                    DB::raw(RolesDelUsuario::sqlDelNivel('u.id').' as access_level'),
                     'a.name as area_name', 'a.code as area_code',
                 ])
         );
@@ -222,7 +224,7 @@ class AreasApiController extends Controller
     {
         $datos = $request->validated();
 
-        $usuario = DB::table('user')->where('user_id', $userId)->first();
+        $usuario = ctype_digit((string) $userId) ? User::find($userId) : null;
         abort_if(! $usuario, 404, 'El usuario no existe.');
 
         if ((int) $usuario->rol !== 4) {
@@ -251,19 +253,20 @@ class AreasApiController extends Controller
             ], 422);
         }
 
-        $cambios = [];
-        if (array_key_exists('area_id', $datos)) {
-            $cambios['area_id'] = $datos['area_id'] ?? null;
-        }
-        if (array_key_exists('access_level', $datos)) {
-            $cambios['access_level'] = $datos['access_level'];
-        }
-
-        if (! $cambios) {
+        if (! array_key_exists('area_id', $datos) && ! array_key_exists('access_level', $datos)) {
             return response()->json(['message' => 'No hay nada que cambiar.'], 422);
         }
 
-        DB::table('user')->where('user_id', $userId)->update($cambios);
+        DB::transaction(function () use ($datos, $usuario) {
+            if (array_key_exists('area_id', $datos)) {
+                DB::table('users')->where('id', $usuario->getKey())->update(['area_id' => $datos['area_id'] ?? null]);
+            }
+
+            // El nivel ya no es columna: gestor y consulta son dos roles de plataforma (ADR-002).
+            if (array_key_exists('access_level', $datos)) {
+                app(RolesDelUsuario::class)->ponerNivelDeAdmin($usuario, (string) $datos['access_level']);
+            }
+        });
 
         return response()->json(['message' => 'Acceso actualizado.']);
     }
