@@ -40,7 +40,7 @@
 - `business_domiciliary` pasa a `business_couriers` y `owner_busines` a `business_owners`.
 - La app debe soportar `rol` vacío en una cuenta de negocio sin tienda. Se comprueba en este módulo.
 
-### Hechos que salieron al implementarlo (PENDIENTES DEL OK DEL DUEÑO)
+### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-01)
 
 - VERIFIED: `organizations` tiene `UNIQUE (country_id, tax_id)`. Dos locales con el mismo NIT no
   pueden tener cada uno su organización con ese NIT. Se implementó que **compartan** la
@@ -66,6 +66,8 @@
   1, 2 o 3; el login cierra la sesión y muestra «Esta cuenta es del panel», un mensaje que habla
   de cuentas de conjunto e inversionistas y no de una tienda sin vincular. No revienta. La app no
   tiene alta de tienda: el dueño queda bloqueado hasta que el equipo le vincule una.
+- Aprobado también: el rol 5 se llama `dueno_conjunto`. La app mostrará un mensaje claro con botón
+  de soporte a la cuenta de negocio sin tienda (PR de la app, antes del corte).
 
 ## Validation and rollback/recovery
 
