@@ -1347,6 +1347,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('{id}', [OperacionApiController::class, 'showLiquidacion'])->middleware('modulo:liquidaciones');
             Route::put('{id}', [OperacionApiController::class, 'updateLiquidacion'])->middleware('modulo:liquidaciones,gestionar');
             Route::delete('{id}', [OperacionApiController::class, 'deleteLiquidacion'])->middleware('modulo:liquidaciones,gestionar');
+            // ADR-009 §2: cada giro del corte aprobado va aparte, con su referencia, hasta el tope.
+            Route::post('{id}/payouts', [OperacionApiController::class, 'registrarGiro'])
+                ->whereNumber('id')->middleware(['modulo:liquidaciones,gestionar', 'idempotente']);
         });
 
         /*

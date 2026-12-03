@@ -5,274 +5,199 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Operacion\CashDeposit;
+use App\Models\Operacion\Payout;
 use App\Models\Operacion\Settlement;
 use App\Models\Operacion\SettlementItem;
 use App\Models\Order\OrdersSales;
 use App\Support\FiltroDeFechas;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
-/**
- * Genera el corte de cuentas de un periodo.
- *
- * Toda la aritmética vive acá y no en el controlador porque es la parte que hay
- * que poder leer entera para creerle. Dos reglas la gobiernan:
- *
- *  1. Solo entran pedidos ENTREGADOS (state 4). Un pedido en camino todavía
- *     puede cancelarse, y pagarlo por adelantado obligaría a descontarlo del
- *     corte siguiente.
- *
- *  2. Un pedido no se liquida dos veces. Se excluyen los que ya estén en
- *     cualquier otro corte no anulado del mismo tipo, así que reejecutar el
- *     periodo no duplica nada — que es justo lo que pasa cuando alguien vuelve
- *     a generar "por si acaso".
- */
+// ADR-009 §2: el corte reúne ventas completadas y cobradas; aprobarlo y girarle son pasos aparte.
 class LiquidacionService
 {
-    /**
-     * @param  string  $tipo  'business' | 'domiciliary'
-     */
-    public function generar(
-        string $tipo,
-        int $destinatarioId,
-        string $desde,
-        string $hasta,
-        ?int $creadoPor = null,
-    ): Settlement {
-        if (! in_array($tipo, ['business', 'domiciliary'], true)) {
-            throw new RuntimeException('Tipo de liquidación no válido.');
-        }
+    /** @param string $tipo 'business' | 'domiciliary' (el nombre de la API) */
+    public function generar(string $tipo, int $destinatarioId, string $desde, string $hasta, ?int $creadoPor = null): Settlement
+    {
+        $tipoV3 = Settlement::TIPOS[$tipo] ?? throw new RuntimeException('Tipo de liquidación no válido.');
 
-        $columna = $tipo === 'business' ? 'busines_id' : 'domiciliary_id';
+        return DB::transaction(function () use ($tipoV3, $destinatarioId, $desde, $hasta, $creadoPor) {
+            $ventas = $this->ventasSinLiquidar($tipoV3, $destinatarioId, $desde, $hasta)->get();
 
-        return DB::transaction(function () use ($tipo, $destinatarioId, $desde, $hasta, $creadoPor, $columna) {
-            $pedidos = DB::table('orderssales as o')
-                ->where("o.{$columna}", $destinatarioId)
-                ->where('o.state', OrdersSales::ENTREGADO) // entregado
-                /*
-                 * Y CON EL PAGO CONFIRMADO.
-                 *
-                 * Antes solo miraba el estado, así que un pedido entregado
-                 * cuyo pago en línea fue rechazado entraba igual al corte: se
-                 * le transfería al negocio dinero que nadie llegó a cobrar.
-                 * `confirmados()` es el mismo criterio que usa el resto del
-                 * sistema para saber si un pedido está pagado.
-                 */
-                ->whereNotIn('o.payment_state', OrdersSales::SIN_PAGO)
-                /*
-                 * Como rangos y no `whereDate`: ver `FiltroDeFechas`. El
-                 * `hasta` incluye el dia entero, que es lo que decia el
-                 * `whereDate(..., '<=', ...)` — traducirlo a un `<=` a secas
-                 * se habria comido el ultimo dia de cada corte.
-                 */
-                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'o.sale_date', $desde))
-                ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'o.sale_date', $hasta))
-                // Ya liquidados en otro corte vivo del mismo tipo.
-                ->whereNotExists(function ($sub) use ($tipo) {
-                    $sub->from('settlement_items as si')
-                        ->join('settlements as s', 's.id', '=', 'si.settlement_id')
-                        ->whereColumn('si.order_id', 'o.orderSales_id')
-                        ->where('s.type', $tipo)
-                        ->where('s.state', '!=', Settlement::ANULADA)
-                        ->selectRaw('1');
-                })
-                ->get([
-                    'o.orderSales_id',
-                    'o.subtotal',
-                    'o.domicilio',
-                    'o.domiciliary_fee',
-                    'o.discount',
-                    // Congeladas al crear el pedido. Ver la migración
-                    // `add_dinero_congelado_to_orderssales`.
-                    'o.platform_fee',
-                    'o.cash_due',
-                    'o.total',
-                    'o.methods_id',
-                ]);
-
-            /*
-             * LO COBRADO CON QR EN EL MOSTRADOR. Bold lo recibió a nombre de
-             * la plataforma: se le debe a la tienda, menos lo que cobró la
-             * pasarela. Con solo esto --sin pedidos-- también hay corte.
-             */
-            $ventasQr = collect();
-            if ($tipo === 'business') {
-                $anuladasQr = Settlement::where('state', Settlement::ANULADA)->select('id');
-                $ventasQr = DB::table('ventas_mostrador')
-                    ->where('busines_id', $destinatarioId)
-                    ->where('forma_de_pago', 'qr')
-                    ->where('estado_pago', 'pagada')
-                    ->where(fn ($q) => $q->whereNull('settlement_id')->orWhereIn('settlement_id', $anuladasQr))
-                    ->tap(fn ($q) => FiltroDeFechas::desde($q, 'vendida_at', $desde))
-                    ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'vendida_at', $hasta))
-                    ->lockForUpdate()
-                    ->get(['venta_id', 'total', 'comision_pasarela']);
-            }
-
-            if ($pedidos->isEmpty() && $ventasQr->isEmpty()) {
-                throw new RuntimeException(
-                    'No hay pedidos entregados sin liquidar en ese periodo.'
-                );
+            if ($ventas->isEmpty()) {
+                throw new RuntimeException('No hay pedidos entregados sin liquidar en ese periodo.');
             }
 
             $liq = Settlement::create([
-                'type' => $tipo,
-                'business_id' => $tipo === 'business' ? $destinatarioId : null,
-                'domiciliary_id' => $tipo === 'domiciliary' ? $destinatarioId : null,
+                'type' => $tipoV3,
+                'business_id' => $tipoV3 === 'business' ? $destinatarioId : null,
+                'courier_id' => $tipoV3 === 'courier' ? $destinatarioId : null,
                 'period_start' => $desde,
                 'period_end' => $hasta,
-                'state' => Settlement::BORRADOR,
+                'status' => 'draft',
                 'created_by' => $creadoPor,
             ]);
 
-            $totales = [
-                'gross' => 0.0, 'delivery' => 0.0, 'discounts' => 0.0,
-                'net' => 0.0, 'retenido' => 0.0, 'credito' => 0.0,
-            ];
+            $t = ['gross' => 0.0, 'delivery' => 0.0, 'discounts' => 0.0, 'net' => 0.0, 'retenido' => 0.0, 'credito' => 0.0];
 
-            foreach ($pedidos as $p) {
-                [$bruto, $domicilio, $descuento, $neto, $retenido, $credito] = $this->repartir($tipo, $p);
+            foreach ($ventas as $v) {
+                [$bruto, $domicilio, $descuento, $neto, $retenido, $credito] = $this->repartir($tipoV3, $v);
 
                 SettlementItem::create([
-                    'settlement_id' => $liq->id,
-                    'order_id' => $p->orderSales_id,
-                    'gross' => $bruto,
-                    'delivery_fee' => $domicilio,
-                    'discount' => $descuento,
-                    'credit' => $credito,
-                    'net' => $neto,
+                    'settlement_id' => $liq->id, 'sale_id' => $v->id, 'settlement_type' => $tipoV3, 'gross' => $bruto,
+                    'delivery_fee' => $domicilio, 'discount' => $descuento, 'credit' => $credito, 'net' => $neto,
                 ]);
-                $totales['credito'] += $credito;
 
-                $totales['gross'] += $bruto;
-                $totales['delivery'] += $domicilio;
-                $totales['discounts'] += $descuento;
-                $totales['net'] += $neto;
-                $totales['retenido'] += $retenido;
-            }
-
-            /*
-             * EL ROJO DEL CORTE ANTERIOR ENTRA A ESTE.
-             *
-             * Un día con más ventas a crédito que venta cobrada deja a la tienda
-             * debiéndole a la plataforma. No se le cobra aparte: se descuenta
-             * del siguiente corte, y se anota de cuál vino para que no se
-             * descuente dos veces. Anular este corte libera ese rojo para el
-             * próximo, porque la búsqueda ignora los cortes anulados.
-             */
-            $arrastre = null;
-            if ($tipo === 'business') {
-                $arrastre = app(CreditoDeTienda::class)->corteEnRojoPendiente($destinatarioId);
-                if ($arrastre && $arrastre->id === $liq->id) {
-                    $arrastre = null;
+                // Lo cobrado con QR no es pedido: el corte de antes lo sumaba aparte (`counter_qr`).
+                if ($v->channel !== 'pos') {
+                    $t['gross'] += $bruto;
+                    $t['delivery'] += $domicilio;
+                    $t['discounts'] += $descuento;
+                    $t['retenido'] += $retenido;
+                    $t['credito'] += $credito;
                 }
-            }
-            $arrastrado = $arrastre ? (float) $arrastre->net_payable : 0.0;
-
-            /*
-             * EL EFECTIVO QUE YA RECIBIÓ EN EL MOSTRADOR SE LE DESCUENTA.
-             *
-             * El corte le paga a la tienda el subtotal de TODOS sus pedidos,
-             * también los de contra entrega, porque normalmente esa plata la
-             * consigna el domiciliario a la plataforma. Si se la entregó a la
-             * tienda en la mano, la tienda ya la tiene: pagársela otra vez
-             * sería pagar dos veces. Se toman las entregas que ningún corte
-             * vivo haya descontado ya, y se atan a este para no repetirlas;
-             * anularlo las libera para el siguiente.
-             */
-            $mostrador = 0.0;
-            if ($tipo === 'business') {
-                $anuladas = Settlement::where('state', Settlement::ANULADA)->select('id');
-                $entregas = CashDeposit::where('busines_id', $destinatarioId)
-                    ->where('canal', CashDeposit::MOSTRADOR)
-                    ->where('state', CashDeposit::CONFIRMADA)
-                    ->where(fn ($q) => $q->whereNull('settlement_id')->orWhereIn('settlement_id', $anuladas))
-                    ->lockForUpdate()
-                    ->get(['id', 'amount']);
-
-                $mostrador = round((float) $entregas->sum('amount'), 2);
-                if ($entregas->isNotEmpty()) {
-                    CashDeposit::whereIn('id', $entregas->pluck('id'))
-                        ->update(['settlement_id' => $liq->id]);
-                }
+                $t['net'] += $neto;
             }
 
-            $porQr = round((float) $ventasQr->sum(fn ($v) => (float) $v->total - (float) $v->comision_pasarela), 2);
-            if ($ventasQr->isNotEmpty()) {
-                DB::table('ventas_mostrador')
-                    ->whereIn('venta_id', $ventasQr->pluck('venta_id'))
-                    ->update(['settlement_id' => $liq->id]);
-            }
+            $arrastre = $tipoV3 === 'business' ? app(CreditoDeTienda::class)->corteEnRojoPendiente($destinatarioId) : null;
+            $arrastrado = $arrastre !== null && $arrastre->id !== $liq->id ? (float) $arrastre->net_payable : 0.0;
 
+            $mostrador = $tipoV3 === 'business' ? $this->tomarEntregasDelMostrador($destinatarioId, (int) $liq->id) : 0.0;
+
+            // El tope de la V3 exige neto = ventas + arrastre: lo del mostrador entra restando en el arrastre.
             $liq->update([
-                'counter_cash' => $mostrador,
-                'counter_qr' => $porQr,
-                'credit_sales' => round($totales['credito'], 2),
-                'carried_in' => round($arrastrado, 2),
-                'carried_from_id' => $arrastre?->id,
-                'orders_count' => $pedidos->count(),
-                'gross' => round($totales['gross'], 2),
-                'delivery_fees' => round($totales['delivery'], 2),
-                'discounts' => round($totales['discounts'], 2),
-                /*
-                 * Lo retenido se SUMA de lo congelado en cada pedido, ya no se
-                 * deduce restando totales. Antes salía como residuo y para un
-                 * negocio daba siempre 0 —o sea, la plataforma no cobraba
-                 * comisión— y para un domiciliario daba la parte del domicilio
-                 * que no era suya. Con el efectivo de por medio esa resta ya no
-                 * significaría nada.
-                 */
-                'platform_fee' => round($totales['retenido'], 2),
-                'net_payable' => round($totales['net'] + $arrastrado - $mostrador + $porQr, 2),
+                'credit_sales' => round($t['credito'], 2),
+                'carried_in' => round($arrastrado - $mostrador, 2),
+                'carried_from_id' => $arrastrado !== 0.0 ? $arrastre?->id : null,
+                'gross' => round($t['gross'], 2),
+                'delivery_fees' => round($t['delivery'], 2),
+                'discounts' => round($t['discounts'], 2),
+                'platform_fee' => round($t['retenido'], 2),
+                'net_payable' => round($t['net'] + $arrastrado - $mostrador, 2),
             ]);
 
-            return $liq->fresh();
+            return Settlement::conCuentas()->findOrFail($liq->id);
         });
     }
 
-    /**
-     * Qué le toca a cada quien de un pedido.
-     *
-     * NEGOCIO: el subtotal de productos, menos el descuento del cupón y menos
-     * la comisión de la plataforma. El domicilio no es suyo. La comisión sale
-     * congelada del pedido y NO se recalcula con el porcentaje de hoy: subirlo
-     * del 3 % al 5 % no puede cambiarle lo que ya se le liquidó el mes pasado.
-     *
-     * DOMICILIARIO: su comisión, MENOS el efectivo que recaudó y todavía no ha
-     * consignado. Por eso el neto puede ser NEGATIVO, y entonces el corte no es
-     * un pago: es una deuda. Recauda el total del pedido y gana una fracción
-     * del domicilio, así que lo normal es que deba.
-     *
-     * CRÉDITO DE LA TIENDA: el pedido lo cobra la tienda directamente al
-     * comprador —productos Y domicilio—, así que ese total se le DESCUENTA.
-     * Ejemplo: productos 10.000, domicilio 2.000, comisión 300 → la tienda
-     * gana 9.700 pero recibe 12.000 del cliente: el pedido le resta 2.300 al
-     * corte. Por eso el neto del negocio YA NO se topa en cero.
-     *
-     * @return array{0: float, 1: float, 2: float, 3: float, 4: float, 5: float}
-     *                                                                           bruto, domicilio, descuento, neto, retenido, crédito
-     */
-    private function repartir(string $tipo, object $p): array
+    public function aprobar(Settlement $liq): void
     {
-        $credito = (int) ($p->methods_id ?? 0) === CreditoDeTienda::METODO
-            ? (float) ($p->total ?? 0)
-            : 0.0;
-        $subtotal = (float) ($p->subtotal ?? 0);
-        $domicilio = (float) ($p->domicilio ?? 0);
-        $descuento = (float) ($p->discount ?? 0);
-        $comision = (float) ($p->domiciliary_fee ?? 0);
-        $retencion = (float) ($p->platform_fee ?? 0);
-        $efectivo = (float) ($p->cash_due ?? 0);
+        $liq->forceFill(['status' => 'approved', 'approved_at' => now()])->save();
+    }
 
-        if ($tipo === 'business') {
-            $neto = $subtotal - $descuento - $retencion - $credito;
+    // Anular libera sus ventas y lo entregado en el mostrador para el próximo corte; no se borra nada.
+    public function anular(Settlement $liq): void
+    {
+        DB::transaction(function () use ($liq) {
+            SettlementItem::where('settlement_id', $liq->id)->delete();
+            CashDeposit::where('settlement_id', $liq->id)->update(['settlement_id' => null]);
+            $liq->forceFill(['status' => 'cancelled'])->save();
+        });
+    }
 
-            return [$subtotal, 0.0, $descuento, $neto, $retencion, $credito];
+    // Un giro de un corte aprobado; si la referencia ya se usó, es el mismo giro y no se repite.
+    public function girar(Settlement $liq, float $monto, string $canal, string $referencia, ?string $clave = null): Payout
+    {
+        $proveedor = Settlement::CANALES_DE_GIRO[$canal] ?? throw new RuntimeException('Canal de giro no válido.');
+
+        if ($liq->status !== 'approved') {
+            throw new RuntimeException('Primero aprueba el corte; después registras el giro.');
         }
 
-        // Sin `max(0, ...)` a propósito: si debe más de lo que ganó, el saldo
-        // tiene que poder salir en rojo. Taparlo con un cero sería perder la
-        // deuda.
-        return [0.0, $domicilio, 0.0, $comision - $efectivo, 0.0, 0.0];
+        if ((float) $liq->net_payable <= 0) {
+            throw new RuntimeException('Este corte no tiene saldo a favor: no hay nada que girar.');
+        }
+
+        if ($monto <= 0 || round($monto, 2) > $liq->pendiente()) {
+            throw new RuntimeException('El giro no puede pasar de lo pendiente ('.number_format($liq->pendiente(), 2, '.', '').').');
+        }
+
+        try {
+            return DB::transaction(fn () => Payout::create([
+                'settlement_id' => $liq->id,
+                'amount' => round($monto, 2),
+                'status' => 'paid',
+                'provider' => $proveedor,
+                'provider_reference' => $referencia,
+                'idempotency_key' => $clave ?? (string) Str::uuid(),
+                'paid_at' => now(),
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            throw new RuntimeException('Esa referencia ya está registrada en otro giro.');
+        }
+    }
+
+    // Completadas y cobradas, sin corte del mismo tipo: anular un corte borra sus filas y las libera.
+    public function ventasSinLiquidar(string $tipoV3, ?int $destinatarioId, string $desde, string $hasta): Builder
+    {
+        $q = DB::table('sales as s')
+            ->where('s.status', 'completed')
+            ->whereNotExists(fn ($i) => $i->from('settlement_items as si')->whereColumn('si.sale_id', 's.id')
+                ->where('si.settlement_type', $tipoV3)->selectRaw('1'))
+            ->tap(fn ($q) => FiltroDeFechas::desde($q, 's.created_at', $desde))
+            ->tap(fn ($q) => FiltroDeFechas::hasta($q, 's.created_at', $hasta))
+            ->orderBy('s.id')
+            ->select(['s.id', 's.business_id', 's.channel', 's.subtotal', 's.delivery_fee', 's.courier_fee', 's.discount',
+                's.platform_fee', 's.total', 'cobro.payment_method_id as methods_id', 'cobro.gateway_fee'])
+            ->joinLateral(DB::table('payments as p')->whereColumn('p.sale_id', 's.id')->where('p.status', 'succeeded')
+                ->orderByDesc('p.id')->limit(1)->select(['p.payment_method_id', 'p.gateway_fee']), 'cobro');
+
+        if ($tipoV3 === 'business') {
+            // Pedidos de la app y del chat, y lo cobrado con QR en el mostrador (Bold lo recibió por la tienda).
+            return $q->when($destinatarioId !== null, fn ($q) => $q->where('s.business_id', $destinatarioId))
+                ->where(fn ($w) => $w->whereIn('s.channel', OrdersSales::CANALES_DE_PEDIDO)
+                    ->orWhere(fn ($w) => $w->where('s.channel', 'pos')->where('cobro.payment_method_id', PagoEnLinea::QR)));
+        }
+
+        $entregado = fn ($e) => $e->from('delivery_assignments as a')
+            ->join('delivery_events as e', 'e.delivery_assignment_id', '=', 'a.id')
+            ->whereColumn('a.sale_id', 's.id')->where('e.event_type', 'delivered')
+            ->when($destinatarioId !== null, fn ($e) => $e->where('a.courier_id', $destinatarioId))->selectRaw('1');
+
+        return $q->whereIn('s.channel', OrdersSales::CANALES_DE_PEDIDO)->whereExists($entregado)
+            ->addSelect(DB::raw("(SELECT COALESCE(SUM(m.amount), 0) FROM cash_movements m WHERE m.sale_id = s.id AND m.type = 'collection') as cash_due"))
+            ->addSelect(DB::raw("(SELECT a.courier_id FROM delivery_assignments a JOIN delivery_events e ON e.delivery_assignment_id = a.id WHERE a.sale_id = s.id AND e.event_type = 'delivered' ORDER BY a.id DESC LIMIT 1) as courier_id"));
+    }
+
+    // Lo que el domiciliario ya le entregó a la tienda en la mano: la tienda ya tiene esa plata.
+    private function tomarEntregasDelMostrador(int $negocioId, int $liqId): float
+    {
+        $entregas = CashDeposit::where('business_id', $negocioId)
+            ->where('channel', CashDeposit::MOSTRADOR)
+            ->where('status', CashDeposit::CONFIRMADA)
+            ->whereNull('settlement_id')
+            ->lockForUpdate()
+            ->get(['id', 'amount']);
+
+        if ($entregas->isNotEmpty()) {
+            CashDeposit::whereIn('id', $entregas->pluck('id'))->update(['settlement_id' => $liqId]);
+        }
+
+        return round((float) $entregas->sum('amount'), 2);
+    }
+
+    // Al domiciliario se le resta el efectivo que recaudó: puede salir en rojo y así se arrastra.
+    /** @return array{0: float, 1: float, 2: float, 3: float, 4: float, 5: float} */
+    private function repartir(string $tipoV3, object $v): array
+    {
+        if ($v->channel === 'pos') {
+            $total = (float) $v->total;
+
+            return [$total, 0.0, 0.0, round($total - (float) ($v->gateway_fee ?? 0), 2), 0.0, 0.0];
+        }
+
+        if ($tipoV3 === 'business') {
+            $credito = (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? (float) $v->total : 0.0;
+            $subtotal = (float) $v->subtotal;
+            $descuento = (float) $v->discount;
+            $retencion = (float) $v->platform_fee;
+
+            return [$subtotal, 0.0, $descuento, round($subtotal - $descuento - $retencion - $credito, 2), $retencion, $credito];
+        }
+
+        return [0.0, (float) $v->delivery_fee, 0.0, round((float) $v->courier_fee - (float) $v->cash_due, 2), 0.0, 0.0];
     }
 }

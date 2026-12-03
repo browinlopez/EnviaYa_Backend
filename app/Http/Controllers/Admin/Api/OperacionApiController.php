@@ -8,122 +8,109 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ActualizarLiquidacionRequest;
 use App\Http\Requests\Admin\FiltrarLiquidacionesRequest;
 use App\Http\Requests\Admin\GenerarLiquidacionRequest;
+use App\Http\Requests\Admin\RegistrarGiroRequest;
 use App\Models\Operacion\Settlement;
 use App\Services\LiquidacionService;
 use App\Support\FiltroDeFechas;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
+// ADR-009 §2: aprobar el corte y registrar cada giro son dos pasos; el panel ve lo pagado y lo pendiente.
 class OperacionApiController extends Controller
 {
-    public function liquidaciones(FiltrarLiquidacionesRequest $request)
+    private const PAGADO_SQL = "(SELECT COALESCE(SUM(p.amount), 0) FROM payouts p WHERE p.settlement_id = settlements.id AND p.status = 'paid')";
+
+    public function __construct(private readonly LiquidacionService $liquidaciones) {}
+
+    public function liquidaciones(FiltrarLiquidacionesRequest $request): JsonResponse
     {
-        $q = Settlement::query()
-            ->leftJoin('business as b', 'b.busines_id', '=', 'settlements.business_id')
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'settlements.domiciliary_id')
-            ->leftJoin('user as du', 'du.user_id', '=', 'd.user_id')
+        $q = Settlement::conCuentas()
+            ->leftJoin('businesses as b', 'b.id', '=', 'settlements.business_id')
+            ->leftJoin('couriers as d', 'd.id', '=', 'settlements.courier_id')
+            ->leftJoin('users as du', 'du.id', '=', 'd.user_id')
+            ->addSelect(['b.name as business_name', 'du.name as domiciliary_name'])
             ->orderByDesc('settlements.id');
 
         if ($request->filled('type')) {
-            $q->where('settlements.type', $request->query('type'));
+            $q->where('settlements.type', Settlement::TIPOS[(string) $request->query('type')] ?? (string) $request->query('type'));
         }
 
         if ($request->filled('state')) {
-            $q->where('settlements.state', (int) $request->query('state'));
+            $this->enEstado($q, (int) $request->query('state'));
         }
 
-        // El join a `business` ya estaba para el nombre: filtrar por negocio
-        // no cuesta nada más.
         if ($request->filled('business_id')) {
             $q->where('settlements.business_id', (int) $request->query('business_id'));
         }
 
         return response()->json([
-            'data' => $q->get([
-                'settlements.*',
-                'b.name as business_name',
-                'du.name as domiciliary_name',
-            ]),
+            'data' => $q->get(),
             'summary' => [
-                'por_pagar' => (float) Settlement::whereIn('state', [Settlement::BORRADOR, Settlement::APROBADA])
-                    ->sum('net_payable'),
-                'pagado_mes' => (float) FiltroDeFechas::elMes(
-                    Settlement::where('state', Settlement::PAGADA),
-                    'paid_at', (int) now()->year, (int) now()->month,
-                )->sum('net_payable'),
-                'borradores' => Settlement::where('state', Settlement::BORRADOR)->count(),
+                'por_pagar' => round((float) DB::table('settlements')->whereIn('status', ['draft', 'approved'])
+                    ->selectRaw('COALESCE(SUM(settlements.net_payable - '.self::PAGADO_SQL.'), 0) as s')->value('s'), 2),
+                'pagado_mes' => round((float) FiltroDeFechas::elMes(
+                    DB::table('payouts')->where('status', 'paid'), 'paid_at', (int) now()->year, (int) now()->month,
+                )->sum('amount'), 2),
+                'borradores' => Settlement::where('status', 'draft')->count(),
             ],
         ]);
     }
 
-    public function showLiquidacion($id)
+    public function showLiquidacion($id): JsonResponse
     {
-        $s = Settlement::with('items')->findOr($id, fn () => abort(404, 'La liquidación no existe.'));
-
-        return response()->json($s);
+        return response()->json($this->corte($id)->load(['items', 'payouts']));
     }
 
-    public function generarLiquidacion(GenerarLiquidacionRequest $request, LiquidacionService $servicio)
+    public function generarLiquidacion(GenerarLiquidacionRequest $request): JsonResponse
     {
         $datos = $request->validated();
 
         try {
-            $liq = $servicio->generar(
-                $datos['type'],
-                (int) $datos['target_id'],
-                $datos['period_start'],
-                $datos['period_end'],
-                $request->user()?->user_id,
+            $liq = $this->liquidaciones->generar(
+                $datos['type'], (int) $datos['target_id'], $datos['period_start'], $datos['period_end'], $request->user()?->getKey(),
             );
         } catch (RuntimeException $e) {
-            // "No hay pedidos sin liquidar" es información útil, no un fallo:
-            // llega tal cual para que quien genera sepa qué pasó.
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
         return response()->json([
-            'message' => "Liquidación generada con {$liq->orders_count} pedido(s).",
+            'message' => 'Liquidación generada con '.$liq->toArray()['orders_count'].' pedido(s).',
             'id' => $liq->id,
         ], 201);
     }
 
-    public function updateLiquidacion(ActualizarLiquidacionRequest $request, $id)
+    // Compatible con el panel de hoy: `state` 2 con referencia registra un giro por todo lo pendiente.
+    public function updateLiquidacion(ActualizarLiquidacionRequest $request, $id): JsonResponse
     {
-        $s = Settlement::findOr($id, fn () => abort(404, 'La liquidación no existe.'));
-
+        $s = $this->corte($id);
         $datos = $request->validated();
+        $actual = $s->estadoDeAntes();
+        $nuevo = array_key_exists('state', $datos) ? (int) $datos['state'] : $actual;
 
-        $nuevo = (int) ($datos['state'] ?? $s->state);
-
-        // Una vez aprobada, los montos son constancia. Solo se admite avanzar
-        // en el ciclo o anular; volver a borrador reabriría lo ya facturado.
-        if (! $s->editable() && $nuevo < $s->state && $nuevo !== Settlement::ANULADA) {
-            return response()->json([
-                'message' => 'Una liquidación aprobada no vuelve a borrador. Anúlala y genera una nueva.',
-            ], 422);
+        try {
+            match (true) {
+                $nuevo === $actual => $this->anotar($s, $datos),
+                $nuevo === Settlement::APROBADA && $actual === Settlement::BORRADOR => $this->aprobar($s, $datos),
+                $nuevo === Settlement::ANULADA && $actual === Settlement::BORRADOR => $this->liquidaciones->anular($s),
+                $nuevo === Settlement::PAGADA && $actual === Settlement::APROBADA => $this->pagarTodo($s, $datos),
+                $nuevo === Settlement::ANULADA => throw new RuntimeException(
+                    'Una liquidación aprobada ya no se anula: corrige la diferencia en el siguiente corte.'),
+                default => throw new RuntimeException(
+                    'Una liquidación aprobada no vuelve a borrador. Anúlala y genera una nueva.'),
+            };
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
-
-        if ($nuevo === Settlement::PAGADA && empty($datos['payment_reference'] ?? $s->payment_reference)) {
-            return response()->json([
-                'message' => 'Para marcarla como pagada hace falta la referencia de la transferencia.',
-            ], 422);
-        }
-
-        if ($nuevo === Settlement::APROBADA && $s->state === Settlement::BORRADOR) {
-            $datos['approved_at'] = now();
-        }
-
-        if ($nuevo === Settlement::PAGADA && $s->state !== Settlement::PAGADA) {
-            $datos['paid_at'] = now();
-        }
-
-        $s->forceFill($datos)->save();
 
         return response()->json(['message' => 'Liquidación actualizada.']);
     }
 
-    public function deleteLiquidacion($id)
+    // La V3 no borra cortes: el borrador se anula y suelta sus ventas para el próximo.
+    public function deleteLiquidacion($id): JsonResponse
     {
-        $s = Settlement::findOr($id, fn () => abort(404, 'La liquidación no existe.'));
+        $s = $this->corte($id);
 
         if (! $s->editable()) {
             return response()->json([
@@ -131,8 +118,84 @@ class OperacionApiController extends Controller
             ], 422);
         }
 
-        $s->delete();
+        $this->liquidaciones->anular($s);
 
         return response()->json(['message' => 'Liquidación eliminada.']);
+    }
+
+    public function registrarGiro(RegistrarGiroRequest $request, $id): JsonResponse
+    {
+        $s = $this->corte($id);
+        $datos = $request->validated();
+
+        try {
+            $giro = $this->liquidaciones->girar(
+                $s, (float) $datos['amount'], $datos['channel'] ?? 'transferencia', $datos['reference'],
+                $request->header('Idempotency-Key'),
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $fresco = $this->corte($id);
+
+        return response()->json([
+            'message' => 'Giro registrado.',
+            'payout' => $giro->fresh(),
+            'paid' => number_format($fresco->pagado(), 2, '.', ''),
+            'outstanding' => number_format($fresco->pendiente(), 2, '.', ''),
+            'state' => $fresco->estadoDeAntes(),
+        ], 201);
+    }
+
+    private function corte(mixed $id): Settlement
+    {
+        return Settlement::conCuentas()->findOr((int) $id, fn () => abort(404, 'La liquidación no existe.'));
+    }
+
+    /** @param array<string, mixed> $datos */
+    private function anotar(Settlement $s, array $datos): void
+    {
+        if (! array_key_exists('notes', $datos) || $datos['notes'] === $s->notes) {
+            return;
+        }
+
+        if (! $s->editable()) {
+            throw new RuntimeException('Una liquidación aprobada ya no se edita.');
+        }
+
+        $s->forceFill(['notes' => $datos['notes']])->save();
+    }
+
+    /** @param array<string, mixed> $datos */
+    private function aprobar(Settlement $s, array $datos): void
+    {
+        $this->anotar($s, $datos);
+        $this->liquidaciones->aprobar($s);
+    }
+
+    /** @param array<string, mixed> $datos */
+    private function pagarTodo(Settlement $s, array $datos): void
+    {
+        $referencia = trim((string) ($datos['payment_reference'] ?? ''));
+
+        if ($referencia === '') {
+            throw new RuntimeException('Para marcarla como pagada hace falta la referencia de la transferencia.');
+        }
+
+        $this->liquidaciones->girar($s, $s->pendiente(), 'transferencia', $referencia, request()->header('Idempotency-Key'));
+    }
+
+    /** @param Builder<Settlement> $q */
+    private function enEstado(Builder $q, int $estado): void
+    {
+        $pagada = 'settlements.net_payable > 0 AND '.self::PAGADO_SQL.' >= settlements.net_payable';
+
+        match ($estado) {
+            Settlement::BORRADOR => $q->where('settlements.status', 'draft'),
+            Settlement::ANULADA => $q->where('settlements.status', 'cancelled'),
+            Settlement::PAGADA => $q->where('settlements.status', 'approved')->whereRaw($pagada),
+            default => $q->where('settlements.status', 'approved')->whereRaw("NOT ({$pagada})"),
+        };
     }
 }
