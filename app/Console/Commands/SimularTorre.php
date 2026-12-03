@@ -181,14 +181,16 @@ class SimularTorre extends Command
         $users = DB::table('users')->where('email', 'like', '%'.self::DOMINIO)->pluck('id');
         $domis = DB::table('couriers')->whereIn('user_id', $users)->pluck('id');
 
-        DB::transaction(function () use ($users, $domis) {
-            OrderGeolocation::whereIn('courier_id', $domis)->delete();
-            DB::table('business_couriers')->whereIn('courier_id', $domis)->delete();
-            DB::table('couriers')->whereIn('id', $domis)->delete();
-            DB::table('personal_access_tokens')->where('tokenable_type', User::class)
+        // Solo local: borra con el dueño del esquema, porque la app ya no borra personas (ADR-009 §5).
+        $db = DB::connection('pgsql_v3_migrador');
+        $db->transaction(function () use ($db, $users, $domis) {
+            $db->table('courier_location_history')->whereIn('courier_id', $domis)->delete();
+            $db->table('business_couriers')->whereIn('courier_id', $domis)->delete();
+            $db->table('couriers')->whereIn('id', $domis)->delete();
+            $db->table('personal_access_tokens')->where('tokenable_type', User::class)
                 ->whereIn('tokenable_id', $users)->delete();
-            DB::table('user_roles')->whereIn('user_id', $users)->delete();
-            DB::table('users')->whereIn('id', $users)->delete();
+            $db->table('user_roles')->whereIn('user_id', $users)->delete();
+            $db->table('users')->whereIn('id', $users)->delete();
         });
 
         return $domis->count();
