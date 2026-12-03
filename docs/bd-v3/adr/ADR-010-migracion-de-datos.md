@@ -1,6 +1,6 @@
 # ADR-010: Migración de datos de MySQL a la V3 — reproducir la historia, no apagar los triggers
 
-- **Status:** proposed — **pendiente del OK del dueño** (cada decisión está numerada)
+- **Status:** approved — aprobado por el dueño el 2026-12-03, todas las decisiones tal como están
 - **Date:** 2026-12-03
 - **Owner/approver:** dueño del producto
 - **Related change/ticket:** migración de datos (rama `feature/v3-migracion-de-datos` → `v3/postgres`)
