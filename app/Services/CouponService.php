@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\CuponQueNoAplica;
 use App\Models\Marketing\Coupon;
-use RuntimeException;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Aplicación de cupones al confirmar un pedido.
@@ -17,6 +18,15 @@ use RuntimeException;
  */
 class CouponService
 {
+    // El mismo texto que `AdsController::validateCoupon`: distinguir los casos delata el código.
+    public const NO_SIRVE = 'El cupón no existe o ya no está vigente.';
+
+    // Mismo ritmo que el limitador `cupones`; aquí solo cuentan los fallidos para no frenar el carrito.
+    private const FALLIDOS_POR_MINUTO = 10;
+
+    // Varias cuentas desde una misma red no suman más intentos, como en `cupones`.
+    private const FALLIDOS_POR_IP = 30;
+
     /**
      * Resuelve un código y devuelve el cupón aplicable, o null si no lo hay.
      *
@@ -37,33 +47,33 @@ class CouponService
             return null;
         }
 
+        $intentos = 'cupon-fallido:'.$usuarioId;
+        $intentosIp = 'cupon-fallido-ip:'.request()->ip();
+        if (RateLimiter::tooManyAttempts($intentos, self::FALLIDOS_POR_MINUTO)
+            || RateLimiter::tooManyAttempts($intentosIp, self::FALLIDOS_POR_IP)) {
+            throw new CuponQueNoAplica('Probaste muchos cupones seguidos. Espera un minuto.', 429);
+        }
+
         $cupon = Coupon::vigente()->where('code', $codigo)->first();
+        $deOtroNegocio = $cupon?->business_id && (int) $cupon->business_id !== (int) $negocioId;
 
-        if (! $cupon) {
-            throw new RuntimeException('El cupón no existe o ya no está vigente.');
-        }
+        // Inexistente, vencido, agotado, sin cómo contarse o de otra tienda responden igual y cuentan.
+        if (! $cupon || $cupon->sinComoContarse() || $cupon->agotado() || $deOtroNegocio) {
+            RateLimiter::hit($intentos, 60);
+            RateLimiter::hit($intentosIp, 60);
 
-        if ($cupon->sinComoContarse()) {
-            throw new RuntimeException('Este cupón no está disponible por el momento.');
-        }
-
-        if ($cupon->agotado()) {
-            throw new RuntimeException('Este cupón ya alcanzó su número máximo de usos.');
+            throw new CuponQueNoAplica(self::NO_SIRVE);
         }
 
         if ($subtotal < (float) $cupon->min_order) {
-            throw new RuntimeException(
+            throw new CuponQueNoAplica(
                 'Este cupón aplica desde $'.number_format((float) $cupon->min_order, 0, ',', '.').'.'
             );
         }
 
-        if ($cupon->business_id && (int) $cupon->business_id !== (int) $negocioId) {
-            throw new RuntimeException('Este cupón solo aplica en otro negocio.');
-        }
-
         // Sin los cancelados: un pedido que la tienda no pudo preparar no gasta el cupón.
         if ($cupon->max_uses_per_user && $cupon->usosDelUsuario($usuarioId) >= $cupon->max_uses_per_user) {
-            throw new RuntimeException('Ya usaste este cupón el número máximo de veces.');
+            throw new CuponQueNoAplica('Ya usaste este cupón el número máximo de veces.');
         }
 
         return $cupon;

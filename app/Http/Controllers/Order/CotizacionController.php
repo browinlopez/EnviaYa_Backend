@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Order;
 
+use App\Exceptions\CuponQueNoAplica;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Services\EconomiaDelPedido;
@@ -11,7 +12,6 @@ use App\Services\PreordenDelChat;
 use App\Services\TarifaPorDistancia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 /**
  * CUÁNTO VA A COSTAR ESTE CARRITO, ANTES DE PEDIRLO
@@ -176,8 +176,8 @@ class CotizacionController extends Controller
                 $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
                 $surtido,
             );
-        } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (CuponQueNoAplica $e) {
+            return response()->json(['message' => $e->getMessage()], $e->estado);
         }
 
         return response()->json([

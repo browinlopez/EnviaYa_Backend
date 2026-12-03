@@ -133,8 +133,9 @@ it('el cupón cuenta sus usos en sale_discounts: tope por persona y total, y can
     $this->putJson("/v1/orders/{$uno}/cancel")->assertOk();
     $e->pedir($linea, ['coupon_code' => 'barrio10'])->assertCreated();
     $otro->pedir($linea, ['coupon_code' => 'barrio10'])->assertCreated();
+    // Agotado responde como inexistente: decirlo confirmaría que el código es real.
     $tercero->pedir($linea, ['coupon_code' => 'barrio10'])->assertStatus(422)
-        ->assertJsonPath('message', 'Este cupón ya alcanzó su número máximo de usos.');
+        ->assertJsonPath('message', 'El cupón no existe o ya no está vigente.');
 
     Sanctum::actingAs(Personas::con(4));
     $lista = collect($this->getJson('/v1/admin/marketing/coupons')->assertOk()->json())->firstWhere('id', $id);
@@ -156,7 +157,7 @@ it('el cupón de envío gratis con tope no se aplica: no deja fila con qué cont
     cuponDelPanel(['code' => 'ENVIOGRATIS', 'type' => 'free_shipping', 'value' => 0, 'max_uses' => 10]);
 
     $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['coupon_code' => 'ENVIOGRATIS'])->assertStatus(422)
-        ->assertJsonPath('message', 'Este cupón no está disponible por el momento.');
+        ->assertJsonPath('message', 'El cupón no existe o ya no está vigente.');
     $this->postJson('/v1/orders/cotizar', ['busines_id' => $e->negocio->id, 'products' => [Pedidos::unidades($e->arroz->product_id, 1)],
         'address_id' => $e->direccion->id, 'coupon_code' => 'NO-EXISTE'])->assertStatus(422)
         ->assertJsonPath('message', 'El cupón no existe o ya no está vigente.');
@@ -200,4 +201,55 @@ it('probar códigos de cupón tiene tope por minuto', function () {
     }
 
     $this->postJson('/v1/ads/coupons/validate', ['code' => 'PRUEBA11', 'subtotal' => 20000])->assertStatus(429);
+});
+
+// Lo que manda el carrito de la app a `cotizar`, con o sin cupón.
+function cotizarCon(Pedidos $e, ?string $codigo)
+{
+    Sanctum::actingAs($e->vecino);
+
+    return test()->postJson('/v1/orders/cotizar', ['busines_id' => $e->negocio->id,
+        'products' => [Pedidos::unidades($e->arroz->product_id, 2)], 'address_id' => $e->direccion->id,
+        'coupon_code' => $codigo]);
+}
+
+it('cotizar con un cupón inexistente, agotado, de otra tienda o sin cómo contarse responde igual', function () {
+    $e = Pedidos::armar();
+    cuponDelPanel(['code' => 'UNAVEZ1', 'type' => 'fixed', 'value' => 1000, 'max_uses' => 1]);
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['coupon_code' => 'UNAVEZ1'])->assertCreated();
+    [, $otra] = Tiendas::conDueno();
+    cuponDelPanel(['code' => 'AJENO', 'business_id' => $otra->getKey()]);
+    cuponDelPanel(['code' => 'ENVIOTOPE', 'type' => 'free_shipping', 'value' => 0, 'max_uses' => 10]);
+
+    $respuestas = collect(['NOEXISTE', 'UNAVEZ1', 'AJENO', 'ENVIOTOPE'])
+        ->map(fn ($code) => cotizarCon($e, $code))
+        ->map(fn ($r) => [$r->status(), $r->json()]);
+
+    expect($respuestas->unique()->count())->toBe(1)
+        ->and($respuestas->first())->toBe([422, ['message' => 'El cupón no existe o ya no está vigente.']]);
+});
+
+it('un cupón de la tienda conserva su mínimo, y uno válido cotiza con su descuento', function () {
+    $e = Pedidos::armar();
+    cuponDelPanel(['code' => 'GRANDE', 'type' => 'fixed', 'value' => 1000, 'min_order' => 500000]);
+    cuponDelPanel(['code' => 'BUENO', 'type' => 'fixed', 'value' => 1000]);
+
+    expect(cotizarCon($e, 'GRANDE')->assertStatus(422)->json('message'))->toContain('aplica desde');
+    expect((float) cotizarCon($e, 'BUENO')->assertOk()->json('descuento_cupon'))->toBe(1000.0);
+});
+
+it('probar muchos cupones en la cotización se frena, también al pedir; el carrito normal no', function () {
+    $e = Pedidos::armar();
+    cuponDelPanel(['code' => 'BUENO', 'type' => 'fixed', 'value' => 1000]);
+
+    // El carrito recotiza en cada cambio: un cupón que sí aplica nunca suma intentos.
+    foreach (range(1, 15) as $i) {
+        cotizarCon($e, 'BUENO')->assertOk();
+    }
+    foreach (range(1, 10) as $i) {
+        cotizarCon($e, "PRUEBA{$i}")->assertStatus(422);
+    }
+
+    cotizarCon($e, 'BUENO')->assertStatus(429);
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['coupon_code' => 'BUENO'])->assertStatus(429);
 });
