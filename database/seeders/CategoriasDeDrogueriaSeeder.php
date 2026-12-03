@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Support\ProductTypeSchema;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,7 +36,7 @@ use Illuminate\Support\Facades\DB;
  * así quedaría fuera del pivote —o sea, invisible para el endpoint del
  * esquema y para la plantilla— y el fallo no se vería hasta abrir el panel.
  */
-class CategoriasDeDrogueriaSeeder extends Seeder
+class CategoriasDeDrogueriaSeeder extends SemillaDeMysql
 {
     /** Nombre => para qué sirve, dicho como lo diría quien atiende. */
     private const CATEGORIAS = [

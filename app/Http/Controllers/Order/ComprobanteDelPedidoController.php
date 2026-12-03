@@ -49,7 +49,8 @@ class ComprobanteDelPedidoController extends Controller
 
         abort_if(! $comprador, 404, 'Esta cuenta no tiene compras.');
 
-        $pedido = OrdersSales::find($id);
+        // Solo pedidos de la app y del chat: la venta de mostrador no lleva comprobante.
+        $pedido = OrdersSales::query()->confirmados()->find($id);
 
         /*
          * 404 y no 403 cuando el pedido es de otro. Un 403 confirmaría que ese
@@ -65,7 +66,7 @@ class ComprobanteDelPedidoController extends Controller
     public function deMiTienda(Request $request, int $id, FacturaService $facturas)
     {
         $negocio = (int) $request->attributes->get('busines_id');
-        $pedido = OrdersSales::find($id);
+        $pedido = OrdersSales::query()->confirmados()->find($id);
 
         abort_if(! $pedido || (int) $pedido->busines_id !== $negocio, 404, 'Ese pedido no es de tu negocio.');
 

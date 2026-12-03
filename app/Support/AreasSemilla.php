@@ -203,7 +203,7 @@ class AreasSemilla
                     'name' => $d['name'],
                     'description' => $d['description'],
                     'is_system' => $d['is_system'],
-                    'state' => 1,
+                    'status' => 1,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
@@ -231,7 +231,7 @@ class AreasSemilla
         // tabla nunca guarde una combinación imposible.
         $ver = array_values(array_unique(array_merge($ver, $gestionar)));
 
-        DB::table('area_module')->where('area_id', $areaId)->delete();
+        DB::table('area_modules')->where('area_id', $areaId)->delete();
 
         $filas = [];
 
@@ -251,7 +251,7 @@ class AreasSemilla
         }
 
         if ($filas) {
-            DB::table('area_module')->insert($filas);
+            DB::table('area_modules')->insert($filas);
         }
     }
 }

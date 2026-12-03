@@ -7,7 +7,6 @@ use App\Models\Order\OrdersSales;
 use App\Models\Rol;
 use App\Models\User;
 use Carbon\Carbon;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
@@ -25,7 +24,7 @@ use Illuminate\Support\Facades\Hash;
  *
  *     php artisan db:seed --class=InversionistaDemoSeeder
  */
-class InversionistaDemoSeeder extends Seeder
+class InversionistaDemoSeeder extends SemillaDeMysql
 {
     public const CORREO = 'inversionista@demo.example.com';
 

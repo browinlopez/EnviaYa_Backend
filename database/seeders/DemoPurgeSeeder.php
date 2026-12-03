@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  *
  *   php artisan db:seed --class=DemoPurgeSeeder
  */
-class DemoPurgeSeeder extends Seeder
+class DemoPurgeSeeder extends SemillaDeMysql
 {
     public function run(): void
     {

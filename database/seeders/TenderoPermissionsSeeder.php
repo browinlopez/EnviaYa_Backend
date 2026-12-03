@@ -3,10 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\Rol;
-use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 
-class TenderoPermissionsSeeder extends Seeder
+class TenderoPermissionsSeeder extends SemillaDeMysql
 {
     /**
      * Run the database seeds.

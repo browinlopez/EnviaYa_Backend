@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\Negocio\GastoDelNegocio;
 use App\Queries\VentasDelNegocio;
-use App\Support\PendienteEnV3;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -95,8 +94,7 @@ class CuentaDelNegocio
          */
         $hoy = CarbonImmutable::now()->endOfDay();
         $hastaGastos = $hasta->gt($hoy) ? $hoy : $hasta;
-        // Los gastos son de finanzas y siguen en MySQL: hasta su módulo, la cuenta los da en cero.
-        [$gastos, $detalle] = $hastaGastos->lt($desde) || ! PendienteEnV3::listo(PendienteEnV3::GASTOS)
+        [$gastos, $detalle] = $hastaGastos->lt($desde)
             ? [0.0, []]
             : $this->gastos($negocio, $desde, $hastaGastos);
 
@@ -225,27 +223,27 @@ class CuentaDelNegocio
      */
     private function gastos(int $negocio, CarbonImmutable $desde, CarbonImmutable $hasta): array
     {
-        $gastos = GastoDelNegocio::where('busines_id', $negocio)->with('meses')->get();
+        $gastos = GastoDelNegocio::where('business_id', $negocio)->with('meses')->get();
         $detalle = [];
         $total = 0.0;
 
         foreach ($gastos as $g) {
             $monto = 0.0;
 
-            if ($g->frecuencia === GastoDelNegocio::UNA_VEZ) {
-                if ($g->desde->between($desde, $hasta)) {
-                    $monto = (float) $g->monto;
+            if (! $g->esMensual()) {
+                if ($g->starts_at->between($desde, $hasta)) {
+                    $monto = (float) $g->amount;
                 }
             } else {
                 $mes = $desde->startOfMonth();
                 while ($mes->lte($hasta)) {
                     $finDelMes = $mes->endOfMonth();
-                    $activo = $g->desde->lte($finDelMes)
-                        && ($g->hasta === null || $g->hasta->gte($mes));
+                    $activo = $g->starts_at->lte($finDelMes)
+                        && ($g->ends_at === null || $g->ends_at->gte($mes));
 
                     if ($activo) {
-                        $delMes = $g->meses->firstWhere('periodo', $mes->format('Y-m'));
-                        $valor = (float) ($delMes->monto ?? $g->monto);
+                        $delMes = $g->meses->firstWhere('period', $mes->format('Y-m'));
+                        $valor = (float) ($delMes->amount ?? $g->amount);
                         $ini = $desde->gt($mes) ? $desde : $mes;
                         $fin = $hasta->lt($finDelMes) ? $hasta : $finDelMes;
                         $dias = (int) round(abs($ini->startOfDay()->diffInDays($fin->startOfDay()))) + 1;
@@ -258,9 +256,9 @@ class CuentaDelNegocio
 
             if ($monto > 0) {
                 $detalle[] = [
-                    'gasto_id' => (int) $g->gasto_id,
-                    'tipo' => (string) $g->tipo,
-                    'nombre' => (string) $g->nombre,
+                    'gasto_id' => (int) $g->id,
+                    'tipo' => $g->tipo,
+                    'nombre' => (string) $g->name,
                     'monto' => round($monto, 2),
                 ];
                 $total += $monto;

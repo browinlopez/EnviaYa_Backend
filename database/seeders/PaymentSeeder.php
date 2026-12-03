@@ -2,10 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
-class PaymentSeeder extends Seeder
+class PaymentSeeder extends SemillaDeMysql
 {
     public function run()
     {

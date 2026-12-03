@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Support\ProductTypeSchema;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -32,7 +31,7 @@ use Illuminate\Support\Facades\DB;
  * Sembrarlos vacíos sería como los pedidos huecos: la pantalla carga y no
  * enseña nada, y no se distingue de una rota.
  * ========================================================================== */
-class RestauranteYRepuestosDemoSeeder extends Seeder
+class RestauranteYRepuestosDemoSeeder extends SemillaDeMysql
 {
     /** [nombre, categoría, precio, minutos, acompañamientos, vegetariano, alérgenos] */
     private const CARTA = [

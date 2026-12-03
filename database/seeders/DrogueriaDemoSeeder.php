@@ -42,7 +42,7 @@ use Illuminate\Support\Facades\DB;
  * seeder de demostración que duplica en cada corrida obliga a vaciar la base
  * para volver a usarlo, y entonces deja de servir para ir mirando.
  * ========================================================================== */
-class DrogueriaDemoSeeder extends Seeder
+class DrogueriaDemoSeeder extends SemillaDeMysql
 {
     /** Quien atiende: Yeimy Polo, la dueña. */
     private const DUENA = 20;
