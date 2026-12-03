@@ -11,9 +11,11 @@ use App\Models\Maps\Country;
 use App\Models\Maps\Department;
 use App\Models\Maps\Municipality;
 use App\Models\User;
+use App\Services\ResidenciaDelConjunto;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
+use Illuminate\Support\Facades\DB;
 
 class UserAddress extends Audit
 {
@@ -60,6 +62,14 @@ class UserAddress extends Audit
         static::creating(function (self $a) {
             if ($a->complex_id && ! $a->residency_state) {
                 $a->residency_state = $a->yaConfirmada() ? self::RESIDENCIA_CONFIRMADA : self::RESIDENCIA_PENDIENTE;
+            }
+        });
+
+        // Sin aviso el administrador solo se entera si abre Residentes, y el vecino se queda esperando.
+        static::created(function (self $a) {
+            if ($a->complex_id && $a->residency_state === self::RESIDENCIA_PENDIENTE) {
+                // Tras el commit: un registro que se deshace no deja al administrador con un aviso fantasma.
+                DB::afterCommit(fn () => app(ResidenciaDelConjunto::class)->avisarQueEspera($a));
             }
         });
     }
