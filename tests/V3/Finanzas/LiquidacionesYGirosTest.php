@@ -6,13 +6,14 @@ use App\Models\Business\BusinessUserAffiliation;
 use App\Services\PinDeEntrega;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
-use Tests\V3\Pagos\Bold;
 use Tests\V3\Logistica\Flota;
+use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
 
-function corteDe(string $tipo, int $id): Illuminate\Testing\TestResponse
+function corteDe(string $tipo, int $id): TestResponse
 {
     $hoy = now()->toDateString();
 

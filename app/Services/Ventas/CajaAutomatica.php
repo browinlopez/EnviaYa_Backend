@@ -12,6 +12,8 @@ class CajaAutomatica
 {
     public const CODIGO = 'principal';
 
+    public const NOTA_SIN_ARQUEO = 'Cierre automático al abrir el turno de otro día: sin arqueo.';
+
     public function caja(int $negocioId): int
     {
         DB::table('cash_registers')->insertOrIgnore([
@@ -56,7 +58,7 @@ class CajaAutomatica
         }
     }
 
-    // El arqueo es del módulo de caja: se cierra con lo esperado y queda anotado que no se contó.
+    // Sin arqueo del dueño (ADR-009 §3) se cierra con lo esperado y queda anotado que no se contó.
     private function cerrarSinArqueo(int $turno, int $quien): void
     {
         $esperado = (float) DB::table('cash_register_sessions')->where('id', $turno)->value('opening_amount')
@@ -66,7 +68,7 @@ class CajaAutomatica
             'cash_register_session_id' => $turno,
             'expected_amount' => $esperado,
             'counted_amount' => max(0, $esperado),
-            'notes' => 'Cierre automático al abrir el turno de otro día: sin arqueo.',
+            'notes' => self::NOTA_SIN_ARQUEO,
         ]);
 
         DB::table('cash_register_sessions')->where('id', $turno)->update(['closed_at' => now(), 'closed_by' => $quien]);

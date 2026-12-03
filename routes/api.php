@@ -75,6 +75,7 @@ use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
 use App\Http\Controllers\Negocio\CreditosDelNegocioController;
+use App\Http\Controllers\Negocio\CajaDeLaTiendaController;
 use App\Http\Controllers\Negocio\CuantoTeQuedaController;
 use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
@@ -755,6 +756,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * La lista la pone el middleware desde la sesion. Ver el controlador.
          */
         Route::get('mis-negocios/ventas', [VentasDeMisNegociosController::class, 'index']);
+        // ADR-009 §3: el arqueo es opcional; sin él, el turno se cierra solo con la venta del otro día.
+        Route::get('caja', [CajaDeLaTiendaController::class, 'estado']);
+        Route::post('caja/cerrar', [CajaDeLaTiendaController::class, 'cerrar'])->middleware('idempotente');
         Route::get('efectivo', [EfectivoDeLaTiendaController::class, 'index']);
         Route::post('efectivo/{id}/entregas', [EfectivoDeLaTiendaController::class, 'recibir'])
             ->whereNumber('id')->middleware('idempotente');
