@@ -158,3 +158,8 @@ it('rechaza una versión mínima que no es una versión', function () {
     $this->putJson('/v1/admin/settings', ['app' => ['version_minima_android' => '2.4.0']])
         ->assertOk();
 });
+
+it('dice sobre qué base corre: aquí, la de hoy', function () {
+    // El panel y la app esconden lo de la v3 mientras esto no diga `v3`.
+    $this->getJson('/v1/app/config')->assertOk()->assertJsonPath('base', 'mysql');
+});
