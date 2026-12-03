@@ -42,10 +42,9 @@
 - La pantalla de liquidaciones del panel cambia: aprobar y registrar el giro son dos pasos.
 - Los reportes financieros, del inversionista y comerciales se leen de las vistas V3.
 
-### Hechos que salieron al implementarlo (PENDIENTES DEL OK DEL DUEÑO)
+### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-03)
 
-> **Nada de esta sección está aprobado todavía.** Son cosas que el esquema obligó a resolver o que el ADR no
-> decía; se revisan en el PR del módulo 3.8. Cada una dice qué se hizo y, si la hay, la alternativa.
+> Aprobado por el dueño el 2026-12-03 tal como se implementó. Cada punto conserva su alternativa.
 
 **Cortes y giros (§2)**
 
