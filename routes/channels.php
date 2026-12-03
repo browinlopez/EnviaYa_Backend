@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Order\OrdersSales;
+use App\Services\NegocioDelUsuario;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 
@@ -34,9 +36,15 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
  * justamente la pieza que faltaba.
  */
 Broadcast::channel('chat.{chatId}', function ($user, $chatId) {
-    return ChatParticipant::where('chat_id', $chatId)
-        ->where('user_id', $user->user_id)
-        ->exists();
+    if (ChatParticipant::where('chat_id', $chatId)->where('user_id', $user->user_id)->exists()) {
+        return true;
+    }
+
+    // Quien administra el negocio del chat lo lee por HTTP; en vivo tiene que poder lo mismo.
+    $negocioId = Chat::whereKey($chatId)->value('busines_id');
+
+    return $negocioId !== null
+        && app(NegocioDelUsuario::class)->administra((int) $user->user_id, (int) $negocioId);
 });
 
 /*

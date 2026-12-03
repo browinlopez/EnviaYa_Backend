@@ -249,6 +249,11 @@ class ChatController extends Controller
         $userId = $request->input('user_id');
         $recipientId = $request->input('recipient_id');
 
+        // Con la pareja en el cuerpo, cualquiera leía la conversación de dos desconocidos.
+        if ($no = $this->negarCuentaAjena($request, $userId)) {
+            return $no;
+        }
+
         // buscar chat privado existente entre esos dos usuarios
         $chat = Chat::where('type', 'private')
             ->whereHas('participants', function ($q) use ($userId) {
@@ -398,6 +403,10 @@ class ChatController extends Controller
 
     public function getUserChats(ChatsDeUnaPersonaRequest $request)
     {
+        // Trae el último mensaje de cada chat: con un `user_id` ajeno se leía la lista de otro.
+        if ($no = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $no;
+        }
 
         // Se precarga el último mensaje de cada chat: sin él la lista solo
         // podía mostrar el nombre del contacto, sin vista previa ni fecha.
@@ -556,8 +565,12 @@ class ChatController extends Controller
             return true;
         }
 
-        return $chat->participants->contains(
-            fn ($p) => (int) $p->user_id === (int) $user->user_id,
-        );
+        if ($chat->participants->contains(fn ($p) => (int) $p->user_id === (int) $user->user_id)) {
+            return true;
+        }
+
+        // En un chat de mostrador, quien administra ese negocio también es el negocio.
+        return $chat->busines_id !== null
+            && $this->administraElNegocio($request, $chat->busines_id);
     }
 }
