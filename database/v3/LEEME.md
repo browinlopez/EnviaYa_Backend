@@ -36,13 +36,18 @@ pruebas de integridad.
 | Archivo | Para qué |
 |---|---|
 | `schema_full.sql` | El esquema V3 entregado, con los tres ajustes de [CAMBIOS](../../docs/bd-v3/CAMBIOS-AL-ESQUEMA.md). Lo aplica la migración `database/migrations_v3/…_crear_esquema_v3.php`. |
-| `aprovisionar.sql` | Roles y base; lo corre el superusuario. |
+| `aprovisionar.sql` | Roles (migrador, runtime y, opcional, respaldo) y base; lo corre el superusuario. |
 | `semilla_referencia.sql` | Países, departamentos, municipios, medios y formas de pago, documentos, alias de dirección y tipos de negocio. Sin datos personales. |
 | `integridad.sql` | 66 casos: lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
 
-## Dos roles, dos conexiones
+## Tres roles, tres conexiones
 
 - `pgsql_v3_migrador` (`vecipaya_migrador`): dueño del esquema. Solo para migrar.
+- `pgsql_v3_respaldo` (`vecipaya_respaldo`): solo lectura de `app` y `audit`, para el `pg_dump` del
+  respaldo nocturno (`backup:run` la usa sola cuando `DB_CONNECTION=pgsql_v3`). Lo crea
+  `aprovisionar.sql` si recibe `-v respaldo=… -v respaldo_clave=…`, con `SELECT` sobre lo que existe y
+  privilegios por defecto para lo que creen las migraciones del migrador; se puede repetir. En local,
+  `v3-local.ps1` lo crea si el `.env` trae `DB_V3_BACKUP_PASSWORD`.
 - `pgsql_v3` (`vecipaya_app`): con el que entra la app. No escribe saldos de inventario,
   historial de estados, precios históricos, catálogo de roles ni borra auditoría. Solo borra en
   las tablas donde el código borra ([MR-20261203_016](../../docs/bd-v3/migraciones/MR-20261203_016-borrar-solo-donde-la-app-borra.md)): nunca dinero, papeles ni historial.
@@ -51,3 +56,13 @@ Para cambiar el esquema: una migración nueva en `database/migrations_v3/` con s
 [MIGRATION_REVIEW](../../docs/database-standards/templates/MIGRATION_REVIEW.md). Nunca SQL a mano
 ni editar una migración ya aplicada.
 - Para pasar los datos de MySQL a una V3 nueva: [`docs/bd-v3/MIGRACION-DE-DATOS.md`](../../docs/bd-v3/MIGRACION-DE-DATOS.md) (`v3:migrar-datos`).
+
+## En el contenedor
+
+La imagen trae `pdo_pgsql` y el cliente de PostgreSQL 16 (`pg_dump`, `psql`). Con
+`DB_CONNECTION=pgsql_v3`, `docker/entrypoint.sh` espera a la V3 con el rol de runtime y la API migra solo
+`database/migrations_v3` con `pgsql_v3_migrador`, y solo si tiene `DB_V3_MIGRATOR_PASSWORD`; nunca corre las
+migraciones de MySQL ni migra con el runtime. Variables: las `DB_V3_*` del runtime, `DB_V3_BACKUP_USERNAME`,
+`DB_V3_BACKUP_PASSWORD`, opcionales `DB_V3_MIGRATOR_USERNAME`, `DB_V3_MIGRATOR_PASSWORD` y
+`DB_V3_DUMP_BINARY_PATH`. El orden del corte está en
+[CHECKLIST-DEL-CORTE](../../docs/bd-v3/CHECKLIST-DEL-CORTE.md).

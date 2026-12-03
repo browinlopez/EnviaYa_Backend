@@ -205,6 +205,27 @@ return [
             'timezone' => 'UTC',
         ],
 
+        // Solo para el respaldo nocturno: el runtime no lee la auditoría y el migrador puede borrar.
+        'pgsql_v3_respaldo' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_V3_HOST', '127.0.0.1'),
+            'port' => env('DB_V3_PORT', '5434'),
+            'database' => env('DB_V3_DATABASE', 'vecipaya_v3'),
+            'username' => env('DB_V3_BACKUP_USERNAME', 'vecipaya_respaldo'),
+            'password' => env('DB_V3_BACKUP_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'app',
+            'sslmode' => env('DB_V3_SSLMODE', 'prefer'),
+            'dump' => array_filter([
+                'dump_binary_path' => env('DB_V3_DUMP_BINARY_PATH'),
+                // `migracion` es transitorio y el rol de respaldo no lo ve.
+                'add_extra_option' => '--schema=app --schema=audit',
+                'timeout' => 60 * 10,
+            ]),
+        ],
+
         // Solo para `v3:migrar-datos`: la copia de MySQL; en UTC para leer los timestamp tal cual.
         'mysql_origen' => [
             'driver' => 'mysql',
