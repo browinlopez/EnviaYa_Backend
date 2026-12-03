@@ -36,7 +36,12 @@ class AppConfigController extends Controller
             default => null,
         };
 
+        // Los clientes encienden las pantallas de la v3 solo cuando el servidor ya corre en ella.
+        $conexion = (string) config('database.default');
+        $base = config("database.connections.{$conexion}.driver") === 'pgsql' ? 'v3' : 'mysql';
+
         return response()->json([
+            'base' => $base,
             'maintenance' => [
                 'active' => $mantenimiento,
                 'message' => (string) Ajustes::valor('app.mantenimiento_mensaje'),
