@@ -209,3 +209,70 @@ test('el detalle de residentes dice quién está confirmado', function () {
         ->assertJsonPath('data.0.residency_state', 'pendiente')
         ->assertJsonPath('data.0.address_id', direccionDe($vecina)->address_id);
 });
+
+// Cuántos avisos «un vecino espera» le llegaron a esta persona.
+function avisosDeEspera(User $u): int
+{
+    return DB::table('notifications')->where('user_id', $u->user_id)->where('tipo', 'residente_por_confirmar')->count();
+}
+
+test('al administrador le avisan cuando un vecino espera, y tocarlo lleva a esa dirección', function () {
+    $c = conjuntoConPersonal();
+    $admin = administradorDe($c['complexId']);
+    $otroConjunto = administradorDe(conjuntoConPersonal()['complexId']);
+    $vecina = vecinoQueGuarda($c['complexId']);
+    $id = direccionDe($vecina)->address_id;
+
+    expect(avisosDeEspera($admin))->toBe(1)
+        ->and(avisosDeEspera($otroConjunto))->toBe(0)
+        ->and(avisosDeEspera($c['user']))->toBe(0);
+
+    Queue::assertPushed(
+        EnviarAvisoPush::class,
+        fn ($job) => (int) $job->userId === (int) $admin->user_id
+            && $job->datos['tipo'] === 'residente_por_confirmar'
+            && (int) $job->datos['address_id'] === $id
+            && str_contains($job->cuerpo, 'Ana Ruiz')
+            && $job->titulo === 'Un vecino espera confirmación',
+    );
+});
+
+test('volver a guardar el mismo apartamento que espera no le avisa otra vez', function () {
+    $c = conjuntoConPersonal();
+    $admin = administradorDe($c['complexId']);
+    $vecina = vecinoQueGuarda($c['complexId']);
+
+    UserAddress::create([
+        'user_id' => $vecina->user_id, 'address' => 'Calle 84', 'complex_id' => $c['complexId'],
+        'tower' => '3 ', 'apartment' => ' 502', 'state' => true,
+    ]);
+
+    expect(avisosDeEspera($admin))->toBe(1);
+});
+
+test('si el apartamento ya estaba confirmado no se avisa a nadie', function () {
+    $c = conjuntoConPersonal();
+    $admin = administradorDe($c['complexId']);
+    $vecina = vecinoQueGuarda($c['complexId']);
+    Sanctum::actingAs($admin);
+    $this->postJson('/v1/conjunto/residentes/'.direccionDe($vecina)->address_id.'/confirmar')->assertOk();
+    DB::table('notifications')->where('user_id', $admin->user_id)->delete();
+
+    $otra = UserAddress::create([
+        'user_id' => $vecina->user_id, 'address' => 'Calle 84', 'complex_id' => $c['complexId'],
+        'tower' => '3', 'apartment' => '502', 'state' => true,
+    ]);
+
+    expect($otra->residency_state)->toBe('confirmada')
+        ->and(avisosDeEspera($admin))->toBe(0);
+});
+
+test('el administrador deshabilitado no recibe el aviso', function () {
+    $c = conjuntoConPersonal();
+    $admin = administradorDe($c['complexId']);
+    $admin->forceFill(['state' => 0])->save();
+
+    vecinoQueGuarda($c['complexId']);
+
+    expect(avisosDeEspera($admin))->toBe(0);
+});
