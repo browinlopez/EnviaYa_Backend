@@ -10,9 +10,12 @@ use App\Http\Requests\Admin\FirmarAcuerdoDelDomiciliarioRequest;
 use App\Http\Resources\Domiciliario\ContratoFirmadoResource;
 use App\Models\Order\OrdersSales;
 use App\Models\User;
+use App\Queries\PedidosComoAntes;
 use App\Queries\PedidosDelPanel;
 use App\Services\ContratoService;
+use App\Services\Identidad\RolesDelUsuario;
 use App\Services\MediaService;
+use App\Services\VinculosDelRol;
 use App\Support\SqlPortable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,36 +46,29 @@ class DomiciliariosApiController extends Controller
             $userId = $datos['user_id'] ?? null;
 
             if ($userId) {
-                if (DB::table('domiciliary')->where('user_id', $userId)->exists()) {
+                if (DB::table('couriers')->where('user_id', $userId)->exists()) {
                     abort(422, 'Ese usuario ya está registrado como domiciliario.');
                 }
-                // Pasa a rol domiciliario: si sigue como comprador, la app lo
-                // manda a la pantalla equivocada al iniciar sesión.
-                DB::table('user')->where('user_id', $userId)->update(['rol' => 3]);
             } else {
-                $userId = DB::table('user')->insertGetId([
+                $userId = DB::table('users')->insertGetId([
                     'name' => $datos['name'],
                     'email' => $datos['email'],
                     'password' => Hash::make($datos['password']),
                     'phone' => $datos['phone'] ?? null,
-                    'rol' => 3,
-                    'state' => 1,
+                    'status' => 1,
                     'qualification' => 0,
                     'email_verified_at' => now(),
-                    // La fecha la pone la aplicación y no la base: `CURRENT_TIMESTAMP`
-                    // es el reloj del servidor, que en el VPS no es el de Bogotá.
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
             }
 
-            return DB::table('domiciliary')->insertGetId([
-                'user_id' => $userId,
-                'document' => $datos['document'] ?? null,
-                'available' => $datos['available'] ?? 0,
-                'qualification' => 0,
-                'state' => 1,
-            ]);
+            // Ficha y rol juntos, como el alta de usuarios: con el rol de comprador la app lo manda mal.
+            app(VinculosDelRol::class)->crearPerfilSiFalta((int) $userId, RolesDelUsuario::DOMICILIARIO, $datos['document'] ?? null);
+            app(RolesDelUsuario::class)->cambiar((int) $userId, RolesDelUsuario::DOMICILIARIO);
+            DB::table('couriers')->where('user_id', $userId)->update(['is_available' => (bool) ($datos['available'] ?? false)]);
+
+            return (int) DB::table('couriers')->where('user_id', $userId)->value('id');
         });
 
         return response()->json(['message' => 'Domiciliario creado.', 'domiciliary_id' => $id], 201);
@@ -93,7 +89,7 @@ class DomiciliariosApiController extends Controller
         $d = $panel->resumenDomiciliarios()->firstWhere('domiciliary_id', (int) $id);
         abort_if(! $d, 404, 'El domiciliario no existe.');
 
-        $pedidos = fn () => $panel->ordenesBase()->where('o.domiciliary_id', $id);
+        $pedidos = fn () => $panel->ordenesBase()->where('o.domiciliary_id', (int) $id);
 
         $d->active_orders = $pedidos()
             ->whereIn('o.state', OrdersSales::ACTIVOS)
@@ -106,36 +102,30 @@ class DomiciliariosApiController extends Controller
             ->limit(10)
             ->get();
 
-        $d->reviews = DB::table('domiciliary_reviews as r')
-            ->leftJoin('buyer as b', 'b.buyer_id', '=', 'r.buyer_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'b.user_id')
-            ->where('r.domiciliary_id', $id)
-            ->orderByDesc('r.reviews_id')
+        $d->reviews = DB::table('courier_reviews as r')
+            ->leftJoin('buyers as b', 'b.id', '=', 'r.buyer_id')
+            ->leftJoin('users as u', 'u.id', '=', 'b.user_id')
+            ->where('r.courier_id', (int) $id)
+            ->orderByDesc('r.id')
             ->limit(10)
             ->get([
-                'r.reviews_id', 'r.qualification', 'r.comment', 'r.created_at',
+                'r.id as reviews_id', 'r.qualification', 'r.comment', 'r.created_at',
                 'u.name as author_name',
             ]);
 
-        $d->businesses = DB::table('business_domiciliary as bd')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'bd.busines_id')
-            ->where('bd.domiciliary_id', $id)
-            ->get(['b.busines_id', 'b.name', 'b.logo', 'b.address']);
+        $d->businesses = DB::table('business_couriers as bd')
+            ->leftJoin('businesses as b', 'b.id', '=', 'bd.business_id')
+            ->where('bd.courier_id', (int) $id)
+            ->where('bd.status', 1)
+            ->get(['b.id as busines_id', 'b.name', 'b.logo', 'b.address']);
 
-        // Promedio de minutos en ruta. Solo cuentan los pedidos con las dos
-        // marcas: estimar los que faltan inventaría un dato.
-        $d->avg_minutes = DB::table('orderssales')
-            ->where('domiciliary_id', $id)
-            ->where('state', OrdersSales::ENTREGADO)
-            ->whereNotNull('dispatched_at')
-            ->whereNotNull('delivery_date')
-            /*
-             * Por el ayudante y no con `TIMESTAMPDIFF` crudo: esa funcion es
-             * de MySQL y la suite corre sobre SQLite, asi que esta pantalla
-             * funcionaba en produccion y reventaba en la unica parte donde se
-             * podia comprobar. Nadie lo noto porque no tenia prueba.
-             */
-            ->avg(DB::raw(SqlPortable::minutosEntre('dispatched_at', 'delivery_date')));
+        // Solo los pedidos con las dos marcas: estimar las que faltan inventaría un dato.
+        $d->avg_minutes = PedidosComoAntes::tabla()
+            ->where('o.domiciliary_id', (int) $id)
+            ->where('o.state', OrdersSales::ENTREGADO)
+            ->whereNotNull('o.dispatched_at')
+            ->whereNotNull('o.delivery_date')
+            ->avg(DB::raw(SqlPortable::minutosEntre('o.dispatched_at', 'o.delivery_date')));
 
         $d->contract = $this->contratoDe($d);
 
@@ -180,10 +170,10 @@ class DomiciliariosApiController extends Controller
     {
         $datos = $request->validated();
 
-        $d = DB::table('domiciliary as d')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
-            ->where('d.domiciliary_id', $id)
-            ->first(['d.domiciliary_id', 'd.user_id', 'd.document', 'u.name']);
+        $d = DB::table('couriers as d')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
+            ->where('d.id', (int) $id)
+            ->first(['d.id as domiciliary_id', 'd.user_id', 'd.document', 'u.name']);
 
         abort_if(! $d, 404, 'El domiciliario no existe.');
 
@@ -225,8 +215,7 @@ class DomiciliariosApiController extends Controller
         }
 
         if ($documentoNuevo) {
-            DB::table('domiciliary')->where('domiciliary_id', $id)
-                ->update(['document' => $documentoNuevo]);
+            DB::table('couriers')->where('id', (int) $id)->update(['document' => $documentoNuevo]);
         }
 
         return response()->json([
@@ -237,7 +226,7 @@ class DomiciliariosApiController extends Controller
 
     public function updateDomiciliary(Request $request, $id)
     {
-        $domiciliario = DB::table('domiciliary')->where('domiciliary_id', $id)->first();
+        $domiciliario = DB::table('couriers')->where('id', (int) $id)->first();
         abort_if(! $domiciliario, 404, 'El domiciliario no existe.');
 
         $datos = $request->validate([
@@ -253,15 +242,10 @@ class DomiciliariosApiController extends Controller
             $bloquear = (bool) $datos['blocked'];
             unset($datos['blocked']);
 
-            $huerfanos = DB::table('orderssales')
-                ->where('domiciliary_id', $id)
-                ->whereIn('state', OrdersSales::ACTIVOS)
-                ->count();
+            $huerfanos = $this->enCurso((int) $id);
 
             DB::transaction(function () use ($bloquear, $domiciliario, $id) {
-                DB::table('user')
-                    ->where('user_id', $domiciliario->user_id)
-                    ->update(['state' => $bloquear ? 0 : 1]);
+                DB::table('users')->where('id', $domiciliario->user_id)->update(['status' => $bloquear ? 0 : 1]);
 
                 if ($bloquear) {
                     // Sin revocar los tokens, quien ya tenía la sesión abierta
@@ -274,7 +258,7 @@ class DomiciliariosApiController extends Controller
 
                     // Y se saca de la rueda de asignación, para que ningún
                     // tendero le despache mientras está bloqueado.
-                    DB::table('domiciliary')->where('domiciliary_id', $id)->update(['available' => 0]);
+                    DB::table('couriers')->where('id', $id)->update(['is_available' => false]);
                 }
             });
 
@@ -298,10 +282,7 @@ class DomiciliariosApiController extends Controller
         // huérfanas: el domiciliario ya no aparece para asignar, pero sigue
         // teniendo pedidos encima.
         if (array_key_exists('available', $datos) && ! $datos['available']) {
-            $activos = DB::table('orderssales')
-                ->where('domiciliary_id', $id)
-                ->whereIn('state', OrdersSales::ACTIVOS)
-                ->count();
+            $activos = $this->enCurso((int) $id);
 
             if ($activos > 0) {
                 return response()->json([
@@ -310,14 +291,26 @@ class DomiciliariosApiController extends Controller
             }
         }
 
-        if ($datos) {
-            DB::table('domiciliary')->where('domiciliary_id', $id)->update($datos);
+        // La ficha V3 se llama distinto: `available` es `is_available` y `state` es `status`.
+        $columnas = array_filter([
+            'is_available' => array_key_exists('available', $datos) ? (bool) $datos['available'] : null,
+            'document' => $datos['document'] ?? null,
+            'status' => array_key_exists('state', $datos) ? (int) $datos['state'] : null,
+        ], fn ($v) => $v !== null);
+
+        if (array_key_exists('document', $datos)) {
+            $columnas['document'] = $datos['document'];
+        }
+
+        if ($columnas) {
+            DB::table('couriers')->where('id', (int) $id)->update($columnas);
         }
 
         return $this->showDomiciliary($id);
     }
 
-    /* ==================================================================
-       PAGOS
-       ================================================================== */
+    private function enCurso(int $id): int
+    {
+        return PedidosComoAntes::tabla()->where('o.domiciliary_id', $id)->whereIn('o.state', OrdersSales::ACTIVOS)->count();
+    }
 }

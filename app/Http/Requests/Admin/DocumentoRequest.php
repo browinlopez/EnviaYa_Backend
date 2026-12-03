@@ -57,7 +57,7 @@ class DocumentoRequest extends FormRequest
         $regla = $parcial ? 'sometimes' : 'required';
 
         return [
-            'domiciliary_id' => "{$regla}|integer|exists:domiciliary,domiciliary_id",
+            'domiciliary_id' => "{$regla}|integer|exists:couriers,id",
             'type' => "{$regla}|in:licencia,soat,tecnomecanica,arl,eps,examen_medico,cedula,otro",
             'number' => 'sometimes|nullable|string|max:60',
             'issued_at' => 'sometimes|nullable|date',
