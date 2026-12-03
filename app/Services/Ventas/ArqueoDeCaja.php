@@ -8,7 +8,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-// ADR-009 §3: el dueño cuenta la plata y cierra; si no lo hace, el turno se cierra solo al día siguiente.
+// ADR-009 §3: el dueño cuenta y cierra; si no lo hace, el turno se cierra solo al día siguiente.
 class ArqueoDeCaja
 {
     /** @return array<string, mixed> */

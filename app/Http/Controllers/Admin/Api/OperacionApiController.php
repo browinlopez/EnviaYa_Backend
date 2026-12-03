@@ -17,7 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-// ADR-009 §2: aprobar el corte y registrar cada giro son dos pasos; el panel ve lo pagado y lo pendiente.
+// ADR-009 §2: aprobar el corte y girarle son dos pasos; el panel ve lo pagado y lo pendiente.
 class OperacionApiController extends Controller
 {
     private const PAGADO_SQL = "(SELECT COALESCE(SUM(p.amount), 0) FROM payouts p WHERE p.settlement_id = settlements.id AND p.status = 'paid')";

@@ -10,7 +10,7 @@ use Tests\V3\Identidad\Personas;
 use Tests\V3\Logistica\Flota;
 use Tests\V3\Ventas\Pedidos;
 
-// Lee cada pantalla del panel y del inversionista con datos reales: ninguna puede caerse con un 500.
+// Lee cada pantalla del panel, el inversionista y las apps con datos reales: ninguna da 500.
 function barrer(User $quien, array $uris): array
 {
     Sanctum::actingAs($quien);
