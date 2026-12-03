@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Exports\Comercials;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Product\Category;
+use App\Queries\PedidosComoAntes;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -27,14 +27,14 @@ class TopCategoriesSheet extends SinFormulas implements FromCollection, WithHead
 
     public function collection()
     {
-        return Category::select('category.name', DB::raw('COUNT(orderssales_detail.orderDet_id) as total_items'))
-            ->join('products', 'products.category_id', '=', 'category.category_id')
-            ->join('orderssales_detail', 'orderssales_detail.product_id', '=', 'products.products_id')
-            ->join('orderssales', 'orderssales.orderSales_id', '=', 'orderssales_detail.orderSales_id')
-            ->whereBetween('orderssales.sale_date', [$this->start, $this->end])
-            ->groupBy('category.name')
+        return PedidosComoAntes::tabla('o')
+            ->join('sale_items as d', 'd.sale_id', '=', 'o.orderSales_id')
+            ->join('products as p', 'p.id', '=', 'd.product_id')
+            ->join('categories as c', 'c.id', '=', 'p.category_id')
+            ->whereBetween('o.sale_date', [$this->start, $this->end])
+            ->groupBy('c.name')
             ->orderByDesc('total_items')
-            ->get();
+            ->get(['c.name', DB::raw('COUNT(d.id) as total_items')]);
     }
 
     public function headings(): array

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Exports\operational;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
@@ -16,14 +16,17 @@ class CoberturaSheet extends SinFormulas implements FromCollection, WithHeadings
 
     public function collection()
     {
-        return OrdersSales::with('address.municipality')
-            ->whereBetween('sale_date', [$this->start, $this->end])
-            ->get()
+        return PedidosComoAntes::tabla('o')
+            ->leftJoin('user_addresses as ua', 'ua.id', '=', 'o.address_id')
+            ->leftJoin('municipalities as m', 'm.id', '=', 'ua.municipality_id')
+            ->whereBetween('o.sale_date', [$this->start, $this->end])
+            ->orderBy('o.orderSales_id')
+            ->get(['o.orderSales_id', 'ua.latitude', 'ua.longitude', 'm.name'])
             ->map(fn ($o) => [
                 'Pedido' => $o->orderSales_id,
-                'Latitud' => $o->address?->latitude,
-                'Longitud' => $o->address?->longitude,
-                'Municipio' => $o->address?->municipality?->name,
+                'Latitud' => $o->latitude,
+                'Longitud' => $o->longitude,
+                'Municipio' => $o->name,
             ]);
     }
 

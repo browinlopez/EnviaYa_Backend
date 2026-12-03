@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Exports\Comercials;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Business;
-use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
@@ -26,37 +26,25 @@ class ResumenSheet extends SinFormulas implements FromArray, WithStyles, WithTit
 
     public function array(): array
     {
-        // Ticket promedio
-        $avgTicket = OrdersSales::whereBetween('sale_date', [$this->start, $this->end])->avg('total');
+        $delPeriodo = fn () => PedidosComoAntes::tabla('o')->whereBetween('o.sale_date', [$this->start, $this->end]);
 
-        // Usuarios
-        $buyersIds = OrdersSales::whereBetween('sale_date', [$this->start, $this->end])
-            ->pluck('buyer_id')->unique();
-
+        $avgTicket = $delPeriodo()->avg('o.total');
+        $buyersIds = $delPeriodo()->distinct()->pluck('o.buyer_id');
         $totalActiveUsers = $buyersIds->count();
 
-        $newUsers = OrdersSales::select('buyer_id')
-            ->whereIn('buyer_id', $buyersIds)
-            ->groupBy('buyer_id')
-            ->havingRaw('MIN(sale_date) BETWEEN ? AND ?', [$this->start, $this->end])
-            ->count();
+        $newUsers = DB::query()->fromSub(PedidosComoAntes::tabla('o')
+            ->whereIn('o.buyer_id', $buyersIds->all() ?: [0])
+            ->groupBy('o.buyer_id')
+            ->havingRaw('MIN(o.sale_date) BETWEEN ? AND ?', [$this->start, $this->end])
+            ->select('o.buyer_id'), 'n')->count();
 
         $recurrentUsers = $totalActiveUsers - $newUsers;
 
-        // Tiendas activas/inactivas
-        $businessWithOrders = OrdersSales::whereBetween('sale_date', [$this->start, $this->end])
-            ->distinct('busines_id')
-            ->count('busines_id');
+        $businessWithOrders = $delPeriodo()->distinct()->count('o.busines_id');
+        $inactiveBusinesses = DB::table('businesses')->count() - $businessWithOrders;
 
-        $totalBusinesses = Business::count();
-        $inactiveBusinesses = $totalBusinesses - $businessWithOrders;
-
-        // Tasa repetición
-        $repeatCustomers = OrdersSales::whereBetween('sale_date', [$this->start, $this->end])
-            ->select('buyer_id')
-            ->groupBy('buyer_id')
-            ->havingRaw('COUNT(*) > 1')
-            ->count();
+        $repeatCustomers = DB::query()->fromSub($delPeriodo()->groupBy('o.buyer_id')->havingRaw('COUNT(*) > 1')
+            ->select('o.buyer_id'), 'r')->count();
 
         $repeatRate = $totalActiveUsers > 0 ? round(($repeatCustomers / $totalActiveUsers) * 100, 2) : 0;
 
