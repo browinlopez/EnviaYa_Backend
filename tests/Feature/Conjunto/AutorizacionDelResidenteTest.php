@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
 
 // Antes nada comprobaba que quien «autorizó» hubiera dicho que sí.
-function residenteEn(int $complexId, string $torre = '3', string $apto = '502'): User
+function residenteEn(int $complexId, string $torre = '3', string $apto = '502', string $residencia = 'confirmada'): User
 {
     Rol::firstOrCreate(['rol_id' => 1], ['name' => 'comprador', 'guard_name' => 'web']);
     $u = User::factory()->create(['rol' => 1, 'name' => 'María Gómez']);
@@ -22,6 +22,7 @@ function residenteEn(int $complexId, string $torre = '3', string $apto = '502'):
     DB::table('user_address')->insert([
         'user_id' => $u->user_id, 'address' => 'Calle 84',
         'complex_id' => $complexId, 'tower' => $torre, 'apartment' => $apto, 'state' => 1,
+        'residency_state' => $residencia,
     ]);
 
     return $u;

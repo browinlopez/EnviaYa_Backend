@@ -63,6 +63,8 @@ class Avisos
         'visita_por_autorizar' => '¿Dejas entrar a alguien?',
         'visita_respondida' => 'Ya contestaron en tu apartamento',
         'domiciliario_en_porteria' => 'Tu pedido ya entró al conjunto',
+        'residencia_confirmada' => 'Ya puedes autorizar visitas',
+        'residencia_rechazada' => 'No confirmaron tu residencia',
     ];
 
     /*

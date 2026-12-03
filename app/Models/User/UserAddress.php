@@ -25,6 +25,12 @@ class UserAddress extends Audit
 
     public $timestamps = false;
 
+    public const RESIDENCIA_PENDIENTE = 'pendiente';
+
+    public const RESIDENCIA_CONFIRMADA = 'confirmada';
+
+    public const RESIDENCIA_RECHAZADA = 'rechazada';
+
     protected $fillable = [
         'user_id',
         'address',
@@ -36,6 +42,9 @@ class UserAddress extends Audit
         'complex_id',
         'tower',
         'apartment',
+        'residency_state',
+        'residency_reviewed_by',
+        'residency_reviewed_at',
         'municipality_id',
         'alias_id',
         // El nombre que le da la persona: «Donde mi mamá».
@@ -44,6 +53,28 @@ class UserAddress extends Audit
         'longitude',
         'state',
     ];
+
+    protected static function booted(): void
+    {
+        // Cualquier camino que guarde la dirección (registro, app) deja la residencia por confirmar.
+        static::creating(function (self $a) {
+            if ($a->complex_id && ! $a->residency_state) {
+                $a->residency_state = $a->yaConfirmada() ? self::RESIDENCIA_CONFIRMADA : self::RESIDENCIA_PENDIENTE;
+            }
+        });
+    }
+
+    // Volver a guardar el mismo apartamento no le pide otra vez al administrador.
+    private function yaConfirmada(): bool
+    {
+        return self::query()
+            ->where('user_id', $this->user_id)
+            ->where('complex_id', $this->complex_id)
+            ->where('residency_state', self::RESIDENCIA_CONFIRMADA)
+            ->whereRaw('LOWER(TRIM(tower)) = ?', [mb_strtolower(trim((string) $this->tower))])
+            ->whereRaw('LOWER(TRIM(apartment)) = ?', [mb_strtolower(trim((string) $this->apartment))])
+            ->exists();
+    }
 
     /** @return BelongsTo<ResidentialComplex, $this> */
     public function complex(): BelongsTo

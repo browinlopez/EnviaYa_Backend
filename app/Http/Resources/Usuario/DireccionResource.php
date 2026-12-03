@@ -58,6 +58,8 @@ class DireccionResource extends JsonResource
             'complex_name' => $a->complex_id ? $a->complex?->name : null,
             'tower' => $a->tower,
             'apartment' => $a->apartment,
+            // pendiente | confirmada | rechazada: solo la confirmada autoriza visitas.
+            'residency_state' => $a->complex_id ? $a->residency_state : null,
             'alias_id' => $a->alias?->alias_id,
             'alias_name' => $a->alias?->name,
             'municipality_id' => $a->municipality?->id,
