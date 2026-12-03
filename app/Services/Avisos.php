@@ -66,6 +66,7 @@ class Avisos
         'domiciliario_en_porteria' => 'Tu pedido ya entró al conjunto',
         'residencia_confirmada' => 'Ya puedes autorizar visitas',
         'residencia_rechazada' => 'No confirmaron tu residencia',
+        'residente_por_confirmar' => 'Un vecino espera confirmación',
     ];
 
     /*
