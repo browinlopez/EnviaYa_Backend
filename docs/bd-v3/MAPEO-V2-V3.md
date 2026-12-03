@@ -48,7 +48,17 @@ sus pruebas.
 | Logística | `domiciliary_reviews`, `user_reviews` | `courier_reviews`, `user_reviews` | VERIFIED |
 | Logística | `cash_movements`, `cash_deposits` | iguales + `v_courier_cash_balances` | VERIFIED |
 | Logística | `safety_incidents` (SOS) | `safety_incidents` | VERIFIED |
-| Finanzas | `gastos_del_negocio`, `gastos_*` | `business_expenses`, `monthly_expenses` | ASSUMPTION |
+| Finanzas | `gastos_del_negocio`, `gastos_del_mes` | `business_expenses`, `monthly_expenses` | VERIFIED |
+| Finanzas | `settlements` (pago dentro del corte: `paid_at`, `payment_reference`) | `settlements` + `payouts` + `v_settlement_payouts` | VERIFIED |
+| Finanzas | `settlement_items` | `settlement_items` (`sale_id`, `settlement_type`) | VERIFIED |
+| Finanzas | `ventas_mostrador.settlement_id` (QR), `cash_deposits.settlement_id` | renglón `pos` del corte; `cash_deposits.settlement_id` | VERIFIED |
+| Finanzas | — (sin arqueo) | `cash_register_closures` + `v_cash_session_balances` | VERIFIED |
+| Finanzas | — | `ledger_*`, `reconciliations` (sin uso hasta el plan de cuentas) | VERIFIED |
+| Facturación | `invoices` | `invoices` (+ `resolutions`, `certificates` sin uso) | VERIFIED |
+| Mercadeo | `promotions`, `promotion_products`, `coupons`, `advertisers`, `ad_campaigns`, `banners`, `banner_events`, `featured_businesses`, `push_campaigns` | iguales (`status`, columnas en inglés) | VERIFIED |
+| Mercadeo | `orders_promotions`, `coupon_redemptions` | `sale_discounts` (+ `v_coupon_usage`) | VERIFIED |
+| Reportes | `orderssales`, `orderssales_detail`, `payments` en reportes, Excel e inversionista | `PedidosComoAntes`, `sale_items`, `v_sale_payment_totals`, `CobrosDeLosPedidos` | VERIFIED |
+| Identidad | `user` (baja de la cuenta) | `users` anonimizado (`status = 0`, `deleted_at`) | VERIFIED |
 | Conjuntos | `residential_complexes` | `residential_complexes` (+ forma declarada, MR-20261202_014) | VERIFIED |
 | Conjuntos | `buyer_complex` | `complex_unit_memberships` (+ `v_complex_active_residents`) | VERIFIED |
 | Conjuntos | `complex_staff`, `complex_shifts` | iguales (+ `complex_role_memberships` para el rol) | VERIFIED |
@@ -274,6 +284,68 @@ y `ChatReport` publican los nombres de MySQL (`NombresDeAntes` y accesores).
 | `landing_requests.state`, `type` (`comercio`, `domiciliario`, `vecino`, `conjunto`, `cobertura`, `eliminacion`, `pqrs`, `otro`) | `status`, `type` (`business`, `courier`, `neighbor`, `residential_complex`, `coverage`, `deletion`, `support_request`, `other`) | la API y `por_tipo` siguen en español |
 | `client_errors.pantalla`, `mensaje`, `traza` | `screen`, `message`, `stack_trace` | el panel sigue diciendo `pantalla`, `mensaje`, `traza` |
 | reseñas `reviews_id`, `state`, `domiciliary_id` | `id`, `status`, `courier_id` | el panel lee `reviews_id`/`state` con alias SQL |
+
+## Finanzas y caja, columna a columna (VERIFIED, módulo 3.8)
+
+Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Finanzas`. Los hechos de ADR-009 que salieron al
+implementarlo están **pendientes del OK del dueño**.
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `settlements.type` (`business`, `domiciliary`), `domiciliary_id` | `type` (`business`, `courier`), `courier_id` | la API sigue diciendo `domiciliary` |
+| `settlements.state` 0 borrador · 1 aprobada · 2 pagada · 3 anulada | `status` (`draft`, `approved`, `cancelled`) + giros | 2 = aprobada con giros que cubren el neto (`v_settlement_payouts.outstanding <= 0`) |
+| `settlements.paid_at`, `payment_reference` | `payouts.paid_at`, `provider_reference` (uno o varios giros) | `provider` `bank_transfer` (transferencia) o `nequi`; la API publica el último |
+| `settlements.orders_count`, `counter_qr` | calculados de `settlement_items` (pedidos / renglones `pos`) | |
+| `settlements.counter_cash` | `cash_deposits.settlement_id` (canal `store_counter`), restado dentro de `carried_in` | el guard exige neto = renglones + arrastre |
+| `settlement_items.order_id` | `sale_id` (+ `settlement_type`) | único por venta y tipo |
+| `ventas_mostrador.settlement_id` (QR) | renglón del corte con la venta `pos` (neto = total − `gateway_fee`) | |
+| borrar un corte en borrador | `status = cancelled` y sus renglones borrados | nada se borra del corte |
+| — | `cash_register_closures` (`expected_amount`, `counted_amount`, `notes`) | arqueo del dueño o cierre automático con nota fija |
+| `gastos_del_negocio.gasto_id`, `busines_id`, `nombre`, `monto`, `desde`, `hasta` | `business_expenses.id`, `business_id`, `name`, `amount`, `starts_at`, `ends_at` | alias de lectura |
+| `gastos_del_negocio.tipo` (`luz`, `agua`, `gas`, `arriendo`, `internet`, `empleados`, `transporte`, `otro`), `frecuencia` (`mensual`, `una_vez`) | `type` (`electricity`, `water`, `gas`, `rent`, `internet`, `payroll`, `transport`, `other`), `frequency` (`monthly`, `one_time`) | la API sigue en español; sin CHECK |
+| `gastos_del_mes.gasto_id`, `periodo`, `monto` | `monthly_expenses.expense_id`, `period` (`AAAA-MM`), `amount` | único por gasto y mes |
+| `invoices.invoice_id`, `orderSales_id`, `busines_id`, `payments_id` | `invoices.id`, `sale_id`, `business_id`, `payment_id` | alias (`Invoice`); un comprobante por venta |
+| `invoices.descuento`, `domicilio`, `domiciliary_fee`, `state` | `discount`, `delivery_fee`, `courier_fee`, `status` | anular = `status 0` + `void_*`, nunca borrar |
+| `invoices.snapshot` (JSON) | `snapshot` jsonb | dirección de `sale_addresses`, renglones de `sale_items`, NIT de `organizations` |
+| `ventas_mostrador*`, `rol`, `area_module` (modelos sueltos) | — / `roles` + `user_roles` / `area_modules` | los modelos sueltos se borraron |
+
+## Mercadeo, columna a columna (VERIFIED, módulo 3.8)
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `promotions.promotion_id`, `busines_id`, `code_promotions`, `max_usos`, `state` | `promotions.id`, `business_id`, `promotion_code`, `max_uses`, `status` | alias (`NombresDeAntes`) |
+| `promotions.tipo` (`ninguno`, `porcentaje`, `nxm`), `lleva`, `paga` | `type` (`none`, `percentage`, `buy_x_pay_y`), `buy_quantity`, `pay_quantity` | la API sigue en español |
+| `promotions.percentage_discount` (fracción, 0.20) | `percentage_discount` (0–100, 20.00) | el modelo convierte; migrar ×100 |
+| `promotions.usos`, `coupons.uses_count` (contadores) | calculados de `sale_discounts` de ventas no canceladas | igual que `guard_sale_discount` |
+| `promotion_products.products_id` | `promotion_products.product_id` | |
+| `orders_promotions` | `sale_discounts` (`type = promotion`, `funding_source = business`) | cancelar devuelve el uso solo |
+| `coupon_redemptions(user_id, order_id, discount, state)` | `sale_discounts` (`type = coupon`) + `sales.buyer_id` → `buyers.user_id` | canjes del panel: `order_id` = `sale_id`, `discount` = `amount` |
+| cupón con `advertiser_id` | `funding_source = advertiser` + `sale_discounts.advertiser_id` | antes `platform` |
+| `advertisers.state`, `ad_campaigns.state`, `banners.state`, `featured_businesses.state`, `push_campaigns.state` | `status` | -1 = retirado (cupones, banners, anunciantes) |
+| `banner_events.day` | `banner_events.event_date` | |
+| segmentos del push: `user.rol`, `user_address`, `buyer_complex`, `orderssales` | `RolesDelUsuario::sqlDelRol`, `user_addresses`, `complex_unit_memberships`, `PedidosComoAntes` | |
+| `business_user_affiliations` (destinatarios de la promoción) | `business_customers` + `users.status = 1` sin `deleted_at` | |
+
+## Panel, reportes e inversionista, columna a columna (VERIFIED, módulo 3.8)
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| panel `orderssales` (lista y detalle) | `PedidosComoAntes` + último pago + `sale_items` | `payment_state`, `pickup`, `weighing_state`, `paid` calculados en SQL |
+| `payments.subtotal`, `total`, `domicilio`, `domiciliary_fee` (panel) | `sales.subtotal`, `total`, `delivery_fee`, `courier_fee` | lo recaudado con `payments.amount` |
+| `payments.status` (panel) | `succeeded` → `approved`, `failed` → `rejected`, `cancelled`, resto `pending` | efectivo sin `provider` sale `cash` |
+| `payments.refund_status` (panel) | última fila de `payment_refunds` | claves nuevas `refund_id`, `refund_status` |
+| devolución hecha a mano | `payment_refunds.status = succeeded`, `confirmed_at`, `provider_refund_id = manual:<soporte>` | sale `devuelta` |
+| `domiciliary.available`, `state`; `user.state` | `couriers.is_available`, `status`; `users.status` | |
+| `business_domiciliary`, `domiciliary_reviews` (panel) | `business_couriers` activos, `courier_reviews` | |
+| `audits` | `audit.audits` | el runtime no la lee: el panel responde `unavailable`; la poda no corre (inmutable) |
+| borrar `user` (+ `buyer`) | `users` anonimizado, `status = 0`, `deleted_at`; perfiles y membresías apagados | ADR-009 hecho 16 |
+| `orderssales_detail.amount × unit_price` (reportes) | `sale_items.line_total`; unidades = `quantity` (1 si es pesado) | |
+| `category`, `category_business`, `business.type` (reportes) | `categories`, `business_categories`, `businesses.business_category_id` | alias `busines_id`, `type_name` |
+| Excel financiero `payments.payment_date`, `total` | último `paid_at` `succeeded`; `v_sale_payment_totals.net_paid` | `CobrosDeLosPedidos` |
+| «Pagos a negocios» | `payouts` `paid` de cortes `business` | |
+| inversionista `user.rol`, `buyer_complex`, `user_address`, `business_domiciliary` | `sqlDelRol`, `complex_unit_memberships`, `user_addresses`, `business_couriers` | |
+| `products_business.price` (lo más vendido) | `business_products.price × factor` (500 en la libra) | |
+| `orderssales_detail` (`sold` del panel de productos) | `sale_items` sin borradores | |
 
 ## Nuevo en la V3, sin equivalente hoy
 

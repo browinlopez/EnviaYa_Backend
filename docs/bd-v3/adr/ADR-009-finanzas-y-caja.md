@@ -42,6 +42,132 @@
 - La pantalla de liquidaciones del panel cambia: aprobar y registrar el giro son dos pasos.
 - Los reportes financieros, del inversionista y comerciales se leen de las vistas V3.
 
+### Hechos que salieron al implementarlo (PENDIENTES DEL OK DEL DUEÑO)
+
+> **Nada de esta sección está aprobado todavía.** Son cosas que el esquema obligó a resolver o que el ADR no
+> decía; se revisan en el PR del módulo 3.8. Cada una dice qué se hizo y, si la hay, la alternativa.
+
+**Cortes y giros (§2)**
+
+1. **El panel sigue viendo los estados 0–3 de antes**, calculados: `draft` → 0; `approved` con saldo → 1;
+   `approved` con giros que cubren el neto → 2 («pagada»); `cancelled` → 3. Un corte en rojo aprobado se
+   queda en 1 (no hay nada que girar). La respuesta agrega `paid`, `outstanding` y `payouts`.
+2. **Endpoint nuevo `POST /v1/admin/settlements/{id}/payouts`** (`amount`, `reference`, `channel`
+   `transferencia`|`nequi`; `Idempotency-Key`). El giro nace `paid` con `paid_at`. Una referencia repetida en
+   el mismo canal responde 422 (`uq_payouts_provider_reference`). Compatibilidad: `PUT` con `state = 2` y
+   `payment_reference` gira de una vez todo lo pendiente, así el panel de hoy sigue funcionando.
+3. **Un corte aprobado ya no se anula** (la V3 lo hace inmutable): responde 422 «corrige la diferencia en el
+   siguiente corte». Antes se podía anular. Alternativa: una migración que permita cancelar un aprobado sin
+   giros.
+4. **Borrar un borrador lo anula**: se borran sus renglones (lo exige `guard_settlement`), se sueltan sus
+   ventas y lo entregado en el mostrador, y el corte queda visible como anulado (3). Antes desaparecía.
+   Alternativa: esconder los anulados del listado.
+5. **Lo entregado en el mostrador viaja dentro de `carried_in`.** `guard_settlement` exige
+   neto = renglones + arrastre; la API lo vuelve a separar (`counter_cash` y `carried_in` como antes).
+   Alternativa: una columna `counter_cash` incluida en el guard (migración).
+6. **Lo cobrado con QR en el mostrador entra como renglón** (venta `pos`, neto = total − `gateway_fee`).
+   `orders_count`, `gross` y los demás totales siguen contando solo pedidos; `counter_qr` suma esos renglones.
+7. **Ventas que entran al corte:** `completed` con un pago `succeeded`, por la fecha de la venta
+   (`created_at`, el `sale_date` de antes). Una venta no puede estar en dos cortes del mismo tipo
+   (`uq_settlement_items_order_type`). El del domiciliario exige el evento `delivered` de una asignación
+   suya y sigue restando el efectivo recaudado en cada venta, como hoy (no mira las consignaciones; ya era así).
+8. **Las notas solo se editan en borrador** (aprobado = inmutable).
+
+**Fiado (§4) y caja (§3)**
+
+9. **La deuda de la tienda vuelve:** el corte `business` en rojo, no anulado (también en borrador, como hoy)
+   y que ningún corte vivo arrastró. Se quitó la guarda temporal de ADR-006 hecho 8.
+10. **Arqueo: `GET /v1/negocio/caja` y `POST /v1/negocio/caja/cerrar`** (`contado`, `notas`;
+    `Idempotency-Key`). Lo esperado es base + movimientos en efectivo del turno; solo las ventas en efectivo
+    mueven la caja. Con un QR esperando el pago no se puede cerrar (422). El cierre automático guarda una
+    nota fija y por eso `ultimo_cierre.contada` dice si alguien contó.
+
+**Permisos (§5)**
+
+11. **44 tablas conservan `DELETE`** (lista y motivo en
+    [MR-20261203_016](../migraciones/MR-20261203_016-borrar-solo-donde-la-app-borra.md)). Se quedan porque el
+    código borra en ellas: entre otras `courier_documents` (el panel SST borra un documento), las reseñas
+    (moderación), los gastos (hecho 25) y lo de mercadeo que nada cita (hecho 34). Alternativa: retirar en
+    vez de borrar también ahí y quitar el permiso.
+12. **La poda de la auditoría no hace nada en la V3**: `audit.audits` es inmutable y el rol no la lee. La
+    retención la debe decidir quien administre la base (partición por fecha). `torre:simular --limpiar`
+    (solo local) borra con el migrador.
+
+**Panel**
+
+13. **Devoluciones desde el panel (nuevo):** `POST /v1/admin/payments/refunds/{id}/reintentar` (tarjeta
+    `pending` sin id porque Bold no contestó, o `failed` de una venta viva: se crea otra con clave
+    `reintento:<id>`) y `POST /v1/admin/payments/refunds/{id}/hecha` (`reference`): la devolución manual (QR,
+    PSE o hecha en el panel de Bold) pasa a `succeeded` con `provider_refund_id = manual:<soporte>`. La lista
+    de pagos agrega `refund_id` y `refund_status`.
+14. **Reintentar la devolución `failed` de una venta cancelada no se puede** (409): `guard_payment_refund`
+    hace final el `failed` y no deja otra devolución sobre una venta cancelada. Alternativa: permitirlo en el
+    trigger si la última devolución del pago está `failed`, sin pasar de lo cobrado (migración).
+15. **La auditoría no se puede listar con el rol de la app** (solo `INSERT` y `SELECT (id)`): el panel
+    responde la forma de siempre vacía con `unavailable: true`. Alternativa: una vista de lectura con permiso.
+16. **Borrar la cuenta anonimiza** (requisito de Apple, misma respuesta): nombre «Cuenta eliminada», correo
+    `eliminada-<id>@vecipaya.invalid`, sin teléfono, clave ni 2FA, `status = 0`, `deleted_at`; retira sus
+    direcciones (cierra la residencia), desactiva perfiles, membresías y celador, y borra tokens y
+    dispositivos. Las ventas conservan su copia de la dirección (`sale_addresses`). Antes se borraba la fila.
+    Alternativa: borrar de verdad la cuenta que no tenga nada a su nombre.
+17. **La lista de pagos incluye el pago pendiente del efectivo y del fiado** (en MySQL nacía al cobrar).
+18. **Tableros:** «aprobadas sin pagar» son las `approved` con saldo y su monto es `outstanding`; «negocio sin
+    dueño» mira la membresía `owner` activa; el buscador compara el número del pedido como texto.
+19. **Alta de domiciliario desde el panel** por `VinculosDelRol` y `RolesDelUsuario::cambiar` (un comprador
+    pasa a domiciliario y pierde el rol de comprador, como el `rol = 3` de antes).
+20. **El panel de productos vuelve a contar lo vendido** (`sold`): suma de `sale_items` sin borradores; lo
+    pesado cuenta 1 por línea, como el `amount` de antes.
+
+**Facturación y gastos**
+
+21. **El comprobante se emite al entregar, sin guarda**, después del commit y dentro de un try; lo que falte lo
+    recuperan `facturas:emitir` y el botón del panel. La venta de mostrador no lleva (404, como antes).
+22. **Anular una factura nunca borra** (`status = 0`, `void_reason`, `voided_at`, `voided_by`).
+23. **El consecutivo sigue siendo «el último del año + 1»** con índice único; el choque (23505) se reintenta.
+    Alternativa: una secuencia por año (migración).
+24. **La foto del comprobante usa la copia de la venta** (`sale_addresses.address_line`,
+    `sale_items.product_name`, NIT y razón social de `organizations`).
+25. **Quitar un gasto:** el fijo de meses anteriores termina con `ends_at` (los meses viejos siguen contando);
+    el de este mes o de una vez se borra con sus `monthly_expenses`. Gastos en inglés sin CHECK, API en
+    español. Alternativa: no borrar nunca y quitar el permiso.
+26. **`catalogo:ordenar-categorias` retira en vez de borrar** ofertas (el kardex las cita);
+    `drogueria:traer-productos` crea las ofertas con su apertura de kardex.
+27. **Semillas:** `db:seed` en la V3 comprueba los catálogos y corre `v3:cuentas-de-prueba` (pide
+    `V3_CLAVE_DE_PRUEBA`); las semillas de MySQL se niegan a correr en PostgreSQL. Se borraron los modelos
+    sueltos `VentaDeMostrador`, `LineaDeVentaDeMostrador` y `Rol`.
+
+**Reportes e inversionista**
+
+28. **Reportes y Excel cuentan solo pedidos** (`app`/`chat`), no el mostrador, como antes.
+29. **Ingreso por línea = `line_total`** (antes `amount × unit_price`, que en lo pesado daba el precio de un
+    kilo); lo pesado cuenta 1 unidad.
+30. **Excel financiero: solo pagos `succeeded`**, fecha = último `paid_at`, ingreso = `net_paid` (resta
+    devoluciones). «Pagos a negocios» son los giros pagados por mes del giro (antes, vendido − domicilio).
+31. **Excel comercial y operacional:** importes de la venta; «Nuevo» es la primera compra dentro del periodo
+    (antes todos salían «Nuevo»); cancelaciones y activos ya no salen vacíos (comparaban textos inexistentes).
+32. **Inversionista:** comprador = rol calculado 1; residentes por membresía abierta o cerrada (ADR-008
+    hecho 12).
+
+**Mercadeo**
+
+33. **Los usos de cupones y promociones salen de `sale_discounts`** de ventas no canceladas (cancelar devuelve
+    el uso solo; un pedido de Bold rechazado queda en `draft` y sigue gastándolo). Un solo escritor
+    (`ArmadoDelPedido`); quien llega tarde con la cotización vieja recibe 422.
+34. **Retirar en vez de borrar:** el cupón, banner o anunciante que otra tabla cita queda `status = -1`, fuera
+    de listas y de la app; un banner con eventos se retira. Lo que nada cita se borra.
+35. **Envío gratis con tope de usos: 422 «no disponible»**: no deja fila en `sale_discounts`, así que sus usos
+    no se pueden contar. Sin tope funciona igual. Alternativa: migración para una fila del domicilio.
+36. **Porcentaje de la promoción de 0 a 100** (CHECK); la API sigue con la fracción. Tipo en inglés
+    (`none`, `percentage`, `buy_x_pay_y`). El cupón de un anunciante se apunta como `advertiser`.
+37. **Segmento por conjunto del push:** residencias abiertas o cerradas (ADR-008 hecho 12). Alternativa: solo
+    abiertas, más lógico para un push.
+38. **Cotizar con un cupón malo responde 422** (antes 500), igual que al pedir.
+
+**Contabilidad (§1)**
+
+39. VERIFIED: ningún código escribe `ledger_*` ni `reconciliations`, y ningún código lee una tabla parecida
+    de MySQL.
+
 ## Validation and rollback/recovery
 
 - Pruebas Pest sobre `vecipaya_v3_test`:
