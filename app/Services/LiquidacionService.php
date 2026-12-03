@@ -25,6 +25,11 @@ class LiquidacionService
         $tipoV3 = Settlement::TIPOS[$tipo] ?? throw new RuntimeException('Tipo de liquidación no válido.');
 
         return DB::transaction(function () use ($tipoV3, $destinatarioId, $desde, $hasta, $creadoPor) {
+            if ($tipoV3 === 'courier') {
+                // Dos cortes a la vez partirían del mismo saldo anterior y cobrarían el efectivo dos veces.
+                DB::table('couriers')->where('id', $destinatarioId)->lockForUpdate()->first();
+            }
+
             $ventas = $this->ventasSinLiquidar($tipoV3, $destinatarioId, $desde, $hasta)->get();
 
             if ($ventas->isEmpty()) {
@@ -63,20 +68,26 @@ class LiquidacionService
             }
 
             $arrastre = $tipoV3 === 'business' ? app(CreditoDeTienda::class)->corteEnRojoPendiente($destinatarioId) : null;
+            [$saldo, $cobrado] = [null, 0.0];
+            if ($tipoV3 === 'courier') {
+                [$saldo, $cobrado, $arrastre] = $this->efectivoDelDomiciliario($destinatarioId);
+            }
             $arrastrado = $arrastre !== null && $arrastre->id !== $liq->id ? (float) $arrastre->net_payable : 0.0;
 
             $mostrador = $tipoV3 === 'business' ? $this->tomarEntregasDelMostrador($destinatarioId, (int) $liq->id) : 0.0;
 
-            // El tope de la V3 exige neto = ventas + arrastre: lo del mostrador entra restando en el arrastre.
+            // El tope de la V3 exige neto = ventas + arrastre: mostrador y efectivo entran restando ahí.
             $liq->update([
                 'credit_sales' => round($t['credito'], 2),
-                'carried_in' => round($arrastrado - $mostrador, 2),
+                'carried_in' => round($arrastrado - $mostrador - $cobrado, 2),
                 'carried_from_id' => $arrastrado !== 0.0 ? $arrastre?->id : null,
                 'gross' => round($t['gross'], 2),
                 'delivery_fees' => round($t['delivery'], 2),
                 'discounts' => round($t['discounts'], 2),
                 'platform_fee' => round($t['retenido'], 2),
-                'net_payable' => round($t['net'] + $arrastrado - $mostrador, 2),
+                'cash_balance' => $saldo,
+                'cash_charged' => $tipoV3 === 'courier' ? $cobrado : null,
+                'net_payable' => round($t['net'] + $arrastrado - $mostrador - $cobrado, 2),
             ]);
 
             return Settlement::conCuentas()->findOrFail($liq->id);
@@ -158,7 +169,6 @@ class LiquidacionService
             ->when($destinatarioId !== null, fn ($e) => $e->where('a.courier_id', $destinatarioId))->selectRaw('1');
 
         return $q->whereIn('s.channel', OrdersSales::CANALES_DE_PEDIDO)->whereExists($entregado)
-            ->addSelect(DB::raw("(SELECT COALESCE(SUM(m.amount), 0) FROM cash_movements m WHERE m.sale_id = s.id AND m.type = 'collection') as cash_due"))
             ->addSelect(DB::raw("(SELECT a.courier_id FROM delivery_assignments a JOIN delivery_events e ON e.delivery_assignment_id = a.id WHERE a.sale_id = s.id AND e.event_type = 'delivered' ORDER BY a.id DESC LIMIT 1) as courier_id"));
     }
 
@@ -179,7 +189,6 @@ class LiquidacionService
         return round((float) $entregas->sum('amount'), 2);
     }
 
-    // Al domiciliario se le resta el efectivo que recaudó: puede salir en rojo y así se arrastra.
     /** @return array{0: float, 1: float, 2: float, 3: float, 4: float, 5: float} */
     private function repartir(string $tipoV3, object $v): array
     {
@@ -198,6 +207,33 @@ class LiquidacionService
             return [$subtotal, 0.0, $descuento, round($subtotal - $descuento - $retencion - $credito, 2), $retencion, $credito];
         }
 
-        return [0.0, (float) $v->delivery_fee, 0.0, round((float) $v->courier_fee - (float) $v->cash_due, 2), 0.0, 0.0];
+        // Al domiciliario el renglón le paga solo la comisión; el efectivo se cobra en el corte.
+        return [0.0, (float) $v->delivery_fee, 0.0, round((float) $v->courier_fee, 2), 0.0, 0.0];
+    }
+
+    /** @return array{0: float, 1: float, 2: ?Settlement} saldo, efectivo cobrado, rojo a arrastrar */
+    private function efectivoDelDomiciliario(int $courierId): array
+    {
+        // Los cortes migrados no tienen saldo: restaban todo lo recaudado y no sirven de punto de partida.
+        $vivos = Settlement::where('type', 'courier')
+            ->where('courier_id', $courierId)
+            ->where('status', '!=', 'cancelled')
+            ->whereNotNull('cash_balance');
+
+        $previo = (clone $vivos)->orderByDesc('id')->first();
+
+        $rojo = (clone $vivos)
+            ->where('net_payable', '<', 0)
+            ->whereNotExists(fn ($q) => $q->from('settlements as s2')
+                ->whereColumn('s2.carried_from_id', 'settlements.id')
+                ->where('s2.status', '!=', 'cancelled')
+                ->selectRaw('1'))
+            ->orderByDesc('id')
+            ->first();
+
+        $saldo = app(CustodiaDeEfectivo::class)->saldo($courierId);
+
+        // Solo lo que cambió desde el corte anterior: lo consignado o entregado en la tienda ya bajó.
+        return [$saldo, round($saldo - (float) ($previo->cash_balance ?? 0), 2), $rojo];
     }
 }

@@ -69,7 +69,10 @@
 7. **Ventas que entran al corte:** `completed` con un pago `succeeded`, por la fecha de la venta
    (`created_at`, el `sale_date` de antes). Una venta no puede estar en dos cortes del mismo tipo
    (`uq_settlement_items_order_type`). El del domiciliario exige el evento `delivered` de una asignación
-   suya y sigue restando el efectivo recaudado en cada venta, como hoy (no mira las consignaciones; ya era así).
+   suya. **Corregido el 2026-12-03** ([MR-20261203_018](../migraciones/MR-20261203_018-saldo-de-efectivo-en-el-corte.md)): restaba
+   todo el efectivo recaudado sin mirar lo consignado ni lo entregado en el mostrador, y se lo cobraba dos veces.
+   Ahora el renglón paga la comisión y el corte cobra el cambio del saldo del libro desde su corte anterior
+   (`cash_charged`, dentro de `carried_in`), y arrastra el rojo como el de la tienda.
 8. **Las notas solo se editan en borrador** (aprobado = inmutable).
 
 **Fiado (§4) y caja (§3)**

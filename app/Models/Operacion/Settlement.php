@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\DB;
  * @property float|string $net_payable
  * @property float|string $carried_in
  * @property int|null $carried_from_id
+ * @property float|string|null $cash_balance
+ * @property float|string|null $cash_charged
  * @property string|null $notes
  */
 class Settlement extends Model
@@ -47,7 +49,7 @@ class Settlement extends Model
     protected $fillable = [
         'type', 'business_id', 'courier_id', 'period_start', 'period_end', 'gross', 'delivery_fees', 'discounts',
         'platform_fee', 'credit_sales', 'carried_in', 'carried_from_id', 'net_payable', 'status', 'approved_at',
-        'notes', 'created_by',
+        'notes', 'created_by', 'cash_balance', 'cash_charged',
     ];
 
     protected $casts = [
@@ -63,6 +65,8 @@ class Settlement extends Model
         'carried_in' => 'decimal:2',
         'carried_from_id' => 'integer',
         'net_payable' => 'decimal:2',
+        'cash_balance' => 'decimal:2',
+        'cash_charged' => 'decimal:2',
         'approved_at' => 'datetime',
         'created_by' => 'integer',
     ];
@@ -172,10 +176,12 @@ class Settlement extends Model
             'updated_at' => $v3['updated_at'] ?? null,
             'credit_sales' => $v3['credit_sales'] ?? null,
             // En la V3 lo entregado en el mostrador viaja dentro del arrastre (el tope lo exige así).
-            'carried_in' => number_format((float) $this->carried_in + $mostrador, 2, '.', ''),
+            'carried_in' => number_format((float) $this->carried_in + $mostrador + (float) $this->cash_charged, 2, '.', ''),
             'carried_from_id' => $this->carried_from_id,
             'counter_cash' => number_format($mostrador, 2, '.', ''),
             'counter_qr' => number_format((float) ($this->attributes['por_qr'] ?? 0), 2, '.', ''),
+            'cash_balance' => $v3['cash_balance'] ?? null,
+            'cash_charged' => $v3['cash_charged'] ?? null,
             'paid' => number_format($this->pagado(), 2, '.', ''),
             'outstanding' => number_format($this->pendiente(), 2, '.', ''),
         ];
