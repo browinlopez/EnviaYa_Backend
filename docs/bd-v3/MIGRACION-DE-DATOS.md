@@ -23,7 +23,7 @@ aprobar están en [ADR-010](adr/ADR-010-migracion-de-datos.md); el mapeo tabla a
 3. Las variables `DB_ORIGEN_*` (ver `.env.example`) **solo en la sesión**, y:
 
    ```bash
-   DB_V3_DATABASE=vecipaya_v3_etl php artisan v3:migrar-datos            # migra (≈ 90 s con la copia actual)
+   DB_V3_DATABASE=vecipaya_v3_etl php artisan v3:migrar-datos            # migra (≈ 2 min con la copia actual)
    DB_V3_DATABASE=vecipaya_v3_etl php artisan v3:migrar-datos --validar --informe=/ruta/fuera/del/repo.txt
    ```
 
@@ -87,13 +87,16 @@ comando rechaza dentro del repositorio):
   quede abierto nada de `preparacion`;
 - los hallazgos del origen (`migracion.findings`) y qué se hizo con cada uno.
 
-Resultado con la copia del 2026-12-01 en `vecipaya_v3_etl`: **0 diferencias sin explicar**.
+Resultado en `vecipaya_v3_etl`: **0 diferencias sin explicar** con la copia del 2026-12-01 y con la del
+2026-12-03 (ensayo general: 130–135 s la migración, 1 s la validación).
 
-## El corte real (propuesta)
+## El corte real
+
+El paso a paso con tiempos, responsables y requisitos está en [CHECKLIST-DEL-CORTE](CHECKLIST-DEL-CORTE.md).
 
 1. **Antes:** ADR-010 aprobado; ensayo general con una copia fresca, midiendo el tiempo; `APP_KEY` de producción
    en el entorno que corre la migración; respaldo de MySQL verificado (restaurado en otro lado).
-2. **Ventana** (≈ 30 min con el volumen de hoy; la migración tarda ~1,5 min): modo mantenimiento en la API,
+2. **Ventana** (≈ 45 min con el volumen de hoy; la migración tarda ~2,5 min): modo mantenimiento en la API,
    panel y tareas programadas apagadas, colas drenadas; `mysqldump --single-transaction` final.
 3. Base V3 nueva aprovisionada y migrada → `v3:migrar-datos` → `--validar` (debe dar 0 diferencias).
 4. Cambiar la API a `DB_CONNECTION=pgsql_v3`, `AUDIT_TABLE=audit.audits`; humo con una tienda y un comprador
