@@ -6,8 +6,11 @@ namespace App\Services;
 
 use App\Models\Area;
 use App\Models\Operacion\DomiciliaryDocument;
+use App\Models\Operacion\SafetyIncident;
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use App\Support\FiltroDeFechas;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -38,7 +41,7 @@ class ResumenDeArea
     {
         $salida = [];
 
-        foreach (Area::where('state', 1)->orderBy('id')->get() as $area) {
+        foreach (Area::where('status', 1)->orderBy('id')->get() as $area) {
             $asuntos = $this->asuntosDe($area);
 
             if ($asuntos !== []) {
@@ -170,8 +173,8 @@ class ResumenDeArea
                 // Como rango: ver `FiltroDeFechas`. `antesDe` no incluye
                 // hoy, que es lo que decia `whereDate(..., '<', ...)`.
                 'contar' => fn () => FiltroDeFechas::antesDe(
-                    DB::table('domiciliary_documents')->where('state', 1),
-                    'expires_at', $hoy
+                    DB::table('courier_documents')->where('status', 1),
+                    'expiration_date', $hoy
                 )->count(),
                 'detalle' => fn ($n) => $n === 1
                     ? 'Un domiciliario está rodando con un documento vencido.'
@@ -185,13 +188,13 @@ class ResumenDeArea
                 'urgente' => false,
                 'ruta' => '/sst/documentos',
                 'contar' => function () use ($hoy) {
-                    $q = DB::table('domiciliary_documents')->where('state', 1);
+                    $q = DB::table('courier_documents')->where('status', 1);
 
                     // `hasta` incluye el dia entero del limite, igual que
                     // hacia el `whereDate(..., '<=', ...)`.
-                    FiltroDeFechas::desde($q, 'expires_at', $hoy);
+                    FiltroDeFechas::desde($q, 'expiration_date', $hoy);
                     FiltroDeFechas::hasta(
-                        $q, 'expires_at',
+                        $q, 'expiration_date',
                         $hoy->copy()->addDays(DomiciliaryDocument::AVISO_DIAS)
                     );
 
@@ -208,8 +211,8 @@ class ResumenDeArea
                 'urgente' => true,
                 'ruta' => '/sst/incidentes',
                 'contar' => fn () => DB::table('safety_incidents')
-                    ->whereIn('state', [0, 1])
-                    ->where('severity', 'grave')
+                    ->whereIn('status', [0, 1])
+                    ->where('severity', SafetyIncident::GRAVEDADES_V3['grave'])
                     ->count(),
                 'detalle' => fn ($n) => "{$n} incidente(s) de gravedad alta siguen abiertos.",
             ],
@@ -220,8 +223,8 @@ class ResumenDeArea
                 'titulo' => 'Domiciliarios sin acuerdo firmado',
                 'urgente' => true,
                 'ruta' => '/domiciliarios',
-                'contar' => fn () => DB::table('domiciliary')
-                    ->where('state', 1)
+                'contar' => fn () => DB::table('couriers')
+                    ->where('status', 1)
                     ->whereNull('contract_signed_at')
                     ->count(),
                 'detalle' => fn ($n) => "{$n} repartidor(es) activos sin acuerdo de vinculación firmado.",
@@ -274,14 +277,14 @@ class ResumenDeArea
                 'titulo' => 'Pedidos atascados',
                 'urgente' => true,
                 'ruta' => '/ordenes',
-                'contar' => fn () => DB::table('orderssales')
-                    ->whereIn('state', OrdersSales::ACTIVOS)
+                'contar' => fn () => PedidosComoAntes::tabla()
+                    ->whereIn('o.state', OrdersSales::ACTIVOS)
                     ->where(function ($q) {
                         // El mismo umbral que usa el panel, que ahora se ajusta
                         // desde Ajustes: si el correo y la pantalla contaran
                         // distinto, el resumen diario perdería el sentido.
-                        $q->where(fn ($s) => $s->where('state', 2)->whereNull('domiciliary_id'))
-                            ->orWhere('sale_date', '<', Carbon::now()->subHours(
+                        $q->where(fn ($s) => $s->where('o.state', 2)->whereNull('o.domiciliary_id'))
+                            ->orWhere('o.sale_date', '<', Carbon::now()->subHours(
                                 (int) Ajustes::valor('operacion.horas_estancado'),
                             ));
                     })
@@ -297,9 +300,10 @@ class ResumenDeArea
                 'titulo' => 'Cortes aprobados sin pagar',
                 'urgente' => true,
                 'ruta' => '/liquidaciones',
-                'contar' => fn () => DB::table('settlements')->where('state', 1)->count(),
+                // Aprobado y sin girar del todo: lo que falta sale de los giros (ADR-009 §2).
+                'contar' => fn () => $this->cortesPorPagar()->count(),
                 'detalle' => function ($n) {
-                    $monto = (float) DB::table('settlements')->where('state', 1)->sum('net_payable');
+                    $monto = (float) $this->cortesPorPagar()->sum('outstanding');
 
                     return "{$n} corte(s) aprobados y sin transferir, por $"
                         .number_format($monto, 0, ',', '.').'.';
@@ -313,8 +317,8 @@ class ResumenDeArea
                 'urgente' => false,
                 'ruta' => '/pagos',
                 'contar' => fn () => DB::table('payments')
-                    ->whereIn('status', ['rejected', 'failed'])
-                    ->where('payment_date', '>=', Carbon::now()->subDay())
+                    ->where('status', 'failed')
+                    ->where('created_at', '>=', Carbon::now()->subDay())
                     ->count(),
                 'detalle' => fn ($n) => "{$n} cobro(s) no entraron en las últimas 24 horas.",
             ],
@@ -330,10 +334,10 @@ class ResumenDeArea
                 // Dos formas de estar dado de alta y ser invisible: sin
                 // coordenadas no entra en el mapa de entregas, y sin tipo no
                 // aparece en ningún carrusel.
-                'contar' => fn () => DB::table('business')
-                    ->where('state', 1)
+                'contar' => fn () => DB::table('businesses')
+                    ->where('is_active', true)
                     ->where(function ($q) {
-                        $q->whereNull('type')
+                        $q->whereNull('business_category_id')
                             ->orWhereNull('latitude')
                             ->orWhereNull('longitude');
                     })
@@ -352,7 +356,7 @@ class ResumenDeArea
                 // Se guarda bien y no se muestra: el fallo más fácil de cometer
                 // y el más difícil de notar.
                 'contar' => fn () => DB::table('banners as b')
-                    ->where('b.state', 1)
+                    ->where('b.status', 1)
                     ->whereNotExists(fn ($q) => $q->from('media_files as m')
                         ->whereColumn('m.entity_id', 'b.id')
                         ->where('m.entity_type', 'banners'))
@@ -371,7 +375,7 @@ class ResumenDeArea
 
                     // Como rangos en las dos: ver `FiltroDeFechas`.
                     $entreHoyYElLimite = function (string $tabla) use ($hoy, $limite) {
-                        $q = DB::table($tabla)->where('state', 1);
+                        $q = DB::table($tabla)->where('status', 1);
 
                         FiltroDeFechas::desde($q, 'ends_at', $hoy);
                         FiltroDeFechas::hasta($q, 'ends_at', $limite);
@@ -385,5 +389,10 @@ class ResumenDeArea
                 'detalle' => fn ($n) => "{$n} vencen en los próximos tres días. Renovarlos antes evita el hueco.",
             ],
         ];
+    }
+
+    private function cortesPorPagar(): Builder
+    {
+        return DB::table('v_settlement_payouts')->where('status', 'approved')->where('outstanding', '>', 0);
     }
 }

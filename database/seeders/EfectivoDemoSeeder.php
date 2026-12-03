@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\Order\OrdersSales;
 use App\Services\Ajustes;
 use App\Services\CustodiaDeEfectivo;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -36,7 +35,7 @@ use Illuminate\Support\Facades\Hash;
  *
  * Al terminar imprime los DELETE exactos con lo que creó.
  */
-class EfectivoDemoSeeder extends Seeder
+class EfectivoDemoSeeder extends SemillaDeMysql
 {
     /** La tienda de prueba, la del tendero@gmail.com. */
     private const NEGOCIO = 1;

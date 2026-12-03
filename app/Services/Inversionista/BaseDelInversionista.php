@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Inversionista;
 
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
+use App\Services\CreditoDeTienda;
 use App\Services\GeneradorDeReportes;
+use App\Services\Identidad\RolesDelUsuario;
+use App\Support\SqlPortable;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -222,7 +226,7 @@ abstract class BaseDelInversionista
      */
     protected function tipos(): array
     {
-        return DB::table('category_business')->orderBy('id')->get(['id', 'name'])
+        return DB::table('business_categories')->orderBy('id')->get(['id', 'name'])
             ->map(fn ($t) => ['id' => (int) $t->id, ...$this->oficio((string) $t->name)])
             ->values()
             ->all();
@@ -239,7 +243,7 @@ abstract class BaseDelInversionista
         $ciudades = DB::table('municipalities as m')
             ->leftJoin('departments as d', 'd.id', '=', 'm.department_id')
             ->where(fn ($q) => $q
-                ->whereIn('m.id', DB::table('business')->whereNotNull('municipality_id')->select('municipality_id'))
+                ->whereIn('m.id', DB::table('businesses')->whereNotNull('municipality_id')->select('municipality_id'))
                 ->orWhereIn('m.id', DB::table('residential_complexes')->whereNotNull('municipality_id')->select('municipality_id')))
             ->orderBy('m.name')
             ->get(['m.id', 'm.name', 'd.name as departamento'])
@@ -294,32 +298,16 @@ abstract class BaseDelInversionista
         return ['mes' => $m['mes'], 'etiqueta' => $m['etiqueta'], 'anio' => $m['anio'], 'en_curso' => $m['en_curso']];
     }
 
-    /**
-     * `AAAA-MM` de una fecha, en el dialecto del motor.
-     *
-     * `DATE_FORMAT` es de MySQL y las pruebas corren sobre SQLite: sin esto
-     * la serie funciona en producción y revienta justo donde se comprueba.
-     */
+    /** `AAAA-MM` de una fecha, en el dialecto del motor. */
     protected function mesDe(string $col): string
     {
-        return $this->esMysql()
-            ? "DATE_FORMAT({$col}, '%Y-%m')"
-            : "strftime('%Y-%m', {$col})";
+        return SqlPortable::anioMes($col);
     }
 
-    /** Minutos entre dos columnas de fecha, en el dialecto del motor. */
+    // Redondeado: el punto flotante deja 30 minutos en 29,9999 y un pedido a tiempo saldría tarde.
     protected function minutosEntre(string $a, string $b): string
     {
-        return $this->esMysql()
-            ? "TIMESTAMPDIFF(MINUTE, {$a}, {$b})"
-            // Redondeado: el punto flotante de SQLite deja 30 minutos en
-            // 29,9999 y un pedido justo a tiempo saldría tarde.
-            : "ROUND((julianday({$b}) - julianday({$a})) * 1440)";
-    }
-
-    private function esMysql(): bool
-    {
-        return in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true);
+        return 'ROUND('.SqlPortable::minutosEntre($a, $b).')';
     }
 
     /* --------------------------- CONSULTAS BASE ------------------------- */
@@ -327,7 +315,7 @@ abstract class BaseDelInversionista
     /** Negocios activos con los filtros de ciudad y tipo. */
     protected function negocios(array $f): Builder
     {
-        return DB::table('business as b')
+        return $this->tablaNegocios('b')
             ->where('b.state', 1)
             ->when($f['municipality_id'], fn ($q, $m) => $q->where('b.municipality_id', $m))
             ->when($f['tipo'], fn ($q, $t) => $q->where('b.type', $t));
@@ -362,10 +350,10 @@ abstract class BaseDelInversionista
      */
     protected function pedidos(array $f, Carbon $desde, Carbon $hasta, bool $conNegocio = false): Builder
     {
-        $q = DB::table('orderssales as o')->whereBetween('o.sale_date', [$desde, $hasta]);
+        $q = $this->tablaPedidos('o')->whereBetween('o.sale_date', [$desde, $hasta]);
 
         if ($conNegocio || $f['municipality_id'] || $f['tipo']) {
-            $q->join('business as b', 'b.busines_id', '=', 'o.busines_id')
+            $q->joinSub($this->tablaNegocios(), 'b', 'b.busines_id', '=', 'o.busines_id')
                 ->when($f['municipality_id'], fn ($w, $m) => $w->where('b.municipality_id', $m))
                 ->when($f['tipo'], fn ($w, $t) => $w->where('b.type', $t));
         }
@@ -379,12 +367,12 @@ abstract class BaseDelInversionista
      */
     protected function compradores(array $f): Builder
     {
-        return DB::table('user as u')
+        return $this->tablaUsuarios('u')
             ->where('u.rol', self::ROL_COMPRADOR)
             ->when($f['municipality_id'], fn ($q, $m) => $q->whereExists(
-                fn ($s) => $s->from('user_address as ua')
+                fn ($s) => $s->from('user_addresses as ua')
                     ->whereColumn('ua.user_id', 'u.user_id')
-                    ->where('ua.state', 1)
+                    ->where('ua.status', 1)
                     ->where('ua.municipality_id', $m)
                     ->selectRaw('1')
             ));
@@ -396,6 +384,60 @@ abstract class BaseDelInversionista
         return $this->compradores($f)->where(
             fn ($w) => $w->whereNull('u.created_at')->orWhere('u.created_at', '<=', $corte)
         );
+    }
+
+    /* ------------------- LAS TABLAS DE ANTES SOBRE LA V3 ------------------ */
+
+    /** `business` de antes: los módulos siguen leyendo `busines_id`, `state` y `type`. */
+    protected function tablaNegocios(string $alias = 'b'): Builder
+    {
+        return DB::query()->fromSub(DB::table('businesses')->select([
+            'id as busines_id', 'name', DB::raw('CASE WHEN is_active THEN 1 ELSE 0 END as state'),
+            'business_category_id as type', 'municipality_id', 'latitude', 'longitude', 'created_at',
+        ]), $alias);
+    }
+
+    /** `orderssales` de antes con lo que la plata y la operación necesitan además del pedido. */
+    protected function tablaPedidos(string $alias = 'o'): Builder
+    {
+        // El estado del pago sale del último pago de la venta, como `OrdersSales::payment_state`.
+        $pago = '(SELECT CASE WHEN p.payment_method_id = '.CreditoDeTienda::METODO." THEN '".OrdersSales::A_CREDITO."'"
+            ." WHEN p.status = 'succeeded' THEN 'paid' WHEN p.status = 'failed' THEN '".OrdersSales::PAGO_RECHAZADO."'"
+            ." WHEN p.payment_intent_id IS NOT NULL THEN '".OrdersSales::ESPERANDO_PAGO."' ELSE 'pending_cash' END"
+            .' FROM payments p WHERE p.sale_id = sales.id ORDER BY p.id DESC LIMIT 1)';
+
+        return DB::query()->fromSub(PedidosComoAntes::consulta()->addSelect([
+            'sales.platform_fee', 'sales.delivery_subsidy',
+            DB::raw("CASE WHEN sales.fulfillment_type = 'pickup' THEN 1 ELSE 0 END as pickup"),
+            DB::raw('CASE WHEN '.OrdersSales::PROGRAMADO_SQL.' THEN 1 ELSE 0 END as is_scheduled'),
+            DB::raw("COALESCE({$pago}, 'pending_cash') as payment_state"),
+        ]), $alias);
+    }
+
+    /** `user` de antes: `user_id`, el rol calculado (ADR-002) y la fecha de alta. */
+    protected function tablaUsuarios(string $alias = 'u'): Builder
+    {
+        return DB::query()->fromSub(DB::table('users')->select([
+            'id as user_id', DB::raw(RolesDelUsuario::sqlDelRol('users.id').' as rol'), 'created_at',
+        ]), $alias);
+    }
+
+    /** `residential_complexes` de antes: `complex_id` y `state`. */
+    protected function tablaConjuntos(string $alias = 'c'): Builder
+    {
+        return DB::query()->fromSub(DB::table('residential_complexes')->select([
+            'id as complex_id', 'status as state', 'municipality_id', 'latitude', 'longitude',
+        ]), $alias);
+    }
+
+    /** `buyer_complex` de antes: residencia abierta o cerrada del comprador (ADR-008, hecho 12). */
+    protected function tablaResidencias(string $alias = 'bc'): Builder
+    {
+        return DB::query()->fromSub(DB::table('complex_unit_memberships as m')
+            ->join('complex_units as cu', 'cu.id', '=', 'm.complex_unit_id')
+            ->join('buyers as cb', 'cb.user_id', '=', 'm.user_id')
+            ->distinct()
+            ->select(['cb.id as buyer_id', 'cu.complex_id']), $alias);
     }
 
     protected function entero(mixed $v): ?int

@@ -10,7 +10,6 @@ use App\Http\Requests\Domiciliary\IngresosDelDomiciliarioRequest;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Services\AccesoAlConjunto;
-use App\Support\PendienteEnV3;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -144,11 +143,6 @@ class IngresosDelDomiciliarioController extends Controller
 
         if (! $domiciliario) {
             return response()->json(['message' => 'Esta cuenta no es de un domiciliario.'], 403);
-        }
-
-        // El código de la portería lee las tablas de conjuntos: llega con el módulo 3.7.
-        if (! PendienteEnV3::listo(PendienteEnV3::CONJUNTOS)) {
-            return response()->json(['message' => 'El código para la portería no está disponible por el momento.'], 422);
         }
 
         return response()->json(

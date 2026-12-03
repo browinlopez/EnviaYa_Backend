@@ -11,6 +11,7 @@ use App\Services\PreordenDelChat;
 use App\Services\TarifaPorDistancia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * CUÁNTO VA A COSTAR ESTE CARRITO, ANTES DE PEDIRLO
@@ -160,19 +161,24 @@ class CotizacionController extends Controller
             return response()->json($fuera, 422);
         }
 
-        $cifras = $this->economia->calcular(
-            $vigentes,
-            $precios,
-            $request->input('coupon_code'),
-            (int) $request->user()->user_id,
-            (int) $business->busines_id,
-            $esRecogida,
-            $business->latitude !== null ? (float) $business->latitude : null,
-            $business->longitude !== null ? (float) $business->longitude : null,
-            $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
-            $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
-            $surtido,
-        );
+        // Un cupón que no procede se dice como al pedir (422), no como un 500.
+        try {
+            $cifras = $this->economia->calcular(
+                $vigentes,
+                $precios,
+                $request->input('coupon_code'),
+                (int) $request->user()->user_id,
+                (int) $business->busines_id,
+                $esRecogida,
+                $business->latitude !== null ? (float) $business->latitude : null,
+                $business->longitude !== null ? (float) $business->longitude : null,
+                $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
+                $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
+                $surtido,
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'subtotal' => round($cifras['subtotal'], 2),

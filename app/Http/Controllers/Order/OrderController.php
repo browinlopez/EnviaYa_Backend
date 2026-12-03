@@ -34,7 +34,6 @@ use App\Services\RecordatorioDeProgramados;
 use App\Services\ReglasDeDespacho;
 use App\Services\TarifaPorDistancia;
 use App\Services\Ventas\CicloDeLaVenta;
-use App\Support\PendienteEnV3;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -554,12 +553,13 @@ class OrderController extends Controller
             Log::warning('No se pudo anunciar el cambio de estado del pedido', ['order_id' => $order->id, 'error' => $e->getMessage()]);
         }
 
-        // La ruta y el comprobante son de logística y facturación: se encienden al pasar sus módulos.
-        if ($order->state === OrdersSales::EN_CAMINO && ! $order->route_polyline && PendienteEnV3::listo(PendienteEnV3::LOGISTICA)) {
+        // La ruta es de logística: se enciende al pasar su módulo.
+        if ($order->state === OrdersSales::EN_CAMINO && ! $order->route_polyline) {
             TrazarLaRutaDelPedido::dispatch((int) $order->id);
         }
 
-        if ($order->state === OrdersSales::ENTREGADO && PendienteEnV3::listo(PendienteEnV3::FACTURACION)) {
+        // Un problema de papeleo no tumba la entrega: lo que falte lo recupera `facturas:emitir`.
+        if ($order->state === OrdersSales::ENTREGADO) {
             try {
                 app(FacturaService::class)->emitirPara((int) $order->id);
             } catch (\Throwable $e) {

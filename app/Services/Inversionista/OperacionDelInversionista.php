@@ -122,19 +122,19 @@ class OperacionDelInversionista extends BaseDelInversionista
     /** La flota de hoy: habilitados y, de ellos, los disponibles. */
     private function flota(array $f): array
     {
-        $q = DB::table('domiciliary as d')->where('d.state', 1);
+        $q = DB::table('couriers as d')->where('d.status', 1);
 
         if ($f['municipality_id'] || $f['tipo']) {
-            $q->whereExists(fn ($s) => $s->from('business_domiciliary as bd')
-                ->join('business as b', 'b.busines_id', '=', 'bd.busines_id')
-                ->whereColumn('bd.domiciliary_id', 'd.domiciliary_id')
-                ->where('bd.state', 1)
+            $q->whereExists(fn ($s) => $s->from('business_couriers as bd')
+                ->join('businesses as b', 'b.id', '=', 'bd.business_id')
+                ->whereColumn('bd.courier_id', 'd.id')
+                ->where('bd.status', 1)
                 ->when($f['municipality_id'], fn ($w, $m) => $w->where('b.municipality_id', $m))
-                ->when($f['tipo'], fn ($w, $t) => $w->where('b.type', $t))
+                ->when($f['tipo'], fn ($w, $t) => $w->where('b.business_category_id', $t))
                 ->selectRaw('1'));
         }
 
-        $fila = $q->selectRaw('COUNT(*) as habilitados, COALESCE(SUM(CASE WHEN d.available = 1 THEN 1 ELSE 0 END), 0) as disponibles')->first();
+        $fila = $q->selectRaw('COUNT(*) as habilitados, COALESCE(SUM(CASE WHEN d.is_available THEN 1 ELSE 0 END), 0) as disponibles')->first();
 
         return [
             'habilitados' => (int) ($fila->habilitados ?? 0),

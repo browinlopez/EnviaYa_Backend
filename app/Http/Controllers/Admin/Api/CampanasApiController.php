@@ -24,7 +24,7 @@ class CampanasApiController extends Controller
         }
 
         if ($request->filled('state')) {
-            $q->where('state', (int) $request->query('state'));
+            $q->where('status', (int) $request->query('state'));
         }
 
         $campanas = $q->get();

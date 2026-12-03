@@ -6,7 +6,9 @@ namespace App\Services;
 
 use App\Models\Area;
 use App\Models\Operacion\DomiciliaryDocument;
+use App\Models\Operacion\SafetyIncident;
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use App\Queries\PedidosDelPanel;
 use App\Support\FiltroDeFechas;
 use Carbon\Carbon;
@@ -60,7 +62,7 @@ class ResumenDelPanel
     /** Cuantas tiendas hay dadas de alta, contando las ocultas. */
     public function negociosEnTotal(): int
     {
-        return $this->unaVez('business', fn () => DB::table('business')->count());
+        return $this->unaVez('business', fn () => DB::table('businesses')->count());
     }
 
     /** Cuantas referencias hay en el catalogo general. */
@@ -84,7 +86,7 @@ class ResumenDelPanel
      */
     public function pedidosSinPagoAprobado(): int
     {
-        return $this->unaVez('sin_pago', fn () => DB::table('orderssales as o')
+        return $this->unaVez('sin_pago', fn () => PedidosComoAntes::tabla()
             ->whereIn('o.state', OrdersSales::ACTIVOS)
             ->whereNotExists(fn ($q) => (new PedidosDelPanel)->pagoAprobado($q))
             ->count());
@@ -114,21 +116,21 @@ class ResumenDelPanel
 
     public function topNegocios(Carbon $desde)
     {
-        return DB::table('business as b')
-            ->leftJoin('orderssales as o', function ($j) use ($desde) {
-                $j->on('o.busines_id', '=', 'b.busines_id')
+        return DB::table('businesses as b')
+            ->leftJoinSub(PedidosComoAntes::consulta(), 'o', function ($j) use ($desde) {
+                $j->on('o.busines_id', '=', 'b.id')
                     ->where('o.state', '=', OrdersSales::ENTREGADO)
                     ->where('o.sale_date', '>=', $desde);
             })
-            ->groupBy('b.busines_id', 'b.name', 'b.logo', 'b.qualification')
+            ->groupBy('b.id', 'b.name', 'b.logo', 'b.qualification')
             ->orderByDesc(DB::raw('COALESCE(SUM(o.total), 0)'))
             ->limit(8)
             ->get([
-                'b.busines_id',
+                'b.id as busines_id',
                 'b.name',
                 'b.logo',
                 'b.qualification',
-                DB::raw('COUNT(o.orderSales_id) as orders'),
+                DB::raw('COUNT(o."orderSales_id") as orders'),
                 DB::raw('COALESCE(SUM(o.total), 0) as revenue'),
             ]);
     }
@@ -228,27 +230,29 @@ class ResumenDelPanel
         $datos = [];
 
         if ($veLiquidaciones) {
-            $porEstado = DB::table('settlements')
-                ->selectRaw('state, COUNT(*) as n, COALESCE(SUM(net_payable), 0) as monto')
-                ->groupBy('state')
-                ->get()
-                ->keyBy('state');
+            // El corte se aprueba y se gira aparte (ADR-009 §2): lo pagado sale de `payouts`.
+            $c = DB::table('v_settlement_payouts')
+                ->selectRaw("COUNT(*) FILTER (WHERE status = 'draft') as borradores")
+                ->selectRaw("COUNT(*) FILTER (WHERE status = 'approved' AND outstanding > 0) as por_pagar")
+                ->selectRaw("COALESCE(SUM(outstanding) FILTER (WHERE status = 'approved' AND outstanding > 0), 0) as debe")
+                ->selectRaw("COALESCE(SUM(net_payable) FILTER (WHERE status = 'approved' AND net_payable > 0"
+                    .' AND outstanding <= 0), 0) as pagado')
+                ->first();
 
             $datos += [
-                // Un corte aprobado y sin pagar es plata que se le debe a
-                // alguien: es la cifra que Contabilidad viene a mirar.
-                'settlements_draft' => (int) ($porEstado[0]->n ?? 0),
-                'settlements_approved' => (int) ($porEstado[1]->n ?? 0),
-                'payable' => round((float) ($porEstado[1]->monto ?? 0), 2),
-                'paid_amount' => round((float) ($porEstado[2]->monto ?? 0), 2),
+                'settlements_draft' => (int) ($c->borradores ?? 0),
+                'settlements_approved' => (int) ($c->por_pagar ?? 0),
+                'payable' => round((float) ($c->debe ?? 0), 2),
+                'paid_amount' => round((float) ($c->pagado ?? 0), 2),
             ];
         }
 
         if ($vePagos) {
             $datos += [
+                // Un pago fallido no tiene `paid_at`: su fecha es la del intento.
                 'payments_rejected' => DB::table('payments')
-                    ->whereIn('status', ['rejected', 'failed'])
-                    ->where('payment_date', '>=', Carbon::now()->subDays(30))
+                    ->where('status', 'failed')
+                    ->where('created_at', '>=', Carbon::now()->subDays(30))
                     ->count(),
                 // La misma cifra que `pending_payment` del tablero, contada
                 // una sola vez. Ver `pedidosSinPagoAprobado()`.
@@ -266,40 +270,37 @@ class ResumenDelPanel
         $hoy = Carbon::today()->toDateString();
         $aviso = Carbon::today()->addDays(DomiciliaryDocument::AVISO_DIAS)->toDateString();
 
-        $activos = DB::table('domiciliary')->where('state', 1)->count();
+        $activos = DB::table('couriers')->where('status', 1)->count();
+        $obligatorios = DomiciliaryDocument::enV3(DomiciliaryDocument::OBLIGATORIOS);
 
-        // Cuántos obligatorios vigentes tiene cada repartidor. Le falta la
-        // documentación a quien no llega a los cinco.
-        $completos = DB::table('domiciliary_documents')
-            ->where('state', 1)
-            ->whereIn('type', DomiciliaryDocument::OBLIGATORIOS)
-            // Como rango: ver `FiltroDeFechas`.
-            ->tap(fn ($q) => FiltroDeFechas::desde($q, 'expires_at', $hoy))
-            ->groupBy('domiciliary_id')
-            ->havingRaw('COUNT(DISTINCT type) = ?', [count(DomiciliaryDocument::OBLIGATORIOS)])
-            ->pluck('domiciliary_id')
+        // Le faltan papeles a quien no tiene vigentes los cinco obligatorios.
+        $completos = DB::table('courier_documents')
+            ->where('status', 1)
+            ->whereIn('type', $obligatorios)
+            ->tap(fn ($q) => FiltroDeFechas::desde($q, 'expiration_date', $hoy))
+            ->groupBy('courier_id')
+            ->havingRaw('COUNT(DISTINCT type) = ?', [count($obligatorios)])
+            ->pluck('courier_id')
             ->count();
 
         return [
-            'expired' => DB::table('domiciliary_documents')
-                ->where('state', 1)
-                // `antesDe` no incluye hoy; `hasta` si incluye el dia del
-                // limite. Ver `FiltroDeFechas`.
-                ->tap(fn ($q) => FiltroDeFechas::antesDe($q, 'expires_at', $hoy))
+            'expired' => DB::table('courier_documents')
+                ->where('status', 1)
+                ->tap(fn ($q) => FiltroDeFechas::antesDe($q, 'expiration_date', $hoy))
                 ->count(),
-            'expiring' => DB::table('domiciliary_documents')
-                ->where('state', 1)
-                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'expires_at', $hoy))
-                ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'expires_at', $aviso))
+            'expiring' => DB::table('courier_documents')
+                ->where('status', 1)
+                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'expiration_date', $hoy))
+                ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'expiration_date', $aviso))
                 ->count(),
             'couriers_active' => $activos,
             'couriers_incomplete' => max(0, $activos - $completos),
-            'without_contract' => DB::table('domiciliary')
-                ->where('state', 1)->whereNull('contract_signed_at')->count(),
+            'without_contract' => DB::table('couriers')
+                ->where('status', 1)->whereNull('contract_signed_at')->count(),
             'incidents_open' => DB::table('safety_incidents')
-                ->whereIn('state', [0, 1])->count(),
+                ->whereIn('status', [0, 1])->count(),
             'incidents_serious' => DB::table('safety_incidents')
-                ->whereIn('state', [0, 1])->where('severity', 'grave')->count(),
+                ->whereIn('status', [0, 1])->where('severity', SafetyIncident::GRAVEDADES_V3['grave'])->count(),
             'days_off' => (int) DB::table('safety_incidents')
                 ->where('occurred_at', '>=', Carbon::now()->subDays(90))
                 ->sum('days_off'),
@@ -352,7 +353,7 @@ class ResumenDelPanel
         $desde = Carbon::today()->subDays(29)->toDateString();
 
         $eventos = DB::table('banner_events')
-            ->where('day', '>=', $desde)
+            ->where('event_date', '>=', $desde)
             ->selectRaw("SUM(CASE WHEN type = 'impression' THEN 1 ELSE 0 END) as impresiones")
             ->selectRaw("SUM(CASE WHEN type = 'click' THEN 1 ELSE 0 END) as clics")
             ->first();
@@ -364,20 +365,20 @@ class ResumenDelPanel
             // «Vivo hoy» es empezo hoy o antes Y termina hoy o despues. Como
             // rangos: ver `FiltroDeFechas`.
             'campaigns_live' => DB::table('ad_campaigns')
-                ->where('state', 1)
+                ->where('status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'starts_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
                 ->count(),
             'banners_live' => DB::table('banners as b')
                 ->join('ad_campaigns as c', 'c.id', '=', 'b.campaign_id')
-                ->where('b.state', 1)->where('c.state', 1)
+                ->where('b.status', 1)->where('c.status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'c.starts_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'c.ends_at', $hoy))
                 ->count(),
             // Una pieza sin imagen se guarda bien y no se muestra: el fallo
             // más fácil de cometer y el más difícil de notar.
             'banners_without_image' => DB::table('banners as b')
-                ->where('b.state', 1)
+                ->where('b.status', 1)
                 ->whereNotExists(fn ($q) => $q->from('media_files as m')
                     ->whereColumn('m.entity_id', 'b.id')
                     ->where('m.entity_type', 'banners'))
@@ -386,14 +387,14 @@ class ResumenDelPanel
             'clicks_30d' => $clics,
             'ctr_30d' => $impresiones > 0 ? round($clics / $impresiones * 100, 2) : null,
             'coupons_expiring' => DB::table('coupons')
-                ->where('state', 1)
+                ->where('status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::hasta(
                     $q, 'ends_at', Carbon::today()->addDays(7)
                 ))
                 ->count(),
             'featured_expiring' => DB::table('featured_businesses')
-                ->where('state', 1)
+                ->where('status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::hasta(
                     $q, 'ends_at', Carbon::today()->addDays(7)
@@ -412,33 +413,26 @@ class ResumenDelPanel
             $datos += [
                 // Ya contado para el tablero. Ver `negociosEnTotal()`.
                 'businesses_total' => $this->negociosEnTotal(),
-                'businesses_hidden' => DB::table('business')->where('state', '!=', 1)->count(),
+                'businesses_hidden' => DB::table('businesses')->where('is_active', false)->count(),
                 // Sin coordenadas no entra en el mapa de entregas; sin tipo no
                 // aparece en ningún carrusel de la app. Dos formas de estar
                 // dado de alta y ser invisible.
-                'without_location' => DB::table('business')
+                'without_location' => DB::table('businesses')
                     ->where(fn ($q) => $q->whereNull('latitude')->orWhereNull('longitude')
                         ->orWhere('latitude', 0)->orWhere('longitude', 0))
                     ->count(),
-                'without_type' => DB::table('business')->whereNull('type')->count(),
-                'owners_without_business' => DB::table('owner as o')
-                    ->whereNotExists(fn ($q) => $q->from('owner_busines as ob')
-                        ->whereColumn('ob.owner_id', 'o.owner_id'))
+                'without_type' => DB::table('businesses')->whereNull('business_category_id')->count(),
+                'owners_without_business' => DB::table('owners as o')
+                    ->whereNotExists(fn ($q) => $q->from('business_owners as ob')
+                        ->whereColumn('ob.owner_id', 'o.id'))
                     ->count(),
-                /*
-                 * Y la dirección contraria, que es la que rompe algo.
-                 *
-                 * Se contaba el propietario sin negocio —molesto— y no el
-                 * negocio sin propietario, que es el que NADIE puede
-                 * administrar: ni desde el panel de aliados ni desde la app,
-                 * porque las dos resuelven la tienda por `owner_busines`.
-                 * Crearlo desde Catálogo → Negocios no crea ese vínculo; se
-                 * ata desde Propietarios, y hasta que alguien lo haga la
-                 * tienda está dada de alta y muda.
-                 */
-                'businesses_without_owner' => DB::table('business as b')
-                    ->whereNotExists(fn ($q) => $q->from('owner_busines as ob')
-                        ->whereColumn('ob.busines_id', 'b.busines_id'))
+                // El negocio sin dueño nadie lo administra: la tienda sale de la membresía activa.
+                'businesses_without_owner' => DB::table('businesses as b')
+                    ->whereNotExists(fn ($q) => $q->from('business_memberships as m')
+                        ->join('roles as r', 'r.id', '=', 'm.role_id')
+                        ->where('r.scope', 'business')->where('r.name', 'owner')
+                        ->where('m.is_active', true)
+                        ->whereColumn('m.business_id', 'b.id'))
                     ->count(),
             ];
         }

@@ -31,7 +31,7 @@ use RuntimeException;
  * Es idempotente: reejecutarlo actualiza en vez de duplicar, y el azar va con
  * semilla fija, así que dos ejecuciones producen exactamente los mismos datos.
  */
-class DemoSeeder extends Seeder
+class DemoSeeder extends SemillaDeMysql
 {
     /*
      * `example.com`, no `.test`.

@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Services\Ajustes;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -23,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * Al terminar imprime el DELETE exacto con lo que creó. No se marcan con
  * `currency` porque la columna es de tres caracteres.
  */
-class PedidosEnCursoDemoSeeder extends Seeder
+class PedidosEnCursoDemoSeeder extends SemillaDeMysql
 {
     /**
      * Qué crear en cada negocio: [estado, minutos de antigüedad, en efectivo].

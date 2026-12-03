@@ -5,50 +5,78 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\DevolucionHechaRequest;
+use App\Http\Requests\Admin\ReintentarDevolucionRequest;
 use App\Models\Payment\Payment;
+use App\Models\Payment\PaymentRefund;
+use App\Queries\PedidosComoAntes;
+use App\Services\DevolucionDelPedido;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
+use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PagosApiController extends Controller
 {
-    /** Cobros que no entraron. Se cuentan aparte de los pendientes. */
-    private const PAGO_FALLIDO = ['rejected', 'failed', 'cancelled'];
-
-    /** Valor de `payments.provider` para el cobro contra entrega. */
+    /** Valor de `provider` que la API daba al cobro contra entrega. */
     private const EFECTIVO = 'cash';
+
+    private const METODO_EFECTIVO = 1;
+
+    // El vocabulario de MySQL: `payments.status` decía approved/rejected y el efectivo era `cash`.
+    private const ESTADO_SQL = "CASE p.status WHEN 'succeeded' THEN 'approved' WHEN 'failed' THEN 'rejected'"
+        ." WHEN 'cancelled' THEN 'cancelled' ELSE 'pending' END";
 
     /** Pagos, paginados en el servidor: crecen al mismo ritmo que los pedidos. */
     public function payments(Request $request)
     {
-        $q = DB::table('payments as p')
-            ->leftJoin('orderssales as o', 'o.orderSales_id', '=', 'p.orderSales_id')
-            ->leftJoin('buyer as by', 'by.buyer_id', '=', 'o.buyer_id')
-            ->leftJoin('user as bu', 'bu.user_id', '=', 'by.user_id')
-            // El negocio del pedido: un pago suelto no dice a qué tienda
-            // corresponde la venta, que es justo lo que hace falta para
-            // conciliar y para pagarle a cada uno.
-            ->leftJoin('business as b', 'b.busines_id', '=', 'o.busines_id')
-            ->leftJoin('payment_methods as pm', 'pm.methods_id', '=', 'p.methods_id')
+        $proveedor = '(COALESCE(p.provider, CASE WHEN p.payment_method_id = '.self::METODO_EFECTIVO." THEN '".self::EFECTIVO."' END))";
+        $pagos = DB::table('payments as p')
+            ->join('sales as s', 's.id', '=', 'p.sale_id')
+            // La pasarela abre la venta como borrador: no es un pedido hasta que Bold cobra (ADR-006 hecho 3).
+            ->where('s.status', '!=', 'draft')
+            ->leftJoin('payment_refunds as pr', fn ($j) => $j->on('pr.payment_id', '=', 'p.id')
+                ->whereRaw('pr.id = (SELECT MAX(r2.id) FROM payment_refunds r2 WHERE r2.payment_id = p.id)'))
+            ->select([
+                'p.id as payments_id', 'p.sale_id as orderSales_id', 'p.provider_payment_id', 'p.amount',
+                's.subtotal', 's.total', 's.delivery_fee as domicilio', 's.courier_fee as domiciliary_fee',
+                'p.created_at', 'p.payment_method_id', 's.business_id', 's.buyer_id',
+                'pr.id as refund_id', 'pr.status as refund_v3', 'pr.provider_refund_id',
+                // El buscador compara texto: el número del pedido se busca como texto.
+                DB::raw('p.sale_id::text as pedido_texto'),
+            ])
+            ->selectRaw("{$proveedor} as provider")
+            ->selectRaw("(CASE WHEN p.status = 'succeeded' THEN 1 ELSE 0 END) as payment_status")
+            ->selectRaw('('.self::ESTADO_SQL.') as status')
+            ->selectRaw('COALESCE(p.paid_at, p.created_at) as payment_date');
+
+        $q = DB::query()->fromSub($pagos, 'p')
+            ->leftJoin('buyers as by', 'by.id', '=', 'p.buyer_id')
+            ->leftJoin('users as bu', 'bu.id', '=', 'by.user_id')
+            // El negocio del pedido: para conciliar y pagarle a cada uno hace falta saber de qué tienda es.
+            ->leftJoin('businesses as b', 'b.id', '=', 'p.business_id')
+            ->leftJoin('payment_methods as pm', 'pm.id', '=', 'p.payment_method_id')
+            ->leftJoinSub(PedidosComoAntes::consulta(), 'o', 'o.orderSales_id', '=', 'p.orderSales_id')
             ->select([
                 'p.payments_id', 'p.orderSales_id', 'p.provider', 'p.provider_payment_id',
                 'p.amount', 'p.subtotal', 'p.total', 'p.domicilio', 'p.domiciliary_fee',
                 'p.payment_status', 'p.status', 'p.payment_date', 'p.created_at',
                 'bu.name as buyer_name', 'pm.name as method_name',
-                'b.busines_id', 'b.name as business_name', 'b.logo as business_logo',
-                // Estado del pedido al que pertenece el cobro: un pago
-                // aprobado sobre un pedido que todavía va en camino no es
-                // lo mismo que uno ya entregado.
+                'b.id as busines_id', 'b.name as business_name', 'b.logo as business_logo',
+                // Un pago aprobado de un pedido en camino no es lo mismo que uno entregado.
                 'o.state as order_state', 'o.delivery_date',
-            ]);
+                // La última devolución, para reintentarla o darla por hecha desde el panel.
+                'p.refund_id',
+            ])
+            ->selectRaw('(CASE WHEN p.refund_id IS NULL THEN NULL ELSE '.self::devolucionComoAntes().' END) as refund_status');
 
         $this->filtrarPagos($q, $request);
 
         return response()->json(ListadoPaginado::responder(
             $request,
             $q,
-            buscables: ['bu.name', 'b.name', 'p.provider_payment_id', 'p.orderSales_id'],
+            buscables: ['bu.name', 'b.name', 'p.provider_payment_id', 'p.pedido_texto'],
             ordenables: [
                 'payments_id' => 'p.payments_id',
                 'amount' => 'p.amount',
@@ -61,10 +89,21 @@ class PagosApiController extends Controller
         ));
     }
 
+    // `PaymentRefund::comoAntes` en SQL, sobre la fila derivada `p`.
+    private static function devolucionComoAntes(): string
+    {
+        $anulacion = PaymentRefund::PREFIJO_ANULACION;
+
+        return "CASE WHEN p.refund_v3 = 'succeeded' AND p.provider_refund_id LIKE '{$anulacion}%' THEN 'anulada'"
+            ." WHEN p.refund_v3 = 'succeeded' THEN 'devuelta' WHEN p.refund_v3 IN ('failed', 'cancelled') THEN 'rechazada'"
+            ." WHEN p.provider_refund_id IS NOT NULL AND p.provider_refund_id <> '' THEN 'solicitada'"
+            .' WHEN p.payment_method_id = '.Payment::METODO_TARJETA." THEN 'pendiente' ELSE 'manual' END";
+    }
+
     private function filtrarPagos($q, Request $request): void
     {
         if ($negocio = (int) $request->query('business_id')) {
-            $q->where('o.busines_id', $negocio);
+            $q->where('p.business_id', $negocio);
         }
 
         if ($dias = (int) $request->query('days')) {
@@ -83,33 +122,27 @@ class PagosApiController extends Controller
         };
 
         match ($request->query('status_group')) {
-            'aprobados' => $q->whereIn('p.status', Payment::COBRADOS),
-            'pendientes' => $q->where('p.status', 'like', 'pending%'),
-            'fallidos' => $q->whereIn('p.status', self::PAGO_FALLIDO),
+            'aprobados' => $q->where('p.status', 'approved'),
+            'pendientes' => $q->where('p.status', 'pending'),
+            'fallidos' => $q->whereIn('p.status', ['rejected', 'cancelled']),
             default => null,
         };
     }
 
-    /**
-     * Indicadores de la pantalla de pagos, sobre TODO lo filtrado.
-     *
-     * `COALESCE(total, amount)`: `total` es el campo nuevo y hay cobros viejos
-     * que solo tienen `amount`. Sumar únicamente `total` dejaba fuera la caja
-     * anterior a la migración sin avisar de nada.
-     */
+    // Indicadores sobre todo lo filtrado; `total` es el del pedido y `amount` lo cobrado.
     private function resumenDePagos($q): array
     {
-        $ok = "'".implode("','", Payment::COBRADOS)."'";
+        $ok = "'approved'";
         $efectivo = self::EFECTIVO;
 
         $r = ListadoPaginado::soloAgregados($q, "
-            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN COALESCE(p.total, p.amount) ELSE 0 END), 0) as recaudado,
+            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN p.amount ELSE 0 END), 0) as recaudado,
             SUM(CASE WHEN p.status IN ({$ok}) THEN 1 ELSE 0 END) as aprobados_n,
-            COALESCE(SUM(CASE WHEN p.status LIKE 'pending%' THEN COALESCE(p.total, p.amount) ELSE 0 END), 0) as pendiente,
-            SUM(CASE WHEN p.status LIKE 'pending%' THEN 1 ELSE 0 END) as pendiente_n,
-            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) AND p.provider = '{$efectivo}' THEN COALESCE(p.total, p.amount) ELSE 0 END), 0) as efectivo,
+            COALESCE(SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END), 0) as pendiente,
+            SUM(CASE WHEN p.status = 'pending' THEN 1 ELSE 0 END) as pendiente_n,
+            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) AND p.provider = '{$efectivo}' THEN p.amount ELSE 0 END), 0) as efectivo,
             SUM(CASE WHEN p.status IN ({$ok}) AND p.provider = '{$efectivo}' THEN 1 ELSE 0 END) as efectivo_n,
-            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) AND (p.provider <> '{$efectivo}' OR p.provider IS NULL) THEN COALESCE(p.total, p.amount) ELSE 0 END), 0) as pasarela,
+            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) AND (p.provider <> '{$efectivo}' OR p.provider IS NULL) THEN p.amount ELSE 0 END), 0) as pasarela,
             SUM(CASE WHEN p.status IN ({$ok}) AND (p.provider <> '{$efectivo}' OR p.provider IS NULL) THEN 1 ELSE 0 END) as pasarela_n,
             COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN p.domiciliary_fee ELSE 0 END), 0) as comisiones
         ");
@@ -127,7 +160,46 @@ class PagosApiController extends Controller
         ];
     }
 
-    /* ==================================================================
-       RESEÑAS
-       ================================================================== */
+    // Una devolución de tarjeta que Bold no tomó (`pendiente`) o rechazó, otra vez a la pasarela.
+    public function reintentarDevolucion(ReintentarDevolucionRequest $request, int $id, DevolucionDelPedido $devoluciones)
+    {
+        $devolucion = PaymentRefund::findOr($id, fn () => abort(404, 'La devolución no existe.'));
+
+        try {
+            $hecha = $devoluciones->reintentar($devolucion, $request->user()?->user_id);
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        return response()->json(['message' => 'Devolución enviada otra vez a Bold.', 'refund' => $this->devolucion($hecha)]);
+    }
+
+    public function marcarDevolucionHecha(DevolucionHechaRequest $request, int $id, DevolucionDelPedido $devoluciones)
+    {
+        $devolucion = PaymentRefund::findOr($id, fn () => abort(404, 'La devolución no existe.'));
+
+        try {
+            $hecha = $devoluciones->marcarHecha($devolucion, (string) $request->validated('reference'));
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        return response()->json(['message' => 'Devolución marcada como hecha.', 'refund' => $this->devolucion($hecha)]);
+    }
+
+    /** @return array<string, mixed> */
+    private function devolucion(PaymentRefund $d): array
+    {
+        $pago = $d->payment;
+
+        return [
+            'refund_id' => $d->id,
+            'payments_id' => $d->payment_id,
+            'orderSales_id' => (int) $pago->sale_id,
+            'amount' => $d->amount,
+            'refund_status' => $d->comoAntes((int) $pago->payment_method_id),
+            'reference' => $d->provider_refund_id,
+            'confirmed_at' => $d->confirmed_at,
+        ];
+    }
 }

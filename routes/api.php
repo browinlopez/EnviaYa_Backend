@@ -70,6 +70,7 @@ use App\Http\Controllers\Inversionista\TableroDelInversionistaController;
 use App\Http\Controllers\LandingRequestController;
 use App\Http\Controllers\Marketing\AdsController;
 use App\Http\Controllers\Negocio\AltaDeDomiciliarioController;
+use App\Http\Controllers\Negocio\CajaDeLaTiendaController;
 use App\Http\Controllers\Negocio\CancelacionDelPedidoController;
 use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
@@ -755,6 +756,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * La lista la pone el middleware desde la sesion. Ver el controlador.
          */
         Route::get('mis-negocios/ventas', [VentasDeMisNegociosController::class, 'index']);
+        // ADR-009 §3: el arqueo es opcional; sin él, el turno se cierra solo con la venta del otro día.
+        Route::get('caja', [CajaDeLaTiendaController::class, 'estado']);
+        Route::post('caja/cerrar', [CajaDeLaTiendaController::class, 'cerrar'])->middleware('idempotente');
         Route::get('efectivo', [EfectivoDeLaTiendaController::class, 'index']);
         Route::post('efectivo/{id}/entregas', [EfectivoDeLaTiendaController::class, 'recibir'])
             ->whereNumber('id')->middleware('idempotente');
@@ -1208,6 +1212,11 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('domiciliaries/{id}/contrato', [DomiciliariosApiController::class, 'signContract'])->middleware('modulo:domiciliarios,gestionar');
 
         Route::get('payments', [PagosApiController::class, 'payments'])->middleware('modulo:pagos');
+        // Devoluciones atascadas: mueven plata, así que piden `gestionar` y aceptan `Idempotency-Key`.
+        Route::post('payments/refunds/{id}/reintentar', [PagosApiController::class, 'reintentarDevolucion'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
+        Route::post('payments/refunds/{id}/hecha', [PagosApiController::class, 'marcarDevolucionHecha'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
 
         Route::get('reviews', [ResenasApiController::class, 'reviews'])->middleware('modulo:resenas');
         Route::delete('reviews', [ResenasApiController::class, 'deleteReview'])->middleware('modulo:resenas,gestionar');
@@ -1347,6 +1356,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('{id}', [OperacionApiController::class, 'showLiquidacion'])->middleware('modulo:liquidaciones');
             Route::put('{id}', [OperacionApiController::class, 'updateLiquidacion'])->middleware('modulo:liquidaciones,gestionar');
             Route::delete('{id}', [OperacionApiController::class, 'deleteLiquidacion'])->middleware('modulo:liquidaciones,gestionar');
+            // ADR-009 §2: cada giro del corte aprobado va aparte, con su referencia, hasta el tope.
+            Route::post('{id}/payouts', [OperacionApiController::class, 'registrarGiro'])
+                ->whereNumber('id')->middleware(['modulo:liquidaciones,gestionar', 'idempotente']);
         });
 
         /*

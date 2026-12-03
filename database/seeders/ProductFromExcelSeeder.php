@@ -4,10 +4,9 @@ namespace Database\Seeders;
 
 use App\Imports\ProductBusinessImport;
 use App\Imports\ProductsImport;
-use Illuminate\Database\Seeder;
 use Maatwebsite\Excel\Facades\Excel;
 
-class ProductFromExcelSeeder extends Seeder
+class ProductFromExcelSeeder extends SemillaDeMysql
 {
     /**
      * Run the database seeds.

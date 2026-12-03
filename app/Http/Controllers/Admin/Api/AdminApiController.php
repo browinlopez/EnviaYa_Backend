@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use App\Queries\PedidosDelPanel;
 use App\Services\Ajustes;
 use App\Services\ResumenDelPanel;
@@ -21,12 +22,10 @@ class AdminApiController extends Controller
         $desde = Carbon::now()->subDays($dias - 1)->startOfDay();
         $desdePrevio = (clone $desde)->subDays($dias);
 
-        // Un solo recorrido de la tabla para los dos periodos: pedir dos
-        // veces lo mismo con distinto WHERE duplica el escaneo sin ganar
-        // nada.
-        $ordenes = DB::table('orderssales')
-            ->where('sale_date', '>=', $desdePrevio)
-            ->get(['orderSales_id', 'state', 'total', 'subtotal', 'domicilio', 'domiciliary_fee', 'sale_date', 'payment_state']);
+        // Un solo recorrido de los pedidos para los dos periodos.
+        $ordenes = PedidosComoAntes::tabla()
+            ->where('o.sale_date', '>=', $desdePrevio)
+            ->get(['o.orderSales_id', 'o.state', 'o.total', 'o.subtotal', 'o.domicilio', 'o.domiciliary_fee', 'o.sale_date']);
 
         $enPeriodo = fn ($o) => Carbon::parse($o->sale_date)->gte($desde);
         $entregadas = $ordenes->where('state', OrdersSales::ENTREGADO);
@@ -54,16 +53,16 @@ class AdminApiController extends Controller
          * sonda de consultas las veía salir dos veces cada una.
          */
         $totales += [
-            'users' => DB::table('user')->count(),
+            'users' => DB::table('users')->count(),
             'businesses' => $resumen->negociosEnTotal(),
             'products' => $resumen->productosEnTotal(),
-            'active_orders' => DB::table('orderssales')->whereIn('state', OrdersSales::ACTIVOS)->count(),
+            'active_orders' => PedidosComoAntes::tabla()->whereIn('o.state', OrdersSales::ACTIVOS)->count(),
             'pending_payment' => $resumen->pedidosSinPagoAprobado(),
             // Pedidos que llevan más de un día sin llegar a entregado: la
             // señal más barata de que algo se atascó.
-            'stalled_orders' => DB::table('orderssales')
-                ->whereIn('state', OrdersSales::ACTIVOS)
-                ->where('sale_date', '<', Carbon::now()->subDay())
+            'stalled_orders' => PedidosComoAntes::tabla()
+                ->whereIn('o.state', OrdersSales::ACTIVOS)
+                ->where('o.sale_date', '<', Carbon::now()->subDay())
                 ->count(),
         ];
 
@@ -79,10 +78,10 @@ class AdminApiController extends Controller
             'range' => $dias,
             'totals' => $totales,
             'series' => $resumen->serieDiaria($entregadas, $desde, $dias),
-            'orders_by_state' => DB::table('orderssales')
-                ->selectRaw('state, COUNT(*) as count')
-                ->groupBy('state')
-                ->orderBy('state')
+            'orders_by_state' => PedidosComoAntes::tabla()
+                ->selectRaw('o.state, COUNT(*) as count')
+                ->groupBy('o.state')
+                ->orderBy('o.state')
                 ->get(),
             'top_businesses' => $resumen->topNegocios($desde),
             'couriers' => $repartidores->sortByDesc('deliveries')->values(),

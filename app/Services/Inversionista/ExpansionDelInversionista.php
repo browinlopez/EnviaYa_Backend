@@ -127,7 +127,7 @@ class ExpansionDelInversionista extends BaseDelInversionista
             $filas[$fila((int) $c->m)]['punto'] = $this->punto($c->lat, $c->lng);
         }
 
-        $conjuntos = DB::table('residential_complexes as c')
+        $conjuntos = $this->tablaConjuntos('c')
             ->where('c.state', 1)
             ->when($f['municipality_id'], fn ($q, $m) => $q->where('c.municipality_id', $m))
             ->selectRaw('c.municipality_id as m, COUNT(*) as n, AVG(c.latitude) as lat, AVG(c.longitude) as lng')
@@ -141,8 +141,8 @@ class ExpansionDelInversionista extends BaseDelInversionista
         }
 
         // Los vecinos registrados en los conjuntos activos de cada ciudad.
-        $residentes = DB::table('buyer_complex as bc')
-            ->join('residential_complexes as c', 'c.complex_id', '=', 'bc.complex_id')
+        $residentes = $this->tablaResidencias('bc')
+            ->joinSub($this->tablaConjuntos(), 'c', 'c.complex_id', '=', 'bc.complex_id')
             ->where('c.state', 1)
             ->when($f['municipality_id'], fn ($q, $m) => $q->where('c.municipality_id', $m))
             ->selectRaw('c.municipality_id as m, COUNT(DISTINCT bc.buyer_id) as n')
@@ -164,10 +164,10 @@ class ExpansionDelInversionista extends BaseDelInversionista
             $filas[$k]['ventas'] += (float) $p->ventas;
         }
 
-        $compradores = DB::table('user_address as ua')
-            ->join('user as u', 'u.user_id', '=', 'ua.user_id')
+        $compradores = DB::table('user_addresses as ua')
+            ->joinSub($this->tablaUsuarios(), 'u', 'u.user_id', '=', 'ua.user_id')
             ->where('u.rol', self::ROL_COMPRADOR)
-            ->where('ua.state', 1)
+            ->where('ua.status', 1)
             ->whereNotNull('ua.municipality_id')
             ->when($f['municipality_id'], fn ($q, $m) => $q->where('ua.municipality_id', $m))
             ->selectRaw('ua.municipality_id as m, COUNT(DISTINCT ua.user_id) as n')
@@ -184,11 +184,11 @@ class ExpansionDelInversionista extends BaseDelInversionista
          * el filtro puesto, la fila «Sin ciudad» no tiene sentido.
          */
         if (! $f['municipality_id']) {
-            $sinCiudad = DB::table('user as u')
+            $sinCiudad = $this->tablaUsuarios('u')
                 ->where('u.rol', self::ROL_COMPRADOR)
-                ->whereNotExists(fn ($q) => $q->from('user_address as ua')
+                ->whereNotExists(fn ($q) => $q->from('user_addresses as ua')
                     ->whereColumn('ua.user_id', 'u.user_id')
-                    ->where('ua.state', 1)
+                    ->where('ua.status', 1)
                     ->whereNotNull('ua.municipality_id')
                     ->selectRaw('1'))
                 ->count();

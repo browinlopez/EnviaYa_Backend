@@ -287,6 +287,23 @@ DO $t$ BEGIN
           INSERT INTO app.complex_entry_sales (complex_entry_id, sale_id) SELECT id, 9006 FROM e$$);
 END $t$;
 
+-- ADR-009 §5: el rol de la app no borra dinero, papeles ni historial; sí lo que el código borra.
+SELECT format('SET LOCAL ROLE %I', :'runtime') \gexec
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('la app borra un pago', $$DELETE FROM app.payments WHERE id = -1$$);
+    PERFORM pg_temp.rechaza('la app borra una venta', $$DELETE FROM app.sales WHERE id = -1$$);
+    PERFORM pg_temp.rechaza('la app borra una factura', $$DELETE FROM app.invoices WHERE id = -1$$);
+    PERFORM pg_temp.rechaza('la app borra un giro', $$DELETE FROM app.payouts WHERE id = -1$$);
+    PERFORM pg_temp.rechaza('la app borra una consignación', $$DELETE FROM app.cash_deposits WHERE id = -1$$);
+    PERFORM pg_temp.rechaza('la app borra un movimiento del fiado', $$DELETE FROM app.store_credit_movements WHERE id = -1$$);
+    PERFORM pg_temp.rechaza('la app borra una PQRS', $$DELETE FROM app.support_requests WHERE id = -1$$);
+    PERFORM pg_temp.rechaza('la app borra una persona', $$DELETE FROM app.users WHERE id = -1$$);
+    PERFORM pg_temp.acepta('la app poda avisos', $$DELETE FROM app.notifications WHERE id = -1$$);
+    PERFORM pg_temp.acepta('la app quita un favorito', $$DELETE FROM app.business_user_favorites WHERE id = -1$$);
+    PERFORM pg_temp.acepta('la app cierra sesiones', $$DELETE FROM app.sessions WHERE id = 'ninguna'$$);
+END $t$;
+RESET ROLE;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 

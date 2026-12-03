@@ -14,7 +14,6 @@ use App\Http\Resources\Negocio\ResenaDelNegocioResource;
 use App\Http\Resources\Producto\ProductoFavoritoResource;
 use App\Models\Business\BusinessUserFavorite;
 use App\Services\TarifaPorDistancia;
-use App\Support\PendienteEnV3;
 
 class FavoriteController extends Controller
 {
@@ -107,7 +106,7 @@ class FavoriteController extends Controller
          */
         $ligero = $request->boolean('light');
         // El surtido es del catálogo, que aún no está en la V3: hasta entonces viaja vacío.
-        $sinCatalogo = $ligero || ! PendienteEnV3::listo(PendienteEnV3::CATALOGO);
+        $sinCatalogo = $ligero;
 
         $favorites = BusinessUserFavorite::where('user_id', $userId)
             ->whereHas('business', fn ($q) => $q->where('is_active', true))

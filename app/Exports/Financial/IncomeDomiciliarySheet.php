@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Exports\Financial;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Payment\Payment;
+use App\Queries\CobrosDeLosPedidos;
 use App\Support\SqlPortable;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -31,19 +31,16 @@ class IncomeDomiciliarySheet extends SinFormulas implements FromCollection, With
 
     public function collection()
     {
-        return Payment::query()
+        return CobrosDeLosPedidos::entre($this->date_start, $this->date_end)
+            ->join('couriers as d', 'd.id', '=', 'p.domiciliary_id')
+            ->join('users as u', 'u.id', '=', 'd.user_id')
+            ->when($this->domiciliary_id, fn ($q) => $q->where('p.domiciliary_id', $this->domiciliary_id))
             ->select(
-                DB::raw(SqlPortable::anioMes('payments.payment_date').' as mes'),
+                DB::raw(SqlPortable::anioMes('p.payment_date').' as mes'),
                 'u.name as domiciliario',
-                DB::raw('COUNT(DISTINCT payments.orderSales_id) as pedidos'),
-                DB::raw('SUM(payments.domicilio) as total_domiciliario')
+                DB::raw('COUNT(DISTINCT '.DB::getQueryGrammar()->wrap('p.orderSales_id').') as pedidos'),
+                DB::raw('SUM(p.domicilio) as total_domiciliario')
             )
-            ->join('orderssales', 'orderssales.orderSales_id', '=', 'payments.orderSales_id')
-            ->join('domiciliary', 'domiciliary.domiciliary_id', '=', 'orderssales.domiciliary_id')
-            ->join('user as u', 'u.user_id', '=', 'domiciliary.user_id')
-            ->when($this->domiciliary_id, fn ($q) => $q->where('orderssales.domiciliary_id', $this->domiciliary_id)
-            )
-            ->whereBetween('payments.payment_date', [$this->date_start, $this->date_end])
             ->groupBy('mes', 'u.name')
             ->orderBy('mes')
             ->get();

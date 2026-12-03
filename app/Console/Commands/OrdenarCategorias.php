@@ -48,7 +48,7 @@ class OrdenarCategorias extends Command
         $datos = require database_path('data/categorias_revisadas.php');
         $this->line($aplicar ? 'APLICANDO' : 'ENSAYO (no escribe nada)');
 
-        $idDe = fn (string $nombre) => DB::table('category')->where('name', $nombre)->value('category_id');
+        $idDe = fn (string $nombre) => DB::table('categories')->where('name', $nombre)->value('id');
 
         // 1. La categoría correcta de cada producto.
         $cambian = 0;
@@ -59,7 +59,7 @@ class OrdenarCategorias extends Command
 
                 continue;
             }
-            $q = DB::table('products')->whereIn('products_id', $ids)->where('category_id', '<>', $cat);
+            $q = DB::table('products')->whereIn('id', $ids)->where('category_id', '<>', $cat);
             $cambian += (clone $q)->count();
             if ($aplicar) {
                 $q->update(['category_id' => $cat]);
@@ -68,27 +68,29 @@ class OrdenarCategorias extends Command
         $this->line("  Productos con categoría corregida: {$cambian}");
 
         // 2. Los alimentos fuera de las droguerías.
-        $droguerias = DB::table('business')->where('type', self::DROGUERIA)->pluck('busines_id');
-        $q = DB::table('products_business')
-            ->whereIn('busines_id', $droguerias)
-            ->whereIn('products_id', $datos['fuera_de_drogueria']);
+        $droguerias = DB::table('businesses')->where('business_category_id', self::DROGUERIA)->pluck('id');
+        $q = DB::table('business_products')
+            ->whereIn('business_id', $droguerias)
+            ->whereIn('product_id', $datos['fuera_de_drogueria'])
+            ->where('is_active', true);
         $this->line('  Alimentos sacados de las droguerías: '.(clone $q)->count());
+        // Se retiran, no se borran: el kardex y las ventas viejas siguen apuntando a la oferta.
         if ($aplicar) {
-            $q->delete();
+            $q->update(['is_active' => false, 'updated_at' => now()]);
         }
 
         // 3. En las tiendas, la categoría de tienda para lo que es de droguería.
-        $tiendas = DB::table('business')->where('type', self::TIENDA)->pluck('busines_id');
+        $tiendas = DB::table('businesses')->where('business_category_id', self::TIENDA)->pluck('id');
         $enTienda = 0;
         foreach ($datos['en_tienda'] as $deDrogueria => $deTienda) {
-            $desde = DB::table('category')->where('name', $deDrogueria)->where('business_category_id', self::DROGUERIA)->value('category_id');
-            $hacia = DB::table('category')->where('name', $deTienda)->where('business_category_id', self::TIENDA)->value('category_id');
+            $desde = DB::table('categories')->where('name', $deDrogueria)->where('business_category_id', self::DROGUERIA)->value('id');
+            $hacia = DB::table('categories')->where('name', $deTienda)->where('business_category_id', self::TIENDA)->value('id');
             if (! $desde || ! $hacia) {
                 continue;
             }
-            $q = DB::table('products_business')
-                ->whereIn('busines_id', $tiendas)
-                ->whereIn('products_id', DB::table('products')->where('category_id', $desde)->select('products_id'))
+            $q = DB::table('business_products')
+                ->whereIn('business_id', $tiendas)
+                ->whereIn('product_id', DB::table('products')->where('category_id', $desde)->select('id'))
                 ->where(fn ($w) => $w->whereNull('category_id')->orWhere('category_id', '<>', $hacia));
             $enTienda += (clone $q)->count();
             if ($aplicar) {

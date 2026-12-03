@@ -8,7 +8,6 @@ use App\Models\Rol;
 use App\Models\User;
 use App\Services\Ajustes;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -47,7 +46,7 @@ use Illuminate\Support\Facades\Hash;
  *
  * Todo lleva correo `@demo.example.com`, así que `DemoPurgeSeeder` lo retira.
  */
-class ConjuntoVillaCarolinaDemoSeeder extends Seeder
+class ConjuntoVillaCarolinaDemoSeeder extends SemillaDeMysql
 {
     private const CONJUNTO = 3;
 

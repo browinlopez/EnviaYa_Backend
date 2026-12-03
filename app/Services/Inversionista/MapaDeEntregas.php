@@ -48,7 +48,7 @@ class MapaDeEntregas extends BaseDelInversionista
     public function datos(array $v, array $f): array
     {
         $filas = $this->entregados($f, $v['desde'], $v['hasta'], true)
-            ->join('user_address as ua', 'ua.address_id', '=', 'o.address_id')
+            ->join('user_addresses as ua', 'ua.id', '=', 'o.address_id')
             ->where(fn ($q) => $q->whereNull('o.pickup')->orWhere('o.pickup', 0))
             ->whereNotNull('ua.latitude')
             ->whereNotNull('ua.longitude')

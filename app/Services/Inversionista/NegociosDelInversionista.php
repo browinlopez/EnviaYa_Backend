@@ -7,7 +7,6 @@ namespace App\Services\Inversionista;
 use App\Models\Order\OrdersSales;
 use App\Services\GeneradorDeReportes;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
 
 /**
  * NEGOCIOS: CUÁNTOS HAY, CUÁNTOS VENDEN Y CUÁNTO TARDAN EN ARRANCAR.
@@ -87,7 +86,7 @@ class NegociosDelInversionista extends BaseDelInversionista
      */
     private function primerasVentas(array $f, Carbon $corte): array
     {
-        $primera = DB::table('orderssales as o')
+        $primera = $this->tablaPedidos('o')
             ->where('o.state', OrdersSales::ENTREGADO)
             ->whereNotIn('o.payment_state', OrdersSales::SIN_PAGO)
             ->where('o.sale_date', '<=', $corte)

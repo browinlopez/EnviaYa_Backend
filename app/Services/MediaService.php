@@ -144,9 +144,9 @@ class MediaService
         $this->raizValida($entidad);
 
         return match ($entidad) {
-            'negocios' => DB::table('business')->where('busines_id', $id)->value('name'),
+            'negocios' => DB::table('businesses')->where('id', $id)->value('name'),
             'productos' => DB::table('products')->where('id', $id)->value('name'),
-            'usuarios' => DB::table('user')->where('user_id', $id)->value('name'),
+            'usuarios' => DB::table('users')->where('id', $id)->value('name'),
             'conjuntos' => DB::table('residential_complexes')->where('id', $id)->value('name'),
             'categorias' => DB::table('business_categories')->where('id', $id)->value('name'),
             // El banner no tiene columna `name`: su rótulo es el título.

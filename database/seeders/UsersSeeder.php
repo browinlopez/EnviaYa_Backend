@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\Hash;
  *    habría creado sin que nadie se enterara. Quien de verdad los necesite ahí,
  *    pone `SEED_ALLOW_PRODUCTION=true` y sabe lo que está haciendo.
  */
-class UsersSeeder extends Seeder
+class UsersSeeder extends SemillaDeMysql
 {
     public function run(): void
     {

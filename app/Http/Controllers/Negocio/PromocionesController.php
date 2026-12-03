@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\GuardarPromocionRequest;
 use App\Http\Resources\Promocion\PromocionResource;
 use App\Models\Business;
+use App\Models\Product\ProductBusiness;
 use App\Models\Promotion;
 use App\Services\PromocionesDeLaTienda;
 use Illuminate\Http\JsonResponse;
@@ -52,10 +53,10 @@ class PromocionesController extends Controller
          * confuso: el tendero la retiró justamente para que desapareciera, y
          * verla en su historial parecería que no funcionó.
          */
-        $promociones = Promotion::with('products')
-            ->where('busines_id', $businessId)
-            ->where('state', '!=', Promotion::RETIRADA)
-            ->orderByDesc('promotion_id')
+        $promociones = Promotion::conUsos()->with('products')
+            ->where('business_id', $businessId)
+            ->where('status', '!=', Promotion::RETIRADA)
+            ->orderByDesc('id')
             ->limit(50)
             ->get();
 
@@ -211,10 +212,12 @@ class PromocionesController extends Controller
             return true;
         }
 
-        $suyos = DB::table('products_business')
-            ->where('busines_id', $businessId)
-            ->whereIn('products_id', $productos)
-            ->pluck('products_id')
+        // Una oferta retirada (`is_active` falso) ya no es suya: en MySQL se borraba la fila.
+        $suyos = DB::table('business_products')
+            ->where('business_id', $businessId)
+            ->whereIn('product_id', $productos)
+            ->where('is_active', true)
+            ->pluck('product_id')
             ->map(fn ($id) => (int) $id)
             ->all();
 
@@ -314,10 +317,12 @@ class PromocionesController extends Controller
             return;
         }
 
-        $precios = DB::table('products_business')
-            ->where('busines_id', $businessId)
-            ->whereIn('products_id', $ids)
-            ->pluck('price', 'products_id');
+        // Por el modelo: la libra se guarda por gramo y el accesor la devuelve como la ve el dueño.
+        $precios = ProductBusiness::where('business_id', $businessId)
+            ->whereIn('product_id', $ids)
+            ->where('is_active', true)
+            ->get()
+            ->mapWithKeys(fn (ProductBusiness $o) => [(int) $o->product_id => $o->price]);
 
         foreach ($promociones as $promocion) {
             foreach ($promocion->products as $producto) {
@@ -340,9 +345,9 @@ class PromocionesController extends Controller
     {
         $businessId = (int) $request->attributes->get('busines_id');
 
-        $promocion = Promotion::with('products')
-            ->where('busines_id', $businessId)
-            ->where('promotion_id', $id)
+        $promocion = Promotion::conUsos()->with('products')
+            ->where('business_id', $businessId)
+            ->whereKey($id)
             ->first();
 
         if ($promocion) {

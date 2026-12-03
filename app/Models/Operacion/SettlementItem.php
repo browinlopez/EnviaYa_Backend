@@ -4,38 +4,38 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+// Una venta dentro de un corte; la V3 la ata a la venta (`sale_id`) y al tipo del corte.
 /**
- * Un pedido dentro de un corte, con lo que aportó.
- *
- * Sin timestamps: la fila se escribe una vez al generar la liquidación y no
- * vuelve a cambiar. Su fecha relevante es la del pedido y la del corte, no la
- * de esta fila.
+ * @property int $id
+ * @property int $settlement_id
+ * @property int $sale_id
  */
 class SettlementItem extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'settlement_items';
 
     public $timestamps = false;
 
-    protected $fillable = [
-        'settlement_id',
-        'order_id',
-        'gross',
-        'delivery_fee',
-        'discount',
-        'credit',
-        'net',
-    ];
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['order_id' => ['sale_id', 'int']];
+
+    protected $fillable = ['settlement_id', 'sale_id', 'settlement_type', 'gross', 'delivery_fee', 'discount', 'credit', 'net'];
+
+    protected $hidden = ['settlement_type'];
 
     protected $casts = [
         'settlement_id' => 'integer',
-        'order_id' => 'integer',
+        'sale_id' => 'integer',
         'gross' => 'decimal:2',
         'delivery_fee' => 'decimal:2',
         'discount' => 'decimal:2',
+        'credit' => 'decimal:2',
         'net' => 'decimal:2',
     ];
 

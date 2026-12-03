@@ -47,9 +47,9 @@ class DescuentoPorPromocion
      */
     public function paraElCarrito(int $negocioId, iterable $lineas, $precios): array
     {
-        $promociones = Promotion::with('products')
-            ->where('busines_id', $negocioId)
-            ->where('state', Promotion::ENVIADA)
+        $promociones = Promotion::conUsos()->with('products')
+            ->where('business_id', $negocioId)
+            ->where('status', Promotion::ENVIADA)
             ->get()
             ->filter(fn (Promotion $p) => $p->vigente() && $p->descuenta());
 

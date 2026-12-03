@@ -6,12 +6,24 @@ namespace App\Models\Operacion;
 
 use App\Models\Business;
 use App\Models\Domiciliary;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
+// ADR-009 §2: el corte se aprueba con sus ventas y cada giro va aparte en `payouts`, hasta el tope.
 /**
- * Corte de cuentas con un negocio o un domiciliario.
+ * @property int $id
+ * @property string $type
+ * @property int|null $business_id
+ * @property int|null $courier_id
+ * @property string $status
+ * @property float|string $net_payable
+ * @property float|string $carried_in
+ * @property int|null $carried_from_id
+ * @property string|null $notes
  */
 class Settlement extends Model
 {
@@ -25,39 +37,24 @@ class Settlement extends Model
 
     public const ANULADA = 3;
 
-    /** El vocabulario completo: lo pide `ActualizarLiquidacionRequest`,
-     * que antes escribia `in:0,1,2,3` a mano. */
     public const ESTADOS = [self::BORRADOR, self::APROBADA, self::PAGADA, self::ANULADA];
 
+    // La API sigue diciendo `domiciliary`; la V3, `courier`.
+    public const TIPOS = ['business' => 'business', 'domiciliary' => 'courier'];
+
+    public const CANALES_DE_GIRO = ['transferencia' => 'bank_transfer', 'nequi' => 'nequi'];
+
     protected $fillable = [
-        'type',
-        'business_id',
-        'domiciliary_id',
-        'period_start',
-        'period_end',
-        'orders_count',
-        'gross',
-        'delivery_fees',
-        'discounts',
-        'platform_fee',
-        'credit_sales',
-        'carried_in',
-        'counter_cash',
-        'counter_qr',
-        'carried_from_id',
-        'net_payable',
-        'state',
-        'payment_reference',
-        'notes',
-        'created_by',
+        'type', 'business_id', 'courier_id', 'period_start', 'period_end', 'gross', 'delivery_fees', 'discounts',
+        'platform_fee', 'credit_sales', 'carried_in', 'carried_from_id', 'net_payable', 'status', 'approved_at',
+        'notes', 'created_by',
     ];
 
     protected $casts = [
         'business_id' => 'integer',
-        'domiciliary_id' => 'integer',
+        'courier_id' => 'integer',
         'period_start' => 'date',
         'period_end' => 'date',
-        'orders_count' => 'integer',
         'gross' => 'decimal:2',
         'delivery_fees' => 'decimal:2',
         'discounts' => 'decimal:2',
@@ -66,9 +63,7 @@ class Settlement extends Model
         'carried_in' => 'decimal:2',
         'carried_from_id' => 'integer',
         'net_payable' => 'decimal:2',
-        'state' => 'integer',
         'approved_at' => 'datetime',
-        'paid_at' => 'datetime',
         'created_by' => 'integer',
     ];
 
@@ -78,27 +73,119 @@ class Settlement extends Model
         return $this->hasMany(SettlementItem::class, 'settlement_id');
     }
 
+    /** @return HasMany<Payout, $this> */
+    public function payouts(): HasMany
+    {
+        return $this->hasMany(Payout::class, 'settlement_id')->orderBy('id');
+    }
+
     /** @return BelongsTo<Business, $this> */
     public function business(): BelongsTo
     {
-        return $this->belongsTo(Business::class, 'business_id', 'busines_id');
+        return $this->belongsTo(Business::class, 'business_id', 'id');
     }
 
     /** @return BelongsTo<Domiciliary, $this> */
     public function domiciliary(): BelongsTo
     {
-        return $this->belongsTo(Domiciliary::class, 'domiciliary_id', 'domiciliary_id');
+        return $this->belongsTo(Domiciliary::class, 'courier_id', 'id');
     }
 
-    /**
-     * Una liquidación aprobada o pagada ya no se toca.
-     *
-     * Es el mismo criterio que con una factura emitida: si los montos pudieran
-     * cambiar después de aprobarse, el corte dejaría de ser constancia de nada.
-     * Para corregir se anula y se genera de nuevo, que además deja rastro.
-     */
+    // Lo que el panel leía como columnas de MySQL, calculado de los giros, las ventas y las entregas.
+    /** @param Builder<Settlement> $query */
+    public function scopeConCuentas(Builder $query): Builder
+    {
+        if ($query->getQuery()->columns === null) {
+            $query->select('settlements.*');
+        }
+
+        $pos = "(SELECT s.channel FROM sales s WHERE s.id = si.sale_id) = 'pos'";
+
+        return $query
+            ->selectSub(DB::table('payouts')->where('status', 'paid')->whereColumn('settlement_id', 'settlements.id')
+                ->selectRaw('COALESCE(SUM(amount), 0)'), 'pagado')
+            ->selectSub(DB::table('payouts')->where('status', 'paid')->whereColumn('settlement_id', 'settlements.id')
+                ->orderByDesc('id')->limit(1)->select('provider_reference'), 'referencia')
+            ->selectSub(DB::table('payouts')->where('status', 'paid')->whereColumn('settlement_id', 'settlements.id')
+                ->selectRaw('MAX(paid_at)'), 'ultimo_giro_at')
+            ->selectSub(DB::table('settlement_items as si')->whereColumn('si.settlement_id', 'settlements.id')
+                ->whereRaw("NOT {$pos}")->selectRaw('COUNT(*)'), 'pedidos')
+            ->selectSub(DB::table('settlement_items as si')->whereColumn('si.settlement_id', 'settlements.id')
+                ->whereRaw($pos)->selectRaw('COALESCE(SUM(si.net), 0)'), 'por_qr')
+            ->selectSub(DB::table('cash_deposits')->whereColumn('settlement_id', 'settlements.id')
+                ->selectRaw('COALESCE(SUM(amount), 0)'), 'en_mostrador');
+    }
+
+    public function pagado(): float
+    {
+        return round((float) ($this->attributes['pagado']
+            ?? DB::table('payouts')->where('settlement_id', $this->id)->where('status', 'paid')->sum('amount')), 2);
+    }
+
+    public function pendiente(): float
+    {
+        return round((float) $this->net_payable - $this->pagado(), 2);
+    }
+
+    // El número de antes: el giro completo es «pagada»; un corte en rojo aprobado se queda en 1.
+    public function estadoDeAntes(): int
+    {
+        return match (true) {
+            $this->status === 'cancelled' => self::ANULADA,
+            $this->status === 'draft' => self::BORRADOR,
+            (float) $this->net_payable > 0 && $this->pendiente() <= 0 => self::PAGADA,
+            default => self::APROBADA,
+        };
+    }
+
     public function editable(): bool
     {
-        return $this->state === self::BORRADOR;
+        return $this->status === 'draft';
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray()
+    {
+        $v3 = parent::toArray();
+        $mostrador = round((float) ($this->attributes['en_mostrador'] ?? 0), 2);
+        $pagada = $this->estadoDeAntes() === self::PAGADA;
+        $datos = [
+            'id' => $this->id,
+            'type' => array_search($this->type, self::TIPOS, true) ?: $this->type,
+            'business_id' => $this->business_id,
+            'domiciliary_id' => $this->courier_id,
+            'period_start' => $v3['period_start'] ?? null,
+            'period_end' => $v3['period_end'] ?? null,
+            'orders_count' => (int) ($this->attributes['pedidos'] ?? 0),
+            'gross' => $v3['gross'] ?? null,
+            'delivery_fees' => $v3['delivery_fees'] ?? null,
+            'discounts' => $v3['discounts'] ?? null,
+            'platform_fee' => $v3['platform_fee'] ?? null,
+            'net_payable' => $v3['net_payable'] ?? null,
+            'state' => $this->estadoDeAntes(),
+            'approved_at' => $v3['approved_at'] ?? null,
+            'paid_at' => $pagada ? $this->serializeDate(Carbon::parse((string) $this->attributes['ultimo_giro_at'])) : null,
+            'payment_reference' => $this->attributes['referencia'] ?? null,
+            'notes' => $this->notes,
+            'created_by' => $this->created_by,
+            'created_at' => $v3['created_at'] ?? null,
+            'updated_at' => $v3['updated_at'] ?? null,
+            'credit_sales' => $v3['credit_sales'] ?? null,
+            // En la V3 lo entregado en el mostrador viaja dentro del arrastre (el tope lo exige así).
+            'carried_in' => number_format((float) $this->carried_in + $mostrador, 2, '.', ''),
+            'carried_from_id' => $this->carried_from_id,
+            'counter_cash' => number_format($mostrador, 2, '.', ''),
+            'counter_qr' => number_format((float) ($this->attributes['por_qr'] ?? 0), 2, '.', ''),
+            'paid' => number_format($this->pagado(), 2, '.', ''),
+            'outstanding' => number_format($this->pendiente(), 2, '.', ''),
+        ];
+
+        foreach (['business_name', 'domiciliary_name', 'items', 'payouts'] as $extra) {
+            if (array_key_exists($extra, $v3)) {
+                $datos[$extra] = $v3[$extra];
+            }
+        }
+
+        return $datos;
     }
 }

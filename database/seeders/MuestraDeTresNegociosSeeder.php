@@ -66,7 +66,7 @@ use Throwable;
  *
  * SÓLO PARA DESARROLLO. No lo llama `DatabaseSeeder`.
  * ========================================================================== */
-class MuestraDeTresNegociosSeeder extends Seeder
+class MuestraDeTresNegociosSeeder extends SemillaDeMysql
 {
     /** Semilla fija: dos corridas el mismo día dan los mismos importes. */
     private const SEMILLA = 20261126;

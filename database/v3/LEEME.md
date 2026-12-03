@@ -38,13 +38,14 @@ pruebas de integridad.
 | `schema_full.sql` | El esquema V3 entregado, con los tres ajustes de [CAMBIOS](../../docs/bd-v3/CAMBIOS-AL-ESQUEMA.md). Lo aplica la migración `database/migrations_v3/…_crear_esquema_v3.php`. |
 | `aprovisionar.sql` | Roles y base; lo corre el superusuario. |
 | `semilla_referencia.sql` | Países, departamentos, municipios, medios y formas de pago, documentos, alias de dirección y tipos de negocio. Sin datos personales. |
-| `integridad.sql` | 52 casos: lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
+| `integridad.sql` | 63 casos: lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
 
 ## Dos roles, dos conexiones
 
 - `pgsql_v3_migrador` (`vecipaya_migrador`): dueño del esquema. Solo para migrar.
 - `pgsql_v3` (`vecipaya_app`): con el que entra la app. No escribe saldos de inventario,
-  historial de estados, precios históricos, catálogo de roles ni borra auditoría.
+  historial de estados, precios históricos, catálogo de roles ni borra auditoría. Solo borra en
+  las tablas donde el código borra ([MR-20261203_016](../../docs/bd-v3/migraciones/MR-20261203_016-borrar-solo-donde-la-app-borra.md)): nunca dinero, papeles ni historial.
 
 Para cambiar el esquema: una migración nueva en `database/migrations_v3/` con su
 [MIGRATION_REVIEW](../../docs/database-standards/templates/MIGRATION_REVIEW.md). Nunca SQL a mano

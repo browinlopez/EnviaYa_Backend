@@ -11,6 +11,7 @@ use App\Http\Requests\Negocio\CuentaDelNegocioRequest;
 use App\Http\Requests\Negocio\GuardarCostosRequest;
 use App\Models\Negocio\GastoDelMes;
 use App\Models\Negocio\GastoDelNegocio;
+use App\Models\Order\OrdersSales;
 use App\Models\Product\ProductBusiness;
 use App\Services\CuentaDelNegocio;
 use Illuminate\Http\JsonResponse;
@@ -63,10 +64,11 @@ class CuantoTeQuedaController extends Controller
     {
         $negocio = $this->negocio($request);
 
-        // Lo vendido sale de los pedidos, que pasan a la V3 en el módulo 3.4: mientras, cero.
+        // Como antes, solo los pedidos entregados (app y chat); el mostrador no ordena esta lista.
         $vendidos = DB::table('sale_items as d')
             ->join('sales as o', 'o.id', '=', 'd.sale_id')
             ->where('o.business_id', $negocio)
+            ->whereIn('o.channel', OrdersSales::CANALES_DE_PEDIDO)
             ->where('o.status', 'completed')
             ->where('o.completed_at', '>=', now()->subDays(60))
             ->groupBy('d.product_id')
@@ -124,12 +126,13 @@ class CuantoTeQuedaController extends Controller
     public function gastos(Request $request): JsonResponse
     {
         $periodo = now()->format('Y-m');
-        $gastos = GastoDelNegocio::where('busines_id', $this->negocio($request))
-            ->where(fn ($q) => $q->whereNull('hasta')->orWhere('hasta', '>=', now()->startOfMonth()))
+        $gastos = GastoDelNegocio::where('business_id', $this->negocio($request))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()->startOfMonth()->toDateString()))
             ->with('meses')
-            ->orderBy('frecuencia')
-            ->orderByDesc('monto')
             ->get()
+            // Como antes: por la palabra en español (`mensual` antes que `una_vez`) y el más caro primero.
+            ->sortBy([['frecuencia', 'asc'], fn (GastoDelNegocio $a, GastoDelNegocio $b) => (float) $b->amount <=> (float) $a->amount])
+            ->values()
             ->map(fn (GastoDelNegocio $g) => $this->comoSeVe($g, $periodo));
 
         return response()->json([
@@ -144,14 +147,13 @@ class CuantoTeQuedaController extends Controller
         $datos = $request->validated();
 
         $gasto = GastoDelNegocio::create([
-            'busines_id' => $this->negocio($request),
-            'tipo' => $datos['tipo'],
-            'nombre' => trim((string) ($datos['nombre'] ?? '')) ?: GastoDelNegocio::TIPOS[$datos['tipo']],
-            'monto' => $datos['monto'],
-            'frecuencia' => $datos['frecuencia'],
-            // Un fijo cuenta desde el principio de su mes: la luz de noviembre
-            // es de noviembre aunque se anote el 20.
-            'desde' => $datos['frecuencia'] === GastoDelNegocio::MENSUAL
+            'business_id' => $this->negocio($request),
+            'type' => GastoDelNegocio::tipoEnV3($datos['tipo']),
+            'name' => trim((string) ($datos['nombre'] ?? '')) ?: GastoDelNegocio::TIPOS[$datos['tipo']],
+            'amount' => $datos['monto'],
+            'frequency' => GastoDelNegocio::frecuenciaEnV3($datos['frecuencia']),
+            // Un fijo cuenta desde su mes: la luz de noviembre es de noviembre aunque se anote el 20.
+            'starts_at' => $datos['frecuencia'] === GastoDelNegocio::MENSUAL
                 ? now()->startOfMonth()->toDateString()
                 : Carbon::parse($datos['fecha'] ?? now())->toDateString(),
         ]);
@@ -171,41 +173,40 @@ class CuantoTeQuedaController extends Controller
         $gasto = $this->delNegocio($request, $id);
         $periodo = now()->format('Y-m');
 
-        if (! empty($datos['solo_este_mes']) && isset($datos['monto'])
-            && $gasto->frecuencia === GastoDelNegocio::MENSUAL) {
-            GastoDelMes::updateOrCreate(
-                ['gasto_id' => $gasto->gasto_id, 'periodo' => $periodo],
-                ['monto' => $datos['monto']],
-            );
-        } else {
+        DB::transaction(function () use ($datos, $gasto, $periodo) {
+            if (! empty($datos['solo_este_mes']) && isset($datos['monto']) && $gasto->esMensual()) {
+                GastoDelMes::updateOrCreate(
+                    ['expense_id' => $gasto->id, 'period' => $periodo],
+                    ['amount' => $datos['monto']],
+                );
+
+                return;
+            }
+
             $gasto->fill(array_filter([
-                'monto' => $datos['monto'] ?? null,
-                'nombre' => isset($datos['nombre']) ? trim($datos['nombre']) : null,
+                'amount' => $datos['monto'] ?? null,
+                'name' => isset($datos['nombre']) ? trim($datos['nombre']) : null,
             ], fn ($v) => $v !== null && $v !== ''))->save();
-            // El valor nuevo manda desde este mes: si había uno solo para
-            // este mes, deja de valer.
-            GastoDelMes::where('gasto_id', $gasto->gasto_id)->where('periodo', $periodo)->delete();
-        }
+            // El valor nuevo manda desde este mes: el de solo este mes deja de valer.
+            GastoDelMes::where('expense_id', $gasto->id)->where('period', $periodo)->delete();
+        });
 
         return response()->json($this->comoSeVe($gasto->load('meses'), $periodo));
     }
 
-    /**
-     * DELETE negocio/gastos/{id}. Un fijo que viene de meses atrás no se
-     * borra: deja de contar desde este mes, y los anteriores siguen
-     * diciendo lo que costaron.
-     */
+    // Un fijo de meses atrás termina (`ends_at`) y no reescribe lo que costó; lo de este mes se borra.
     public function quitarGasto(Request $request, int $id): JsonResponse
     {
         $gasto = $this->delNegocio($request, $id);
         $esteMes = now()->startOfMonth();
 
-        if ($gasto->frecuencia === GastoDelNegocio::MENSUAL && $gasto->desde->lt($esteMes)) {
-            $gasto->hasta = $esteMes->copy()->subDay();
-            $gasto->save();
+        if ($gasto->esMensual() && $gasto->starts_at->lt($esteMes)) {
+            $gasto->forceFill(['ends_at' => $esteMes->copy()->subDay()->toDateString()])->save();
         } else {
-            GastoDelMes::where('gasto_id', $gasto->gasto_id)->delete();
-            $gasto->delete();
+            DB::transaction(function () use ($gasto) {
+                GastoDelMes::where('expense_id', $gasto->id)->delete();
+                $gasto->delete();
+            });
         }
 
         return response()->json(['message' => 'Gasto quitado.']);
@@ -213,25 +214,25 @@ class CuantoTeQuedaController extends Controller
 
     private function delNegocio(Request $request, int $id): GastoDelNegocio
     {
-        return GastoDelNegocio::where('busines_id', $this->negocio($request))
-            ->where('gasto_id', $id)
+        return GastoDelNegocio::where('business_id', $this->negocio($request))
+            ->where('id', $id)
             ->firstOrFail();
     }
 
     /** @return array<string, mixed> */
     private function comoSeVe(GastoDelNegocio $g, string $periodo): array
     {
-        $delMes = $g->meses->firstWhere('periodo', $periodo);
+        $delMes = $g->meses->firstWhere('period', $periodo);
 
         return [
-            'gasto_id' => (int) $g->gasto_id,
+            'gasto_id' => (int) $g->id,
             'tipo' => $g->tipo,
-            'nombre' => $g->nombre,
-            'monto' => (float) $g->monto,
-            'monto_este_mes' => (float) ($delMes->monto ?? $g->monto),
+            'nombre' => $g->name,
+            'monto' => (float) $g->amount,
+            'monto_este_mes' => (float) ($delMes->amount ?? $g->amount),
             'cambiado_este_mes' => (bool) $delMes,
             'frecuencia' => $g->frecuencia,
-            'desde' => $g->desde?->toDateString(),
+            'desde' => $g->starts_at->toDateString(),
         ];
     }
 }

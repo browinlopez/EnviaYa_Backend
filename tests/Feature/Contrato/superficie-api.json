@@ -1116,6 +1116,34 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/refunds/{id}/hecha",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/refunds/{id}/reintentar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/pqrs",
         "nombre": null,
@@ -1534,6 +1562,20 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
+            "modulo:liquidaciones,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/settlements/{id}/payouts",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
             "modulo:liquidaciones,gestionar"
         ]
     },
@@ -2870,6 +2912,31 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/negocio/caja",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/caja/cerrar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/negocio/catalogo",
         "nombre": null,
         "middleware": [
@@ -3791,7 +3858,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "idempotente"
         ]
     },
     {

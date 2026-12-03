@@ -23,21 +23,21 @@ class DocumentosApiController extends Controller
     public function documentos(Request $request)
     {
         $q = DomiciliaryDocument::query()
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'domiciliary_documents.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
-            ->orderByRaw('CASE WHEN domiciliary_documents.expires_at IS NULL THEN 1 ELSE 0 END')
-            ->orderBy('domiciliary_documents.expires_at');
+            ->leftJoin('couriers as d', 'd.id', '=', 'courier_documents.courier_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
+            ->orderByRaw('CASE WHEN courier_documents.expiration_date IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('courier_documents.expiration_date');
 
         if ($request->filled('domiciliary_id')) {
-            $q->where('domiciliary_documents.domiciliary_id', (int) $request->query('domiciliary_id'));
+            $q->where('courier_documents.courier_id', (int) $request->query('domiciliary_id'));
         }
 
         if ($request->filled('type')) {
-            $q->where('domiciliary_documents.type', $request->query('type'));
+            $q->where('courier_documents.type', DomiciliaryDocument::enV3((string) $request->query('type')));
         }
 
         $filas = $q->get([
-            'domiciliary_documents.*',
+            'courier_documents.*',
             'u.name as domiciliary_name',
             'u.phone as domiciliary_phone',
         ]);
@@ -50,7 +50,7 @@ class DocumentosApiController extends Controller
 
     private function resumenDocumentos(): array
     {
-        $vigentes = DomiciliaryDocument::where('state', 1)->get();
+        $vigentes = DomiciliaryDocument::where('status', 1)->get();
 
         $porSituacion = $vigentes->groupBy(fn (DomiciliaryDocument $d) => $d->situacion())
             ->map->count();
@@ -60,19 +60,15 @@ class DocumentosApiController extends Controller
          * Es la pregunta que SST tiene que poder responder en un vistazo: quién
          * está rodando sin papeles.
          */
-        $activos = DB::table('domiciliary')->where('state', 1)->pluck('domiciliary_id');
+        $activos = DB::table('couriers')->where('status', 1)->pluck('id');
 
-        $sinCompletar = 0;
-        foreach ($activos as $id) {
-            $tiene = DomiciliaryDocument::where('domiciliary_id', $id)
-                ->where('state', 1)
-                ->pluck('type')
-                ->all();
+        // Una sola consulta: los tipos vigentes de cada domiciliario activo, en vez de una por persona.
+        $tipos = DomiciliaryDocument::where('status', 1)->whereIn('courier_id', $activos)->get(['courier_id', 'type'])
+            ->groupBy('courier_id')->map(fn ($docs) => $docs->pluck('type')->all());
 
-            if (array_diff(DomiciliaryDocument::OBLIGATORIOS, $tiene)) {
-                $sinCompletar++;
-            }
-        }
+        $sinCompletar = $activos
+            ->filter(fn ($id) => array_diff(DomiciliaryDocument::OBLIGATORIOS, $tipos[$id] ?? []) !== [])
+            ->count();
 
         return [
             'vencidos' => (int) ($porSituacion['vencido'] ?? 0),

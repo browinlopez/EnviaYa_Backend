@@ -12,7 +12,6 @@ use App\Models\Operacion\StoreCreditMovement;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentRefund;
-use App\Support\PendienteEnV3;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -48,20 +47,16 @@ class CreditoDeTienda
         ];
     }
 
-    // Las liquidaciones son de finanzas (3.8): hasta entonces ninguna tienda arrastra deuda.
+    // ADR-009 §4: el corte en rojo que ningún corte vivo arrastró todavía es deuda de la tienda.
     public function corteEnRojoPendiente(int $negocioId): ?Settlement
     {
-        if (! PendienteEnV3::listo(PendienteEnV3::FINANZAS)) {
-            return null;
-        }
-
         return Settlement::where('type', 'business')
             ->where('business_id', $negocioId)
-            ->where('state', '!=', Settlement::ANULADA)
+            ->where('status', '!=', 'cancelled')
             ->where('net_payable', '<', 0)
             ->whereNotExists(fn ($q) => $q->from('settlements as s2')
                 ->whereColumn('s2.carried_from_id', 'settlements.id')
-                ->where('s2.state', '!=', Settlement::ANULADA)
+                ->where('s2.status', '!=', 'cancelled')
                 ->selectRaw('1'))
             ->orderByDesc('id')
             ->first();

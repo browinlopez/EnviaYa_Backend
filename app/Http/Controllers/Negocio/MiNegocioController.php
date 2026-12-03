@@ -12,7 +12,6 @@ use App\Http\Resources\Negocio\MiNegocioResource;
 use App\Models\Order\OrdersSales;
 use App\Queries\VentasDelNegocio;
 use App\Services\BusinessMediaService;
-use App\Support\PendienteEnV3;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -210,14 +209,6 @@ class MiNegocioController extends Controller
      */
     private function resumen(int $businessId): array
     {
-        // Las cifras salen de los pedidos, que siguen en MySQL hasta su módulo: en la V3 van en cero.
-        if (! PendienteEnV3::listo(PendienteEnV3::PEDIDOS)) {
-            return [
-                'nuevos' => 0, 'espera_desde' => null, 'en_curso' => 0, 'en_curso_de_antes' => 0,
-                'hoy' => 0, 'hoy_mostrador' => 0, 'venta_hoy' => 0.0, 'venta_hoy_mostrador' => 0.0,
-            ];
-        }
-
         $base = fn () => OrdersSales::query()->withoutEagerLoads()->where('sales.business_id', $businessId)->confirmados();
         $ahora = now();
 

@@ -17,12 +17,12 @@ class IncidentesApiController extends Controller
     public function incidentes(FiltrarIncidentesRequest $request)
     {
         $q = SafetyIncident::query()
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'safety_incidents.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+            ->leftJoin('couriers as d', 'd.id', '=', 'safety_incidents.courier_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->orderByDesc('safety_incidents.occurred_at');
 
         if ($request->filled('state')) {
-            $q->where('safety_incidents.state', (int) $request->query('state'));
+            $q->where('safety_incidents.status', (int) $request->query('state'));
         }
 
         $filas = $q->get(['safety_incidents.*', 'u.name as domiciliary_name']);
@@ -32,10 +32,10 @@ class IncidentesApiController extends Controller
         return response()->json([
             'data' => $filas,
             'summary' => [
-                'abiertos' => (clone $todos)->where('state', SafetyIncident::ABIERTO)->count(),
-                'investigando' => (clone $todos)->where('state', SafetyIncident::EN_INVESTIGACION)->count(),
+                'abiertos' => (clone $todos)->where('status', SafetyIncident::ABIERTO)->count(),
+                'investigando' => (clone $todos)->where('status', SafetyIncident::EN_INVESTIGACION)->count(),
                 'graves_anio' => FiltroDeFechas::elAnio(
-                    (clone $todos)->where('severity', 'grave'),
+                    (clone $todos)->where('severity', SafetyIncident::GRAVEDADES_V3['grave']),
                     'occurred_at', (int) now()->year,
                 )->count(),
                 // Días de incapacidad acumulados: es el número que piden la ARL
