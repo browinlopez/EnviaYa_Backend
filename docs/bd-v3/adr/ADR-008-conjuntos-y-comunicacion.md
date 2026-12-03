@@ -40,7 +40,7 @@
   sin nombre.
 - Un vecino con dos direcciones en conjuntos distintos tendrá dos membresías activas.
 
-### Hechos que salieron al implementarlo (PENDIENTES DEL OK DEL DUEÑO)
+### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-02)
 
 Son cosas que el esquema obligó a resolver o que el ADR no decía. **Ninguna está aprobada todavía**: se
 revisan en el PR del módulo 3.7. Cada una dice qué se hizo y la alternativa.
@@ -115,6 +115,10 @@ revisan en el PR del módulo 3.7. Cada una dice qué se hizo y la alternativa.
     (`NegocioDelUsuario::administra`), ya no con `owner_busines`.
 21. **Panel de chats**: el chat sin mensajes va al final (`NULLS LAST`, como en MySQL).
 22. **`reasons`** no la lee ningún código: queda vacía; los motivos de novedades siguen en logística.
+
+- Decidido por el dueño (2026-12-02): la residencia sigue guardándose con la dirección, pero solo
+  autoriza visitas cuando el administrador del conjunto la confirma. Va en un cambio aparte
+  (backend en Devs y V3, más el panel del administrador).
 
 ## Validation and rollback/recovery
 
