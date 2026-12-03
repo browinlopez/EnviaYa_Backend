@@ -1815,7 +1815,7 @@
         "nombre": null,
         "middleware": [
             "api",
-            "throttle:600,1"
+            "throttle:anuncios-eventos"
         ]
     },
     {
@@ -1824,7 +1824,7 @@
         "nombre": null,
         "middleware": [
             "api",
-            "throttle:300,1"
+            "throttle:cupones"
         ]
     },
     {
