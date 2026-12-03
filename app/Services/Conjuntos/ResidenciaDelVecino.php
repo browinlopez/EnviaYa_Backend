@@ -36,7 +36,21 @@ class ResidenciaDelVecino
                 'user_id' => $userId,
                 'role' => ComplexUnitMembership::RESIDENTE,
                 'started_at' => now(),
+                'confirmation_status' => $this->estadoAlVolver($userId, $unidad),
             ]);
         }
+    }
+
+    // Volver al apartamento que el administrador ya confirmó no le pide otra confirmación.
+    private function estadoAlVolver(int $userId, int $unidad): string
+    {
+        $anterior = ComplexUnitMembership::where('user_id', $userId)
+            ->where('complex_unit_id', $unidad)
+            ->orderByDesc('id')
+            ->value('confirmation_status');
+
+        return $anterior === ComplexUnitMembership::CONFIRMADA
+            ? ComplexUnitMembership::CONFIRMADA
+            : ComplexUnitMembership::PENDIENTE;
     }
 }

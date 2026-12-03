@@ -89,3 +89,13 @@ it('traduce preórdenes, porcentajes y los pedidos guardados en la entrada', fun
         ->and(T::lineasDeLaPreorden('[{"product_id": 2, "name": "Pan", "quantity": 0, "price": 1000.555}]'))
         ->toBe([['product_id' => 2, 'name' => 'Pan', 'quantity' => 1.0, 'price' => 1000.56]]);
 });
+
+it('pasa la confirmación de la residencia y, si dos direcciones discrepan, gana la más estricta', function () {
+    expect(T::residencia('confirmada'))->toBe('confirmed')
+        ->and(T::residencia('pendiente'))->toBe('pending')
+        ->and(T::residencia('rechazada'))->toBe('rejected')
+        ->and(T::residencia(null))->toBe('confirmed')
+        ->and(T::residencia('confirmada', 'pending'))->toBe('pending')
+        ->and(T::residencia('rechazada', 'pending'))->toBe('rejected')
+        ->and(T::residencia('pendiente', 'rejected'))->toBe('rejected');
+});

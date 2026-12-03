@@ -61,6 +61,11 @@ class ResidentesDelConjunto
         return $consulta
             ->orderByRaw('LENGTH(r.tower_code), r.tower_code, LENGTH(r.unit_code), r.unit_code')
             ->select(['b.id as buyer_id', 'u.name', 'r.tower_code as tower', 'r.unit_code as apartment', 'b.status as state'])
+            // La dirección activa con la que el panel confirma o quita al residente.
+            ->selectRaw("CASE r.confirmation_status WHEN 'confirmed' THEN 'confirmada' WHEN 'rejected' THEN 'rechazada'"
+                ." ELSE 'pendiente' END as residency_state")
+            ->selectRaw('(SELECT MAX(a.id) FROM user_addresses a WHERE a.user_id = r.user_id'
+                .' AND a.complex_unit_id = r.complex_unit_id AND a.status = 1) as address_id')
             ->limit(5000)
             ->get();
     }

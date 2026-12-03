@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Conjunto\ComplexUnitMembership;
 use App\Models\Conjunto\SolicitudDeEntrada;
 use App\Services\Conjuntos\UnidadDelConjunto;
 use Illuminate\Support\Collection;
@@ -33,6 +34,8 @@ class AutorizacionDelResidente
             ->join('buyers as b', 'b.user_id', '=', 'm.user_id')
             ->where('m.complex_unit_id', $unidadId)
             ->whereNull('m.ended_at')
+            // Sin la confirmación del administrador no le llega la pregunta ni puede contestar.
+            ->where('m.confirmation_status', ComplexUnitMembership::CONFIRMADA)
             ->where('u.status', 1)
             ->distinct()
             ->pluck('m.user_id')

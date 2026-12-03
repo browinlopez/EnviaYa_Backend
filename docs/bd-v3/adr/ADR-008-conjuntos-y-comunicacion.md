@@ -119,11 +119,23 @@ revisan en el PR del módulo 3.7. Cada una dice qué se hizo y la alternativa.
 - Decidido por el dueño (2026-12-02): la residencia sigue guardándose con la dirección, pero solo
   autoriza visitas cuando el administrador del conjunto la confirma. Va en un cambio aparte
   (backend en Devs y V3, más el panel del administrador).
+  - **Hecho** (migración 000020,
+    [MR-20261203_018](../migraciones/MR-20261203_018-residencia-confirmada-por-el-administrador.md)):
+    `complex_unit_memberships.confirmation_status` (`pending | confirmed | rejected`, `reviewed_by`,
+    `reviewed_at`). La membresía nueva nace `pending`; las que ya existían quedan `confirmed`. Volver al
+    mismo apartamento ya confirmado no pide otra confirmación. El hecho 7 cambia: contestan la visita (y
+    les llega la pregunta) solo los residentes con membresía abierta **y confirmada**.
+  - El administrador (`conjunto:dueno`, conjunto de la sesión) usa `GET /v1/conjunto/residentes/por-confirmar`
+    y `POST /v1/conjunto/residentes/{address_id}/confirmar|rechazar`; rechazar sirve también para quitar a
+    un confirmado. El vecino recibe el aviso `residencia_confirmada` o `residencia_rechazada`, y
+    `GET /v1/porteria/visitas` le dice `residencia` (`confirmada | pendiente | rechazada`).
+  - `v3:migrar-datos` lleva `user_address.residency_state` de MySQL; sin la columna, todos `confirmed`.
 
 ## Validation and rollback/recovery
 
 - Pruebas Pest sobre `vecipaya_v3_test`:
   - la residencia se abre y se cierra con la dirección;
+  - la residencia nueva espera la confirmación del administrador para autorizar visitas;
   - el panel del administrador ve los residentes;
   - el celador registra entradas y autoriza visitas;
   - un pedido que entra por portería queda unido a su entrada;

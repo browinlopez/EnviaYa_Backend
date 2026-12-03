@@ -7,6 +7,7 @@ namespace App\Http\Controllers\User;
 use App\Events\VisitaRespondida;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\User\ResponderVisitaRequest;
+use App\Models\Conjunto\ComplexUnitMembership;
 use App\Models\Conjunto\SolicitudDeEntrada;
 use App\Services\AutorizacionDelResidente;
 use App\Services\Avisos;
@@ -25,13 +26,16 @@ class VisitasPorAutorizarController extends Controller
         $userId = (int) $request->user()->user_id;
 
         // Las visitas a los apartamentos donde tiene residencia abierta (ADR-008 §1).
-        $unidades = DB::table('complex_unit_memberships')
+        $abiertas = DB::table('complex_unit_memberships')
             ->where('user_id', $userId)
             ->whereNull('ended_at')
-            ->pluck('complex_unit_id');
+            ->get(['complex_unit_id', 'confirmation_status']);
+
+        $unidades = $abiertas->where('confirmation_status', ComplexUnitMembership::CONFIRMADA)->pluck('complex_unit_id');
+        $residencia = $this->residencia($abiertas->pluck('confirmation_status')->all());
 
         if ($unidades->isEmpty()) {
-            return response()->json(['data' => []]);
+            return response()->json(['data' => [], 'residencia' => $residencia]);
         }
 
         $solicitudes = SolicitudDeEntrada::query()
@@ -57,7 +61,23 @@ class VisitasPorAutorizarController extends Controller
                 'conjunto' => $nombres[$s->complex_id] ?? null,
                 'expires_at' => $s->expires_at->toIso8601String(),
             ])->values(),
+            'residencia' => $residencia,
         ]);
+    }
+
+    /** @param  list<mixed>  $estados */
+    private function residencia(array $estados): ?string
+    {
+        // La app avisa «tu residencia está por confirmar» mientras ninguna esté confirmada.
+        $orden = [ComplexUnitMembership::CONFIRMADA, ComplexUnitMembership::PENDIENTE, ComplexUnitMembership::RECHAZADA];
+
+        foreach ($orden as $e) {
+            if (in_array($e, $estados, true)) {
+                return ComplexUnitMembership::EN_LA_API[$e];
+            }
+        }
+
+        return null;
     }
 
     public function responder(ResponderVisitaRequest $request, int $id)
