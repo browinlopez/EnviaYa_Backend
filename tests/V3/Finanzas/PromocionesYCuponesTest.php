@@ -179,3 +179,25 @@ it('un dueño no ve, corrige ni retira la promoción de otra tienda', function (
     expect(DB::table('promotions')->where('id', $id)->first(['description', 'status']))
         ->toEqual((object) ['description' => 'Pan caliente a las cuatro', 'status' => 1]);
 });
+
+it('validar un cupón inexistente, agotado, de otra tienda o sin cómo contarse responde igual', function () {
+    $e = Pedidos::armar();
+    cuponDelPanel(['code' => 'UNAVEZ1', 'type' => 'fixed', 'value' => 1000, 'max_uses' => 1]);
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['coupon_code' => 'UNAVEZ1'])->assertCreated();
+    cuponDelPanel(['code' => 'SOLOAQUI', 'business_id' => $e->negocio->id]);
+    cuponDelPanel(['code' => 'ENVIOTOPE', 'type' => 'free_shipping', 'value' => 0, 'max_uses' => 10]);
+
+    $respuestas = collect(['NOEXISTE', 'UNAVEZ1', 'SOLOAQUI', 'ENVIOTOPE'])->map(fn ($code) => $this
+        ->postJson('/v1/ads/coupons/validate', ['code' => $code, 'subtotal' => 20000])->assertOk()->json());
+
+    expect($respuestas->unique()->count())->toBe(1)
+        ->and($respuestas->first())->toBe(['valid' => false, 'message' => 'El cupón no existe o ya no está vigente.']);
+});
+
+it('probar códigos de cupón tiene tope por minuto', function () {
+    foreach (range(1, 10) as $i) {
+        $this->postJson('/v1/ads/coupons/validate', ['code' => "PRUEBA{$i}", 'subtotal' => 20000])->assertOk();
+    }
+
+    $this->postJson('/v1/ads/coupons/validate', ['code' => 'PRUEBA11', 'subtotal' => 20000])->assertStatus(429);
+});

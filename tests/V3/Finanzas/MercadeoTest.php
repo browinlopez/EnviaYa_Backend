@@ -156,3 +156,36 @@ it('la superficie pública solo ve banners vigentes de su sitio y el panel exige
     Sanctum::actingAs($dueno);
     $this->postJson(MERCADEO.'/advertisers', ['name' => 'Intruso'])->assertForbidden();
 });
+
+it('repetir la vista o el clic desde el mismo dispositivo no infla el banner, y pasada la ventana cuenta', function () {
+    Sanctum::actingAs(Personas::con(4));
+    [, , $banner] = piezaDelPanel();
+
+    foreach (range(1, 5) as $_) {
+        $this->postJson("/v1/ads/banners/{$banner}/track", ['type' => 'impression'])->assertNoContent();
+        $this->postJson("/v1/ads/banners/{$banner}/track", ['type' => 'click'])->assertNoContent();
+    }
+    expect(DB::table('banners')->where('id', $banner)->first(['impressions_count', 'clicks_count']))
+        ->toEqual((object) ['impressions_count' => 1, 'clicks_count' => 1])
+        ->and(DB::table('banner_events')->where('banner_id', $banner)->count())->toBe(2);
+
+    $this->travel(11)->minutes();
+    $this->postJson("/v1/ads/banners/{$banner}/track", ['type' => 'impression'])->assertNoContent();
+    expect(DB::table('banners')->where('id', $banner)->value('impressions_count'))->toBe(2);
+});
+
+it('dos personas cuentan cada una y el registro de eventos tiene tope por dispositivo', function () {
+    Sanctum::actingAs(Personas::con(4));
+    [, , $banner] = piezaDelPanel();
+
+    foreach ([Personas::con(1), Personas::con(1)] as $persona) {
+        Sanctum::actingAs($persona);
+        $this->postJson("/v1/ads/banners/{$banner}/track", ['type' => 'impression'])->assertNoContent();
+    }
+    expect(DB::table('banners')->where('id', $banner)->value('impressions_count'))->toBe(2);
+
+    foreach (range(2, 120) as $_) {
+        $this->postJson("/v1/ads/banners/{$banner}/track", ['type' => 'impression']);
+    }
+    $this->postJson("/v1/ads/banners/{$banner}/track", ['type' => 'impression'])->assertStatus(429);
+});
