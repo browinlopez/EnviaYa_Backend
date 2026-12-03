@@ -10,7 +10,6 @@ use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
 use App\Services\CreditoDeTienda;
 use App\Services\Identidad\RolesDelUsuario;
-use App\Support\PendienteEnV3;
 use Illuminate\Http\Request;
 
 /**
@@ -117,8 +116,7 @@ class ClientesDelNegocioController extends Controller
             ->where('user_id', $userId)
             ->delete();
 
-        // El fiado sigue en MySQL hasta su módulo: mientras tanto no hay deuda que avisar.
-        $cupo = PendienteEnV3::listo(PendienteEnV3::CREDITO) ? $this->creditos->cupo($negocioId, $userId) : [];
+        $cupo = $this->creditos->cupo($negocioId, $userId);
 
         return response()->json([
             'message' => ((float) ($cupo['usado'] ?? 0)) > 0

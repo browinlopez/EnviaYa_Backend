@@ -44,8 +44,9 @@ class ProductosDelPanel
                 DB::raw("CASE WHEN pb.id IS NULL OR pb.sale_unit = 'unit' THEN 0"
                     .' ELSE ROUND(COALESCE(disp.sellable_available, 0) / '.self::FACTOR.', 3) END as stock_weight'),
                 'b.id as busines_id', 'b.name as business_name', 'c.name as category_name',
-                // Lo vendido sale de los pedidos, que aún no están en la V3 (módulo 3.4).
-                DB::raw('0 as sold'),
+                // Lo pesado cuenta 1 por línea, como el `amount` de antes; los borradores de la pasarela no.
+                DB::raw("(SELECT CAST(COALESCE(SUM(CASE WHEN si.sale_unit = 'unit' THEN si.quantity ELSE 1 END), 0) AS bigint)"
+                    ." FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE si.product_id = p.id AND s.status <> 'draft') as sold"),
             ]);
 
         if ($categoria) {

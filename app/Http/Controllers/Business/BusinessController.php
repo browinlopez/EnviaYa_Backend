@@ -10,8 +10,6 @@ use App\Http\Requests\Business\ActualizarNegocioRequest;
 use App\Http\Requests\Business\CrearNegocioRequest;
 use App\Models\Business;
 use App\Services\Negocios\DuenosDelNegocio;
-use App\Support\PendienteEnV3;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 
 class BusinessController extends Controller
@@ -91,12 +89,7 @@ class BusinessController extends Controller
             DB::commit();
 
             $business->load('owners', 'reviews', 'municipality');
-            // El surtido viaja vacío hasta que el catálogo pase a la V3 (módulo 3.3).
-            if (PendienteEnV3::listo(PendienteEnV3::CATALOGO)) {
-                $business->load('products');
-            } else {
-                $business->setRelation('products', new EloquentCollection);
-            }
+            $business->load('products');
 
             return response()->json([
                 'message' => 'Negocio actualizado correctamente',

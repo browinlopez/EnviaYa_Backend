@@ -19,9 +19,7 @@ use App\Models\Promotion;
 use App\Models\User;
 use App\Services\PlazoPorDistancia;
 use App\Services\TarifaPorDistancia;
-use App\Support\PendienteEnV3;
 use App\Support\ProductTypeSchema;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 
 class ConsultaDeNegociosController extends Controller
@@ -107,7 +105,7 @@ class ConsultaDeNegociosController extends Controller
 
         $relaciones = ['owners', 'municipality'];
         // El surtido es del módulo de catálogo, que aún no está en la V3: sin él viaja vacío.
-        $sinCatalogo = $ligero || ! PendienteEnV3::listo(PendienteEnV3::CATALOGO);
+        $sinCatalogo = $ligero;
 
         if (! $ligero) {
             $relaciones['reviews'] = fn ($q) => $q;
@@ -283,7 +281,7 @@ class ConsultaDeNegociosController extends Controller
         $lon = $request->filled('lng') ? (float) $request->input('lng') : null;
 
         $relaciones = ['owners', 'municipality'];
-        $sinCatalogo = $ligero || ! PendienteEnV3::listo(PendienteEnV3::CATALOGO);
+        $sinCatalogo = $ligero;
 
         if (! $ligero) {
             $relaciones[] = 'reviews';
@@ -400,17 +398,12 @@ class ConsultaDeNegociosController extends Controller
         $relacionDelOficio = ProductTypeSchema::relation((int) $business->type);
         $business->load(['owners', 'reviews', 'municipality']);
 
-        // La ficha sale sin surtido hasta que el catálogo pase a la V3 (módulo 3.3).
-        if (PendienteEnV3::listo(PendienteEnV3::CATALOGO)) {
-            $business->load(array_filter([
-                'products.category',
-                'products.group',
-                $relacionDelOficio ? 'products.'.$relacionDelOficio : null,
-                'products' => fn ($q) => $q->where('products.status', 1),
-            ]));
-        } else {
-            $business->setRelation('products', new EloquentCollection);
-        }
+        $business->load(array_filter([
+            'products.category',
+            'products.group',
+            $relacionDelOficio ? 'products.'.$relacionDelOficio : null,
+            'products' => fn ($q) => $q->where('products.status', 1),
+        ]));
 
         /*
          * LAS PROMOCIONES VIGENTES DE ESTA TIENDA.

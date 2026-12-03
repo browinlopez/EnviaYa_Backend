@@ -34,7 +34,6 @@ use App\Services\RecordatorioDeProgramados;
 use App\Services\ReglasDeDespacho;
 use App\Services\TarifaPorDistancia;
 use App\Services\Ventas\CicloDeLaVenta;
-use App\Support\PendienteEnV3;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -555,7 +554,7 @@ class OrderController extends Controller
         }
 
         // La ruta es de logística: se enciende al pasar su módulo.
-        if ($order->state === OrdersSales::EN_CAMINO && ! $order->route_polyline && PendienteEnV3::listo(PendienteEnV3::LOGISTICA)) {
+        if ($order->state === OrdersSales::EN_CAMINO && ! $order->route_polyline) {
             TrazarLaRutaDelPedido::dispatch((int) $order->id);
         }
 
