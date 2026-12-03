@@ -6,6 +6,8 @@ namespace App\Exports\operational;
 
 use App\Exports\Compartido\SinFormulas;
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
+use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
@@ -15,22 +17,15 @@ class ResumenOperativoSheet extends SinFormulas implements FromArray, WithTitle
 
     public function array(): array
     {
-        $orders = OrdersSales::whereBetween('sale_date', [$this->start, $this->end])
-            ->whereNotNull('delivery_date')
-            ->get();
+        $delPeriodo = fn () => PedidosComoAntes::tabla('o')->whereBetween('o.sale_date', [$this->start, $this->end]);
 
-        $tiempos = $orders->map(fn ($o) => $o->delivery_date && $o->sale_date
-                ? now()->parse($o->delivery_date)->diffInMinutes($o->sale_date)
-                : null
-        )->filter();
+        $tiempos = $delPeriodo()->whereNotNull('o.delivery_date')->get(['o.sale_date', 'o.delivery_date'])
+            ->map(fn ($o) => Carbon::parse($o->delivery_date)->diffInMinutes(Carbon::parse($o->sale_date), true))
+            ->filter();
 
         $promedioEntrega = $tiempos->avg() ?? 0;
-
-        $cancelados = OrdersSales::whereBetween('sale_date', [$this->start, $this->end])
-            ->where('state', 'cancelado') // ajusta al estado real
-            ->count();
-
-        $totalPedidos = OrdersSales::whereBetween('sale_date', [$this->start, $this->end])->count();
+        $cancelados = $delPeriodo()->where('o.state', OrdersSales::CANCELADO)->count();
+        $totalPedidos = $delPeriodo()->count();
 
         return [
             ['Indicador', 'Valor'],

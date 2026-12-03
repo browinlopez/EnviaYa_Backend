@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Exports\Comercials;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
@@ -26,18 +27,16 @@ class TopBusinessesSheet extends SinFormulas implements FromCollection, WithHead
 
     public function collection()
     {
-        return OrdersSales::with('business')
-            ->whereBetween('sale_date', [$this->start, $this->end])
-            ->selectRaw('busines_id, COUNT(*) as total_orders, SUM(total) as total_amount')
-            ->groupBy('busines_id')
-            ->get()
-            ->map(function ($item) {
-                return [
-                    'Negocio' => $item->business?->name ?? 'N/A',
-                    'Total Pedidos' => $item->total_orders,
-                    'Total Facturado' => $item->total_amount,
-                ];
-            });
+        return PedidosComoAntes::tabla('o')
+            ->leftJoin('businesses as b', 'b.id', '=', 'o.busines_id')
+            ->whereBetween('o.sale_date', [$this->start, $this->end])
+            ->groupBy('o.busines_id', 'b.name')
+            ->get(['b.name', DB::raw('COUNT(*) as total_orders'), DB::raw('SUM(o.total) as total_amount')])
+            ->map(fn ($item) => [
+                'Negocio' => $item->name ?? 'N/A',
+                'Total Pedidos' => $item->total_orders,
+                'Total Facturado' => $item->total_amount,
+            ]);
     }
 
     public function headings(): array

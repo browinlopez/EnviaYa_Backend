@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\DB;
  */
 class GeneradorDeReportes
 {
+    // Lo que va al peso contaba 1 en `orderssales_detail.amount`, como `OrdersSalesDetail::amount`.
+    private const UNIDADES_SQL = "CASE WHEN od.sale_unit <> 'unit' THEN 1 ELSE ROUND(od.quantity) END";
+
     /**
      * `orderssales.state` = 4. Un reporte cuenta lo ENTREGADO: un pedido en
      * curso todavia puede cancelarse, y sumarlo inflaria las cifras del dia.
@@ -251,33 +254,33 @@ class GeneradorDeReportes
     public function reporteComercial(array $v, array $f): array
     {
         $detalle = fn (bool $antes) => $this->pedidosDelPeriodo($v, $f, $antes)
-            ->join('orderssales_detail as od', 'od.orderSales_id', '=', 'o.orderSales_id')
-            ->leftJoin('products as p', 'p.products_id', '=', 'od.product_id')
+            ->join('sale_items as od', 'od.sale_id', '=', 'o.orderSales_id')
+            ->leftJoin('products as p', 'p.id', '=', 'od.product_id')
             ->where('o.state', OrdersSales::ENTREGADO);
 
         $productos = $detalle(false)
-            ->groupBy('p.products_id', 'p.name')
-            ->orderByDesc(DB::raw('SUM(od.amount)'))
+            ->groupBy('p.id', 'p.name')
+            ->orderByDesc(DB::raw('SUM('.self::UNIDADES_SQL.')'))
             ->get([
-                'p.products_id',
+                'p.id as products_id',
                 'p.name',
-                DB::raw('SUM(od.amount) as sold'),
-                DB::raw('SUM(od.amount * od.unit_price) as revenue'),
+                DB::raw('SUM('.self::UNIDADES_SQL.') as sold'),
+                DB::raw('SUM(od.line_total) as revenue'),
             ]);
 
         $categorias = $detalle(false)
-            ->leftJoin('category as c', 'c.category_id', '=', 'p.category_id')
-            ->groupBy('c.category_id', 'c.name')
-            ->orderByDesc(DB::raw('SUM(od.amount * od.unit_price)'))
+            ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+            ->groupBy('c.id', 'c.name')
+            ->orderByDesc(DB::raw('SUM(od.line_total)'))
             ->get([
                 DB::raw("COALESCE(c.name, 'Sin categoría') as name"),
-                DB::raw('SUM(od.amount) as units'),
-                DB::raw('SUM(od.amount * od.unit_price) as revenue'),
+                DB::raw('SUM('.self::UNIDADES_SQL.') as units'),
+                DB::raw('SUM(od.line_total) as revenue'),
             ]);
 
         $cifras = function (bool $antes) use ($v, $f, $detalle) {
             $filas = $detalle($antes)->get([
-                DB::raw('SUM(od.amount) as units'),
+                DB::raw('SUM('.self::UNIDADES_SQL.') as units'),
                 DB::raw('COUNT(DISTINCT od.product_id) as refs'),
             ])->first();
 
@@ -435,17 +438,17 @@ class GeneradorDeReportes
     public function reportePorNegocio(array $v, array $f): array
     {
         $filas = $this->pedidosDelPeriodo($v, $f)
-            ->join('business as neg', 'neg.busines_id', '=', 'o.busines_id')
+            ->join('businesses as neg', 'neg.id', '=', 'o.busines_id')
             ->leftJoin('municipalities as m', 'm.id', '=', 'neg.municipality_id')
-            ->leftJoin('category_business as cb', 'cb.id', '=', 'neg.type')
-            ->groupBy('neg.busines_id', 'neg.name', 'neg.qualification', 'm.name', 'cb.name')
+            ->leftJoin('business_categories as cb', 'cb.id', '=', 'neg.business_category_id')
+            ->groupBy('neg.id', 'neg.name', 'neg.qualification', 'm.name', 'cb.name')
             ->get([
-                'neg.busines_id',
+                'neg.id as busines_id',
                 'neg.name',
                 'neg.qualification',
                 DB::raw('m.name as municipality'),
                 DB::raw('cb.name as type_name'),
-                DB::raw('COUNT(o.orderSales_id) as orders'),
+                DB::raw('COUNT(*) as orders'),
                 DB::raw('SUM(CASE WHEN o.state = '.OrdersSales::ENTREGADO.' THEN 1 ELSE 0 END) as delivered'),
                 DB::raw('SUM(CASE WHEN o.state = 5 THEN 1 ELSE 0 END) as cancelled'),
                 DB::raw('COALESCE(SUM(CASE WHEN o.state = '.OrdersSales::ENTREGADO.' THEN o.total ELSE 0 END), 0) as revenue'),
