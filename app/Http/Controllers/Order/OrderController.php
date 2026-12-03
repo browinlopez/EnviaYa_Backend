@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Order;
 
 use App\Events\OrderStatusUpdated;
+use App\Exceptions\CuponQueNoAplica;
 use App\Exceptions\FalloDeLaPasarela;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
@@ -291,8 +292,10 @@ class OrderController extends Controller
             ], 422);
         } catch (\RuntimeException $e) {
             $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
+            // Muchos cupones fallidos seguidos llegan como 429, igual que en la cotización.
+            $estado = $e instanceof CuponQueNoAplica ? $e->estado : 422;
 
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => $e->getMessage()], $estado);
         } catch (\Throwable $e) {
             $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
             report($e);
