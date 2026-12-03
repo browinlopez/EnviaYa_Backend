@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\AnularFacturasEnLoteRequest;
 use App\Http\Resources\Comprobante\FacturaResource;
 use App\Models\Invoice\Invoice;
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use App\Services\FacturaService;
 use App\Support\ListadoPaginado;
 use Illuminate\Database\Query\Builder;
@@ -38,20 +39,16 @@ class FacturasApiController extends Controller
      */
     private const TOPE_EMISION = 200;
 
+    /** Las columnas que publica el listado, con los nombres de antes. */
+    private const COLUMNAS = [
+        'i.invoice_id', 'i.invoice_number', 'i.invoice_date', 'i.orderSales_id', 'i.subtotal', 'i.descuento',
+        'i.domicilio', 'i.total', 'i.currency', 'i.state', 'i.void_reason', 'i.voided_at', 'i.payment_provider',
+        'i.payment_reference', 'i.busines_id', 'i.business_name', 'i.business_logo', 'i.buyer_name',
+    ];
+
     public function index(Request $request)
     {
-        $q = DB::table('invoices as i')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'i.busines_id')
-            ->leftJoin('buyer as by', 'by.buyer_id', '=', 'i.buyer_id')
-            ->leftJoin('user as bu', 'bu.user_id', '=', 'by.user_id')
-            ->select([
-                'i.invoice_id', 'i.invoice_number', 'i.invoice_date',
-                'i.orderSales_id', 'i.subtotal', 'i.descuento', 'i.domicilio',
-                'i.total', 'i.currency', 'i.state', 'i.void_reason', 'i.voided_at',
-                'i.payment_provider', 'i.payment_reference',
-                'i.busines_id', 'b.name as business_name', 'b.logo as business_logo',
-                'bu.name as buyer_name',
-            ]);
+        $q = DB::query()->fromSub($this->comprobantes(), 'i')->select(self::COLUMNAS);
 
         if ($negocio = (int) $request->query('business_id')) {
             $q->where('i.busines_id', $negocio);
@@ -70,27 +67,20 @@ class FacturasApiController extends Controller
         $respuesta = ListadoPaginado::responder(
             $request,
             $q,
-            buscables: ['i.invoice_number', 'b.name', 'bu.name', 'i.orderSales_id'],
+            buscables: ['i.invoice_number', 'i.business_name', 'i.buyer_name', 'i.pedido_texto'],
             ordenables: [
                 'invoice_number' => 'i.invoice_number',
                 'invoice_date' => 'i.invoice_date',
                 'total' => 'i.total',
-                'business_name' => 'b.name',
-                'buyer_name' => 'bu.name',
+                'business_name' => 'i.business_name',
+                'buyer_name' => 'i.buyer_name',
                 'state' => 'i.state',
             ],
             ordenPorDefecto: 'invoice_date',
             resumen: fn ($f) => $this->resumen($f),
         );
 
-        /*
-         * El hueco se cuenta aparte y se añade al resumen.
-         *
-         * No puede salir del `resumen`, que recibe la consulta de FACTURAS: lo
-         * que se busca es justo lo que NO está ahí. Y es el dato más accionable
-         * de la pantalla — una entrega sin comprobante no se nota mirando una
-         * lista de comprobantes, porque lo que falta no aparece en ella.
-         */
+        // El hueco no sale del resumen: lo que se busca es justo lo que NO está entre los comprobantes.
         if (is_array($respuesta['summary'] ?? null)) {
             $respuesta['summary'] += $this->huecoDeEmision($request);
         }
@@ -98,12 +88,23 @@ class FacturasApiController extends Controller
         return response()->json($respuesta);
     }
 
-    /**
-     * Indicadores sobre TODO lo filtrado.
-     *
-     * Lo anulado NO suma al facturado: es justo lo que un comprobante anulado
-     * significa. Contarlo dejaría la caja del panel por encima de la real.
-     */
+    // Va en subconsulta para buscar el número de pedido como texto sin publicar esa columna.
+    private function comprobantes(): Builder
+    {
+        return DB::table('invoices as i')
+            ->leftJoin('businesses as b', 'b.id', '=', 'i.business_id')
+            ->leftJoin('buyers as by', 'by.id', '=', 'i.buyer_id')
+            ->leftJoin('users as bu', 'bu.id', '=', 'by.user_id')
+            ->select([
+                'i.id as invoice_id', 'i.invoice_number', 'i.invoice_date', 'i.sale_id as orderSales_id',
+                'i.subtotal', 'i.discount as descuento', 'i.delivery_fee as domicilio', 'i.total', 'i.currency',
+                'i.status as state', 'i.void_reason', 'i.voided_at', 'i.payment_provider', 'i.payment_reference',
+                'i.business_id as busines_id', 'b.name as business_name', 'b.logo as business_logo',
+                'bu.name as buyer_name', DB::raw('CAST(i.sale_id AS text) as pedido_texto'),
+            ]);
+    }
+
+    // Lo anulado no suma al facturado: contarlo dejaría la caja del panel por encima de la real.
     private function resumen($q): array
     {
         $emitida = FacturaService::EMITIDA;
@@ -132,22 +133,14 @@ class FacturasApiController extends Controller
         ];
     }
 
-    /**
-     * Pedidos entregados a los que les falta el comprobante.
-     *
-     * La usan el contador de la pantalla y el botón que los emite, para que
-     * ambos hablen exactamente del mismo conjunto.
-     *
-     * Respeta el negocio y el rango de la barra, pero NO el filtro de
-     * emitidas/anuladas: ese filtra comprobantes y acá se buscan pedidos.
-     */
+    // El contador y el botón hablan del mismo conjunto: negocio y rango sí, emitidas/anuladas no.
     private function entregasSinComprobante(Request $request): Builder
     {
-        $q = DB::table('orderssales as o')
+        $q = PedidosComoAntes::tabla('o')
             ->where('o.state', OrdersSales::ENTREGADO)
             ->whereNotExists(fn ($sub) => $sub
                 ->from('invoices as i')
-                ->whereColumn('i.orderSales_id', 'o.orderSales_id'));
+                ->whereColumn('i.sale_id', 'o.orderSales_id'));
 
         if ($negocio = (int) $request->query('business_id')) {
             $q->where('o.busines_id', $negocio);
@@ -161,15 +154,7 @@ class FacturasApiController extends Controller
         return $q;
     }
 
-    /**
-     * Entregas que NO dejaron comprobante.
-     *
-     * La emisión al entregar va dentro de un try —una entrega no puede fallar
-     * por un problema de papeleo—, así que si alguna vez falla, el pedido queda
-     * entregado y sin registro. Eso es plata cobrada sin constancia, y es
-     * invisible: no sale en el listado de comprobantes porque justamente no
-     * tiene uno.
-     */
+    // La emisión no tumba la entrega: si falla, el pedido queda sin papel y aquí se ve.
     private function huecoDeEmision(Request $request): array
     {
         $r = $this->entregasSinComprobante($request)
@@ -308,12 +293,12 @@ class FacturasApiController extends Controller
     {
         $datos = $request->validated();
 
-        $usuario = $request->user()->user_id ?? null;
+        $usuario = $request->user()?->getKey();
 
         $anulados = 0;
         $saltados = 0;
 
-        foreach (Invoice::whereIn('invoice_id', $datos['ids'])->get() as $f) {
+        foreach (Invoice::whereIn('id', $datos['ids'])->get() as $f) {
             if ($f->estaAnulada()) {
                 $saltados++;
 
@@ -347,7 +332,7 @@ class FacturasApiController extends Controller
         abort_if(! $f, 404, 'El comprobante no existe.');
 
         try {
-            $f = $facturas->anular($f, $datos['motivo'], $request->user()->user_id ?? null);
+            $f = $facturas->anular($f, $datos['motivo'], $request->user()?->getKey());
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

@@ -6,7 +6,6 @@ use App\Models\Domiciliary;
 use App\Models\Rol;
 use App\Models\User;
 use App\Services\Ajustes;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
@@ -39,7 +38,7 @@ use Illuminate\Support\Facades\Hash;
  *
  *     php artisan db:seed --class=PorteriaDemoSeeder
  */
-class PorteriaDemoSeeder extends Seeder
+class PorteriaDemoSeeder extends SemillaDeMysql
 {
     /** Conjunto Villa Carolina: es el que administra la cuenta de pruebas. */
     private const CONJUNTO = 3;

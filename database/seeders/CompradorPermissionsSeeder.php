@@ -3,10 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\Rol;
-use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 
-class CompradorPermissionsSeeder extends Seeder
+class CompradorPermissionsSeeder extends SemillaDeMysql
 {
     public function run(): void
     {

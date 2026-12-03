@@ -2,10 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
-class DocumentTypeSeeder extends Seeder
+class DocumentTypeSeeder extends SemillaDeMysql
 {
     /**
      * Run the database seeds.

@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Models\Rol;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -33,10 +32,7 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'phone' => fake()->numerify('3#########'),
-            'rol' => fn () => Rol::firstOrCreate(
-                ['rol_id' => 1],
-                ['name' => 'comprador', 'guard_name' => 'web'],
-            )->rol_id,
+            // Sin `rol`: en la V3 sale de `user_roles` y se asigna con `RolesDelUsuario` (ADR-002).
             'qualification' => 0,
             'state' => 1,
         ];

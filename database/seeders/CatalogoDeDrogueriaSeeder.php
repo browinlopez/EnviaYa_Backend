@@ -6,7 +6,6 @@ namespace Database\Seeders;
 
 use App\Models\Product\PharmacyProduct;
 use App\Support\ProductTypeSchema;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -41,7 +40,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Los PRECIOS son verosímiles, no reales.
  */
-class CatalogoDeDrogueriaSeeder extends Seeder
+class CatalogoDeDrogueriaSeeder extends SemillaDeMysql
 {
     public function run(): void
     {

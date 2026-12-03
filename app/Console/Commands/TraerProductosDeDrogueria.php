@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\Product\Product;
+use App\Services\CatalogoDeProductos;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -168,17 +170,20 @@ class TraerProductosDeDrogueria extends Command
         ['tena', self::OBF, 'Cuidado del adulto mayor'],
     ];
 
-    public function handle(): int
+    private CatalogoDeProductos $catalogo;
+
+    public function handle(CatalogoDeProductos $catalogo): int
     {
+        $this->catalogo = $catalogo;
         $aplicar = (bool) $this->option('aplicar');
         $limite = (int) $this->option('limite');
 
-        $categorias = DB::table('category')->pluck('category_id', 'name');
+        $categorias = DB::table('categories')->pluck('id', 'name');
 
-        $sedes = DB::table('business')
-            ->where('type', 2)
-            ->orderBy('busines_id')
-            ->pluck('busines_id')
+        $sedes = DB::table('businesses')
+            ->where('business_category_id', 2)
+            ->orderBy('id')
+            ->pluck('id')
             ->all();
 
         if ($sedes === []) {
@@ -388,7 +393,7 @@ class TraerProductosDeDrogueria extends Command
          */
         $marca = trim(explode(',', (string) ($p['brands'] ?? ''))[0]);
 
-        $productoId = DB::table('products')->insertGetId([
+        $productoId = (int) Product::create([
             'name' => $this->nombreDe($p),
             'barcode' => preg_replace('/\D/', '', (string) $p['code']),
             'brand' => $marca !== '' ? mb_substr($marca, 0, 120) : null,
@@ -402,11 +407,9 @@ class TraerProductosDeDrogueria extends Command
              * guardarla es lo que le dice a ese comando qué hay que bajar.
              */
             'image' => $p['image_front_url'],
-            'state' => 1,
+            'status' => 1,
             'origen' => 'openfacts',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ], 'products_id');
+        ])->getKey();
 
         foreach ($sedes as $i => $sede) {
             /* La del norte lleva la mitad del surtido, como el resto. */
@@ -414,17 +417,13 @@ class TraerProductosDeDrogueria extends Command
                 continue;
             }
 
-            DB::table('products_business')->updateOrInsert(
-                ['busines_id' => $sede, 'products_id' => $productoId],
-                [
-                    'price' => $this->precio($p, $i),
-                    'sale_unit' => 'unidad',
-                    'amount' => 6 + ($productoId * 7) % 36,
-                    'stock_weight' => 0,
-                    'qualification' => 0,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ],
+            // El saldo entra como apertura del kardex: en la V3 la oferta no guarda cantidades.
+            $this->catalogo->agregarATienda(
+                (int) $sede,
+                $productoId,
+                $this->precio($p, $i),
+                (float) (6 + ($productoId * 7) % 36),
+                ['sale_unit' => 'unidad'],
             );
         }
     }

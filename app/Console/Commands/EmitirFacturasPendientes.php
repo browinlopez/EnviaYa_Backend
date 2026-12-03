@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use App\Services\FacturaService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Emite el comprobante de las entregas que se hicieron antes de que esto
@@ -35,11 +35,11 @@ class EmitirFacturasPendientes extends Command
 
     public function handle(FacturaService $facturas): int
     {
-        $q = DB::table('orderssales as o')
+        $q = PedidosComoAntes::tabla('o')
             ->where('o.state', OrdersSales::ENTREGADO)
             ->whereNotExists(fn ($sub) => $sub
                 ->from('invoices as i')
-                ->whereColumn('i.orderSales_id', 'o.orderSales_id'))
+                ->whereColumn('i.sale_id', 'o.orderSales_id'))
             // Del más viejo al más nuevo: así el consecutivo sigue el orden
             // real de las entregas y no el orden en que se corrió el comando.
             ->orderBy('o.delivery_date')

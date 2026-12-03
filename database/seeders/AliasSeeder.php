@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
-class AliasSeeder extends Seeder
+class AliasSeeder extends SemillaDeMysql
 {
     /**
      * Run the database seeds.

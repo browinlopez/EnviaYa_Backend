@@ -223,16 +223,16 @@ class ImagenesDelCatalogo extends Command
     private function buscarPorNombre(bool $aplicar): void
     {
         $sinFoto = DB::table('products')
-            ->where('state', 1)
+            ->where('status', 1)
             ->where(fn ($q) => $q->whereNull('image')->orWhere('image', ''))
             ->when($this->option('negocio'), fn ($q) => $q->whereIn(
-                'products_id',
-                DB::table('products_business')
-                    ->where('busines_id', (int) $this->option('negocio'))
-                    ->select('products_id'),
+                'id',
+                DB::table('business_products')
+                    ->where('business_id', (int) $this->option('negocio'))
+                    ->select('product_id'),
             ))
-            ->orderBy('products_id')
-            ->get(['products_id', 'name']);
+            ->orderBy('id')
+            ->get(['id as products_id', 'name']);
 
         if ($sinFoto->isEmpty()) {
             return;
@@ -258,7 +258,7 @@ class ImagenesDelCatalogo extends Command
                 /* Se guarda la URL de la fuente; el resto del comando la
                    baja y la sube a R2 como con cualquier otra. */
                 DB::table('products')
-                    ->where('products_id', $p->products_id)
+                    ->where('id', $p->products_id)
                     ->update(['image' => $url]);
             }
         }
@@ -360,25 +360,25 @@ class ImagenesDelCatalogo extends Command
     private function productos(string $publico, bool $desdeCarpeta)
     {
         $consulta = DB::table('products')
-            ->where('state', 1)
+            ->where('status', 1)
             ->when(! $desdeCarpeta, fn ($q) => $q
                 ->whereNotNull('image')
                 ->where('image', '<>', '')
                 ->where('image', 'not like', $publico.'%'),
             )
             ->when($this->option('negocio'), fn ($q) => $q->whereIn(
-                'products_id',
-                DB::table('products_business')
-                    ->where('busines_id', (int) $this->option('negocio'))
-                    ->select('products_id'),
+                'id',
+                DB::table('business_products')
+                    ->where('business_id', (int) $this->option('negocio'))
+                    ->select('product_id'),
             ))
-            ->orderBy('products_id');
+            ->orderBy('id');
 
         $limite = (int) $this->option('limite');
 
         return $limite > 0
-            ? $consulta->limit($limite)->get(['products_id', 'name', 'image', 'barcode'])
-            : $consulta->get(['products_id', 'name', 'image', 'barcode']);
+            ? $consulta->limit($limite)->get(['id as products_id', 'name', 'image', 'barcode'])
+            : $consulta->get(['id as products_id', 'name', 'image', 'barcode']);
     }
 
     /**

@@ -6,7 +6,6 @@ namespace Database\Seeders;
 
 use App\Models\Order\OrdersSales;
 use App\Support\ProductTypeSchema;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,7 +46,7 @@ use Illuminate\Support\Facades\DB;
  * prueba mintiendo: el día que alguien revise por qué una cuenta no da, la
  * culpa parecerá del código.
  * ========================================================================== */
-class PedidosDeDrogueriaSeeder extends Seeder
+class PedidosDeDrogueriaSeeder extends SemillaDeMysql
 {
     /** Pago contra entrega. */
     private const CONTRA_ENTREGA = 1;

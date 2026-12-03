@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Support\ProductTypeSchema;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -58,7 +57,7 @@ use Illuminate\Support\Facades\DB;
  * daría dos categorías con el mismo nombre, y el día que alguien busque crema
  * dental la mitad de los productos estaría en cada una.
  * ========================================================================== */
-class CategoriasDeTiendaSeeder extends Seeder
+class CategoriasDeTiendaSeeder extends SemillaDeMysql
 {
     /** Nombre => para qué sirve, dicho como lo diría quien atiende. */
     private const NUEVAS = [

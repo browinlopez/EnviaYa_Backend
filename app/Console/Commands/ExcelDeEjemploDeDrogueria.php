@@ -41,21 +41,21 @@ class ExcelDeEjemploDeDrogueria extends Command
     {
         $negocioId = $this->option('negocio')
             ? (int) $this->option('negocio')
-            : (int) DB::table('business')
-                ->where('type', ProductTypeSchema::TYPE_PHARMACY)
-                ->orderBy('busines_id')
-                ->value('busines_id');
+            : (int) DB::table('businesses')
+                ->where('business_category_id', ProductTypeSchema::TYPE_PHARMACY)
+                ->orderBy('id')
+                ->value('id');
 
         if (! $negocioId) {
-            $this->error('No hay ninguna droguería (business.type = 2) en esta base.');
+            $this->error('No hay ninguna droguería (businesses.business_category_id = 2) en esta base.');
 
             return self::FAILURE;
         }
 
-        $negocio = DB::table('business')->where('busines_id', $negocioId)->first(['name', 'type']);
+        $negocio = DB::table('businesses')->where('id', $negocioId)->first(['name', 'business_category_id as type']);
 
-        if ((int) $negocio->type !== ProductTypeSchema::TYPE_PHARMACY) {
-            $this->error("El negocio {$negocioId} («{$negocio->name}») no es una droguería.");
+        if (! $negocio || (int) $negocio->type !== ProductTypeSchema::TYPE_PHARMACY) {
+            $this->error("El negocio {$negocioId} («".($negocio->name ?? '?').'») no es una droguería.');
 
             return self::FAILURE;
         }

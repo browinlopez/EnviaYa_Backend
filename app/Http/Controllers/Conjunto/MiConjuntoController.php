@@ -10,7 +10,6 @@ use App\Http\Requests\Conjunto\SubirFotoDelConjuntoRequest;
 use App\Http\Resources\Conjunto\ConjuntoResource;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
-use App\Models\Rol;
 use App\Services\MediaService;
 use App\Support\FiltroDeFechas;
 use Illuminate\Http\Request;
