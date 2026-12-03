@@ -133,6 +133,8 @@ class PedidoDeLaAppResource extends JsonResource
              * completo esta en `UserAddress::country()`.
              */
             'address.alias',
+            // `tower` y `apartment` de la dirección se leen de su unidad y de la torre.
+            'address.unit.tower',
         ];
     }
 
