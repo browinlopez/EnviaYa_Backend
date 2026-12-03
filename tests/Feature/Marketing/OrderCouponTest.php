@@ -178,7 +178,8 @@ test('un cupón atado a otro negocio no aplica', function () {
     $r = $this->postJson('/v1/orders/orders', cuerpoPedido($e, ['coupon_code' => 'AJENO']));
 
     $r->assertStatus(422);
-    expect($r->json('message'))->toContain('otro negocio');
+    // Igual que uno que no existe: decir «otro negocio» confirmaría que el código es real.
+    expect($r->json('message'))->toBe('El cupón no existe o ya no está vigente.');
 });
 
 test('un código que no existe no rompe el pedido en silencio', function () {

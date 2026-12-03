@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Order;
 
 use App\Events\OrderStatusUpdated;
+use App\Exceptions\CuponQueNoAplica;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Order\MoverPedidoRequest;
@@ -539,7 +540,10 @@ class OrderController extends Controller
              * el catch de abajo lo convertiría en "Error al crear la orden" y el
              * usuario reintentaría el mismo código sin saber qué pasó.
              */
-            return response()->json(['message' => $e->getMessage()], 422);
+            // Muchos cupones fallidos seguidos llegan como 429, igual que en la cotización.
+            $estado = $e instanceof CuponQueNoAplica ? $e->estado : 422;
+
+            return response()->json(['message' => $e->getMessage()], $estado);
         } catch (\Exception $e) {
             $this->deshacer($abierta, $cobrando, $liberacion, $order ?? null, $e);
 

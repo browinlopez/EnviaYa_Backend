@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Order;
 
+use App\Exceptions\CuponQueNoAplica;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Services\EconomiaDelPedido;
@@ -160,19 +161,24 @@ class CotizacionController extends Controller
             return response()->json($fuera, 422);
         }
 
-        $cifras = $this->economia->calcular(
-            $vigentes,
-            $precios,
-            $request->input('coupon_code'),
-            (int) $request->user()->user_id,
-            (int) $business->busines_id,
-            $esRecogida,
-            $business->latitude !== null ? (float) $business->latitude : null,
-            $business->longitude !== null ? (float) $business->longitude : null,
-            $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
-            $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
-            $surtido,
-        );
+        try {
+            $cifras = $this->economia->calcular(
+                $vigentes,
+                $precios,
+                $request->input('coupon_code'),
+                (int) $request->user()->user_id,
+                (int) $business->busines_id,
+                $esRecogida,
+                $business->latitude !== null ? (float) $business->latitude : null,
+                $business->longitude !== null ? (float) $business->longitude : null,
+                $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
+                $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
+                $surtido,
+            );
+        } catch (CuponQueNoAplica $e) {
+            // Responde como al pedir; antes caía en un 500 y el carrito no sabía por qué.
+            return response()->json(['message' => $e->getMessage()], $e->estado);
+        }
 
         return response()->json([
             'subtotal' => round($cifras['subtotal'], 2),
