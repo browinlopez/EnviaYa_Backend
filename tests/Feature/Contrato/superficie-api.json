@@ -1566,6 +1566,20 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/settlements/{id}/payouts",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:liquidaciones,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/solicitudes",
         "nombre": null,
@@ -2894,6 +2908,31 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/caja",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/caja/cerrar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "negocio"
         ]
     },
     {
