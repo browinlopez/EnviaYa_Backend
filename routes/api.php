@@ -221,19 +221,18 @@ Route::middleware('throttle:6,1')->group(function () {
  * justamente a quien todavía no se ha registrado, que es el público al que más
  * interesa alcanzar. Cuando SÍ llega un token, el controlador lo aprovecha por
  * el guard `sanctum` para segmentar por rol y atribuir el evento.
- *
- * El registro de eventos lleva su propio throttle, mucho más alto que el resto:
- * cada banner que aparece en pantalla dispara una impresión, así que una sola
- * sesión de scroll genera decenas de llamadas legítimas.
  */
 Route::middleware('throttle:300,1')->group(function () {
     Route::get('ads/banners', [AdsController::class, 'banners']);
     Route::get('ads/featured', [AdsController::class, 'featured']);
-    Route::post('ads/coupons/validate', [AdsController::class, 'validateCoupon']);
 });
 
+// Límite propio: con 300 por minuto se podían probar códigos de cupón hasta dar con uno.
+Route::post('ads/coupons/validate', [AdsController::class, 'validateCoupon'])
+    ->middleware('throttle:cupones');
+
 Route::post('ads/banners/{id}/track', [AdsController::class, 'track'])
-    ->middleware('throttle:600,1');
+    ->middleware('throttle:anuncios-eventos');
 
 /*
  * --- El PDF de un comprobante, por enlace firmado ---

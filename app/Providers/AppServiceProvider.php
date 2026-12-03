@@ -187,6 +187,16 @@ class AppServiceProvider extends ServiceProvider
          * El conjunto lo deja puesto `EnsureComplexStaff`, que corre antes;
          * si por algún motivo no estuviera, se resuelve desde la ficha.
          */
+        // Por persona y además por IP: varias cuentas desde una misma red no suman más intentos.
+        RateLimiter::for('cupones', fn (Request $request) => [
+            Limit::perMinute(10)->by('cupon:'.($request->user('sanctum')->user_id ?? $request->ip())),
+            Limit::perMinute(30)->by('cupon-ip:'.$request->ip()),
+        ]);
+
+        // Solo frena el exceso; lo que evita inflar los contadores es la ventana de `AdsController`.
+        RateLimiter::for('anuncios-eventos', fn (Request $request) => Limit::perMinute(120)
+            ->by('anuncio:'.($request->user('sanctum')->user_id ?? $request->ip())));
+
         RateLimiter::for('porteria-conjunto', function (Request $request) {
             $conjunto = $request->attributes->get('complex_id')
                 ?? ComplexStaff::de($request->user()?->user_id)?->complex_id;

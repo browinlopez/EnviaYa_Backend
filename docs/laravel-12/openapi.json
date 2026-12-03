@@ -6782,7 +6782,7 @@
                 "summary": "App\\Http\\Controllers\\Marketing\\AdsController@track",
                 "x-middleware": [
                     "api",
-                    "throttle:600,1"
+                    "throttle:anuncios-eventos"
                 ],
                 "security": [],
                 "responses": {
@@ -6844,7 +6844,7 @@
                 "summary": "App\\Http\\Controllers\\Marketing\\AdsController@validateCoupon",
                 "x-middleware": [
                     "api",
-                    "throttle:300,1"
+                    "throttle:cupones"
                 ],
                 "security": [],
                 "responses": {
