@@ -21,6 +21,17 @@ function entregadoConComprobante(): array
     return [$e, $id];
 }
 
+// La emisión se cae al entregar: el rol de la app ya no puede borrar facturas para simularlo.
+function entregadoSinComprobante(Pedidos $e): int
+{
+    $id = Flota::despachado($e);
+    test()->mock(FacturaService::class, fn ($m) => $m->shouldReceive('emitirPara')->andThrow(new RuntimeException('caída')));
+    Flota::entregar($e, $id, $e->domi);
+    app()->forgetInstance(FacturaService::class);
+
+    return $id;
+}
+
 it('al entregar se emite el comprobante con los montos de la venta V3 y la foto del pedido', function () {
     [$e, $id] = entregadoConComprobante();
 
@@ -141,9 +152,7 @@ it('el panel anula en lote saltando las ya anuladas y emite lo que quedó sin co
     expect(Invoice::whereIn('id', $ids)->where('status', FacturaService::ANULADA)->count())->toBe(2);
 
     // Un pedido entregado al que la emisión se le escapó: el contador lo ve y el botón lo emite.
-    $tercero = Flota::despachado($e);
-    Flota::entregar($e, $tercero, $e->domi);
-    DB::table('invoices')->where('sale_id', $tercero)->delete();
+    $tercero = entregadoSinComprobante($e);
     Sanctum::actingAs($admin);
     $this->getJson("/v1/admin/invoices?business_id={$e->negocio->id}")->assertOk()
         ->assertJsonPath('summary.sin_comprobante', 1);
@@ -156,8 +165,8 @@ it('el panel anula en lote saltando las ya anuladas y emite lo que quedó sin co
 });
 
 it('el comando facturas:emitir recupera las entregas sin comprobante', function () {
-    [, $id] = entregadoConComprobante();
-    DB::table('invoices')->where('sale_id', $id)->delete();
+    $id = entregadoSinComprobante(Pedidos::armar());
+    expect(Invoice::where('sale_id', $id)->exists())->toBeFalse();
 
     $this->artisan('facturas:emitir')->assertSuccessful();
 
