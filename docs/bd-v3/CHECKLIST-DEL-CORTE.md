@@ -33,19 +33,19 @@ Con margen para un servidor más lento y para lo humano: **ventana de 45 minutos
 
 Ninguno se deja para el día del corte. Si uno no está, el corte se aplaza.
 
-- [x] **La imagen corre sobre PostgreSQL** (resuelto en #PR): `pdo_pgsql`, `pgsql` y el cliente 16
+- [x] **La imagen corre sobre PostgreSQL** (resuelto en #65): `pdo_pgsql`, `pgsql` y el cliente 16
       (`pg_dump`, `psql`) del repositorio de PostgreSQL. Se quedan `pdo_mysql` (lo lee `v3:migrar-datos`) y
       el cliente de MySQL (la vuelta atrás vuelve a respaldar MySQL).
-- [x] **El arranque no migra MySQL sobre la V3** (#PR). Con `DB_CONNECTION=pgsql_v3` la API espera a
+- [x] **El arranque no migra MySQL sobre la V3** (#65). Con `DB_CONNECTION=pgsql_v3` la API espera a
       PostgreSQL con el rol de runtime y migra **solo** `database/migrations_v3` con `pgsql_v3_migrador`, y
       solo si el contenedor tiene `DB_V3_MIGRATOR_PASSWORD`; sin ella no migra y lo dice en el log. La clave
       se borra del entorno antes de `config:cache` y de arrancar Octane. Reverb, worker y scheduler esperan
       a que `app.migrations` tenga la última migración V3 (en MySQL siguen esperando la tabla `cache`).
-- [x] **Respaldo de la V3** (#PR). Con `DB_CONNECTION=pgsql_v3`, `backup:run` usa la conexión
+- [x] **Respaldo de la V3** (#65). Con `DB_CONNECTION=pgsql_v3`, `backup:run` usa la conexión
       `pgsql_v3_respaldo`: `pg_dump --schema=app --schema=audit` con el rol de solo lectura
       `vecipaya_respaldo`, que crea `aprovisionar.sql` si se le pasa `-v respaldo=… -v respaldo_clave=…`.
 - [ ] **Probar `backup:run` contra la V3 del servidor de prueba** y restaurar esa copia en otro lado.
-- [x] **El `down` sobrevive al redespliegue** (#PR): `APP_MAINTENANCE_DRIVER=cache` con
+- [x] **El `down` sobrevive al redespliegue** (#65): `APP_MAINTENANCE_DRIVER=cache` con
       `APP_MAINTENANCE_STORE=mantenimiento` lo guarda en `storage/app/mantenimiento`, que es el volumen
       `storage_data`. Lo comparten los cuatro contenedores: en mantenimiento el worker tampoco procesa. `/up`
       responde 200 igual, así que el contenedor nuevo sale sano y el `--secret` sigue sirviendo.
