@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Models\Conjunto;
 
 use App\Models\Audit\Audit;
+use App\Services\ResidenciaDelConjunto;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 // Quién vive en un apartamento y desde cuándo (ADR-008 §1).
 /**
@@ -43,6 +45,16 @@ class ComplexUnitMembership extends Audit
     ];
 
     protected $casts = ['started_at' => 'datetime', 'ended_at' => 'datetime', 'reviewed_at' => 'datetime'];
+
+    protected static function booted(): void
+    {
+        // Tras el commit: un registro que se deshace no deja al administrador con un aviso fantasma.
+        static::created(function (self $m) {
+            if ($m->confirmation_status === self::PENDIENTE) {
+                DB::afterCommit(fn () => app(ResidenciaDelConjunto::class)->avisarQueEspera((int) $m->getKey()));
+            }
+        });
+    }
 
     /** @return BelongsTo<ComplexUnit, $this> */
     public function unit(): BelongsTo

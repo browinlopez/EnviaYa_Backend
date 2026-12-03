@@ -148,3 +148,55 @@ it('el detalle de residentes dice quién está confirmado', function () {
         ->assertJsonPath('data.0.residency_state', 'pendiente')
         ->assertJsonPath('data.0.address_id', direccionActiva($vecina)->address_id);
 });
+
+// Cuántos avisos «un vecino espera» le llegaron a esta persona.
+function avisosDeEspera(User $u): int
+{
+    return DB::table('notifications')->where('user_id', $u->getKey())->where('type', 'residente_por_confirmar')->count();
+}
+
+it('al administrador le avisan una vez cuando un vecino espera; al celador y a otro conjunto no', function () {
+    $c = Conjunto::armar();
+    $otro = Conjunto::armar();
+    $vecina = $c->vecino('3', '502', confirmado: false);
+    $id = direccionActiva($vecina)->address_id;
+
+    expect(avisosDeEspera($c->dueno))->toBe(1)
+        ->and(avisosDeEspera($c->celador))->toBe(0)
+        ->and(avisosDeEspera($otro->dueno))->toBe(0);
+    Queue::assertPushed(
+        EnviarAvisoPush::class,
+        fn ($job) => (int) $job->userId === (int) $c->dueno->getKey()
+            && $job->datos['tipo'] === 'residente_por_confirmar'
+            && (int) $job->datos['address_id'] === $id
+            && $job->titulo === 'Un vecino espera confirmación'
+            && str_contains($job->cuerpo, $vecina->name),
+    );
+
+    // Otra dirección al mismo apartamento no abre otra residencia ni vuelve a timbrar.
+    $c->direccion($vecina, '3', '502');
+    expect(avisosDeEspera($c->dueno))->toBe(1);
+});
+
+it('si vuelve al apartamento ya confirmado no se avisa; si se muda a otro, sí', function () {
+    $c = Conjunto::armar();
+    $vecina = $c->vecino('3', '502');
+    DB::table('notifications')->where('user_id', $c->dueno->getKey())->delete();
+
+    direccionActiva($vecina)->update(['state' => 0]);
+    $c->direccion($vecina, '3', '502');
+    expect(estadoDeLaResidencia($vecina))->toBe('confirmed')
+        ->and(avisosDeEspera($c->dueno))->toBe(0);
+
+    direccionActiva($vecina)->update(['tower' => '1', 'apartment' => '101']);
+    expect(avisosDeEspera($c->dueno))->toBe(1);
+});
+
+it('el administrador deshabilitado no recibe el aviso', function () {
+    $c = Conjunto::armar();
+    $c->dueno->update(['state' => false]);
+
+    $c->vecino('3', '502', confirmado: false);
+
+    expect(avisosDeEspera($c->dueno))->toBe(0);
+});

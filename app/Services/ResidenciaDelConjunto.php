@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Conjunto\ComplexStaff;
 use App\Models\Conjunto\ComplexUnitMembership;
+use App\Models\Notification;
 use App\Models\User\UserAddress;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 // Solo autoriza visitas quien el administrador confirmó: decirlo en la app no basta.
 class ResidenciaDelConjunto
@@ -74,6 +77,49 @@ class ResidenciaDelConjunto
         $this->avisar($direccion, $estado);
 
         return $membresia;
+    }
+
+    // Una residencia abierta por apartamento: el aviso sale una vez, cuando nace pendiente.
+    public function avisarQueEspera(int $membresiaId): void
+    {
+        try {
+            $m = ComplexUnitMembership::with('unit.tower')->find($membresiaId);
+            // Si ya la decidieron o se cerró antes del commit, no hay nada que pedir.
+            if (! $m || $m->ended_at || $m->confirmation_status !== ComplexUnitMembership::PENDIENTE || ! $m->unit) {
+                return;
+            }
+
+            $complexId = (int) $m->unit->complex_id;
+            $addressId = (int) DB::table('user_addresses')->where('user_id', $m->user_id)
+                ->where('complex_unit_id', $m->complex_unit_id)->where('status', 1)->max('id');
+            $nombre = (string) (DB::table('users')->where('id', $m->user_id)->value('name') ?? 'Un vecino');
+            $mensaje = "{$nombre} dice que vive en la torre {$m->unit->tower?->code}, apto {$m->unit->unit_code}."
+                .' Confírmalo o recházalo en Residentes.';
+
+            $administradores = ComplexStaff::where('complex_id', $complexId)
+                ->where('role', ComplexStaff::DUENO)->where('is_active', true)->with('user')->get()
+                ->map(fn (ComplexStaff $f) => $f->user)
+                ->filter(fn ($u) => $u && $u->state && (int) $u->rol === ComplexStaff::ROL_DUENO);
+
+            foreach ($administradores as $admin) {
+                $avisado = Notification::where('user_id', $admin->getKey())
+                    ->where('type', 'residente_por_confirmar')
+                    ->where('data->address_id', (string) $addressId)
+                    ->exists();
+                if (! $avisado) {
+                    Avisos::para((int) $admin->getKey(), 'residente_por_confirmar', $mensaje, [
+                        'address_id' => $addressId,
+                        'complex_id' => $complexId,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Guardar la dirección no puede caerse por no poder avisar al administrador.
+            Log::warning('No se pudo avisar al administrador del conjunto', [
+                'membership_id' => $membresiaId,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function avisar(UserAddress $d, string $estado): void
