@@ -281,6 +281,14 @@ DO $t$ BEGIN
     PERFORM pg_temp.rechaza('otra residencia abierta en el mismo apartamento',
         $$INSERT INTO app.complex_unit_memberships (complex_unit_id, user_id, role)
           SELECT id, 9001, 'resident' FROM app.complex_units WHERE unit_code = '101' AND complex_id = 9001$$);
+    PERFORM pg_temp.acepta('la residencia nueva nace por confirmar',
+        $$SELECT 1 / (count(*) FILTER (WHERE confirmation_status = 'pending'))::int
+          FROM app.complex_unit_memberships WHERE user_id = 9001 AND ended_at IS NULL$$);
+    PERFORM pg_temp.rechaza('una residencia con un estado de confirmación inventado',
+        $$UPDATE app.complex_unit_memberships SET confirmation_status = 'maybe' WHERE user_id = 9001$$);
+    PERFORM pg_temp.acepta('el administrador confirma la residencia',
+        $$UPDATE app.complex_unit_memberships SET confirmation_status = 'confirmed', reviewed_at = now()
+          WHERE user_id = 9001 AND ended_at IS NULL$$);
     PERFORM pg_temp.acepta('la entrada del domiciliario unida a su venta',
         $$WITH e AS (INSERT INTO app.complex_entries (complex_id, kind, method, courier_id)
           VALUES (9001, 'courier', 'code', 9001) RETURNING id)

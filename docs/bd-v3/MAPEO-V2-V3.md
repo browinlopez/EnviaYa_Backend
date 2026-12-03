@@ -257,6 +257,7 @@ implementarlo están **pendientes del OK del dueño**.
 | `residential_complexes.towers_count`, `apartments_per_tower`, `people_count` | iguales | columnas nuevas en la V3 (MR-20261202_014) |
 | `buyer_complex` (`buyer_id`, `complex_id`, `created_at`) | `complex_unit_memberships` (`user_id`, `complex_unit_id`, `role = resident`, `started_at`, `ended_at`) | la abre y la cierra la dirección (`ResidenciaDelVecino`); residentes activos de `v_complex_active_residents` |
 | `user_address.tower`, `apartment` (texto) | `complex_units` / `complex_towers` por `complex_unit_id` | ADR-003 §3 |
+| `user_address.residency_state`, `residency_reviewed_by`, `residency_reviewed_at` | `complex_unit_memberships.confirmation_status` (`confirmada/pendiente/rechazada` → `confirmed/pending/rejected`), `reviewed_by`, `reviewed_at` | MR-20261203_018; sin la columna, `confirmed` |
 | `complex_staff.state` | `complex_staff.is_active` | alias; el permiso va además en `complex_role_memberships` (ADR-002) |
 | `complex_entries.domiciliary_id`, `kind` (`domiciliario`, `visitante`, `servicio`, `domicilio_externo`), `method` (`codigo`, `cedula`, `manual`) | `courier_id`, `kind` (`courier`, `visitor`, `service`, `external_delivery`), `method` (`code`, `document`, `manual`) | la API sigue en español |
 | `complex_entries.tower`, `apartment` (texto) | `complex_unit_id` | el visitante busca o crea la unidad, como la dirección |

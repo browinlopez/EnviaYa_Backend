@@ -10,7 +10,7 @@ use Tests\V3\Identidad\Personas;
 
 const CLAVES_DE_LA_DIRECCION = [
     'address_id', 'address', 'street', 'nombre', 'latitude', 'longitude', 'complex_id', 'complex_name', 'tower',
-    'apartment', 'alias_id', 'alias_name', 'municipality_id', 'municipality_name', 'department_id',
+    'apartment', 'residency_state', 'alias_id', 'alias_name', 'municipality_id', 'municipality_name', 'department_id',
     'department_name', 'country_id', 'country_name', 'country_iso_code',
 ];
 

@@ -50,10 +50,16 @@ final class Conjunto
         return $usuario->fresh();
     }
 
-    public function vecino(string $torre, string $apto): User
+    // Confirmado por defecto: casi todas las pruebas son de quien ya autoriza visitas.
+    public function vecino(string $torre, string $apto, bool $confirmado = true): User
     {
         $vecino = Personas::con(1);
         $this->direccion($vecino, $torre, $apto);
+
+        if ($confirmado) {
+            DB::table('complex_unit_memberships')->where('user_id', $vecino->getKey())->whereNull('ended_at')
+                ->update(['confirmation_status' => 'confirmed']);
+        }
 
         return $vecino;
     }

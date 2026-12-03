@@ -67,6 +67,20 @@ final class Transformaciones
 
     public const MOVIMIENTOS_DEL_FIADO = ['consumo' => 'charge', 'abono' => 'repayment', 'reverso' => 'reversal'];
 
+    // De la más restrictiva a la menos: dos direcciones del mismo apartamento se quedan con la peor.
+    public const RESIDENCIAS = ['rechazada' => 'rejected', 'pendiente' => 'pending', 'confirmada' => 'confirmed'];
+
+    // Sin la columna (MySQL antes del cambio) todos autorizaban visitas: quedan confirmados.
+    public static function residencia(?string $estado, ?string $anterior = null): string
+    {
+        $nuevo = self::RESIDENCIAS[$estado ?? 'confirmada'] ?? 'pending';
+        $orden = array_values(self::RESIDENCIAS);
+
+        return $anterior !== null && array_search($anterior, $orden, true) < array_search($nuevo, $orden, true)
+            ? $anterior
+            : $nuevo;
+    }
+
     // La hora de pared de MySQL con su zona; en la V3 viaja con desfase para no depender de la sesión.
     public static function fecha(mixed $valor, string $zona = self::ZONA_DEL_ORIGEN): ?string
     {

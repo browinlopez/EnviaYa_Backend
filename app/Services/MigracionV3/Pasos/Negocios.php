@@ -182,10 +182,13 @@ final class Negocios implements Paso
 
             if ($unidad !== null && (int) $d['state'] === 1) {
                 $comprador = $compradorDe[$d['user_id']] ?? null;
-                $residencias[$d['user_id'].'|'.$unidad] ??= [
+                $clave = $d['user_id'].'|'.$unidad;
+                $residencias[$clave] ??= [
                     'complex_unit_id' => $unidad, 'user_id' => $d['user_id'], 'role' => 'resident',
                     'started_at' => $desde[$comprador.'|'.$conjunto] ?? $c->fecha($usuarios[$d['user_id']]['created_at'] ?? null) ?? $c->momento(),
+                    'confirmation_status' => null, 'reviewed_by' => null, 'reviewed_at' => null,
                 ];
+                $this->confirmacion($c, $residencias[$clave], $d);
                 unset($desde[$comprador.'|'.$conjunto]);
             }
         }
@@ -196,5 +199,21 @@ final class Negocios implements Paso
 
         return $c->insertar('user_addresses', $direcciones) + $c->insertar('complex_unit_memberships', array_values($residencias))
             + $unidades->creadas();
+    }
+
+    /**
+     * @param  array<string, mixed>  $residencia
+     * @param  array<string, mixed>  $d
+     */
+    private function confirmacion(Contexto $c, array &$residencia, array $d): void
+    {
+        // La decisión del administrador pasa tal cual; si dos direcciones discrepan, gana la más estricta.
+        $estado = Transformaciones::residencia($d['residency_state'] ?? null, $residencia['confirmation_status']);
+
+        if ($estado !== $residencia['confirmation_status']) {
+            $residencia['confirmation_status'] = $estado;
+            $residencia['reviewed_by'] = $d['residency_reviewed_by'] ?? null;
+            $residencia['reviewed_at'] = $c->fecha($d['residency_reviewed_at'] ?? null);
+        }
     }
 }

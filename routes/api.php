@@ -53,6 +53,7 @@ use App\Http\Controllers\Conjunto\AutorizacionesController;
 use App\Http\Controllers\Conjunto\CeladoresController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
 use App\Http\Controllers\Conjunto\PorteriaController;
+use App\Http\Controllers\Conjunto\ResidenciasController;
 use App\Http\Controllers\Conjunto\ResidentesController;
 use App\Http\Controllers\Conjunto\ResumenDelConjuntoController;
 use App\Http\Controllers\Conjunto\SolicitudDeCambioController;
@@ -684,6 +685,13 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // El detalle: quienes son, no cuantos. Sin correo ni telefono.
         Route::get('residentes/detalle', [ResidentesController::class, 'residentesDetalle'])
             ->middleware('conjunto:dueno');
+        // Solo el administrador confirma quién vive: con eso el vecino autoriza visitas.
+        Route::get('residentes/por-confirmar', [ResidenciasController::class, 'porConfirmar'])
+            ->middleware('conjunto:dueno');
+        Route::post('residentes/{id}/confirmar', [ResidenciasController::class, 'confirmar'])
+            ->middleware(['conjunto:dueno', 'throttle:60,1'])->whereNumber('id');
+        Route::post('residentes/{id}/rechazar', [ResidenciasController::class, 'rechazar'])
+            ->middleware(['conjunto:dueno', 'throttle:60,1'])->whereNumber('id');
 
         // La ficha del conjunto y su foto: del administrador.
         Route::put('perfil', [MiConjuntoController::class, 'actualizar'])

@@ -14,6 +14,7 @@ use App\Models\Buyer\Buyer;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\User\UserAddress;
 use App\Services\MunicipioPorNombre;
+use App\Services\ResidenciaDelConjunto;
 
 class DireccionesController extends Controller
 {
@@ -44,10 +45,16 @@ class DireccionesController extends Controller
                 'municipality.department:id,name,country_id',
                 'municipality.department.country:id,name,iso_code',
             ])
-            ->get()
-            ->map(function ($address) {
-                return (new DireccionResource($address))->resolve();
-            });
+            ->get();
+
+        // Una consulta para todas: la residencia vive en la membresía, no en la dirección.
+        $residencias = app(ResidenciaDelConjunto::class)->estadosDe((int) $request->user_id);
+
+        $addresses = $addresses->map(function ($address) use ($residencias) {
+            $address->setAttribute('residency_state', $residencias[(int) $address->complex_unit_id] ?? null);
+
+            return (new DireccionResource($address))->resolve();
+        });
 
         return response()->json($addresses);
     }
