@@ -50,3 +50,4 @@ pruebas de integridad.
 Para cambiar el esquema: una migración nueva en `database/migrations_v3/` con su
 [MIGRATION_REVIEW](../../docs/database-standards/templates/MIGRATION_REVIEW.md). Nunca SQL a mano
 ni editar una migración ya aplicada.
+- Para pasar los datos de MySQL a una V3 nueva: [`docs/bd-v3/MIGRACION-DE-DATOS.md`](../../docs/bd-v3/MIGRACION-DE-DATOS.md) (`v3:migrar-datos`).

@@ -205,6 +205,21 @@ return [
             'timezone' => 'UTC',
         ],
 
+        // Solo para `v3:migrar-datos`: la copia de MySQL; en UTC para leer los timestamp tal cual.
+        'mysql_origen' => [
+            'driver' => 'mysql',
+            'host' => env('DB_ORIGEN_HOST', '127.0.0.1'),
+            'port' => env('DB_ORIGEN_PORT', '3307'),
+            'database' => env('DB_ORIGEN_DATABASE', 'produccion'),
+            'username' => env('DB_ORIGEN_USERNAME', 'root'),
+            'password' => env('DB_ORIGEN_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+            'timezone' => '+00:00',
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),

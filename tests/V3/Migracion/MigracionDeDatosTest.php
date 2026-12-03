@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\Order\OrdersSales;
+use App\Services\MigracionV3\Contexto;
+use App\Services\MigracionV3\FuenteEnMemoria;
+use App\Services\MigracionV3\MigradorV3;
+use App\Services\MigracionV3\Validacion;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+// La migración de punta a punta en la base de pruebas, con una «MySQL» inventada que se deshace.
+
+const MIGRADOR = 'pgsql_v3_migrador';
+
+/** @return array<string, list<array<string, mixed>>> */
+function mysqlInventada(): array
+{
+    $t = '2026-11-20 10:00:00';
+    $usuario = fn (int $id, int $rol) => [
+        'user_id' => $id, 'name' => "Persona {$id}", 'email' => "p{$id}@ejemplo.invalid", 'email_verified_at' => $t,
+        'email_verified_by' => null, 'email_verification_token' => null, 'email_verification_expires_at' => null,
+        'password' => 'x', 'two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null,
+        'remember_token' => null, 'phone' => '3000000000', 'address' => null, 'rol' => $rol, 'area_id' => null,
+        'access_level' => 'consulta', 'qualification' => '0.00', 'state' => 1, 'created_at' => $t, 'updated_at' => $t,
+        'policy_accepted_at' => null, 'policy_version' => null, 'policy_ip' => 'no-es-ip', 'must_change_password' => 0,
+    ];
+    $oferta = fn (int $id, int $producto, string $unidad, int $amount, string $peso, string $precio) => [
+        'busines_products_id' => $id, 'busines_id' => 1, 'products_id' => $producto, 'category_id' => null, 'price' => $precio,
+        'sale_unit' => $unidad, 'amount' => $amount, 'stock_weight' => $peso, 'min_qty' => null, 'step_qty' => null,
+        'por_valor' => 0, 'expiration_date' => $producto === 2 ? '2026-01-31' : null, 'qualification' => '0.00',
+        'created_at' => $t, 'updated_at' => $t, 'costo' => null,
+    ];
+    $pedido = fn (int $id, int $estado, int $metodo, string $total, ?int $dom, string $pagoEstado) => [
+        'orderSales_id' => $id, 'buyer_id' => 1, 'busines_id' => 1, 'domiciliary_id' => $dom, 'address_id' => 1,
+        'methods_id' => $metodo, 'forms_id' => 1, 'total' => $total, 'subtotal' => $total, 'domicilio' => '0.00', 'discount' => '0.00',
+        'coupon_id' => null, 'domiciliary_fee' => '0.00', 'platform_fee' => '0.00', 'delivery_subsidy' => '0.00', 'cash_due' => '0.00',
+        'cash_tendered' => null, 'weighing_state' => 0, 'weighed_at' => null, 'currency' => 'COP', 'sale_date' => $t, 'state' => $estado,
+        'has_review' => 0, 'payment_state' => $pagoEstado, 'pickup' => 0, 'pickup_time' => null, 'delivery_date' => $estado === 4 ? '2026-11-20 11:00:00' : null,
+        'dispatched_at' => in_array($estado, [3, 4], true) ? '2026-11-20 10:30:00' : null, 'promised_minutes' => null, 'route_polyline' => null,
+        'route_traced_at' => null, 'is_scheduled' => 0, 'created_at' => $t, 'updated_at' => '2026-11-20 12:00:00', 'stock_descontado' => 1,
+        'pin_entrega' => '123', 'pin_intentos' => 0, 'llego_at' => null, 'cash_received' => null, 'change_given' => null,
+        'ready_at' => null, 'recordado_at' => null, 'recordado_15_at' => null,
+    ];
+    $linea = fn (int $id, int $pedido, int $producto, int $cantidad, string $precio) => [
+        'orderDet_id' => $id, 'orderSales_id' => $pedido, 'product_id' => $producto, 'amount' => $cantidad, 'unit_price' => $precio,
+        'sale_unit' => 'unidad', 'pedido_por' => null, 'qty_requested' => null, 'qty_final' => null,
+        'line_total' => number_format($cantidad * (float) $precio, 2, '.', ''), 'weighed_at' => null, 'weighed_by' => null, 'unit_cost' => null,
+    ];
+    $movimiento = fn (int $id, string $tipo, string $monto, ?int $pedido) => [
+        'id' => $id, 'store_credit_id' => 1, 'type' => $tipo, 'amount' => $monto, 'order_id' => $pedido, 'notes' => null,
+        'comprobante_media_id' => null, 'created_by' => 2, 'created_at' => $t, 'updated_at' => $t,
+    ];
+
+    return [
+        'user' => [$usuario(1, 1), $usuario(2, 2), $usuario(3, 3)],
+        'buyer' => [['buyer_id' => 1, 'user_id' => 1, 'qualification' => '0.00', 'belongs_to_complex' => 0, 'state' => 1]],
+        'owner' => [['owner_id' => 1, 'user_id' => 2, 'document_type_id' => null, 'document_number' => null, 'birthdate' => null,
+            'contact_secondary' => null, 'notes' => null, 'state' => 1, 'profile_photo' => null]],
+        'domiciliary' => [['domiciliary_id' => 1, 'user_id' => 3, 'available' => 1, 'document' => null, 'contract_media_id' => null,
+            'contract_signed_at' => null, 'contract_city' => null, 'qualification' => '0.00', 'state' => 1, 'registrado_por_negocio' => null]],
+        'business' => [['busines_id' => 1, 'name' => 'Tienda inventada', 'phone' => null, 'address' => null, 'qualification' => '0.00',
+            'razonSocial_DCD' => null, 'NIT' => null, 'logo' => null, 'description' => null, 'latitude' => null, 'longitude' => null,
+            'municipality_id' => null, 'type' => 1, 'max_courier_cash' => null, 'credit_debt_cap' => null, 'state' => 1,
+            'accepting_orders' => 1, 'accepting_changed_at' => null, 'accepting_until' => null, 'created_at' => $t, 'updated_at' => $t]],
+        'owner_busines' => [['owner_id' => 1, 'busines_id' => 1, 'state' => 1]],
+        'business_domiciliary' => [['busines_id' => 1, 'domiciliary_id' => 1, 'state' => 1]],
+        'user_address' => [['address_id' => 1, 'user_id' => 1, 'address' => 'Calle inventada 1', 'street' => null, 'complex_id' => null,
+            'tower' => null, 'apartment' => null, 'latitude' => null, 'longitude' => null, 'alias_id' => null, 'state' => 1,
+            'municipality_id' => null, 'nombre' => null]],
+        'products' => array_map(fn ($id) => ['products_id' => $id, 'group_id' => null, 'name' => "Producto {$id}", 'barcode' => null,
+            'variante' => null, 'content' => null, 'presentation' => null, 'requiere_frio' => 0, 'description' => null, 'brand' => null,
+            'category_id' => null, 'image' => null, 'state' => 1, 'origen' => 'equipo', 'busines_id_propietario' => null,
+            'en_catalogo_general' => 1, 'revisado_at' => null, 'created_at' => $t, 'updated_at' => $t], [1, 2, 3]),
+        // Unidad con saldo negativo, libra con lote vencido y una oferta sin movimiento.
+        'products_business' => [$oferta(1, 1, 'unidad', -2, '0.000', '1000.00'), $oferta(2, 2, 'libra', 0, '3.000', '9000.00'),
+            $oferta(3, 3, 'unidad', 7, '0.000', '500.00')],
+        'orderssales' => [
+            $pedido(1, 4, 1, '3000.00', 1, 'paid'), $pedido(2, 5, 7, '1000.00', null, 'store_credit'),
+            $pedido(3, 1, 1, '2000.00', null, 'pending_cash'), $pedido(4, 3, 7, '1000.00', 1, 'store_credit'),
+        ],
+        'orderssales_detail' => [$linea(1, 1, 1, 3, '1000.00'), $linea(2, 2, 1, 1, '1000.00'), $linea(3, 3, 1, 2, '1000.00'),
+            $linea(4, 4, 1, 1, '1000.00')],
+        'payments' => [['payments_id' => 1, 'orderSales_id' => 1, 'methods_id' => 1, 'forms_id' => 1, 'provider' => 'cash',
+            'provider_payment_id' => null, 'amount' => '3000.00', 'payment_status' => 1, 'status' => 'approved', 'refund_status' => null,
+            'provider_snapshot' => null, 'payment_date' => '2026-11-20 11:00:00', 'redirect_url' => null, 'qr_payload' => null, 'qr_expires_at' => null]],
+        'cash_movements' => [['id' => 1, 'domiciliary_id' => 1, 'type' => 'recaudo', 'amount' => '3000.00', 'order_id' => 1,
+            'deposit_id' => null, 'notes' => null, 'created_by' => 3, 'created_at' => '2026-11-20 11:00:00', 'updated_at' => '2026-11-20 11:00:00']],
+        'store_credits' => [['id' => 1, 'busines_id' => 1, 'user_id' => 1, 'credit_limit' => '5000.00', 'created_by' => 2, 'created_at' => $t, 'updated_at' => $t]],
+        'store_credit_movements' => [$movimiento(1, 'consumo', '1000.00', 2), $movimiento(2, 'reverso', '-1000.00', 2),
+            $movimiento(3, 'consumo', '1000.00', 4), $movimiento(4, 'abono', '-400.00', null)],
+        'ventas_mostrador' => [['venta_id' => 1, 'busines_id' => 1, 'user_id' => 2, 'total' => '4500.00', 'forma_de_pago' => 'efectivo',
+            'estado_pago' => 'pagada', 'bold_referencia' => null, 'bold_transaccion' => null, 'comision_pasarela' => '0.00',
+            'settlement_id' => null, 'cash_tendered' => '5000.00', 'vendida_at' => '2026-11-21 09:00:00', 'updated_at' => '2026-11-21 09:00:00']],
+        'ventas_mostrador_lineas' => [
+            ['linea_id' => 1, 'venta_id' => 1, 'products_id' => 3, 'nombre' => 'Producto 3', 'sale_unit' => 'unidad', 'pedido_por' => null,
+                'cantidad' => '1.000', 'unit_price' => '500.00', 'unit_cost' => null, 'line_total' => '500.00'],
+            ['linea_id' => 2, 'venta_id' => 1, 'products_id' => 2, 'nombre' => 'Producto 2', 'sale_unit' => 'libra', 'pedido_por' => 'cantidad',
+                'cantidad' => '0.500', 'unit_price' => '8000.00', 'unit_cost' => null, 'line_total' => '4000.00'],
+        ],
+        'settlements' => [['id' => 1, 'type' => 'business', 'business_id' => 1, 'domiciliary_id' => null, 'period_start' => '2026-11-20',
+            'period_end' => '2026-11-20', 'gross' => '3000.00', 'delivery_fees' => '0.00', 'discounts' => '0.00', 'platform_fee' => '0.00',
+            'credit_sales' => '0.00', 'carried_in' => '0.00', 'carried_from_id' => null, 'counter_cash' => '0.00', 'counter_qr' => '0.00',
+            'net_payable' => '3000.00', 'state' => 2, 'approved_at' => $t, 'paid_at' => '2026-11-22 08:00:00', 'payment_reference' => 'TRF-1',
+            'notes' => null, 'created_by' => null, 'created_at' => $t, 'updated_at' => $t]],
+        'settlement_items' => [['id' => 1, 'settlement_id' => 1, 'order_id' => 1, 'gross' => '3000.00', 'delivery_fee' => '0.00',
+            'discount' => '0.00', 'credit' => '0.00', 'net' => '3000.00']],
+        'sessions' => [['id' => 'x']],
+    ];
+}
+
+function migrarInventada(array $tablas): Contexto
+{
+    $c = new Contexto(new FuenteEnMemoria($tablas), MIGRADOR, CarbonImmutable::now('UTC'));
+    (new MigradorV3)->correr($c, null, fn () => null);
+
+    return $c;
+}
+
+// Escribe con el dueño del esquema: solo en una base de pruebas, nunca en la de desarrollo.
+beforeEach(function () {
+    $base = DB::connection(MIGRADOR)->getDatabaseName();
+    if (! str_ends_with($base, '_test')) {
+        throw new RuntimeException("La prueba de la migración solo corre en una base *_test, no en {$base}.");
+    }
+    DB::connection(MIGRADOR)->beginTransaction();
+});
+afterEach(fn () => DB::connection(MIGRADOR)->rollBack());
+
+it('migra la historia inventada y la validación no encuentra diferencias', function () {
+    $c = migrarInventada(mysqlInventada());
+    $db = $c->db();
+
+    $estados = collect($db->select('SELECT sales.id, ('.OrdersSales::ESTADO_SQL.') AS e FROM app.sales'
+        ." LEFT JOIN app.sale_fulfillments f ON f.sale_id = sales.id WHERE sales.channel <> 'pos' ORDER BY sales.id"))->pluck('e', 'id')->all();
+    expect($estados)->toBe([1 => 4, 2 => 5, 3 => 1, 4 => 3]);
+
+    $informe = (new Validacion($c))->informe();
+    expect(end($informe))->toBe('Diferencias sin explicar: 0');
+});
+
+it('deja el vendible de cada oferta como en MySQL, en gramos la libra y vencido el lote', function () {
+    $db = migrarInventada(mysqlInventada())->db();
+    $vendible = collect($db->select('SELECT business_product_id AS id, on_hand, sellable_available AS s FROM app.v_inventory_availability'))->keyBy('id');
+
+    expect((float) $vendible[1]->s)->toBe(-2.0)
+        ->and((float) $vendible[3]->s)->toBe(7.0)
+        ->and((float) $vendible[2]->on_hand)->toBe(1500.0)
+        ->and((float) $vendible[2]->s)->toBe(0.0)
+        ->and($db->table('inventory_batches')->where('business_product_id', 2)->value('expiration_date'))->toBe('2026-01-31');
+});
+
+it('conserva ids y deja el mostrador después de los pedidos con su turno cerrado', function () {
+    $db = migrarInventada(mysqlInventada())->db();
+
+    expect($db->table('sales')->where('channel', 'pos')->value('id'))->toBe(5)
+        ->and($db->table('migracion.id_map')->where('source_table', 'ventas_mostrador')->value('target_id'))->toBe(5)
+        ->and($db->table('payments')->where('id', 1)->value('status'))->toBe('succeeded')
+        ->and($db->table('cash_register_sessions')->whereNull('closed_at')->count())->toBe(0)
+        ->and((float) $db->table('v_store_credit_balances')->value('balance'))->toBe(600.0)
+        ->and((float) $db->table('store_credits')->value('credit_limit'))->toBe(5000.0)
+        ->and($db->table('payouts')->value('provider_reference'))->toBe('TRF-1')
+        ->and($db->table('sale_fulfillments')->where('sale_id', 4)->value('delivery_pin_hash'))->not->toBeNull()
+        ->and($db->table('users')->where('id', 1)->value('policy_ip'))->toBeNull();
+});
+
+it('repetirla no duplica nada: cada paso terminado se salta', function () {
+    $c = migrarInventada(mysqlInventada());
+    $antes = $c->db()->table('sales')->count();
+    $saltados = collect((new MigradorV3)->correr($c, null, fn () => null))->where('saltado', true)->count();
+
+    expect($saltados)->toBe(count(MigradorV3::pasos()))->and($c->db()->table('sales')->count())->toBe($antes);
+});
+
+it('se niega a seguir si el origen trae filas que esta versión no migra', function () {
+    $tablas = [...mysqlInventada(), 'coupons' => [['id' => 1]]];
+
+    expect(fn () => migrarInventada($tablas))->toThrow(RuntimeException::class, 'coupons (1)');
+});
