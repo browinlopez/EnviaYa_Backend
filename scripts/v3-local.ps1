@@ -34,10 +34,16 @@ for ($i = 0; $i -lt 60; $i++) {
 
 # 2. Roles y bases (desarrollo y pruebas), con el superusuario del contenedor.
 Invoke-Docker cp database/v3/. "${contenedor}:/tmp/v3/"
+# El rol del respaldo es opcional en local: solo si el .env trae su clave.
+$respaldo = @()
+if ($env_.DB_V3_BACKUP_PASSWORD) {
+    $usuario = if ($env_.DB_V3_BACKUP_USERNAME) { $env_.DB_V3_BACKUP_USERNAME } else { 'vecipaya_respaldo' }
+    $respaldo = @('-v', "respaldo=$usuario", '-v', "respaldo_clave=$($env_.DB_V3_BACKUP_PASSWORD)")
+}
 foreach ($base in $env_.DB_V3_DATABASE, $env_.DB_V3_DATABASE_TEST) {
     Invoke-Docker exec $contenedor psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres `
         -v "base=$base" -v "migrador=$($env_.DB_V3_MIGRATOR_USERNAME)" -v "migrador_clave=$($env_.DB_V3_MIGRATOR_PASSWORD)" `
-        -v "runtime=$($env_.DB_V3_USERNAME)" -v "runtime_clave=$($env_.DB_V3_PASSWORD)" -f /tmp/v3/aprovisionar.sql
+        -v "runtime=$($env_.DB_V3_USERNAME)" -v "runtime_clave=$($env_.DB_V3_PASSWORD)" @respaldo -f /tmp/v3/aprovisionar.sql
 }
 
 # 3. Migraciones de Laravel, el único que cambia el esquema (norma, operaciones §1).

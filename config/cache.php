@@ -46,6 +46,12 @@ return [
             'lock_table' => env('DB_CACHE_LOCK_TABLE'),
         ],
 
+        // El modo mantenimiento: en `storage/app`, el volumen que sobrevive a cada redespliegue.
+        'mantenimiento' => [
+            'driver' => 'file',
+            'path' => storage_path('app/mantenimiento'),
+        ],
+
         'file' => [
             'driver' => 'file',
             'path' => storage_path('framework/cache/data'),

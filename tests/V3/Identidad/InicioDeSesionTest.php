@@ -118,3 +118,16 @@ it('cerrar sesión borra solo el token de esta sesión', function () {
 
     expect(DB::table('personal_access_tokens')->where('tokenable_id', $u->getKey())->count())->toBe(0);
 });
+
+it('el perfil nunca devuelve la huella del token de verificación (ADR-002)', function (int $rol) {
+    $u = Personas::con($rol);
+    $huella = hash('sha256', 'token-del-correo');
+    DB::table('users')->where('id', $u->getKey())->update(['email_verification_token_hash' => $huella]);
+
+    $r = $this->withToken(entrar($u)->json('token'))->getJson('/v1/profile')->assertOk();
+
+    expect($r->json())->toHaveKey('email_verification_token')
+        ->and($r->json('email_verification_token'))->toBeNull()
+        ->and($r->getContent())->not->toContain($huella)
+        ->and(User::find($u->getKey())->toJson())->not->toContain($huella);
+})->with(['comprador' => 1, 'negocio' => 2, 'domiciliario' => 3, 'admin' => 4]);

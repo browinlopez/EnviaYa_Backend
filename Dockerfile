@@ -89,6 +89,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     default-mysql-client \
     # procps: el pgrep con que el contenedor de la cola comprueba su salud.
     procps \
+    # pg_dump tiene que ser de la versión del servidor (16) y bookworm solo trae el cliente 15.
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+      https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+      > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-16 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -127,9 +135,10 @@ RUN set -eux; \
       libjpeg-dev \
       libfreetype6-dev \
       libonig-dev \
+      libpq-dev \
       libssl-dev; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
-    docker-php-ext-install -j"$(nproc)" pdo pdo_mysql zip gd mbstring pcntl posix; \
+    docker-php-ext-install -j"$(nproc)" pdo pdo_mysql pdo_pgsql pgsql zip gd mbstring pcntl posix; \
     pecl channel-update pecl.php.net; \
     MAKEFLAGS="-j$(nproc)" pecl install swoole; \
     docker-php-ext-enable swoole; \

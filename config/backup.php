@@ -104,7 +104,8 @@ return [
              * For a complete list of available customization options, see https://github.com/spatie/db-dumper
              */
             'databases' => [
-                env('DB_CONNECTION', 'mysql'),
+                // Con la V3 copia un rol de solo lectura: el de runtime no puede leer todas las tablas.
+                env('DB_CONNECTION', 'mysql') === 'pgsql_v3' ? 'pgsql_v3_respaldo' : env('DB_CONNECTION', 'mysql'),
             ],
         ],
 

@@ -33,17 +33,26 @@ Con margen para un servidor más lento y para lo humano: **ventana de 45 minutos
 
 Ninguno se deja para el día del corte. Si uno no está, el corte se aplaza.
 
-- [ ] **La imagen corre sobre PostgreSQL.** Hoy el `Dockerfile` instala solo `pdo_mysql` y el cliente de MySQL:
-      falta `pdo_pgsql` (con `libpq-dev`) y `postgresql-client` para el respaldo con `pg_dump`.
-- [ ] **El arranque no migra MySQL sobre la V3.** `docker/entrypoint.sh` corre `php artisan migrate` con la
-      conexión por defecto: con `DB_CONNECTION=pgsql_v3` intenta las 186 migraciones de MySQL con el rol de
-      runtime, falla y la API se reinicia en bucle. Debe saltarse (o correr solo `migrations_v3` con el
-      migrador); `esperar_migraciones` tampoco debe esperar la tabla `cache` de MySQL.
-- [ ] **Respaldo de la V3.** `config/backup.php` respalda `DB_CONNECTION`: con la V3 necesita `pg_dump` y un
-      rol que pueda leer todo (el de runtime no puede). Probar `backup:run` contra la V3 antes del corte.
+- [x] **La imagen corre sobre PostgreSQL** (resuelto en #65): `pdo_pgsql`, `pgsql` y el cliente 16
+      (`pg_dump`, `psql`) del repositorio de PostgreSQL. Se quedan `pdo_mysql` (lo lee `v3:migrar-datos`) y
+      el cliente de MySQL (la vuelta atrás vuelve a respaldar MySQL).
+- [x] **El arranque no migra MySQL sobre la V3** (#65). Con `DB_CONNECTION=pgsql_v3` la API espera a
+      PostgreSQL con el rol de runtime y migra **solo** `database/migrations_v3` con `pgsql_v3_migrador`, y
+      solo si el contenedor tiene `DB_V3_MIGRATOR_PASSWORD`; sin ella no migra y lo dice en el log. La clave
+      se borra del entorno antes de `config:cache` y de arrancar Octane. Reverb, worker y scheduler esperan
+      a que `app.migrations` tenga la última migración V3 (en MySQL siguen esperando la tabla `cache`).
+- [x] **Respaldo de la V3** (#65). Con `DB_CONNECTION=pgsql_v3`, `backup:run` usa la conexión
+      `pgsql_v3_respaldo`: `pg_dump --schema=app --schema=audit` con el rol de solo lectura
+      `vecipaya_respaldo`, que crea `aprovisionar.sql` si se le pasa `-v respaldo=… -v respaldo_clave=…`.
+- [ ] **Probar `backup:run` contra la V3 del servidor de prueba** y restaurar esa copia en otro lado.
+- [x] **El `down` sobrevive al redespliegue** (#65): `APP_MAINTENANCE_DRIVER=cache` con
+      `APP_MAINTENANCE_STORE=mantenimiento` lo guarda en `storage/app/mantenimiento`, que es el volumen
+      `storage_data`. Lo comparten los cuatro contenedores: en mantenimiento el worker tampoco procesa. `/up`
+      responde 200 igual, así que el contenedor nuevo sale sano y el `--secret` sigue sirviendo.
 - [ ] **PostgreSQL 16 en producción** como servicio de Dokploy, en la misma red, con volumen y respaldo propio.
-- [ ] **Roles de la base**: `vecipaya_migrador` (dueño del esquema) y `vecipaya_app` (runtime), con claves
-      nuevas y largas, guardadas en el gestor de claves. Las crea `aprovisionar.sql` con el superusuario.
+- [ ] **Roles de la base**: `vecipaya_migrador` (dueño del esquema), `vecipaya_app` (runtime) y
+      `vecipaya_respaldo` (solo lectura, para `pg_dump`), con claves nuevas y largas, guardadas en el gestor
+      de claves. Las crea `aprovisionar.sql` con el superusuario.
 - [ ] **Respaldo de MySQL verificado**: la copia de anoche restaurada en otro lado y contada.
 - [ ] **ADR-010 aprobado** (lo está desde el 2026-12-03) y este checklist leído por los cuatro roles.
 - [ ] **Versiones del panel, Aliados y la app** publicadas con lo que habla con la V3 (si alguna va detrás de
@@ -52,8 +61,11 @@ Ninguno se deja para el día del corte. Si uno no está, el corte se aplaza.
       `BOLD_TIMEOUT`, `BOLD_CONNECT_TIMEOUT` puestos y `BOLD_MODO_PRUEBAS` vacío; `php artisan bold:comprobar`
       en verde contra la V3 en un entorno de prueba.
 - [ ] **Variables V3 preparadas en Dokploy** (sin aplicar): `DB_V3_HOST` (el nombre interno del servicio, nunca
-      la IP pública), `DB_V3_PORT=5432`, `DB_V3_DATABASE`, `DB_V3_USERNAME`, `DB_V3_PASSWORD`, `DB_V3_SSLMODE`.
-      Las del migrador (`DB_V3_MIGRATOR_*`) y las de origen (`DB_ORIGEN_*`) **solo** en la sesión que migra.
+      la IP pública), `DB_V3_PORT=5432`, `DB_V3_DATABASE`, `DB_V3_USERNAME`, `DB_V3_PASSWORD`, `DB_V3_SSLMODE`,
+      `DB_V3_BACKUP_USERNAME`, `DB_V3_BACKUP_PASSWORD` y, opcional, `DB_V3_DUMP_BINARY_PATH` (vacío en la
+      imagen). Ya desde antes del corte: `APP_MAINTENANCE_DRIVER=cache`, `APP_MAINTENANCE_STORE=mantenimiento`.
+      `DB_V3_MIGRATOR_USERNAME`/`DB_V3_MIGRATOR_PASSWORD` en la API solo si se quiere que cada despliegue
+      aplique las migraciones V3 nuevas; si no, solo en la sesión que migra. `DB_ORIGEN_*` **solo** ahí.
 - [ ] **`APP_KEY` de producción** disponible en la sesión que migra: con otra clave ningún PIN de entrega abierto
       vale (ADR-010 §7). El ensayo usó una clave local, así que sus PIN no sirven de referencia.
 - [ ] **Ensayo con la misma imagen** que irá a producción, en un servidor de prueba, de punta a punta.
@@ -67,6 +79,8 @@ T = hora de inicio de la ventana. Cada casilla se marca en voz alta en la llamad
 
 - [ ] Operador: el servidor con espacio, PostgreSQL arriba y vacío de bases V3 viejas.
 - [ ] Operador: la sesión que migra tiene la `APP_KEY` de producción y las variables `DB_V3_*`, sin imprimirlas.
+      Si es un `docker exec` en la API, con `-e APP_CONFIG_CACHE=/tmp/sin-cache.php`: la caché de configuración
+      del contenedor no trae la clave del migrador ni las `DB_ORIGEN_*`.
 - [ ] Soporte: segundo aviso a tiendas y conjuntos («en una hora, 45 minutos sin servicio»).
 - [ ] Dueño: confirma que no hay pedidos pagados en línea esperando confirmación de Bold (panel → Pagos).
 
@@ -76,6 +90,7 @@ T = hora de inicio de la ventana. Cada casilla se marca en voz alta en la llamad
 - [ ] Operador: apagar en Dokploy el `scheduler` (resumen de las 7:00, copias, podas) y dejar que el `worker`
       vacíe la cola (`jobs` en 0); luego apagarlo. Reverb puede seguir.
 - [ ] Operador: anotar los conteos rápidos de MySQL (pedidos, ventas de mostrador) para comparar.
+- [ ] Operador: anotar el commit de la imagen MySQL que está en producción (es la vuelta atrás).
 
 ### T + 5: copia final
 
@@ -85,7 +100,7 @@ T = hora de inicio de la ventana. Cada casilla se marca en voz alta en la llamad
 
 ### T + 10: base V3 nueva
 
-- [ ] `aprovisionar.sql` con el superusuario (`base`, `migrador`, `runtime` y sus claves).
+- [ ] `aprovisionar.sql` con el superusuario (`base`, `migrador`, `runtime`, `respaldo` y sus claves).
 - [ ] `php artisan migrate --database=pgsql_v3_migrador --path=database/migrations_v3 --force`.
 - [ ] `semilla_referencia.sql` con el migrador. (Las tres: ≈ 10 s.)
 
@@ -109,8 +124,9 @@ T = hora de inicio de la ventana. Cada casilla se marca en voz alta en la llamad
       variables de MySQL se quedan (son la vuelta atrás).
 - [ ] Redesplegar API, worker, scheduler y Reverb (el arranque rehace `config:cache`); el worker y el
       scheduler siguen apagados hasta el humo.
-- [ ] **Redesplegar quita el `down`** (`storage/framework` no está en un volumen): `php artisan down --secret`
-      otra vez apenas arranque la API, o quitar el dominio de la API en Dokploy hasta T + 35.
+- [ ] El `down` sigue puesto tras redesplegar (vive en el volumen `storage_data`): comprobar que la API
+      responde 503 y `/up` 200. Si Dokploy aún tiene `APP_MAINTENANCE_DRIVER=file`, `php artisan down --secret`
+      otra vez apenas arranque la API.
 - [ ] `php artisan bold:comprobar` en verde.
 - [ ] `php artisan migrate:status --database=pgsql_v3_migrador --path=database/migrations_v3`: nada pendiente.
 
@@ -146,7 +162,12 @@ El panel entra con la URL del `--secret`; la app no puede saltarse el mantenimie
 ## Vuelta atrás
 
 **Antes de abrir** (validación con diferencias, humo con un 500 o Bold en rojo): `DB_CONNECTION=mysql`, quitar
-`AUDIT_TABLE`, redesplegar, encender worker y scheduler, `php artisan up`. MySQL no se tocó: no se pierde nada.
+`AUDIT_TABLE`, redesplegar **la imagen anterior** (el commit de `main` de antes del corte), encender worker y
+scheduler, `php artisan up`. MySQL no se tocó: no se pierde nada.
+
+> Solo cambiar `DB_CONNECTION=mysql` con la imagen de la V3 **no basta**: arranca (espera a MySQL, migra y
+> respalda con `mysqldump`), pero sus modelos hablan el esquema V3 y las rutas responden 500 sobre MySQL
+> (comprobado en local el 2026-12-03). Tener anotado el commit o la etiqueta de la imagen anterior en T − 60.
 
 **Dentro de la hora de decisión**, si hay:
 
@@ -163,4 +184,4 @@ regresa solo). **Pasada la hora** no se vuelve: se corrige hacia adelante.
 - [ ] Dejar MySQL de producción en solo lectura una semana; luego archivarla.
 - [ ] Primer respaldo nocturno de la V3 verificado (restaurado en otro lado).
 - [ ] Archivar y borrar el esquema `migracion` con otra migración.
-- [ ] Quitar `DB_V3_MIGRATOR_*` y `DB_ORIGEN_*` de cualquier entorno donde hayan quedado.
+- [ ] Quitar `DB_ORIGEN_*` de cualquier entorno, y `DB_V3_MIGRATOR_*` de todo lo que no sea la API.

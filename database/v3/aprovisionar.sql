@@ -1,5 +1,6 @@
 -- Crea los roles y una base V3; lo corre el superusuario y se puede repetir sin romper nada.
 -- Uso: psql -X -v ON_ERROR_STOP=1 -v base=… -v migrador=… -v migrador_clave=… -v runtime=… -v runtime_clave=… -f aprovisionar.sql
+-- Opcional: -v respaldo=… -v respaldo_clave=… crea el rol de solo lectura del respaldo nocturno.
 -- El dueño (migrador) aplica las migraciones; la app (runtime) solo usa lo que le conceden.
 SET client_min_messages = warning;
 SELECT format('CREATE ROLE %I LOGIN', :'migrador')
@@ -16,8 +17,26 @@ SELECT format('ALTER DATABASE %I SET timezone TO %L', :'base', 'UTC') \gexec
 SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'base') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'base', :'runtime') \gexec
 
+\if :{?respaldo}
+SELECT format('CREATE ROLE %I LOGIN', :'respaldo')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'respaldo') \gexec
+SELECT format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'respaldo', :'respaldo_clave') \gexec
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'base', :'respaldo') \gexec
+\endif
+
 \connect :base
 SET client_min_messages = warning;
 -- Los esquemas nacen del dueño antes de migrar: Laravel guarda su tabla `migrations` en `app`.
 SELECT format('CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION %I', :'migrador') \gexec
 SELECT format('CREATE SCHEMA IF NOT EXISTS audit AUTHORIZATION %I', :'migrador') \gexec
+
+\if :{?respaldo}
+-- pg_dump lee todo: lo que ya existe y, por los privilegios por defecto, lo que creen las migraciones.
+SELECT format('GRANT USAGE ON SCHEMA app, audit TO %I', :'respaldo') \gexec
+SELECT format('GRANT SELECT ON ALL TABLES IN SCHEMA app, audit TO %I', :'respaldo') \gexec
+SELECT format('GRANT SELECT ON ALL SEQUENCES IN SCHEMA app, audit TO %I', :'respaldo') \gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA app, audit GRANT SELECT ON TABLES TO %I',
+    :'migrador', :'respaldo') \gexec
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA app, audit GRANT SELECT ON SEQUENCES TO %I',
+    :'migrador', :'respaldo') \gexec
+\endif
