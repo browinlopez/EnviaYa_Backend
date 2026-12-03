@@ -14,6 +14,7 @@ use App\Models\Marketing\BannerEvent;
 use App\Models\Marketing\Coupon;
 use App\Models\Marketing\FeaturedBusiness;
 use App\Services\MediaService;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,6 +30,10 @@ use Illuminate\Support\Facades\DB;
  */
 class AdsController extends Controller
 {
+    private const VENTANA_DE_EVENTOS = 10;
+
+    private const CUPON_QUE_NO_SIRVE = 'El cupón no existe o ya no está vigente.';
+
     public function __construct(private readonly MediaService $medios) {}
 
     /**
@@ -105,6 +110,15 @@ class AdsController extends Controller
             return response()->noContent();
         }
 
+        // Sin sesión el dispositivo es la IP con su navegador; la app no manda un identificador propio.
+        $quien = $request->user('sanctum')->user_id ?? sha1($request->ip().'|'.$request->userAgent());
+        $ventana = "anuncio:{$banner->id}:{$datos['type']}:{$quien}";
+
+        // El mismo evento del mismo dispositivo cuenta una vez por ventana; repetirlo no infla nada.
+        if (! Cache::add($ventana, true, now()->addMinutes(self::VENTANA_DE_EVENTOS))) {
+            return response()->noContent();
+        }
+
         BannerEvent::create([
             'banner_id' => $banner->id,
             'type' => $datos['type'],
@@ -158,17 +172,12 @@ class AdsController extends Controller
             ->where('code', strtoupper(trim($datos['code'])))
             ->first();
 
-        if (! $cupon) {
+        // Inexistente, agotado o ajeno responden igual: distinguirlos delata que el código existe.
+        $deOtroNegocio = $cupon?->business_id && (int) ($datos['business_id'] ?? 0) !== (int) $cupon->business_id;
+        if (! $cupon || $cupon->agotado() || $deOtroNegocio) {
             return response()->json([
                 'valid' => false,
-                'message' => 'El cupón no existe o ya no está vigente.',
-            ], 200);
-        }
-
-        if ($cupon->agotado()) {
-            return response()->json([
-                'valid' => false,
-                'message' => 'Este cupón ya alcanzó su número máximo de usos.',
+                'message' => self::CUPON_QUE_NO_SIRVE,
             ], 200);
         }
 
@@ -178,13 +187,6 @@ class AdsController extends Controller
             return response()->json([
                 'valid' => false,
                 'message' => 'Este cupón aplica desde $'.number_format((float) $cupon->min_order, 0, ',', '.').'.',
-            ], 200);
-        }
-
-        if ($cupon->business_id && (int) ($datos['business_id'] ?? 0) !== (int) $cupon->business_id) {
-            return response()->json([
-                'valid' => false,
-                'message' => 'Este cupón solo aplica en un negocio específico.',
             ], 200);
         }
 

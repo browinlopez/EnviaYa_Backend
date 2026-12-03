@@ -5,7 +5,9 @@ use App\Models\Marketing\Advertiser;
 use App\Models\Marketing\Banner;
 use App\Models\Marketing\Coupon;
 use App\Models\Marketing\FeaturedBusiness;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
 
 /**
  * La superficie pública de publicidad: lo que consultan la app y la web.
@@ -126,17 +128,57 @@ test('registra impresiones y clics y sube los contadores', function () {
 
     $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'impression'])
         ->assertNoContent();
-    $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'impression'])
-        ->assertNoContent();
     $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'click'])
         ->assertNoContent();
 
     $banner->refresh();
 
-    expect($banner->impressions_count)->toBe(2)
+    expect($banner->impressions_count)->toBe(1)
         ->and($banner->clicks_count)->toBe(1);
 
-    expect(DB::table('banner_events')->where('banner_id', $banner->id)->count())->toBe(3);
+    expect(DB::table('banner_events')->where('banner_id', $banner->id)->count())->toBe(2);
+});
+
+test('repetir el mismo evento desde el mismo dispositivo no infla el contador', function () {
+    $banner = bannerDePrueba();
+
+    foreach (range(1, 5) as $_) {
+        $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'impression'])->assertNoContent();
+        $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'click'])->assertNoContent();
+    }
+
+    $banner->refresh();
+    expect($banner->impressions_count)->toBe(1)
+        ->and($banner->clicks_count)->toBe(1)
+        ->and(DB::table('banner_events')->where('banner_id', $banner->id)->count())->toBe(2);
+
+    // Pasada la ventana vuelve a contar.
+    $this->travel(11)->minutes();
+    $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'impression'])->assertNoContent();
+
+    expect($banner->refresh()->impressions_count)->toBe(2);
+});
+
+test('dos personas distintas cuentan cada una', function () {
+    $banner = bannerDePrueba();
+
+    foreach ([User::factory()->create(), User::factory()->create()] as $persona) {
+        Sanctum::actingAs($persona);
+        $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'impression'])->assertNoContent();
+    }
+
+    expect($banner->refresh()->impressions_count)->toBe(2);
+});
+
+test('el registro de eventos tiene tope por dispositivo', function () {
+    $banner = bannerDePrueba();
+
+    foreach (range(1, 120) as $_) {
+        $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'impression']);
+    }
+
+    $this->postJson("/v1/ads/banners/{$banner->id}/track", ['type' => 'impression'])
+        ->assertStatus(429);
 });
 
 test('rastrear un banner inexistente no revienta', function () {
@@ -314,4 +356,29 @@ test('respeta el pedido mínimo', function () {
     $this->postJson('/v1/ads/coupons/validate', ['code' => 'MINIMO', 'subtotal' => 30000])
         ->assertOk()
         ->assertJsonPath('valid', true);
+});
+
+test('inexistente, agotado o de otro negocio responden exactamente igual', function () {
+    $vigencia = ['starts_at' => now()->subDay()->toDateString(), 'ends_at' => now()->addDay()->toDateString()];
+    $agotado = Coupon::create(['code' => 'AGOTADO', 'type' => 'percent', 'value' => 10, 'max_uses' => 1, ...$vigencia]);
+    DB::table('coupons')->where('id', $agotado->id)->update(['uses_count' => 1]);
+    $negocio = DB::table('business')->insertGetId(['name' => 'Otra', 'qualification' => 0, 'state' => 1]);
+    Coupon::create(['code' => 'AJENO', 'type' => 'percent', 'value' => 10, 'business_id' => $negocio, ...$vigencia]);
+
+    $respuestas = collect(['NOEXISTE', 'AGOTADO', 'AJENO'])->map(fn ($code) => $this
+        ->postJson('/v1/ads/coupons/validate', ['code' => $code, 'subtotal' => 20000])
+        ->assertOk()
+        ->json());
+
+    expect($respuestas->unique()->count())->toBe(1)
+        ->and($respuestas->first())->toBe(['valid' => false, 'message' => 'El cupón no existe o ya no está vigente.']);
+});
+
+test('probar codigos de cupon tiene tope por minuto', function () {
+    foreach (range(1, 10) as $i) {
+        $this->postJson('/v1/ads/coupons/validate', ['code' => "PRUEBA{$i}", 'subtotal' => 20000])->assertOk();
+    }
+
+    $this->postJson('/v1/ads/coupons/validate', ['code' => 'PRUEBA11', 'subtotal' => 20000])
+        ->assertStatus(429);
 });
