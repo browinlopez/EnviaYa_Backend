@@ -352,7 +352,7 @@ class ResumenDeArea
                 // Se guarda bien y no se muestra: el fallo más fácil de cometer
                 // y el más difícil de notar.
                 'contar' => fn () => DB::table('banners as b')
-                    ->where('b.state', 1)
+                    ->where('b.status', 1)
                     ->whereNotExists(fn ($q) => $q->from('media_files as m')
                         ->whereColumn('m.entity_id', 'b.id')
                         ->where('m.entity_type', 'banners'))
@@ -371,7 +371,7 @@ class ResumenDeArea
 
                     // Como rangos en las dos: ver `FiltroDeFechas`.
                     $entreHoyYElLimite = function (string $tabla) use ($hoy, $limite) {
-                        $q = DB::table($tabla)->where('state', 1);
+                        $q = DB::table($tabla)->where('status', 1);
 
                         FiltroDeFechas::desde($q, 'ends_at', $hoy);
                         FiltroDeFechas::hasta($q, 'ends_at', $limite);

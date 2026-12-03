@@ -65,7 +65,7 @@ class AnuncianteRequest extends FormRequest
 
         return [
             'name' => "{$regla}|string|max:150",
-            'business_id' => 'sometimes|nullable|integer|exists:business,busines_id',
+            'business_id' => 'sometimes|nullable|integer|exists:businesses,id',
             'contact_name' => 'sometimes|nullable|string|max:150',
             'contact_email' => 'sometimes|nullable|email|max:150',
             'contact_phone' => 'sometimes|nullable|string|max:30',

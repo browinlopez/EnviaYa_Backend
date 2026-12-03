@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Events\OrderStatusUpdated;
 use App\Models\Order\OrdersSales;
 use App\Services\Ventas\CicloDeLaVenta;
-use App\Support\PendienteEnV3;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -23,8 +22,6 @@ class CancelacionDelPedido
     public function __construct(
         private readonly CicloDeLaVenta $ciclo,
         private readonly CreditoDeTienda $credito,
-        private readonly RedencionDePromociones $promociones,
-        private readonly CouponService $cupones,
         private readonly DevolucionDelPedido $devoluciones,
     ) {}
 
@@ -48,13 +45,8 @@ class CancelacionDelPedido
             // ADR-006 §3: lo cobrado se devuelve antes de cancelar; el fiado al instante, Bold después.
             $this->credito->reversar($fresco, $porQuien, $motivo);
             $this->devoluciones->apartar($fresco, $motivo, $porQuien);
+            // Los usos de cupones y promociones vuelven solos: `sale_discounts` no cuenta lo cancelado.
             $this->ciclo->cancelar($fresco, $porQuien, $motivo);
-
-            // Promociones y cupones siguen en MySQL: se deshacen cuando pase mercadeo.
-            if (PendienteEnV3::listo(PendienteEnV3::PROMOCIONES)) {
-                $this->promociones->devolver($fresco);
-                $this->cupones->devolver((int) $fresco->id);
-            }
 
             return true;
         });

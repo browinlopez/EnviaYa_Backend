@@ -5,16 +5,25 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Audit\Audit;
-use App\Models\Order\OrderPromotion;
+use App\Models\Concerns\NombresDeAntes;
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Product\Product;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as Consulta;
+use Illuminate\Support\Facades\DB;
 
+// Promoción del dueño en `promotions`; los usos salen de `sale_discounts` (ADR-009).
+/**
+ * @property int $id
+ * @property-read int $usos
+ */
 class Promotion extends Audit
 {
-    use HasFactory;
+    use HasFactory, NombresDeAntes;
 
     /** Escrita y guardada, todavía sin salir. */
     public const BORRADOR = 0;
@@ -46,16 +55,24 @@ class Promotion extends Audit
 
     public const TIPOS = [self::SIN_DESCUENTO, self::PORCENTAJE, self::NXM];
 
+    // La V3 guarda el tipo en inglés; la API y la app lo siguen diciendo en español.
+    public const TIPOS_V3 = [self::SIN_DESCUENTO => 'none', self::PORCENTAJE => 'percentage', self::NXM => 'buy_x_pay_y'];
+
     protected $table = 'promotions';
 
-    protected $primaryKey = 'promotion_id';
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'promotion_id' => ['id', 'int'],
+        'busines_id' => ['business_id', 'int'],
+        'code_promotions' => ['promotion_code', null],
+        // Sin tope es nulo, no 0: `comoAntes` deja pasar el nulo y la app distingue «sin límite».
+        'max_usos' => ['max_uses', 'int'],
+        'state' => ['status', 'int'],
+        'tipo' => ['type', null],
+        'lleva' => ['buy_quantity', 'int'],
+        'paga' => ['pay_quantity', 'int'],
+    ];
 
-    /*
-     * La tabla nació sin `created_at` porque nunca se usó. Ahora sí importa:
-     * la lista del tendero se ordena por lo más reciente, y sin fecha el orden
-     * sería el de los identificadores, que coincide hoy y deja de coincidir en
-     * cuanto algo se inserte fuera de orden.
-     */
     public $timestamps = true;
 
     protected $fillable = [
@@ -66,7 +83,6 @@ class Promotion extends Audit
         'start_date',
         'end_date',
         'max_usos',
-        'usos',
         'state',
         'sent_at',
         'recipients_count',
@@ -77,32 +93,69 @@ class Promotion extends Audit
     ];
 
     protected $casts = [
-        'percentage_discount' => 'float',
-        'lleva' => 'integer',
-        'paga' => 'integer',
+        'business_id' => 'integer',
         'sent_at' => 'datetime',
         'start_date' => 'datetime',
         'end_date' => 'datetime',
         'recipients_count' => 'integer',
-        'state' => 'integer',
-        /*
-         * `max_usos` se queda SIN cast a entero: NULL significa «sin tope» y
-         * un cast lo convertiría en 0, que significa justo lo contrario
-         * —agotada antes de empezar—. `usos` sí, que nunca es nulo.
-         */
-        'usos' => 'integer',
+        'status' => 'integer',
     ];
 
     /** @return BelongsTo<Business, $this> */
     public function business(): BelongsTo
     {
-        return $this->belongsTo(Business::class, 'busines_id', 'busines_id');
+        return $this->belongsTo(Business::class, 'business_id');
     }
 
-    /** @return HasMany<OrderPromotion, $this> */
+    /** @return HasMany<DescuentoDeLaVenta, $this> */
     public function orders(): HasMany
     {
-        return $this->hasMany(OrderPromotion::class, 'promotion_id', 'promotion_id');
+        return $this->hasMany(DescuentoDeLaVenta::class, 'promotion_id');
+    }
+
+    // Una consulta para toda la lista: sin esto cada promoción contaría sus usos por separado.
+    /** @param  Builder<Promotion>  $q */
+    public function scopeConUsos(Builder $q): void
+    {
+        $q->select($q->qualifyColumn('*'))
+            ->selectSub(self::usosDe()->whereColumn('d.promotion_id', 'promotions.id'), 'usos');
+    }
+
+    public function getUsosAttribute(mixed $valor): int
+    {
+        if ($valor !== null || ! $this->exists) {
+            return (int) $valor;
+        }
+
+        return (int) self::usosDe()->where('d.promotion_id', $this->getKey())->value('usos');
+    }
+
+    // Igual que `guard_sale_discount`: todo menos lo cancelado, así cancelar devuelve el uso solo.
+    private static function usosDe(): Consulta
+    {
+        return DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')
+            ->where('s.status', '!=', 'cancelled')->selectRaw('count(*) as usos');
+    }
+
+    public function getTypeAttribute(?string $valor): ?string
+    {
+        return $valor === null ? null : (array_flip(self::TIPOS_V3)[$valor] ?? $valor);
+    }
+
+    public function setTypeAttribute(?string $valor): void
+    {
+        $this->attributes['type'] = self::TIPOS_V3[$valor ?? self::SIN_DESCUENTO] ?? $valor;
+    }
+
+    // La V3 guarda el porcentaje de 0 a 100; el código y la app siguen con la fracción (0.20).
+    public function getPercentageDiscountAttribute(mixed $valor): ?float
+    {
+        return $valor === null ? null : round((float) $valor / 100, 4);
+    }
+
+    public function setPercentageDiscountAttribute(mixed $valor): void
+    {
+        $this->attributes['percentage_discount'] = $valor === null ? null : round((float) $valor * 100, 2);
     }
 
     /**
@@ -112,14 +165,7 @@ class Promotion extends Audit
      */
     public function products(): BelongsToMany
     {
-        return $this->belongsToMany(
-            Product::class,
-            'promotion_products',
-            'promotion_id',
-            'products_id',
-            'promotion_id',
-            'products_id',
-        );
+        return $this->belongsToMany(Product::class, 'promotion_products', 'promotion_id', 'product_id');
     }
 
     /** Ya pasó su fecha. Sin fecha, no vence nunca. */

@@ -14,6 +14,8 @@ use App\Models\Marketing\Banner;
 use App\Models\Marketing\Coupon;
 use App\Models\Marketing\FeaturedBusiness;
 use App\Models\Marketing\PushCampaign;
+use App\Queries\PedidosComoAntes;
+use App\Services\Identidad\RolesDelUsuario;
 use App\Services\Push\Notificador;
 use App\Support\FiltroDeFechas;
 use Carbon\CarbonImmutable;
@@ -32,7 +34,7 @@ class MarketingApiController extends Controller
         $hoy = now()->toDateString();
 
         $eventos = DB::table('banner_events')
-            ->where('day', '>=', $desde)
+            ->where('event_date', '>=', $desde)
             ->selectRaw("SUM(CASE WHEN type = 'impression' THEN 1 ELSE 0 END) as impresiones")
             ->selectRaw("SUM(CASE WHEN type = 'click' THEN 1 ELSE 0 END) as clics")
             ->first();
@@ -46,20 +48,24 @@ class MarketingApiController extends Controller
          * lo confunda con caja: que una campaña esté activa no significa que
          * el anunciante ya haya pagado.
          */
-        $comprometido = (float) AdCampaign::where('state', AdCampaign::ACTIVA)->sum('budget')
+        $comprometido = (float) AdCampaign::where('status', AdCampaign::ACTIVA)->sum('budget')
             + (float) FeaturedBusiness::vigente()->sum('paid_amount');
 
+        // Los canjes son los descuentos con cupón de ventas que no se cancelaron (ADR-009).
         $canjes = FiltroDeFechas::desde(
-            DB::table('coupon_redemptions'), 'created_at', $desde
+            DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')
+                ->where('d.type', 'coupon')->where('s.status', '!=', 'cancelled'),
+            'd.created_at',
+            $desde,
         )
-            ->selectRaw('COUNT(*) as total, COALESCE(SUM(discount), 0) as descontado')
+            ->selectRaw('COUNT(*) as total, COALESCE(SUM(d.amount), 0) as descontado')
             ->first();
 
         return response()->json([
             'range' => $dias,
             'totals' => [
-                'advertisers' => Advertiser::where('state', 1)->count(),
-                'campaigns_active' => AdCampaign::where('state', AdCampaign::ACTIVA)->count(),
+                'advertisers' => Advertiser::where('status', 1)->count(),
+                'campaigns_active' => AdCampaign::where('status', AdCampaign::ACTIVA)->count(),
                 'banners_live' => Banner::entregable()->count(),
                 'impressions' => $impresiones,
                 'clicks' => $clics,
@@ -81,11 +87,11 @@ class MarketingApiController extends Controller
     private function serieDiaria(string $desde, string $hasta): array
     {
         $filas = DB::table('banner_events')
-            ->where('day', '>=', $desde)
-            ->groupBy('day')
-            ->orderBy('day')
+            ->where('event_date', '>=', $desde)
+            ->groupBy('event_date')
+            ->orderBy('event_date')
             ->get([
-                'day',
+                DB::raw('event_date::text as day'),
                 DB::raw("SUM(CASE WHEN type = 'impression' THEN 1 ELSE 0 END) as impressions"),
                 DB::raw("SUM(CASE WHEN type = 'click' THEN 1 ELSE 0 END) as clicks"),
             ])
@@ -169,7 +175,7 @@ class MarketingApiController extends Controller
            espera el CONTENIDO del segmento, no el sobre que lo envuelve. */
         $segmento = $request->validated()['segment'] ?? [];
 
-        $usuarios = $this->consultaSegmento($segmento)->pluck('u.user_id');
+        $usuarios = $this->consultaSegmento($segmento)->pluck('u.id');
 
         return response()->json([
             'recipients' => $usuarios->count(),
@@ -242,7 +248,7 @@ class MarketingApiController extends Controller
         }
 
         $usuarios = $this->consultaSegmento($p->segment ?? [])
-            ->pluck('u.user_id')
+            ->pluck('u.id')
             ->all();
 
         $destinatarios = count($usuarios);
@@ -309,10 +315,11 @@ class MarketingApiController extends Controller
      */
     private function consultaSegmento(array $s)
     {
-        $q = DB::table('user as u')->where('u.state', 1);
+        $q = DB::table('users as u')->where('u.status', 1)->whereNull('u.deleted_at');
 
+        // El rol de la app ya no es una columna: se calcula con la misma prioridad que al iniciar sesión.
         if (! empty($s['roles'])) {
-            $q->whereIn('u.rol', array_map('intval', $s['roles']));
+            $q->whereIn(DB::raw(RolesDelUsuario::sqlDelRol('u.id')), array_map('intval', $s['roles']));
         }
 
         /*
@@ -324,32 +331,27 @@ class MarketingApiController extends Controller
          */
         if (! empty($s['municipalities'])) {
             $q->whereExists(function ($sub) use ($s) {
-                $sub->from('user_address as ua')
-                    ->whereColumn('ua.user_id', 'u.user_id')
+                $sub->from('user_addresses as ua')
+                    ->whereColumn('ua.user_id', 'u.id')
                     ->whereIn('ua.municipality_id', array_map('intval', $s['municipalities']))
                     ->selectRaw('1');
             });
         }
 
-        // El vínculo con el conjunto cuelga de `buyer`, no de `user`.
+        // Residencia abierta o cerrada en el conjunto, como `buyer_complex` (hecho 12 de ADR-008).
         if (! empty($s['complexes'])) {
-            $q->whereIn('u.user_id', function ($sub) use ($s) {
-                $sub->from('buyer_complex as bc')
-                    ->join('buyer as bu', 'bu.buyer_id', '=', 'bc.buyer_id')
-                    ->whereIn('bc.complex_id', array_map('intval', $s['complexes']))
-                    ->whereNotNull('bu.user_id')
-                    ->select('bu.user_id');
-            });
+            $q->whereExists(fn ($sub) => $sub->from('complex_unit_memberships as m')
+                ->join('complex_units as cu', 'cu.id', '=', 'm.complex_unit_id')
+                ->whereColumn('m.user_id', 'u.id')
+                ->whereIn('cu.complex_id', array_map('intval', $s['complexes']))
+                ->selectRaw('1'));
         }
 
-        // `orderssales` referencia al comprador (`buyer_id`), no al usuario.
         if (! empty($s['only_with_orders'])) {
-            $q->whereExists(function ($sub) {
-                $sub->from('orderssales as o')
-                    ->join('buyer as bo', 'bo.buyer_id', '=', 'o.buyer_id')
-                    ->whereColumn('bo.user_id', 'u.user_id')
-                    ->selectRaw('1');
-            });
+            $q->whereExists(fn ($sub) => $sub->fromSub(PedidosComoAntes::consulta(), 'o')
+                ->join('buyers as bo', 'bo.id', '=', 'o.buyer_id')
+                ->whereColumn('bo.user_id', 'u.id')
+                ->selectRaw('1'));
         }
 
         /*

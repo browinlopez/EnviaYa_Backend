@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Marketing;
 
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,7 +17,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class BannerEvent extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'banner_events';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['day' => ['event_date', null]];
 
     public const UPDATED_AT = null;
 
@@ -32,7 +38,7 @@ class BannerEvent extends Model
     protected $casts = [
         'banner_id' => 'integer',
         'user_id' => 'integer',
-        'day' => 'date',
+        'event_date' => 'date',
     ];
 
     /** @return BelongsTo<Banner, $this> */

@@ -97,7 +97,8 @@ class AdsController extends Controller
     {
         $datos = $request->validated();
 
-        $banner = Banner::find($id);
+        // Una pieza retirada del panel ya no suma: su historial queda como estaba al retirarla.
+        $banner = Banner::sinRetirar()->find($id);
 
         // Un banner borrado o apagado mientras el cliente lo tenía en pantalla
         // no es un error del cliente: se responde 204 y no se cuenta nada.
@@ -129,16 +130,16 @@ class AdsController extends Controller
 
         $filas = FeaturedBusiness::vigente()
             ->where('placement', $datos['placement'] ?? 'home_top')
-            ->join('business as b', 'b.busines_id', '=', 'featured_businesses.business_id')
+            ->join('businesses as b', 'b.id', '=', 'featured_businesses.business_id')
             // Un negocio apagado no debe aparecer aunque haya pagado: el
             // destaque compra posición, no visibilidad de algo cerrado.
-            ->where('b.state', 1)
+            ->where('b.is_active', true)
             ->orderByDesc('featured_businesses.priority')
             ->limit((int) ($datos['limit'] ?? 10))
             ->get([
                 'featured_businesses.id as featured_id',
                 'featured_businesses.placement',
-                'b.busines_id', 'b.name', 'b.logo', 'b.type', 'b.qualification',
+                'b.id as busines_id', 'b.name', 'b.logo', 'b.business_category_id as type', 'b.qualification',
             ]);
 
         return response()->json($filas);
@@ -162,6 +163,13 @@ class AdsController extends Controller
             return response()->json([
                 'valid' => false,
                 'message' => 'El cupón no existe o ya no está vigente.',
+            ], 200);
+        }
+
+        if ($cupon->sinComoContarse()) {
+            return response()->json([
+                'valid' => false,
+                'message' => 'Este cupón no está disponible por el momento.',
             ], 200);
         }
 
@@ -193,12 +201,7 @@ class AdsController extends Controller
         // hay usuario y donde el límite tiene que sostenerse de verdad.
         $usuario = $request->user('sanctum')?->user_id;
         if ($usuario && $cupon->max_uses_per_user) {
-            $usados = DB::table('coupon_redemptions')
-                ->where('coupon_id', $cupon->id)
-                ->where('user_id', $usuario)
-                ->count();
-
-            if ($usados >= $cupon->max_uses_per_user) {
+            if ($cupon->usosDelUsuario((int) $usuario) >= $cupon->max_uses_per_user) {
                 return response()->json([
                     'valid' => false,
                     'message' => 'Ya usaste este cupón el número máximo de veces.',

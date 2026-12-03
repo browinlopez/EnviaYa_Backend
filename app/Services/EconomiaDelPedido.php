@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Product\ProductBusiness;
-use App\Support\PendienteEnV3;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Collection;
 
@@ -276,14 +275,7 @@ class EconomiaDelPedido
          * afectarlo: un cupón de envío gratis no toca el subtotal, rebaja
          * la tarifa.
          */
-        // Cupones y promociones son de mercadeo y aún leen MySQL: sin ese módulo no rebajan nada.
-        $conMercadeo = PendienteEnV3::listo(PendienteEnV3::PROMOCIONES);
-        $cupon = $conMercadeo ? $this->cupones->resolver(
-            $codigoCupon,
-            $subtotal,
-            $compradorId,
-            $negocioId,
-        ) : null;
+        $cupon = $this->cupones->resolver($codigoCupon, $subtotal, $compradorId, $negocioId);
 
         $descuentoCupon = $cupon ? $cupon->descuentoPara($subtotal) : 0.0;
 
@@ -300,9 +292,7 @@ class EconomiaDelPedido
          * la compra, y con él un total negativo que el negocio acabaría
          * pagando de su bolsillo.
          */
-        $promo = $conMercadeo
-            ? $this->promociones->paraElCarrito($negocioId, $lineas, $precios)
-            : ['descuento' => 0.0, 'aplicadas' => [], 'cerca' => []];
+        $promo = $this->promociones->paraElCarrito($negocioId, $lineas, $precios);
 
         $descuento = min($subtotal, $descuentoCupon + $promo['descuento']);
 

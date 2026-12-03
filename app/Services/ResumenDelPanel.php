@@ -352,7 +352,7 @@ class ResumenDelPanel
         $desde = Carbon::today()->subDays(29)->toDateString();
 
         $eventos = DB::table('banner_events')
-            ->where('day', '>=', $desde)
+            ->where('event_date', '>=', $desde)
             ->selectRaw("SUM(CASE WHEN type = 'impression' THEN 1 ELSE 0 END) as impresiones")
             ->selectRaw("SUM(CASE WHEN type = 'click' THEN 1 ELSE 0 END) as clics")
             ->first();
@@ -364,20 +364,20 @@ class ResumenDelPanel
             // «Vivo hoy» es empezo hoy o antes Y termina hoy o despues. Como
             // rangos: ver `FiltroDeFechas`.
             'campaigns_live' => DB::table('ad_campaigns')
-                ->where('state', 1)
+                ->where('status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'starts_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
                 ->count(),
             'banners_live' => DB::table('banners as b')
                 ->join('ad_campaigns as c', 'c.id', '=', 'b.campaign_id')
-                ->where('b.state', 1)->where('c.state', 1)
+                ->where('b.status', 1)->where('c.status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'c.starts_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'c.ends_at', $hoy))
                 ->count(),
             // Una pieza sin imagen se guarda bien y no se muestra: el fallo
             // más fácil de cometer y el más difícil de notar.
             'banners_without_image' => DB::table('banners as b')
-                ->where('b.state', 1)
+                ->where('b.status', 1)
                 ->whereNotExists(fn ($q) => $q->from('media_files as m')
                     ->whereColumn('m.entity_id', 'b.id')
                     ->where('m.entity_type', 'banners'))
@@ -386,14 +386,14 @@ class ResumenDelPanel
             'clicks_30d' => $clics,
             'ctr_30d' => $impresiones > 0 ? round($clics / $impresiones * 100, 2) : null,
             'coupons_expiring' => DB::table('coupons')
-                ->where('state', 1)
+                ->where('status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::hasta(
                     $q, 'ends_at', Carbon::today()->addDays(7)
                 ))
                 ->count(),
             'featured_expiring' => DB::table('featured_businesses')
-                ->where('state', 1)
+                ->where('status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::hasta(
                     $q, 'ends_at', Carbon::today()->addDays(7)

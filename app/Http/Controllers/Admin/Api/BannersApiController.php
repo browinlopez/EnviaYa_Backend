@@ -22,7 +22,7 @@ class BannersApiController extends Controller
 
     public function banners(Request $request)
     {
-        $q = Banner::with('campaign.advertiser')->orderByDesc('priority')->orderByDesc('id');
+        $q = Banner::sinRetirar()->with('campaign.advertiser')->orderByDesc('priority')->orderByDesc('id');
 
         foreach (['placement', 'platform'] as $filtro) {
             if ($request->filled($filtro)) {
@@ -44,7 +44,7 @@ class BannersApiController extends Controller
 
     public function showBanner($id)
     {
-        $b = Banner::with('campaign.advertiser')
+        $b = Banner::sinRetirar()->with('campaign.advertiser')
             ->findOr($id, fn () => abort(404, 'El banner no existe.'));
 
         return response()->json(new BannerResource($b, $this->imagenesDe([$b->id])));
@@ -59,7 +59,7 @@ class BannersApiController extends Controller
 
     public function updateBanner(Request $request, $id)
     {
-        $b = Banner::findOr($id, fn () => abort(404, 'El banner no existe.'));
+        $b = Banner::sinRetirar()->findOr($id, fn () => abort(404, 'El banner no existe.'));
 
         /*
          * EN LINEA Y NO EN UN FormRequest, a proposito: la busqueda de arriba
@@ -74,12 +74,10 @@ class BannersApiController extends Controller
 
     public function deleteBanner($id)
     {
-        $b = Banner::findOr($id, fn () => abort(404, 'El banner no existe.'));
+        $b = Banner::sinRetirar()->findOr($id, fn () => abort(404, 'El banner no existe.'));
 
-        // Los eventos se van con él por la foránea en cascada. Es intencional:
-        // el historial de un banner borrado no le sirve a nadie y mantenerlo
-        // dejaría filas apuntando a una pieza que ya no existe.
-        $b->delete();
+        // Con eventos se retira: la cascada borraría impresiones y clics de los totales del resumen.
+        $b->borrarORetirar($b->events()->exists());
 
         return response()->json(['message' => 'Banner eliminado.']);
     }
@@ -105,7 +103,7 @@ class BannersApiController extends Controller
      */
     public function bannerMetrics(Request $request, $id)
     {
-        $b = Banner::findOr($id, fn () => abort(404, 'El banner no existe.'));
+        $b = Banner::sinRetirar()->findOr($id, fn () => abort(404, 'El banner no existe.'));
 
         $dias = max(1, min(365, (int) $request->query('range', 30)));
         $hasta = now()->startOfDay();
@@ -175,11 +173,11 @@ class BannersApiController extends Controller
     {
         return DB::table('banner_events')
             ->where('banner_id', $bannerId)
-            ->whereBetween('day', [$desde->toDateString(), $hasta->toDateString()])
-            ->groupBy('day')
-            ->orderBy('day')
+            ->whereBetween('event_date', [$desde->toDateString(), $hasta->toDateString()])
+            ->groupBy('event_date')
+            ->orderBy('event_date')
             ->get([
-                'day',
+                DB::raw('event_date::text as day'),
                 DB::raw("SUM(CASE WHEN type = 'impression' THEN 1 ELSE 0 END) as impressions"),
                 DB::raw("SUM(CASE WHEN type = 'click' THEN 1 ELSE 0 END) as clicks"),
             ])
