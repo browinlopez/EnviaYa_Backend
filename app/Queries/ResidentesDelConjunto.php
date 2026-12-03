@@ -64,7 +64,10 @@ class ResidentesDelConjunto
         return $consulta
             ->orderByRaw('ua.tower IS NULL, ua.tower')
             ->orderByRaw('CAST(ua.apartment AS UNSIGNED), ua.apartment')
-            ->select(['b.buyer_id', 'u.name', 'ua.tower', 'ua.apartment', 'b.state'])
+            ->select(['b.buyer_id', 'u.name', 'ua.tower', 'ua.apartment', 'b.state', 'ua.residency_state'])
+            // La dirección activa con la que el panel confirma o quita al residente.
+            ->selectRaw('MAX(CASE WHEN ua.state = 1 THEN ua.address_id END) as address_id')
+            ->groupBy(['b.buyer_id', 'u.name', 'ua.tower', 'ua.apartment', 'b.state', 'ua.residency_state'])
             ->distinct()
             // Tope: el panel pide de a una torre, pero sin `tower` esto
             // traería el conjunto entero a memoria en cada página.

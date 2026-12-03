@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Conjunto\SolicitudDeEntrada;
+use App\Models\User\UserAddress;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -18,6 +19,8 @@ class AutorizacionDelResidente
             ->join('user as u', 'u.user_id', '=', 'ua.user_id')
             ->where('ua.complex_id', $complexId)
             ->where('ua.state', 1)
+            // Sin la confirmación del administrador no le llega la pregunta ni puede contestar.
+            ->where('ua.residency_state', UserAddress::RESIDENCIA_CONFIRMADA)
             ->where('u.rol', 1)
             ->where('u.state', 1)
             ->whereRaw('LOWER(TRIM(ua.tower)) = ?', [mb_strtolower(trim($torre))])

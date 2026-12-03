@@ -2410,6 +2410,50 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/conjunto/residentes/por-confirmar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/residentes/{id}/confirmar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/residentes/{id}/rechazar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/conjunto/resumen",
         "nombre": null,
         "middleware": [
@@ -3791,7 +3835,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "idempotente"
         ]
     },
     {

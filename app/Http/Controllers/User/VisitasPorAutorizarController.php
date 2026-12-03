@@ -8,6 +8,7 @@ use App\Events\VisitaRespondida;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\User\ResponderVisitaRequest;
 use App\Models\Conjunto\SolicitudDeEntrada;
+use App\Models\User\UserAddress;
 use App\Services\AutorizacionDelResidente;
 use App\Services\Avisos;
 use Illuminate\Http\Request;
@@ -24,14 +25,17 @@ class VisitasPorAutorizarController extends Controller
     {
         $userId = (int) $request->user()->user_id;
 
-        $suyas = DB::table('user_address')
+        $direcciones = DB::table('user_address')
             ->where('user_id', $userId)
             ->where('state', 1)
             ->whereNotNull('complex_id')
-            ->get(['complex_id', 'tower', 'apartment']);
+            ->get(['complex_id', 'tower', 'apartment', 'residency_state']);
+
+        $suyas = $direcciones->where('residency_state', UserAddress::RESIDENCIA_CONFIRMADA);
+        $residencia = $this->residencia($direcciones->pluck('residency_state')->all());
 
         if ($suyas->isEmpty()) {
-            return response()->json(['data' => []]);
+            return response()->json(['data' => [], 'residencia' => $residencia]);
         }
 
         $solicitudes = SolicitudDeEntrada::query()
@@ -63,7 +67,23 @@ class VisitasPorAutorizarController extends Controller
                 'conjunto' => $nombres[$s->complex_id] ?? null,
                 'expires_at' => $s->expires_at->toIso8601String(),
             ])->values(),
+            'residencia' => $residencia,
         ]);
+    }
+
+    /** @param  list<mixed>  $estados */
+    private function residencia(array $estados): ?string
+    {
+        // La app avisa «tu residencia está por confirmar» mientras ninguna esté confirmada.
+        $orden = [UserAddress::RESIDENCIA_CONFIRMADA, UserAddress::RESIDENCIA_PENDIENTE, UserAddress::RESIDENCIA_RECHAZADA];
+
+        foreach ($orden as $e) {
+            if (in_array($e, $estados, true)) {
+                return $e;
+            }
+        }
+
+        return null;
     }
 
     public function responder(ResponderVisitaRequest $request, int $id)
