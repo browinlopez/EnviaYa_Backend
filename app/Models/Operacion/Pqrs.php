@@ -4,18 +4,27 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
+// Petición, queja, reclamo o sugerencia; en la V3 vive en `support_requests`.
 /**
- * Petición, queja, reclamo o sugerencia.
+ * @property int $id
+ * @property string $code
+ * @property string|null $resolution
+ * @property Carbon|null $due_at
+ * @property-read int $state
  */
 class Pqrs extends Model
 {
-    protected $table = 'pqrs';
+    use NombresDeAntes;
+
+    protected $table = 'support_requests';
 
     public const ABIERTO = 0;
 
@@ -37,6 +46,25 @@ class Pqrs extends Model
      * calcula mal por exceso es peor que uno corto y honesto.
      */
     public const PLAZOS = ['alta' => 2, 'media' => 5, 'baja' => 10];
+
+    // La V3 guarda tipo, canal y prioridad en inglés (CHECK); la API y el panel los siguen en español.
+    public const TIPOS_V3 = [
+        'peticion' => 'request', 'queja' => 'complaint', 'reclamo' => 'claim',
+        'sugerencia' => 'suggestion', 'felicitacion' => 'compliment',
+    ];
+
+    public const CANALES_V3 = [
+        'app' => 'app', 'whatsapp' => 'whatsapp', 'llamada' => 'phone_call', 'correo' => 'email', 'panel' => 'dashboard',
+    ];
+
+    public const PRIORIDADES_V3 = ['baja' => 'low', 'media' => 'medium', 'alta' => 'high'];
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'order_id' => ['sale_id', 'int'],
+        'domiciliary_id' => ['courier_id', 'int'],
+        'state' => ['status', 'int'],
+    ];
 
     protected $fillable = [
         'code',
@@ -60,25 +88,67 @@ class Pqrs extends Model
 
     protected $casts = [
         'user_id' => 'integer',
-        'order_id' => 'integer',
+        'sale_id' => 'integer',
         'business_id' => 'integer',
-        'domiciliary_id' => 'integer',
-        'state' => 'integer',
+        'courier_id' => 'integer',
+        'status' => 'integer',
         'assigned_to' => 'integer',
         'due_at' => 'datetime',
         'resolved_at' => 'datetime',
     ];
 
+    public function getTypeAttribute(?string $valor): ?string
+    {
+        return self::enEspanol(self::TIPOS_V3, $valor);
+    }
+
+    public function setTypeAttribute(?string $valor): void
+    {
+        $this->attributes['type'] = self::enIngles(self::TIPOS_V3, $valor);
+    }
+
+    public function getChannelAttribute(?string $valor): ?string
+    {
+        return self::enEspanol(self::CANALES_V3, $valor);
+    }
+
+    public function setChannelAttribute(?string $valor): void
+    {
+        $this->attributes['channel'] = self::enIngles(self::CANALES_V3, $valor);
+    }
+
+    public function getPriorityAttribute(?string $valor): ?string
+    {
+        return self::enEspanol(self::PRIORIDADES_V3, $valor);
+    }
+
+    public function setPriorityAttribute(?string $valor): void
+    {
+        $this->attributes['priority'] = self::enIngles(self::PRIORIDADES_V3, $valor);
+    }
+
+    /** @param  array<string, string>  $mapa */
+    public static function enIngles(array $mapa, ?string $valor): ?string
+    {
+        return $valor === null ? null : ($mapa[$valor] ?? $valor);
+    }
+
+    /** @param  array<string, string>  $mapa */
+    private static function enEspanol(array $mapa, ?string $valor): ?string
+    {
+        return $valor === null ? null : (array_flip($mapa)[$valor] ?? $valor);
+    }
+
     /** @return HasMany<PqrsNote, $this> */
     public function notes(): HasMany
     {
-        return $this->hasMany(PqrsNote::class, 'pqrs_id')->orderByDesc('id');
+        return $this->hasMany(PqrsNote::class, 'support_request_id')->orderByDesc('id');
     }
 
     /** @return BelongsTo<User, $this> */
     public function assignee(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assigned_to', 'user_id');
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
     /**
@@ -93,7 +163,7 @@ class Pqrs extends Model
     {
         $anio = now()->year;
 
-        $ultimo = DB::table('pqrs')
+        $ultimo = DB::table('support_requests')
             ->where('code', 'like', "PQRS-{$anio}-%")
             ->orderByDesc('code')
             ->value('code');

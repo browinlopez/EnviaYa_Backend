@@ -29,7 +29,7 @@ class ResidentialComplexController extends Controller
     public function index()
     {
         $conjuntos = ResidentialComplex::query()
-            ->where('state', 1)
+            ->where('status', 1)
             ->orderBy('name')
             /*
              * Van también las torres y los apartamentos por torre: es lo que
@@ -37,7 +37,7 @@ class ResidentialComplexController extends Controller
              * que la persona escriba "Torre 3" a mano y se equivoque.
              */
             ->get([
-                'complex_id', 'name', 'address', 'municipality_id',
+                'id as complex_id', 'name', 'address', 'municipality_id',
                 'towers_count', 'apartments_per_tower',
             ]);
 

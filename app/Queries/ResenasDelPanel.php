@@ -33,25 +33,25 @@ class ResenasDelPanel
         return match ($scope) {
             'business' => [
                 'table' => 'business_reviews',
-                'target' => ['business', 'busines_id', 'name'],
-                'target_key' => 'busines_id',
+                'target' => ['businesses', 'id', 'name'],
+                'target_key' => 'business_id',
                 'author_key' => 'buyer_id',
                 'author_via_buyer' => true,
                 'has_dates' => true,
             ],
             'domiciliary' => [
-                'table' => 'domiciliary_reviews',
-                'target' => ['domiciliary', 'domiciliary_id', null],
-                'target_key' => 'domiciliary_id',
+                'table' => 'courier_reviews',
+                'target' => ['couriers', 'id', null],
+                'target_key' => 'courier_id',
                 'author_key' => 'buyer_id',
                 'author_via_buyer' => true,
                 'has_dates' => true,
             ],
             'user' => [
                 'table' => 'user_reviews',
-                'target' => ['user', 'user_id', 'name'],
+                'target' => ['users', 'id', 'name'],
                 'target_key' => 'user_id',
-                'author_key' => 'domiciliary_id',
+                'author_key' => 'courier_id',
                 'author_via_buyer' => false,
                 'has_dates' => false,
             ],
@@ -69,7 +69,8 @@ class ResenasDelPanel
         $m = $this->mapa($scope);
 
         $q = DB::table($m['table'].' as r');
-        $cols = ['r.reviews_id', 'r.qualification', 'r.comment', 'r.state'];
+        // La V3 dice `id` y `status`; el panel sigue leyendo los nombres de MySQL.
+        $cols = ['r.id as reviews_id', 'r.qualification', 'r.comment', 'r.status as state'];
 
         if ($m['has_dates']) {
             $cols[] = 'r.created_at';
@@ -77,9 +78,9 @@ class ResenasDelPanel
 
         // Destino de la reseña
         if ($scope === 'domiciliary') {
-            $q->leftJoin('domiciliary as t', 't.domiciliary_id', '=', 'r.domiciliary_id')
-                ->leftJoin('user as tu', 'tu.user_id', '=', 't.user_id');
-            $cols[] = DB::raw('r.domiciliary_id as target_id');
+            $q->leftJoin('couriers as t', 't.id', '=', 'r.courier_id')
+                ->leftJoin('users as tu', 'tu.id', '=', 't.user_id');
+            $cols[] = DB::raw('r.courier_id as target_id');
             $cols[] = DB::raw('tu.name as target_name');
         } else {
             [$tabla, $llave, $campoNombre] = $m['target'];
@@ -90,11 +91,11 @@ class ResenasDelPanel
 
         // Autor de la reseña
         if ($m['author_via_buyer']) {
-            $q->leftJoin('buyer as ab', 'ab.buyer_id', '=', 'r.buyer_id')
-                ->leftJoin('user as au', 'au.user_id', '=', 'ab.user_id');
+            $q->leftJoin('buyers as ab', 'ab.id', '=', 'r.buyer_id')
+                ->leftJoin('users as au', 'au.id', '=', 'ab.user_id');
         } else {
-            $q->leftJoin('domiciliary as ad', 'ad.domiciliary_id', '=', 'r.domiciliary_id')
-                ->leftJoin('user as au', 'au.user_id', '=', 'ad.user_id');
+            $q->leftJoin('couriers as ad', 'ad.id', '=', 'r.courier_id')
+                ->leftJoin('users as au', 'au.id', '=', 'ad.user_id');
         }
         $cols[] = DB::raw('au.name as author_name');
 
@@ -126,7 +127,7 @@ class ResenasDelPanel
     public function ordenables(string $scope): array
     {
         $ordenables = [
-            'reviews_id' => 'r.reviews_id',
+            'reviews_id' => 'r.id',
             'qualification' => 'r.qualification',
             'target_name' => 't.name',
         ];

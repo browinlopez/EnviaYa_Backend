@@ -9,8 +9,10 @@ use App\Http\Requests\Conjunto\CambiarCeladorRequest;
 use App\Http\Requests\Conjunto\CrearCeladorRequest;
 use App\Models\Conjunto\ComplexShift;
 use App\Models\Conjunto\ComplexStaff;
-use App\Models\Rol;
 use App\Models\User;
+use App\Queries\LibroDeLaPorteria;
+use App\Services\Identidad\RolesDelUsuario;
+use App\Services\VinculosDelRol;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -56,12 +58,12 @@ class CeladoresController extends Controller
         return response()->json([
             'data' => ComplexStaff::where('complex_id', $complexId)
                 ->where('role', ComplexStaff::CELADOR)
-                ->join('user as u', 'u.user_id', '=', 'complex_staff.user_id')
-                ->orderByDesc('complex_staff.state')
+                ->join('users as u', 'u.id', '=', 'complex_staff.user_id')
+                ->orderByDesc('complex_staff.is_active')
                 ->orderBy('u.name')
                 ->get([
-                    'complex_staff.id', 'complex_staff.state',
-                    'u.user_id', 'u.name', 'u.email', 'u.phone',
+                    'complex_staff.id', 'complex_staff.is_active',
+                    'u.id as user_id', 'u.name', 'u.email', 'u.phone',
                     // Si todavía entra con la clave que le dio la administración.
                     'u.must_change_password',
                 ])
@@ -90,19 +92,12 @@ class CeladoresController extends Controller
 
         $complexId = (int) $request->attributes->get('complex_id');
 
-        if (! Rol::find(ComplexStaff::ROL_CELADOR)) {
-            return response()->json([
-                'message' => 'Falta el rol de celador en la base. Avísale al equipo.',
-            ], 422);
-        }
-
         $celador = DB::transaction(function () use ($datos, $complexId, $request) {
             $user = User::create([
                 'name' => $datos['name'],
                 'email' => $datos['email'],
                 'password' => Hash::make($datos['password']),
                 'phone' => $datos['phone'] ?? null,
-                'rol' => ComplexStaff::ROL_CELADOR,
                 'state' => true,
                 // Sin verificación por correo: la cuenta la crea alguien que
                 // ya respondió por esa persona, y la portería no puede esperar
@@ -117,13 +112,11 @@ class CeladoresController extends Controller
              */
             $user->forceFill(['must_change_password' => true])->save();
 
-            ComplexStaff::create([
-                'user_id' => $user->user_id,
-                'complex_id' => $complexId,
-                'role' => ComplexStaff::CELADOR,
-                'state' => true,
-                'created_by' => $request->user()->user_id,
-            ]);
+            // El permiso va en complex_role_memberships (ADR-002) y la ficha operativa en complex_staff.
+            app(RolesDelUsuario::class)->asignar($user, ComplexStaff::ROL_CELADOR, ['complex_id' => $complexId]);
+            app(VinculosDelRol::class)->ponerEnConjunto(
+                (int) $user->user_id, $complexId, ComplexStaff::ROL_CELADOR, (int) $request->user()->user_id,
+            );
 
             return $user;
         });
@@ -167,25 +160,19 @@ class CeladoresController extends Controller
         $hondo = $pagina * $porPagina;
         $userId = (int) $ficha->user_id;
 
-        $entradas = DB::table('complex_entries as e')
+        $entradas = LibroDeLaPorteria::entradas('e')
             ->where('e.complex_id', $complexId)
             ->where('e.registered_by', $userId);
-        $salidas = DB::table('complex_entries as e')
+        $salidas = LibroDeLaPorteria::entradas('e')
             ->where('e.complex_id', $complexId)
             ->where('e.exit_registered_by', $userId)
             ->whereNotNull('e.exited_at');
         $turnos = DB::table('complex_shifts')
             ->where('complex_id', $complexId)
             ->where('user_id', $userId);
-        $accesos = DB::table('audits as a')
-            ->where('a.auditable_type', $ficha->getMorphClass())
-            ->where('a.auditable_id', $ficha->id)
-            ->where('a.event', 'updated')
-            ->where('a.new_values', 'like', '%"state"%');
-
         $quien = fn ($q) => $q
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'e.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id');
+            ->leftJoin('couriers as d', 'd.id', '=', 'e.domiciliary_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id');
 
         $eventos = collect()
             ->concat($quien(clone $entradas)->orderByDesc('e.created_at')->limit($hondo)
@@ -216,18 +203,7 @@ class CeladoresController extends Controller
                     'texto' => 'Terminó su turno',
                     'minutos' => max(0, (int) floor((strtotime((string) $t->ended_at) - strtotime((string) $t->started_at)) / 60)),
                 ]))
-            ->concat((clone $accesos)->leftJoin('user as p', 'p.user_id', '=', 'a.user_id')
-                ->orderByDesc('a.created_at')->limit($hondo)
-                ->get(['a.new_values', 'a.created_at as fecha', 'p.name as por'])
-                ->map(function ($a) {
-                    $activo = (bool) (json_decode((string) $a->new_values, true)['state'] ?? false);
-
-                    return [
-                        'tipo' => $activo ? 'activado' : 'desactivado',
-                        'fecha' => (string) $a->fecha,
-                        'texto' => ($activo ? 'Lo activaron de nuevo' : 'Lo desactivaron').($a->por ? " ({$a->por})" : ''),
-                    ];
-                }))
+            // Sin «lo activaron/desactivaron»: en la V3 el runtime no lee la auditoría.
             ->push([
                 'tipo' => 'alta',
                 'fecha' => (string) $ficha->getRawOriginal('created_at'),
@@ -239,7 +215,7 @@ class CeladoresController extends Controller
 
         $total = (clone $entradas)->count() + (clone $salidas)->count()
             + (clone $turnos)->count() + (clone $turnos)->whereNotNull('ended_at')->count()
-            + (clone $accesos)->count() + ($ficha->getRawOriginal('created_at') ? 1 : 0);
+            + ($ficha->getRawOriginal('created_at') ? 1 : 0);
 
         return response()->json([
             'data' => $eventos->forPage($pagina, $porPagina)->values(),

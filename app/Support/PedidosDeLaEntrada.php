@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use Illuminate\Database\Eloquent\Model;
-
 /**
  * LO QUE LA PORTERÍA VE DE UN PEDIDO: EL NÚMERO, LA TIENDA Y LA PUERTA.
  *
@@ -43,16 +41,5 @@ final class PedidosDeLaEntrada
         }
 
         return $limpios;
-    }
-
-    /** Lo que se guarda en `complex_entries.orders`: ya limpio. */
-    public static function paraGuardar(iterable $pedidos): string
-    {
-        $lista = [];
-        foreach ($pedidos as $p) {
-            $lista[] = $p instanceof Model ? $p->toArray() : (array) $p;
-        }
-
-        return (string) json_encode(self::paraElLibro($lista), JSON_UNESCAPED_UNICODE);
     }
 }

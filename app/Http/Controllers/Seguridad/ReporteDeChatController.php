@@ -88,7 +88,7 @@ class ReporteDeChatController extends Controller
          */
         $abierto = ChatReport::where('chat_id', $chatId)
             ->where('reported_by', $usuario->user_id)
-            ->where('state', ChatReport::ABIERTO)
+            ->where('status', ChatReport::ABIERTO)
             ->where('created_at', '>=', now()->subMinutes(self::VENTANA_REPETIDO))
             ->latest('id')
             ->first();
@@ -133,9 +133,9 @@ class ReporteDeChatController extends Controller
     private function loQueSeDijo(int $chatId): array
     {
         return Message::where('chat_id', $chatId)
-            ->orderByDesc('message_id')
+            ->orderByDesc('id')
             ->limit(ChatReport::MENSAJES_DE_PRUEBA)
-            ->get(['message_id', 'user_id', 'content', 'created_at'])
+            ->get(['id', 'user_id', 'content', 'created_at'])
             ->reverse()
             ->values()
             ->map(fn ($m) => [

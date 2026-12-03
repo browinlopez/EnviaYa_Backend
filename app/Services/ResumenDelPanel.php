@@ -313,7 +313,7 @@ class ResumenDelPanel
         $datos = [];
 
         if ($vePqrs) {
-            $abiertas = DB::table('pqrs')->whereIn('state', [0, 1]);
+            $abiertas = DB::table('support_requests')->whereIn('status', [0, 1]);
 
             $datos += [
                 'pqrs_open' => (clone $abiertas)->count(),
@@ -323,8 +323,8 @@ class ResumenDelPanel
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', Carbon::now())
                     ->count(),
-                'pqrs_resolved_30d' => DB::table('pqrs')
-                    ->whereIn('state', [2, 3])
+                'pqrs_resolved_30d' => DB::table('support_requests')
+                    ->whereIn('status', [2, 3])
                     ->where('resolved_at', '>=', Carbon::now()->subDays(30))
                     ->count(),
             ];
@@ -335,7 +335,7 @@ class ResumenDelPanel
 
             $negocios = DB::table('business_reviews')
                 ->where('created_at', '>=', $desde)->where('qualification', '<=', 2)->count();
-            $repartidores = DB::table('domiciliary_reviews')
+            $repartidores = DB::table('courier_reviews')
                 ->where('created_at', '>=', $desde)->where('qualification', '<=', 2)->count();
 
             $datos['negative_reviews_30d'] = $negocios + $repartidores;

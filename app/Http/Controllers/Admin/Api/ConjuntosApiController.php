@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CorregirConjuntoRequest;
 use App\Http\Requests\Admin\CrearConjuntoRequest;
+use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
 use App\Queries\ConjuntosDelPanel;
 use App\Services\AdministradorDeConjunto;
@@ -29,7 +30,7 @@ class ConjuntosApiController extends Controller
     {
         $datos = $request->validated();
 
-        $id = DB::table('residential_complexes')->insertGetId([
+        $id = DB::table('residential_complexes')->insertGetId(ResidentialComplex::columnasV3([
             'name' => $datos['name'],
             'address' => $datos['address'] ?? null,
             'people_count' => $datos['people_count'] ?? 0,
@@ -51,17 +52,18 @@ class ConjuntosApiController extends Controller
             // es el reloj del servidor, que en el VPS no es el de Bogotá.
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ]));
 
         return response()->json(['message' => 'Conjunto creado.', 'complex_id' => $id], 201);
     }
 
     public function updateComplex(CorregirConjuntoRequest $request, $id)
     {
-        $datos = $request->validated();
+        // Sin campos que cambiar, el UPDATE vacío no es SQL válido: solo se comprueba que exista.
+        $datos = $request->validated() ?: ['updated_at' => now()];
 
-        $n = DB::table('residential_complexes')->where('complex_id', $id)->update($datos);
-        abort_if(! $n && ! DB::table('residential_complexes')->where('complex_id', $id)->exists(), 404, 'El conjunto no existe.');
+        $n = DB::table('residential_complexes')->where('id', $id)->update(ResidentialComplex::columnasV3($datos));
+        abort_if(! $n && ! DB::table('residential_complexes')->where('id', $id)->exists(), 404, 'El conjunto no existe.');
 
         return response()->json(['message' => 'Conjunto actualizado.']);
     }
@@ -86,12 +88,12 @@ class ConjuntosApiController extends Controller
     public function deleteComplex($id)
     {
         abort_if(
-            ! DB::table('residential_complexes')->where('complex_id', $id)->exists(),
+            ! DB::table('residential_complexes')->where('id', $id)->exists(),
             404,
             'El conjunto no existe.',
         );
 
-        $vinculados = DB::table('buyer_complex')->where('complex_id', $id)->count();
+        $vinculados = DB::table('v_complex_active_residents')->where('complex_id', $id)->distinct()->count('user_id');
         if ($vinculados) {
             return response()->json([
                 'message' => "No se puede eliminar: {$vinculados} usuario(s) están vinculados a este conjunto.",
@@ -114,7 +116,17 @@ class ConjuntosApiController extends Controller
             ], 422);
         }
 
-        DB::table('residential_complexes')->where('complex_id', $id)->delete();
+        // Las torres y apartamentos que nacieron de direcciones ya retiradas se van con él.
+        DB::transaction(function () use ($id) {
+            DB::table('complex_entry_requests')->where('complex_id', $id)->delete();
+            DB::table('complex_unit_memberships')
+                ->whereIn('complex_unit_id', DB::table('complex_units')->where('complex_id', $id)->select('id'))
+                ->delete();
+            DB::table('user_addresses')->where('complex_id', $id)->update(['complex_id' => null, 'complex_unit_id' => null]);
+            DB::table('complex_units')->where('complex_id', $id)->delete();
+            DB::table('complex_towers')->where('complex_id', $id)->delete();
+            DB::table('residential_complexes')->where('id', $id)->delete();
+        });
 
         return response()->json(['message' => 'Conjunto eliminado.']);
     }
@@ -138,22 +150,22 @@ class ConjuntosApiController extends Controller
     public function complexStaff($id)
     {
         abort_if(
-            ! DB::table('residential_complexes')->where('complex_id', $id)->exists(),
+            ! DB::table('residential_complexes')->where('id', $id)->exists(),
             404,
             'El conjunto no existe.',
         );
 
         $personal = DB::table('complex_staff as cs')
-            ->join('user as u', 'u.user_id', '=', 'cs.user_id')
-            ->leftJoin('user as c', 'c.user_id', '=', 'cs.created_by')
+            ->join('users as u', 'u.id', '=', 'cs.user_id')
+            ->leftJoin('users as c', 'c.id', '=', 'cs.created_by')
             ->where('cs.complex_id', $id)
             // El dueno primero: es el que se busca al abrir la ficha.
             ->orderByRaw("CASE WHEN cs.role = '".ComplexStaff::DUENO."' THEN 0 ELSE 1 END")
             ->orderBy('u.name')
             ->get([
-                'cs.id', 'cs.role', 'cs.state', 'cs.created_at',
-                'u.user_id', 'u.name', 'u.email', 'u.phone',
-                'u.state as account_state', 'u.email_verified_at',
+                'cs.id', 'cs.role', 'cs.is_active as state', 'cs.created_at',
+                'u.id as user_id', 'u.name', 'u.email', 'u.phone',
+                'u.status as account_state', 'u.email_verified_at',
                 'c.name as created_by_name',
             ]);
 

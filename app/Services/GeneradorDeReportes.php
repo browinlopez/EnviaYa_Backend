@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Order\AsignacionDeEntrega;
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use Carbon\Carbon;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -124,7 +123,7 @@ class GeneradorDeReportes
                 'key' => 'complex_id',
                 'label' => 'Conjunto',
                 'value' => DB::table('residential_complexes')
-                    ->where('complex_id', $f['complex_id'])->value('name'),
+                    ->where('id', $f['complex_id'])->value('name'),
             ] : null,
         ]));
     }
@@ -138,7 +137,7 @@ class GeneradorDeReportes
      */
     private function pedidosDelPeriodo(array $v, array $f, bool $anterior = false)
     {
-        $q = DB::query()->fromSub($this->pedidosV3(), 'o')->whereBetween('o.sale_date', $anterior
+        $q = PedidosComoAntes::tabla('o')->whereBetween('o.sale_date', $anterior
             ? [$v['desde_antes'], $v['hasta_antes']]
             : [$v['desde'], $v['hasta']]);
 
@@ -158,50 +157,19 @@ class GeneradorDeReportes
             }
         }
 
-        /*
-         * CONJUNTO RESIDENCIAL.
-         *
-         * No es un `where` más: `orderssales` no tiene columna de conjunto. Se
-         * llega por el comprador, `o.buyer_id → buyer_complex`.
-         *
-         * Alias propio (`bcx`) y no `b`, que ya lo usa el join CONDICIONAL de
-         * arriba, ni `neg`/`d`, que los usan los generadores. Reutilizar un
-         * alias acá haría que el reporte fallara solo cuando se combinan dos
-         * filtros, que es el tipo de error que aparece en producción.
-         *
-         * Se usa EXISTS y no un join para no multiplicar filas: `buyer_complex`
-         * no tiene índice único, así que un comprador con la pareja duplicada
-         * contaría su pedido dos veces y el total saldría inflado.
-         */
+        // Por el comprador, como `buyer_complex`: vive o vivió en un apartamento del conjunto (ADR-008).
         if ($f['complex_id']) {
             $q->whereExists(function ($sub) use ($f) {
-                $sub->from('buyer_complex as bcx')
-                    ->whereColumn('bcx.buyer_id', 'o.buyer_id')
-                    ->where('bcx.complex_id', $f['complex_id'])
+                $sub->from('complex_unit_memberships as mx')
+                    ->join('complex_units as ux', 'ux.id', '=', 'mx.complex_unit_id')
+                    ->join('buyers as bx', 'bx.user_id', '=', 'mx.user_id')
+                    ->whereColumn('bx.id', 'o.buyer_id')
+                    ->where('ux.complex_id', $f['complex_id'])
                     ->selectRaw('1');
             });
         }
 
         return $q;
-    }
-
-    // Los pedidos de la V3 con las columnas de `orderssales` que leen los reportes (ADR-005 §1).
-    private function pedidosV3(): Builder
-    {
-        $domiciliario = '(SELECT a.courier_id FROM delivery_assignments a WHERE a.sale_id = sales.id AND (a.end_reason IS NULL'
-            ." OR a.end_reason <> '".AsignacionDeEntrega::DEVUELTO."') ORDER BY a.id DESC LIMIT 1)";
-
-        return DB::table('sales')
-            ->leftJoin('sale_fulfillments as f', 'f.sale_id', '=', 'sales.id')
-            ->whereIn('sales.channel', OrdersSales::CANALES_DE_PEDIDO)
-            ->where('sales.status', '!=', 'draft')
-            ->select([
-                'sales.id as orderSales_id', 'sales.business_id as busines_id', 'sales.buyer_id',
-                DB::raw('('.OrdersSales::ESTADO_SQL.') as state'), 'sales.created_at as sale_date', 'f.dispatched_at',
-                DB::raw(OrdersSales::FECHA_DE_ENTREGA_SQL.' as delivery_date'), 'f.promised_minutes', 'sales.total',
-                'sales.subtotal', 'sales.delivery_fee as domicilio', 'sales.courier_fee as domiciliary_fee',
-                'sales.discount', DB::raw($domiciliario.' as domiciliary_id'),
-            ]);
     }
 
     /**

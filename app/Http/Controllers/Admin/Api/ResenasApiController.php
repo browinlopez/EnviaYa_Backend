@@ -99,10 +99,10 @@ class ResenasApiController extends Controller
         // A quién pertenece la reseña, ANTES de borrarla: después ya no hay de
         // dónde sacarlo para volver a promediar.
         $destino = DB::table($m['table'])
-            ->where('reviews_id', $datos['reviews_id'])
+            ->where('id', $datos['reviews_id'])
             ->value($m['target_key']);
 
-        $borradas = DB::table($m['table'])->where('reviews_id', $datos['reviews_id'])->delete();
+        $borradas = DB::table($m['table'])->where('id', $datos['reviews_id'])->delete();
         abort_if(! $borradas, 404, 'La reseña no existe.');
 
         $this->recalcularCalificacion($datos['scope'], $destino ? [(int) $destino] : []);
@@ -130,14 +130,14 @@ class ResenasApiController extends Controller
         // Los destinos afectados, antes del borrado. Un lote de diez reseñas
         // puede tocar diez negocios distintos o uno solo.
         $destinos = DB::table($m['table'])
-            ->whereIn('reviews_id', $datos['ids'])
+            ->whereIn('id', $datos['ids'])
             ->pluck($m['target_key'])
             ->map(fn ($id) => (int) $id)
             ->unique()
             ->all();
 
         $borradas = DB::table($m['table'])
-            ->whereIn('reviews_id', $datos['ids'])
+            ->whereIn('id', $datos['ids'])
             ->delete();
 
         $this->recalcularCalificacion($datos['scope'], $destinos);

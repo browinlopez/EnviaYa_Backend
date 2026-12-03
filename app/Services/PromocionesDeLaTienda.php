@@ -298,8 +298,8 @@ class PromocionesDeLaTienda
     public function retirar(Promotion $promocion): void
     {
         DB::table('notifications')
-            ->where('tipo', 'promocion')
-            ->where('datos->promotion_id', $promocion->promotion_id)
+            ->where('type', 'promocion')
+            ->where('data->promotion_id', (string) $promocion->promotion_id)
             ->delete();
 
         $promocion->state = Promotion::RETIRADA;
@@ -310,8 +310,8 @@ class PromocionesDeLaTienda
     private function reescribirAvisos(Promotion $promocion, string $texto): void
     {
         DB::table('notifications')
-            ->where('tipo', 'promocion')
-            ->where('datos->promotion_id', $promocion->promotion_id)
+            ->where('type', 'promocion')
+            ->where('data->promotion_id', (string) $promocion->promotion_id)
             ->update([
                 'message' => $texto,
                 /*
@@ -322,7 +322,7 @@ class PromocionesDeLaTienda
                  * conviene que le vuelva a aparecer. Es el único aviso que
                  * puede volver atrás, y por eso se hace solo al corregir.
                  */
-                'read' => false,
+                'is_read' => false,
             ]);
     }
 

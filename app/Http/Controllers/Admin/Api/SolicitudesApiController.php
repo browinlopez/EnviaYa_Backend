@@ -17,15 +17,15 @@ class SolicitudesApiController extends Controller
     public function solicitudes(FiltrarSolicitudesRequest $request)
     {
         $q = LandingRequest::query()
-            ->leftJoin('user as a', 'a.user_id', '=', 'landing_requests.assigned_to')
+            ->leftJoin('users as a', 'a.id', '=', 'landing_requests.assigned_to')
             ->orderByDesc('landing_requests.id');
 
         if ($request->filled('state')) {
-            $q->where('landing_requests.state', (int) $request->query('state'));
+            $q->where('landing_requests.status', (int) $request->query('state'));
         }
 
         if ($request->filled('type')) {
-            $q->where('landing_requests.type', $request->query('type'));
+            $q->where('landing_requests.type', LandingRequest::enIngles((string) $request->query('type')));
         }
 
         $filas = $q->get([
@@ -39,8 +39,8 @@ class SolicitudesApiController extends Controller
             // devuelve objetos planos.
             'data' => $filas->each(fn ($s) => $s->overdue = $s->vencida()),
             'summary' => [
-                'nuevas' => LandingRequest::where('state', LandingRequest::NUEVA)->count(),
-                'en_gestion' => LandingRequest::where('state', LandingRequest::EN_GESTION)->count(),
+                'nuevas' => LandingRequest::where('status', LandingRequest::NUEVA)->count(),
+                'en_gestion' => LandingRequest::where('status', LandingRequest::EN_GESTION)->count(),
                 /*
                  * Vencidas son, hoy por hoy, solo eliminaciones de cuenta: son
                  * las únicas con plazo comprometido. Que aparezcan aparte no es
@@ -48,7 +48,7 @@ class SolicitudesApiController extends Controller
                  * /eliminar-cuenta es un incumplimiento público, no un retraso
                  * interno.
                  */
-                'vencidas' => LandingRequest::whereIn('state', [LandingRequest::NUEVA, LandingRequest::EN_GESTION])
+                'vencidas' => LandingRequest::whereIn('status', [LandingRequest::NUEVA, LandingRequest::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())
                     ->count(),
@@ -59,14 +59,15 @@ class SolicitudesApiController extends Controller
                 // Cuántas hay de cada tipo, para el tablero del panel.
                 'por_tipo' => LandingRequest::selectRaw('type, count(*) as total')
                     ->groupBy('type')
-                    ->pluck('total', 'type'),
+                    ->get()
+                    ->mapWithKeys(fn ($f) => [$f->type => (int) $f->getAttributes()['total']]),
             ],
         ]);
     }
 
     public function showSolicitud($id)
     {
-        $s = LandingRequest::with('assignee:user_id,name')
+        $s = LandingRequest::with('assignee:id,name')
             ->findOr($id, fn () => abort(404, 'La solicitud no existe.'));
 
         return response()->json($s);

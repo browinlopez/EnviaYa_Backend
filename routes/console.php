@@ -132,6 +132,18 @@ Schedule::command('ubicaciones:podar')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// Los visitantes de portería pierden nombre, documento y contacto al año (ADR-008 §2, Ley 1581).
+Schedule::command('visitantes:anonimizar')
+    ->dailyAt('04:10')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
+// ADR-008 §3: los avisos leídos de más de 90 días; después de la poda de ubicaciones.
+Schedule::command('avisos:podar')
+    ->dailyAt('04:15')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
 /*
 | Los pedidos programados, media hora antes: a la tienda se le recuerda y, si
 | va a domicilio, se anuncia a los domiciliarios. Cada minuto para que el aviso

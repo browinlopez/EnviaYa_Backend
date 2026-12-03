@@ -7,6 +7,8 @@ namespace App\Services;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
 use App\Models\Order\OrdersSales;
+use App\Queries\LibroDeLaPorteria;
+use App\Queries\PedidosComoAntes;
 use App\Support\FiltroDeFechas;
 use App\Support\SqlPortable;
 use Carbon\CarbonImmutable;
@@ -40,17 +42,13 @@ class PulsoDelConjunto
     /** Los pedidos entregados EN este conjunto, con el pago confirmado. */
     private function pedidos(int $complexId)
     {
-        return DB::table('orderssales as o')
-            ->join('user_address as ua', 'ua.address_id', '=', 'o.address_id')
-            ->where('ua.complex_id', $complexId)
-            // Un pedido cuyo pago en línea sigue sin confirmarse no debe
-            // existir para nadie, tampoco para contarlo.
-            ->whereNotIn('o.payment_state', ['pending_online', 'rejected']);
+        // Sin borradores: el que espera o perdió el pago en línea queda en `draft` (ADR-006 §3).
+        return PedidosComoAntes::tabla('o')->where('o.complex_id', $complexId);
     }
 
     private function entradas(int $complexId)
     {
-        return DB::table('complex_entries as e')->where('e.complex_id', $complexId);
+        return LibroDeLaPorteria::entradas('e')->where('e.complex_id', $complexId);
     }
 
     /**
@@ -343,13 +341,13 @@ class PulsoDelConjunto
     private function comunidad(int $complexId): array
     {
         $conjunto = DB::table('residential_complexes')
-            ->where('complex_id', $complexId)
+            ->where('id', $complexId)
             ->first(['towers_count', 'apartments_per_tower']);
 
         $unidades = ($conjunto->towers_count ?? 0) * ($conjunto->apartments_per_tower ?? 0);
 
-        $residentes = (int) DB::table('buyer_complex')
-            ->where('complex_id', $complexId)->count();
+        $residentes = (int) DB::table('v_complex_active_residents')
+            ->where('complex_id', $complexId)->distinct()->count('user_id');
 
         return [
             'residentes' => $residentes,
@@ -359,7 +357,7 @@ class PulsoDelConjunto
             'penetracion' => $unidades ? round($residentes / $unidades, 4) : null,
             'celadores' => (int) ComplexStaff::where('complex_id', $complexId)
                 ->where('role', ComplexStaff::CELADOR)
-                ->where('state', true)
+                ->where('is_active', true)
                 ->count(),
         ];
     }
@@ -367,8 +365,8 @@ class PulsoDelConjunto
     public function ultimasEntradas(int $complexId, int $cuantas = 6): Collection
     {
         return $this->entradas($complexId)
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'e.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+            ->leftJoin('couriers as d', 'd.id', '=', 'e.domiciliary_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->orderByDesc('e.created_at')
             ->limit($cuantas)
             ->get([
@@ -470,10 +468,10 @@ class PulsoDelConjunto
                 'promedio_diario' => round($pedidos()->count() / $dias, 2),
             ],
             'por_torre' => $ventana($this->pedidos($complexId), 'o.sale_date')
-                ->whereNotNull('ua.tower')
-                ->selectRaw('ua.tower as torre, COUNT(*) as pedidos, SUM(o.total) as valor')
-                ->groupBy('ua.tower')
-                ->orderByRaw('CAST(ua.tower AS UNSIGNED), ua.tower')
+                ->whereNotNull('o.tower')
+                ->selectRaw('o.tower as torre, COUNT(*) as pedidos, SUM(o.total) as valor')
+                ->groupBy('o.tower')
+                ->orderByRaw('LENGTH(o.tower), o.tower')
                 ->get(),
             'por_dia' => $ventana($this->pedidos($complexId), 'o.sale_date')
                 ->selectRaw(SqlPortable::soloFecha('o.sale_date').' as dia, COUNT(*) as pedidos')
@@ -481,8 +479,8 @@ class PulsoDelConjunto
                 ->orderBy('dia')
                 ->get(),
             'domiciliarios' => $ventana($this->entradas($complexId), 'e.created_at')
-                ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'e.domiciliary_id')
-                ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+                ->leftJoin('couriers as d', 'd.id', '=', 'e.domiciliary_id')
+                ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
                 ->selectRaw('u.name as nombre, d.document, COUNT(*) as entradas, SUM(e.orders_count) as pedidos')
                 ->groupBy('u.name', 'd.document')
                 ->orderByDesc('entradas')
@@ -510,8 +508,8 @@ class PulsoDelConjunto
 
         $filas = $this->entradas($complexId)
             ->whereBetween('e.created_at', [$desde->startOfDay(), $hasta->endOfDay()])
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'e.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+            ->leftJoin('couriers as d', 'd.id', '=', 'e.domiciliary_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->get(['e.kind', 'e.method', 'e.orders', 'e.orders_count', 'e.created_at', 'e.exited_at',
                 'e.domiciliary_id', 'u.name']);
 
@@ -610,10 +608,10 @@ class PulsoDelConjunto
     public function porCelador(int $complexId, CarbonImmutable $desde, CarbonImmutable $hasta): array
     {
         $celadores = DB::table('complex_staff as cs')
-            ->join('user as u', 'u.user_id', '=', 'cs.user_id')
+            ->join('users as u', 'u.id', '=', 'cs.user_id')
             ->where('cs.complex_id', $complexId)
             ->where('cs.role', ComplexStaff::CELADOR)
-            ->get(['u.user_id', 'u.name', 'cs.state']);
+            ->get(['u.id as user_id', 'u.name', 'cs.is_active as state']);
 
         if ($celadores->isEmpty()) {
             return [];

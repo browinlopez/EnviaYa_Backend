@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $user_address_id
  * @property string $address_line
  * @property string|null $municipality_name
+ * @property string|null $tower
+ * @property string|null $apartment
  * @property string|null $latitude
  * @property string|null $longitude
  */

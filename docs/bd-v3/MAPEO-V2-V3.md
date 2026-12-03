@@ -49,7 +49,19 @@ sus pruebas.
 | Logística | `cash_movements`, `cash_deposits` | iguales + `v_courier_cash_balances` | VERIFIED |
 | Logística | `safety_incidents` (SOS) | `safety_incidents` | VERIFIED |
 | Finanzas | `gastos_del_negocio`, `gastos_*` | `business_expenses`, `monthly_expenses` | ASSUMPTION |
-| Soporte | `pqrs`, `pqrs_notes` | `support_requests`, `support_request_notes` | ASSUMPTION |
+| Conjuntos | `residential_complexes` | `residential_complexes` (+ forma declarada, MR-20261202_014) | VERIFIED |
+| Conjuntos | `buyer_complex` | `complex_unit_memberships` (+ `v_complex_active_residents`) | VERIFIED |
+| Conjuntos | `complex_staff`, `complex_shifts` | iguales (+ `complex_role_memberships` para el rol) | VERIFIED |
+| Conjuntos | `complex_entries` (`orders` JSON, `orders_count`) | `complex_entries` + `complex_entry_sales` | VERIFIED |
+| Conjuntos | `complex_entry_requests`, `complex_change_requests` | iguales | VERIFIED |
+| Comunicación | `chats`, `chat_participants`, `messages` | iguales (`id`; `role_id` al catálogo `roles`) | VERIFIED |
+| Comunicación | `chat_reports` | `chat_reports` | VERIFIED |
+| Comunicación | `notifications` | `notifications` (+ poda de leídos a 90 días) | VERIFIED |
+| Soporte | `pqrs`, `pqrs_notes` | `support_requests`, `support_request_notes` | VERIFIED |
+| Soporte | `landing_requests` | `landing_requests` | VERIFIED |
+| Soporte | `client_errors` | `client_errors` | VERIFIED |
+| Reseñas (panel) | `business_reviews`, `domiciliary_reviews`, `user_reviews` | `business_reviews`, `courier_reviews`, `user_reviews` | VERIFIED |
+| Comunicación | — | `reasons` (ningún código la lee; no se pasa nada) | VERIFIED |
 
 ## Identidad, columna a columna (VERIFIED, módulo 3.1)
 
@@ -221,6 +233,47 @@ implementarlo están **pendientes del OK del dueño**.
 | `cash_deposits.domiciliary_id`, `busines_id`, `canal` (`consignacion`, `mostrador`), `state` (`pendiente`, `confirmada`, `rechazada`) | `courier_id`, `business_id`, `channel` (`bank_deposit`, `store_counter`), `status` (`pending`, `confirmed`, `rejected`) | la API sigue en español; `idempotency_key` es UUID |
 | `business_domiciliary.state = 0` (quitar) | `business_couriers.status = 0` | no se borra: las asignaciones lo referencian |
 | `safety_incidents.domiciliary_id`, `order_id`, `state`, `type`, `severity` (`leve`, `moderado`, `grave`) | `courier_id`, `sale_id`, `status`, `type` en inglés, `severity` (`minor`, `moderate`, `severe`) | la API sigue en español |
+
+## Conjuntos, columna a columna (VERIFIED, módulo 3.7)
+
+Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Conjuntos`. `ResidentialComplex`, `ComplexStaff` y
+`SolicitudDeEntrada` publican los nombres de MySQL; el libro de la portería se lee con `LibroDeLaPorteria` y los
+pedidos con `PedidosComoAntes`, que devuelven las columnas de antes. Los hechos de ADR-008 que salieron al
+implementarlo están **pendientes del OK del dueño**.
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `residential_complexes.complex_id`, `state`, `nit`, `require_authorization`, `horas_alerta_adentro` | `id`, `status`, `tax_id`, `requires_authorization`, `inside_alert_hours` | alias de lectura; el panel y la ficha escriben con `ResidentialComplex::columnasV3` |
+| `residential_complexes.towers_count`, `apartments_per_tower`, `people_count` | iguales | columnas nuevas en la V3 (MR-20261202_014) |
+| `buyer_complex` (`buyer_id`, `complex_id`, `created_at`) | `complex_unit_memberships` (`user_id`, `complex_unit_id`, `role = resident`, `started_at`, `ended_at`) | la abre y la cierra la dirección (`ResidenciaDelVecino`); residentes activos de `v_complex_active_residents` |
+| `user_address.tower`, `apartment` (texto) | `complex_units` / `complex_towers` por `complex_unit_id` | ADR-003 §3 |
+| `complex_staff.state` | `complex_staff.is_active` | alias; el permiso va además en `complex_role_memberships` (ADR-002) |
+| `complex_entries.domiciliary_id`, `kind` (`domiciliario`, `visitante`, `servicio`, `domicilio_externo`), `method` (`codigo`, `cedula`, `manual`) | `courier_id`, `kind` (`courier`, `visitor`, `service`, `external_delivery`), `method` (`code`, `document`, `manual`) | la API sigue en español |
+| `complex_entries.tower`, `apartment` (texto) | `complex_unit_id` | el visitante busca o crea la unidad, como la dirección |
+| `complex_entries.orders` (JSON congelado), `orders_count` | `complex_entry_sales` (`complex_entry_id`, `sale_id`) | la puerta de cada pedido es la copia de `sale_addresses`; el libro arma el JSON al leer |
+| `complex_entry_requests.tower`, `apartment`, `state` (`pendiente`, `autorizada`, `rechazada`, `vencida`), `kind` | `complex_unit_id`, `status` (`pending`, `approved`, `rejected`, `expired`), `kind` en inglés | contestan los residentes con membresía abierta en la unidad |
+| `complex_change_requests.pqrs_id` | `support_request_id` | el estado sale de `support_requests.status` |
+| visitantes sin plazo | nombre, documento, teléfono, placa, quién autorizó y notas en nulo al año | `visitantes:anonimizar`, diario 4:10 (ADR-008 §2) |
+| filtro `complex_id` de los reportes por `buyer_complex` | EXISTS de una residencia (abierta o cerrada) del comprador en una unidad del conjunto | `GeneradorDeReportes` |
+
+## Comunicación, columna a columna (VERIFIED, módulo 3.7)
+
+Comprobado con `\d` sobre `vecipaya_v3_test` y con `tests/V3/Comunicacion`. `Pqrs`, `PqrsNote`, `LandingRequest`
+y `ChatReport` publican los nombres de MySQL (`NombresDeAntes` y accesores).
+
+| Hoy (MySQL) | V3 | Nota |
+|---|---|---|
+| `chats.chat_id`, `messages.message_id`, `chat_participants.participant_id` | `id` | alias; el panel lee `rol` con `RolesDelUsuario::sqlDelRol` y `role_id` traducido al número de la app |
+| `notifications.tipo`, `datos`, `read`, `date`, `state` | `type`, `data` (jsonb), `is_read`, `notified_at`, `status` | alias; «sin leer» es `is_read` falso o nulo |
+| — | borrado de leídos con `notified_at` de más de 90 días | `avisos:podar`, diario 4:15; índice parcial (MR-20261202_015) |
+| `chat_reports.state`, `reason` (`extorsion`, `amenazas`, `mensajes_ofensivos`, `estafa`, `suplantacion`, `otro`) | `status`, `reason` (`extortion`, `threats`, `offensive_messages`, `fraud`, `impersonation`, `other`) | la API sigue en español |
+| `pqrs.state`, `order_id`, `domiciliary_id` | `support_requests.status`, `sale_id`, `courier_id` | alias |
+| `pqrs.type` (`peticion`, `queja`, `reclamo`, `sugerencia`, `felicitacion`) | `type` (`request`, `complaint`, `claim`, `suggestion`, `compliment`) | la API sigue en español |
+| `pqrs.channel` (`app`, `whatsapp`, `llamada`, `correo`, `panel`), `priority` (`baja`, `media`, `alta`) | `channel` (`app`, `whatsapp`, `phone_call`, `email`, `dashboard`), `priority` (`low`, `medium`, `high`) | la API sigue en español |
+| `pqrs_notes.pqrs_id` | `support_request_notes.support_request_id` | alias |
+| `landing_requests.state`, `type` (`comercio`, `domiciliario`, `vecino`, `conjunto`, `cobertura`, `eliminacion`, `pqrs`, `otro`) | `status`, `type` (`business`, `courier`, `neighbor`, `residential_complex`, `coverage`, `deletion`, `support_request`, `other`) | la API y `por_tipo` siguen en español |
+| `client_errors.pantalla`, `mensaje`, `traza` | `screen`, `message`, `stack_trace` | el panel sigue diciendo `pantalla`, `mensaje`, `traza` |
+| reseñas `reviews_id`, `state`, `domiciliary_id` | `id`, `status`, `courier_id` | el panel lee `reviews_id`/`state` con alias SQL |
 
 ## Nuevo en la V3, sin equivalente hoy
 

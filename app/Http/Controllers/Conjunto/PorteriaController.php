@@ -12,6 +12,7 @@ use App\Http\Requests\Conjunto\VerificarEnPorteriaRequest;
 use App\Http\Resources\Domiciliario\DomiciliarioEnLaPorteriaResource;
 use App\Models\Conjunto\ComplexStaff;
 use App\Models\Domiciliary;
+use App\Queries\LibroDeLaPorteria;
 use App\Services\AccesoAlConjunto;
 use App\Services\Avisos;
 use App\Services\PulsoDelConjunto;
@@ -86,7 +87,7 @@ class PorteriaController extends Controller
         $pedidos = $this->acceso->pedidosEnElConjunto($domiciliario, $complexId);
 
         $conjunto = DB::table('residential_complexes')
-            ->where('complex_id', $complexId)
+            ->where('id', $complexId)
             ->first(['name']);
 
         if ($pedidos->isEmpty()) {
@@ -118,17 +119,24 @@ class PorteriaController extends Controller
 
         // Solo se registra la entrada cuando procede: una entrada anotada de
         // alguien a quien no se dejó pasar ensuciaría el historial.
-        $entrada = DB::table('complex_entries')->insertGetId([
-            'complex_id' => $complexId,
-            'domiciliary_id' => $domiciliario->domiciliary_id,
-            'method' => $porCodigo ? 'codigo' : 'cedula',
-            'orders_count' => $pedidos->count(),
-            // Congelado sin dinero ni contenido: ver `PedidosDeLaEntrada`.
-            'orders' => PedidosDeLaEntrada::paraGuardar($pedidos),
-            'registered_by' => $request->user()->user_id,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $entrada = DB::transaction(function () use ($complexId, $domiciliario, $porCodigo, $pedidos, $request) {
+            // Los pedidos se unen por complex_entry_sales, sin JSON ni contador (ADR-008 §4).
+            $id = DB::table('complex_entries')->insertGetId([
+                'complex_id' => $complexId,
+                'kind' => LibroDeLaPorteria::clase('domiciliario'),
+                'courier_id' => $domiciliario->domiciliary_id,
+                'method' => LibroDeLaPorteria::metodo($porCodigo ? 'codigo' : 'cedula'),
+                'registered_by' => $request->user()->user_id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            DB::table('complex_entry_sales')->insert($pedidos->map(fn ($p) => [
+                'complex_entry_id' => $id, 'sale_id' => $p['orderSales_id'],
+            ])->all());
+
+            return $id;
+        });
 
         /*
          * Se le avisa a SU app, y sólo cuando entró por código.
@@ -194,7 +202,7 @@ class PorteriaController extends Controller
 
         // El día (o el rango): la base de todo lo que se cuenta.
         $delDia = function () use ($complexId, $request) {
-            $q = DB::table('complex_entries as e')->where('e.complex_id', $complexId);
+            $q = LibroDeLaPorteria::entradas('e')->where('e.complex_id', $complexId);
 
             /*
              * COMO RANGO, y el de `hasta` NO es la traduccion obvia: ver
@@ -217,8 +225,8 @@ class PorteriaController extends Controller
         // El día con el buscador: sobre esto se cuentan las pestañas.
         $buscado = function () use ($delDia, $request) {
             $q = $delDia()
-                ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'e.domiciliary_id')
-                ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id');
+                ->leftJoin('couriers as d', 'd.id', '=', 'e.domiciliary_id')
+                ->leftJoin('users as u', 'u.id', '=', 'd.user_id');
 
             if ($buscar = trim((string) $request->query('search'))) {
                 $q->where(function ($q) use ($buscar) {
@@ -238,8 +246,8 @@ class PorteriaController extends Controller
             // Quién estaba en la portería cuando pasó. Es la mitad del valor
             // de un registro de entradas: sin eso dice qué ocurrió y no bajo
             // la responsabilidad de quién.
-            ->leftJoin('user as c', 'c.user_id', '=', 'e.registered_by')
-            ->leftJoin('user as x', 'x.user_id', '=', 'e.exit_registered_by');
+            ->leftJoin('users as c', 'c.id', '=', 'e.registered_by')
+            ->leftJoin('users as x', 'x.id', '=', 'e.exit_registered_by');
 
         if ($metodo = $request->query('method')) {
             if (in_array($metodo, ['codigo', 'cedula', 'manual'], true)) {
@@ -388,10 +396,10 @@ class PorteriaController extends Controller
     private function avisarAlResidente($pedidos, string $conjunto): void
     {
         try {
-            $compradores = DB::table('orderssales as o')
-                ->join('buyer as b', 'b.buyer_id', '=', 'o.buyer_id')
-                ->whereIn('o.orderSales_id', $pedidos->pluck('orderSales_id'))
-                ->get(['o.orderSales_id', 'b.user_id']);
+            $compradores = DB::table('sales as o')
+                ->join('buyers as b', 'b.id', '=', 'o.buyer_id')
+                ->whereIn('o.id', $pedidos->pluck('orderSales_id'))
+                ->get(['o.id as orderSales_id', 'b.user_id']);
 
             foreach ($compradores as $c) {
                 if (! $c->user_id) {
@@ -420,7 +428,7 @@ class PorteriaController extends Controller
             CodigoDeAccesoRechazado::dispatch(
                 (int) $domiciliario->user_id,
                 $motivo,
-                (string) ($nombre ?? DB::table('residential_complexes')->where('complex_id', $complexId)->value('name') ?? 'el conjunto'),
+                (string) ($nombre ?? DB::table('residential_complexes')->where('id', $complexId)->value('name') ?? 'el conjunto'),
             );
         } catch (\Throwable $e) {
             // Que no se pueda avisar no puede tumbar la portería.

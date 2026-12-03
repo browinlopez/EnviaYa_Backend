@@ -18,42 +18,37 @@ class PqrsApiController extends Controller
     public function pqrs(FiltrarPqrsRequest $request)
     {
         $q = Pqrs::query()
-            ->leftJoin('user as u', 'u.user_id', '=', 'pqrs.user_id')
-            ->leftJoin('user as a', 'a.user_id', '=', 'pqrs.assigned_to')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'pqrs.business_id')
-            ->orderByDesc('pqrs.id');
+            ->leftJoin('users as u', 'u.id', '=', 'support_requests.user_id')
+            ->leftJoin('users as a', 'a.id', '=', 'support_requests.assigned_to')
+            ->leftJoin('businesses as b', 'b.id', '=', 'support_requests.business_id')
+            ->orderByDesc('support_requests.id');
 
         if ($request->filled('state')) {
-            $q->where('pqrs.state', (int) $request->query('state'));
+            $q->where('support_requests.status', (int) $request->query('state'));
         }
 
         if ($request->filled('type')) {
-            $q->where('pqrs.type', $request->query('type'));
+            $q->where('support_requests.type', Pqrs::enIngles(Pqrs::TIPOS_V3, (string) $request->query('type')));
         }
 
         $filas = $q->get([
-            'pqrs.*',
+            'support_requests.*',
             'u.name as user_name',
             'a.name as assignee_name',
             'b.name as business_name',
         ]);
 
         return response()->json([
-            'data' => $filas->map(function ($p) {
-                $modelo = (new Pqrs)->forceFill((array) $p);
-                $p->overdue = $modelo->vencido();
-
-                return $p;
-            }),
+            'data' => $filas->each(fn ($p) => $p->overdue = $p->vencido()),
             'summary' => [
-                'abiertos' => Pqrs::where('state', Pqrs::ABIERTO)->count(),
-                'en_gestion' => Pqrs::where('state', Pqrs::EN_GESTION)->count(),
-                'vencidos' => Pqrs::whereIn('state', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                'abiertos' => Pqrs::where('status', Pqrs::ABIERTO)->count(),
+                'en_gestion' => Pqrs::where('status', Pqrs::EN_GESTION)->count(),
+                'vencidos' => Pqrs::whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())
                     ->count(),
                 'resueltos_mes' => FiltroDeFechas::elMes(
-                    Pqrs::where('state', '>=', Pqrs::RESUELTO),
+                    Pqrs::where('status', '>=', Pqrs::RESUELTO),
                     'resolved_at', (int) now()->year, (int) now()->month,
                 )->count(),
                 'plazos' => Pqrs::PLAZOS,
@@ -63,7 +58,7 @@ class PqrsApiController extends Controller
 
     public function showPqrs($id)
     {
-        $p = Pqrs::with('notes.author:user_id,name')
+        $p = Pqrs::with('notes.author:id,name')
             ->findOr($id, fn () => abort(404, 'El PQRS no existe.'));
 
         return response()->json($p);

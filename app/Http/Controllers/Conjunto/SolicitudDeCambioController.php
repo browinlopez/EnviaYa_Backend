@@ -49,7 +49,7 @@ class SolicitudDeCambioController extends Controller
             ], 409);
         }
 
-        $conjunto = DB::table('residential_complexes')->where('complex_id', $complexId)->first();
+        $conjunto = DB::table('residential_complexes')->where('id', $complexId)->first();
 
         if ((int) $conjunto->towers_count === (int) $datos['towers_count']
             && (int) $conjunto->apartments_per_tower === (int) $datos['apartments_per_tower']) {
@@ -74,7 +74,7 @@ class SolicitudDeCambioController extends Controller
                 'towers_count' => $datos['towers_count'],
                 'apartments_per_tower' => $datos['apartments_per_tower'],
                 'note' => $datos['note'] ?? null,
-                'pqrs_id' => $pqrs->id,
+                'support_request_id' => $pqrs->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -97,7 +97,7 @@ class SolicitudDeCambioController extends Controller
         $unidades = fn ($t, $a) => (int) $t * (int) $a;
 
         return implode("\n", array_filter([
-            "Solicitud de cambio de torres o apartamentos del conjunto «{$conjunto->name}» (id {$conjunto->complex_id}).",
+            "Solicitud de cambio de torres o apartamentos del conjunto «{$conjunto->name}» (id {$conjunto->id}).",
             '',
             "Hoy: {$conjunto->towers_count} torres × {$conjunto->apartments_per_tower} apartamentos por torre ("
                 .$unidades($conjunto->towers_count, $conjunto->apartments_per_tower).' unidades).',
@@ -112,14 +112,14 @@ class SolicitudDeCambioController extends Controller
     private function ultimaDe(int $complexId): ?object
     {
         return DB::table('complex_change_requests as r')
-            ->leftJoin('pqrs as p', 'p.id', '=', 'r.pqrs_id')
+            ->leftJoin('support_requests as p', 'p.id', '=', 'r.support_request_id')
             ->where('r.complex_id', $complexId)
             ->orderByDesc('r.created_at')
             ->orderByDesc('r.id')
             ->first([
                 'r.id', 'r.towers_before', 'r.apartments_before', 'r.towers_count',
                 'r.apartments_per_tower', 'r.note', 'r.created_at',
-                'p.code', 'p.state as pqrs_state', 'p.resolution',
+                'p.code', 'p.status as pqrs_state', 'p.resolution',
             ]);
     }
 

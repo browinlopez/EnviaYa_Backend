@@ -147,7 +147,7 @@ class MediaService
             'negocios' => DB::table('business')->where('busines_id', $id)->value('name'),
             'productos' => DB::table('products')->where('id', $id)->value('name'),
             'usuarios' => DB::table('user')->where('user_id', $id)->value('name'),
-            'conjuntos' => DB::table('residential_complexes')->where('complex_id', $id)->value('name'),
+            'conjuntos' => DB::table('residential_complexes')->where('id', $id)->value('name'),
             'categorias' => DB::table('business_categories')->where('id', $id)->value('name'),
             // El banner no tiene columna `name`: su rótulo es el título.
             'banners' => DB::table('banners')->where('id', $id)->value('title'),
@@ -399,7 +399,7 @@ class MediaService
             // La fachada del conjunto. Es lo que responde de un vistazo «¿estoy
             // en el conjunto correcto?» en un panel donde el celador de un
             // edificio y el de otro ven la misma pantalla azul.
-            'conjuntos' => DB::table('residential_complexes')->where('complex_id', $codigo)->update(['photo' => $url]),
+            'conjuntos' => DB::table('residential_complexes')->where('id', $codigo)->update(['photo' => $url]),
             default => null,
         };
     }

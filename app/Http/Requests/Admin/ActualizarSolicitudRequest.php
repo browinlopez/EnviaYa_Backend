@@ -26,7 +26,7 @@ class ActualizarSolicitudRequest extends FormRequest
     {
         return [
             'state' => 'sometimes|integer|in:'.implode(',', LandingRequest::ESTADOS),
-            'assigned_to' => 'sometimes|nullable|integer|exists:user,user_id',
+            'assigned_to' => 'sometimes|nullable|integer|exists:users,id',
             'resolution' => 'sometimes|nullable|string',
         ];
     }

@@ -9,6 +9,8 @@ use App\Http\Requests\Conjunto\RegistrarVisitanteRequest;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexEntry;
 use App\Models\Conjunto\ComplexStaff;
+use App\Queries\LibroDeLaPorteria;
+use App\Services\Conjuntos\UnidadDelConjunto;
 use App\Services\PulsoDelConjunto;
 use App\Support\Enmascarar;
 use App\Support\FiltroDeFechas;
@@ -67,8 +69,8 @@ class VisitantesController extends Controller
          * tiene que valer aunque la petición venga de otro sitio.
          */
         $exige = (bool) DB::table('residential_complexes')
-            ->where('complex_id', $complexId)
-            ->value('require_authorization');
+            ->where('id', $complexId)
+            ->value('requires_authorization');
 
         if ($exige && empty($datos['authorized_by'])) {
             return response()->json([
@@ -77,14 +79,17 @@ class VisitantesController extends Controller
             ], 422);
         }
 
-        $id = DB::table('complex_entries')->insertGetId($datos + [
+        // La V3 guarda el apartamento como unidad del conjunto: se busca o se crea, como la dirección.
+        $unidad = app(UnidadDelConjunto::class)->buscarOCrear($complexId, $datos['tower'] ?? null, $datos['apartment'] ?? null);
+        $fila = array_diff_key($datos, ['tower' => 1, 'apartment' => 1, 'kind' => 1]);
+
+        $id = DB::table('complex_entries')->insertGetId($fila + [
             'complex_id' => $complexId,
-            // Sin domiciliario y sin método de identificación del sistema: no
-            // hay nada que verificar, sólo lo que el celador anotó.
-            'domiciliary_id' => null,
-            'method' => 'manual',
-            'orders_count' => 0,
+            'complex_unit_id' => $unidad,
+            'kind' => LibroDeLaPorteria::clase($datos['kind']),
+            'method' => LibroDeLaPorteria::metodo('manual'),
             'registered_by' => $request->user()->user_id,
+            // Al segundo, como la salida: con microsegundos, salir en ese segundo violaría el CHECK.
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -155,7 +160,7 @@ class VisitantesController extends Controller
         $horas = ResidentialComplex::horasDeAlerta($complexId);
         $ahora = now();
 
-        $filas = DB::table('complex_entries as e')
+        $filas = LibroDeLaPorteria::entradas('e')
             ->where('e.complex_id', $complexId)
             ->whereNull('e.exited_at')
             /*
@@ -167,8 +172,8 @@ class VisitantesController extends Controller
             // Como rango y no `whereDate`: ver `FiltroDeFechas`. Medido
             // sobre esta misma tabla, 1388 filas abiertas contra 1.
             ->tap(fn ($q) => FiltroDeFechas::unDia($q, 'e.created_at', now()))
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'e.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+            ->leftJoin('couriers as d', 'd.id', '=', 'e.domiciliary_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->orderByDesc('e.created_at')
             ->get([
                 'e.id', 'e.kind', 'e.method', 'e.created_at', 'e.orders_count',

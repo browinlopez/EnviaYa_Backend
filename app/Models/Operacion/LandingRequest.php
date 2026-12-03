@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,7 +19,21 @@ use Illuminate\Support\Facades\DB;
  */
 class LandingRequest extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'landing_requests';
+
+    // El CHECK de la V3 va en inglés; la web, el panel y la API siguen en español.
+    public const TIPOS_V3 = [
+        'comercio' => 'business', 'domiciliario' => 'courier', 'vecino' => 'neighbor',
+        'conjunto' => 'residential_complex', 'cobertura' => 'coverage', 'eliminacion' => 'deletion',
+        'pqrs' => 'support_request', 'otro' => 'other',
+    ];
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'state' => ['status', 'int'],
+    ];
 
     public const NUEVA = 0;
 
@@ -126,7 +141,7 @@ class LandingRequest extends Model
 
     protected $casts = [
         'payload' => 'array',
-        'state' => 'integer',
+        'status' => 'integer',
         'assigned_to' => 'integer',
         'due_at' => 'datetime',
         'handled_at' => 'datetime',
@@ -136,7 +151,7 @@ class LandingRequest extends Model
     /** @return BelongsTo<User, $this> */
     public function assignee(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assigned_to', 'user_id');
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
     /**
@@ -159,6 +174,21 @@ class LandingRequest extends Model
         $n = $ultimo ? ((int) substr($ultimo, -5)) + 1 : 1;
 
         return sprintf('SOL-%d-%05d', $anio, $n);
+    }
+
+    public function getTypeAttribute(?string $valor): ?string
+    {
+        return $valor === null ? null : (array_flip(self::TIPOS_V3)[$valor] ?? $valor);
+    }
+
+    public function setTypeAttribute(?string $valor): void
+    {
+        $this->attributes['type'] = self::enIngles($valor);
+    }
+
+    public static function enIngles(?string $tipo): ?string
+    {
+        return $tipo === null ? null : (self::TIPOS_V3[$tipo] ?? $tipo);
     }
 
     public function getTieneAdjuntoAttribute(): bool

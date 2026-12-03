@@ -30,8 +30,9 @@ class NotificacionesController extends Controller
     public function getNotifications(Request $request)
     {
         $avisos = Notification::where('user_id', $request->user()->user_id)
-            ->where('state', true)
-            ->orderByDesc('date')
+            ->where('status', 1)
+            ->orderByDesc('notified_at')
+            ->orderByDesc('id')
             ->limit(50)
             ->get();
 
@@ -46,7 +47,7 @@ class NotificacionesController extends Controller
     {
         $datos = $request->validated();
 
-        $aviso = Notification::where('notification_id', $datos['notification_id'])
+        $aviso = Notification::whereKey($datos['notification_id'])
             ->where('user_id', $request->user()->user_id)
             ->first();
 
@@ -65,8 +66,8 @@ class NotificacionesController extends Controller
     public function markAllNotificationsAsRead(Request $request)
     {
         $cuantos = Notification::where('user_id', $request->user()->user_id)
-            ->where('read', false)
-            ->update(['read' => true]);
+            ->where(fn ($q) => $q->where('is_read', false)->orWhereNull('is_read'))
+            ->update(['is_read' => true]);
 
         return response()->json(['message' => 'Avisos marcados', 'count' => $cuantos]);
     }
