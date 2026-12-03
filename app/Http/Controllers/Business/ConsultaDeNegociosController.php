@@ -426,9 +426,9 @@ class ConsultaDeNegociosController extends Controller
          * la lista desde la app sería repetir acá la regla de a qué alcanza
          * cada una.
          */
-        $promociones = ! PendienteEnV3::listo(PendienteEnV3::PROMOCIONES) ? collect() : Promotion::with('products')
-            ->where('busines_id', $business->busines_id)
-            ->where('state', Promotion::ENVIADA)
+        $promociones = Promotion::conUsos()->with('products')
+            ->where('business_id', $business->busines_id)
+            ->where('status', Promotion::ENVIADA)
             ->get()
             ->filter(fn (Promotion $p) => $p->vigente());
 

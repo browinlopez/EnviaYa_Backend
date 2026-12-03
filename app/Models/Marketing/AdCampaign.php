@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Marketing;
 
+use App\Models\Concerns\NombresDeAntes;
 use App\Support\FiltroDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class AdCampaign extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'ad_campaigns';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['state' => ['status', 'int']];
 
     /** Estados. Se nombran para que las consultas no queden con números sueltos. */
     public const BORRADOR = 0;
@@ -51,7 +57,7 @@ class AdCampaign extends Model
         'starts_at' => 'date',
         'ends_at' => 'date',
         'budget' => 'decimal:2',
-        'state' => 'integer',
+        'status' => 'integer',
     ];
 
     /** @return BelongsTo<Advertiser, $this> */
@@ -75,7 +81,7 @@ class AdCampaign extends Model
      */
     public function scopeVigente(Builder $q): Builder
     {
-        $q = $q->where($q->qualifyColumn('state'), self::ACTIVA);
+        $q = $q->where($q->qualifyColumn('status'), self::ACTIVA);
 
         // Como rangos y no `whereDate`: ver `FiltroDeFechas`. Aqui la tabla es
         // pequenia y la diferencia no se nota hoy; se convierte para que el

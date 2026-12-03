@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Models\Marketing;
 
 use App\Models\Business;
+use App\Models\Concerns\NombresDeAntes;
+use App\Models\Concerns\SeRetira;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,7 +16,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Advertiser extends Model
 {
+    use NombresDeAntes, SeRetira;
+
     protected $table = 'advertisers';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['state' => ['status', 'int']];
 
     protected $fillable = [
         'name',
@@ -29,13 +36,13 @@ class Advertiser extends Model
 
     protected $casts = [
         'business_id' => 'integer',
-        'state' => 'integer',
+        'status' => 'integer',
     ];
 
     /** @return BelongsTo<Business, $this> */
     public function business(): BelongsTo
     {
-        return $this->belongsTo(Business::class, 'business_id', 'busines_id');
+        return $this->belongsTo(Business::class, 'business_id');
     }
 
     /** @return HasMany<AdCampaign, $this> */

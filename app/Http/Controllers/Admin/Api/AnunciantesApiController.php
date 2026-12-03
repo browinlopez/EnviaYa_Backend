@@ -15,8 +15,8 @@ class AnunciantesApiController extends Controller
 {
     public function advertisers(Request $request)
     {
-        $q = Advertiser::query()
-            ->leftJoin('business as b', 'b.busines_id', '=', 'advertisers.business_id')
+        $q = Advertiser::sinRetirar()
+            ->leftJoin('businesses as b', 'b.id', '=', 'advertisers.business_id')
             ->orderBy('advertisers.name');
 
         if ($buscar = trim((string) $request->query('search', ''))) {
@@ -31,7 +31,8 @@ class AnunciantesApiController extends Controller
         // Cuántas campañas tiene cada uno, en una sola consulta.
         $campanas = DB::table('ad_campaigns')
             ->groupBy('advertiser_id')
-            ->pluck(DB::raw('COUNT(*)'), 'advertiser_id');
+            ->selectRaw('advertiser_id, COUNT(*) as total')
+            ->pluck('total', 'advertiser_id');
 
         return response()->json(
             $filas->map(function ($a) use ($campanas) {
@@ -53,7 +54,7 @@ class AnunciantesApiController extends Controller
 
     public function updateAdvertiser(Request $request, $id)
     {
-        $a = Advertiser::findOr($id, fn () => abort(404, 'El anunciante no existe.'));
+        $a = Advertiser::sinRetirar()->findOr($id, fn () => abort(404, 'El anunciante no existe.'));
 
         /*
          * EN LINEA Y NO EN UN FormRequest, a proposito: el `findOr` de arriba
@@ -68,7 +69,7 @@ class AnunciantesApiController extends Controller
 
     public function deleteAdvertiser($id)
     {
-        $a = Advertiser::findOr($id, fn () => abort(404, 'El anunciante no existe.'));
+        $a = Advertiser::sinRetirar()->findOr($id, fn () => abort(404, 'El anunciante no existe.'));
 
         // Borrar el anunciante arrastraría sus campañas y con ellas los banners
         // y su historial de métricas. Si ya pautó, lo correcto es desactivarlo.
@@ -79,7 +80,8 @@ class AnunciantesApiController extends Controller
             ], 422);
         }
 
-        $a->delete();
+        // Un descuento pagado por él lo cita en `sale_discounts` (FK RESTRICT): entonces se retira.
+        $a->borrarORetirar(DB::table('sale_discounts')->where('advertiser_id', $a->id)->exists());
 
         return response()->json(['message' => 'Anunciante eliminado.']);
     }

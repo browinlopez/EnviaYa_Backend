@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Marketing;
 
 use App\Models\Business;
+use App\Models\Concerns\NombresDeAntes;
 use App\Support\FiltroDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class FeaturedBusiness extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'featured_businesses';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['state' => ['status', 'int']];
 
     protected $fillable = [
         'business_id',
@@ -35,13 +41,13 @@ class FeaturedBusiness extends Model
         'paid_amount' => 'decimal:2',
         'impressions_count' => 'integer',
         'clicks_count' => 'integer',
-        'state' => 'integer',
+        'status' => 'integer',
     ];
 
     /** @return BelongsTo<Business, $this> */
     public function business(): BelongsTo
     {
-        return $this->belongsTo(Business::class, 'business_id', 'busines_id');
+        return $this->belongsTo(Business::class, 'business_id');
     }
 
     /**
@@ -57,7 +63,7 @@ class FeaturedBusiness extends Model
     {
         $hoy = now()->toDateString();
 
-        $q = $q->where($q->qualifyColumn('state'), 1);
+        $q = $q->where($q->qualifyColumn('status'), 1);
 
         // Como rangos: ver `FiltroDeFechas`.
         $q = FiltroDeFechas::hasta($q, $q->qualifyColumn('starts_at'), $hoy);
