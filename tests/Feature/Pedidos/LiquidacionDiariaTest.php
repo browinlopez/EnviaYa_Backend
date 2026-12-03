@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\Operacion\CashMovement;
 use App\Models\Operacion\Settlement;
 use App\Models\Rol;
 use App\Models\User;
+use App\Services\CustodiaDeEfectivo;
 use App\Services\LiquidacionService;
 use Illuminate\Support\Facades\DB;
 
@@ -79,6 +81,7 @@ test('un descuento de cupon se resta antes de la comision', function () {
 test('el domiciliario que recaudo efectivo queda debiendo', function () {
     // Lo que cambia el sentido del corte: cobra 32.000 y gana 500.
     $e = pedidoLiquidable(['cash_due' => 32000, 'methods_id' => null]);
+    recaudo($e['domiId'], $e['orderId'], 32000);
 
     $liq = app(LiquidacionService::class)
         ->generar('domiciliary', $e['domiId'], now()->toDateString(), now()->toDateString());
@@ -138,4 +141,85 @@ test('un dia sin pedidos no es un fallo', function () {
     $this->artisan('liquidaciones:diarias')->assertSuccessful();
 
     expect(Settlement::count())->toBe(0);
+});
+
+/** El apunte que deja la entrega en efectivo en el libro del domiciliario. */
+function recaudo(int $domiId, int $orderId, float $monto): void
+{
+    CashMovement::create([
+        'domiciliary_id' => $domiId, 'type' => CashMovement::RECAUDO, 'amount' => $monto, 'order_id' => $orderId,
+    ]);
+}
+
+/** Dos pedidos en efectivo de 32.000; entrega 20.000 en la tienda y consigna 30.000. */
+function domiciliarioQueYaEntrego(): array
+{
+    $e = pedidoLiquidable(['cash_due' => 32000, 'methods_id' => null]);
+    $otro = DB::table('orderssales')->insertGetId([
+        'buyer_id' => DB::table('buyer')->value('buyer_id'), 'busines_id' => $e['businessId'],
+        'domiciliary_id' => $e['domiId'], 'subtotal' => 30000, 'domicilio' => 2000, 'total' => 32000,
+        'discount' => 0, 'domiciliary_fee' => 500, 'platform_fee' => 900, 'cash_due' => 32000,
+        'sale_date' => now(), 'state' => 4, 'payment_state' => 'paid',
+    ], 'orderSales_id');
+    recaudo($e['domiId'], $e['orderId'], 32000);
+    recaudo($e['domiId'], $otro, 32000);
+
+    $revisor = User::factory()->create()->user_id;
+    $custodia = app(CustodiaDeEfectivo::class);
+    $custodia->recibirEnMostrador($e['businessId'], $e['domiId'], 20000, $revisor);
+    $custodia->confirmarDeposito($custodia->declararDeposito($e['domiId'], ['amount' => 30000]), $revisor);
+
+    return [...$e, 'revisor' => $revisor];
+}
+
+function corteDelDomiciliario(int $domiId): Settlement
+{
+    return app(LiquidacionService::class)
+        ->generar('domiciliary', $domiId, now()->toDateString(), now()->toDateString());
+}
+
+test('lo que el domiciliario ya entrego no se le vuelve a cobrar en el corte', function () {
+    $e = domiciliarioQueYaEntrego();
+
+    $liq = corteDelDomiciliario($e['domiId']);
+
+    // Cobró 64.000, entregó 50.000 y ganó 1.000: debe 13.000, no 63.000.
+    expect((float) $liq->net_payable)->toBe(-13000.0)
+        ->and((float) $liq->cash_charged)->toBe(14000.0)
+        ->and((float) $liq->cash_balance)->toBe(14000.0)
+        ->and((float) $liq->items()->sum('net'))->toBe(1000.0);
+});
+
+test('la consignacion de despues salda el rojo del corte anterior', function () {
+    $e = domiciliarioQueYaEntrego();
+    $primero = corteDelDomiciliario($e['domiId']);
+
+    $custodia = app(CustodiaDeEfectivo::class);
+    $custodia->confirmarDeposito($custodia->declararDeposito($e['domiId'], ['amount' => 14000]), $e['revisor']);
+    pedidoLiquidable(['domiciliary_id' => $e['domiId']]);
+
+    $segundo = corteDelDomiciliario($e['domiId']);
+
+    // 500 del pedido nuevo + 14.000 que devolvió − 13.000 que debía.
+    expect((float) $segundo->net_payable)->toBe(1500.0)
+        ->and((float) $segundo->cash_charged)->toBe(-14000.0)
+        ->and($segundo->carried_from_id)->toBe($primero->id);
+});
+
+test('anular el corte y repetirlo no cobra el efectivo dos veces', function () {
+    $e = domiciliarioQueYaEntrego();
+    corteDelDomiciliario($e['domiId'])->update(['state' => Settlement::ANULADA]);
+
+    expect((float) corteDelDomiciliario($e['domiId'])->net_payable)->toBe(-13000.0);
+});
+
+test('un corte de antes del arreglo no sirve de punto de partida', function () {
+    $e = domiciliarioQueYaEntrego();
+    Settlement::create([
+        'type' => 'domiciliary', 'domiciliary_id' => $e['domiId'], 'period_start' => now()->subDay(),
+        'period_end' => now()->subDay(), 'state' => Settlement::APROBADA, 'net_payable' => -63000,
+    ]);
+
+    // El viejo no tiene saldo: se cobra lo que tiene encima hoy y su rojo no se arrastra.
+    expect((float) corteDelDomiciliario($e['domiId'])->net_payable)->toBe(-13000.0);
 });

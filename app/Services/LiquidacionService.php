@@ -46,6 +46,11 @@ class LiquidacionService
         $columna = $tipo === 'business' ? 'busines_id' : 'domiciliary_id';
 
         return DB::transaction(function () use ($tipo, $destinatarioId, $desde, $hasta, $creadoPor, $columna) {
+            if ($tipo === 'domiciliary') {
+                // Dos cortes a la vez partirían del mismo saldo anterior y cobrarían el efectivo dos veces.
+                DB::table('domiciliary')->where('domiciliary_id', $destinatarioId)->lockForUpdate()->first();
+            }
+
             $pedidos = DB::table('orderssales as o')
                 ->where("o.{$columna}", $destinatarioId)
                 ->where('o.state', OrdersSales::ENTREGADO) // entregado
@@ -167,6 +172,10 @@ class LiquidacionService
                     $arrastre = null;
                 }
             }
+            [$saldo, $cobrado] = [null, 0.0];
+            if ($tipo === 'domiciliary') {
+                [$saldo, $cobrado, $arrastre] = $this->efectivoDelDomiciliario($destinatarioId);
+            }
             $arrastrado = $arrastre ? (float) $arrastre->net_payable : 0.0;
 
             /*
@@ -223,7 +232,10 @@ class LiquidacionService
                  * significaría nada.
                  */
                 'platform_fee' => round($totales['retenido'], 2),
-                'net_payable' => round($totales['net'] + $arrastrado - $mostrador + $porQr, 2),
+                'cash_balance' => $saldo,
+                'cash_charged' => $tipo === 'domiciliary' ? $cobrado : null,
+                // Sin tope en cero: si el domiciliario debe más de lo que ganó, el corte queda en rojo.
+                'net_payable' => round($totales['net'] + $arrastrado - $mostrador + $porQr - $cobrado, 2),
             ]);
 
             return $liq->fresh();
@@ -237,11 +249,6 @@ class LiquidacionService
      * la comisión de la plataforma. El domicilio no es suyo. La comisión sale
      * congelada del pedido y NO se recalcula con el porcentaje de hoy: subirlo
      * del 3 % al 5 % no puede cambiarle lo que ya se le liquidó el mes pasado.
-     *
-     * DOMICILIARIO: su comisión, MENOS el efectivo que recaudó y todavía no ha
-     * consignado. Por eso el neto puede ser NEGATIVO, y entonces el corte no es
-     * un pago: es una deuda. Recauda el total del pedido y gana una fracción
-     * del domicilio, así que lo normal es que deba.
      *
      * CRÉDITO DE LA TIENDA: el pedido lo cobra la tienda directamente al
      * comprador —productos Y domicilio—, así que ese total se le DESCUENTA.
@@ -262,7 +269,6 @@ class LiquidacionService
         $descuento = (float) ($p->discount ?? 0);
         $comision = (float) ($p->domiciliary_fee ?? 0);
         $retencion = (float) ($p->platform_fee ?? 0);
-        $efectivo = (float) ($p->cash_due ?? 0);
 
         if ($tipo === 'business') {
             $neto = $subtotal - $descuento - $retencion - $credito;
@@ -270,9 +276,35 @@ class LiquidacionService
             return [$subtotal, 0.0, $descuento, $neto, $retencion, $credito];
         }
 
-        // Sin `max(0, ...)` a propósito: si debe más de lo que ganó, el saldo
-        // tiene que poder salir en rojo. Taparlo con un cero sería perder la
-        // deuda.
-        return [0.0, $domicilio, 0.0, $comision - $efectivo, 0.0, 0.0];
+        // Al domiciliario el renglón le paga solo la comisión; el efectivo se cobra en el corte.
+        return [0.0, $domicilio, 0.0, $comision, 0.0, 0.0];
+    }
+
+    /**
+     * @return array{0: float, 1: float, 2: ?Settlement} saldo, efectivo cobrado, rojo a arrastrar
+     */
+    private function efectivoDelDomiciliario(int $domiciliaryId): array
+    {
+        // Los cortes viejos no tienen saldo: restaban todo lo recaudado y no sirven de punto de partida.
+        $vivos = Settlement::where('type', 'domiciliary')
+            ->where('domiciliary_id', $domiciliaryId)
+            ->where('state', '!=', Settlement::ANULADA)
+            ->whereNotNull('cash_balance');
+
+        $previo = (clone $vivos)->orderByDesc('id')->first();
+
+        $rojo = (clone $vivos)
+            ->where('net_payable', '<', 0)
+            ->whereNotExists(fn ($q) => $q->from('settlements as s2')
+                ->whereColumn('s2.carried_from_id', 'settlements.id')
+                ->where('s2.state', '!=', Settlement::ANULADA)
+                ->selectRaw('1'))
+            ->orderByDesc('id')
+            ->first();
+
+        $saldo = app(CustodiaDeEfectivo::class)->saldo($domiciliaryId);
+
+        // Solo lo que cambió desde el corte anterior: lo consignado o entregado en la tienda ya bajó.
+        return [$saldo, round($saldo - (float) ($previo->cash_balance ?? 0), 2), $rojo];
     }
 }
