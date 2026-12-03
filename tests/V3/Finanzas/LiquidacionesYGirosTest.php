@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Business\BusinessUserAffiliation;
+use App\Services\CustodiaDeEfectivo;
 use App\Services\PinDeEntrega;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -204,4 +205,57 @@ it('el corte diario deja en borrador el de cada tienda y cada domiciliario, sin 
         ->and(DB::table('settlements')->where('courier_id', Flota::domiId($e->domi))->count())->toBe(1)
         ->and(DB::table('settlement_items as i')->join('settlements as s', 's.id', '=', 'i.settlement_id')
             ->where('s.business_id', $e->negocio->id)->count())->toBe(2);
+});
+
+/** Lo que el domiciliario recaudó en esas ventas y su comisión, según la base. */
+function efectivoYComision(array $ids): array
+{
+    return [
+        (float) DB::table('cash_movements')->whereIn('sale_id', $ids)->where('type', 'collection')->sum('amount'),
+        (float) DB::table('sales')->whereIn('id', $ids)->sum('courier_fee'),
+    ];
+}
+
+it('lo que el domiciliario ya entregó no se le vuelve a cobrar en el corte', function () {
+    $e = Pedidos::armar();
+    $ids = entregados($e, 2);
+    $domi = Flota::domiId($e->domi);
+    [$cobro, $comision] = efectivoYComision($ids);
+    $custodia = app(CustodiaDeEfectivo::class);
+    $custodia->recibirEnMostrador($e->negocio->id, $domi, 1000, $e->dueno->getKey());
+    $custodia->confirmarDeposito($custodia->declararDeposito($domi, ['amount' => 2000]), $e->dueno->getKey());
+    Sanctum::actingAs(Personas::con(4));
+
+    $liq = (int) corteDe('domiciliary', $domi)->assertCreated()->json('id');
+
+    // Antes restaba todo lo cobrado; ahora solo lo que todavía tiene encima.
+    $this->getJson("/v1/admin/settlements/{$liq}")
+        ->assertJsonPath('net_payable', number_format($comision - ($cobro - 3000), 2, '.', ''))
+        ->assertJsonPath('cash_charged', number_format($cobro - 3000, 2, '.', ''))
+        ->assertJsonPath('cash_balance', number_format($cobro - 3000, 2, '.', ''));
+    $this->putJson("/v1/admin/settlements/{$liq}", ['state' => 1])->assertOk();
+});
+
+it('la consignación de después salda el rojo del corte anterior del domiciliario', function () {
+    $e = Pedidos::armar();
+    $primeras = entregados($e, 1);
+    $domi = Flota::domiId($e->domi);
+    [$cobro1, $comision1] = efectivoYComision($primeras);
+    Sanctum::actingAs(Personas::con(4));
+    $primero = (int) corteDe('domiciliary', $domi)->assertCreated()->json('id');
+    $this->putJson("/v1/admin/settlements/{$primero}", ['state' => 1])->assertOk();
+
+    $custodia = app(CustodiaDeEfectivo::class);
+    $custodia->confirmarDeposito($custodia->declararDeposito($domi, ['amount' => $cobro1]), $e->dueno->getKey());
+    $otras = entregados($e, 1);
+    [$cobro2, $comision2] = efectivoYComision($otras);
+    Sanctum::actingAs(Personas::con(4));
+
+    $segundo = (int) corteDe('domiciliary', $domi)->assertCreated()->json('id');
+
+    // Lo que ganó en los dos menos lo que todavía tiene encima: el primer cobro no se repite.
+    $this->getJson("/v1/admin/settlements/{$segundo}")
+        ->assertJsonPath('net_payable', number_format($comision1 + $comision2 - $cobro2, 2, '.', ''))
+        ->assertJsonPath('carried_from_id', $primero);
+    $this->putJson("/v1/admin/settlements/{$segundo}", ['state' => 1])->assertOk();
 });

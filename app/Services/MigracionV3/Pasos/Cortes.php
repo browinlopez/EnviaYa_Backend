@@ -27,6 +27,8 @@ final class Cortes implements Paso
             $estado = (int) $s['state'];
             // ADR-009 hecho 5: lo entregado en el mostrador viaja restando dentro del arrastre.
             $arrastre = round((float) $s['carried_in'] - ($tipo === 'business' ? (float) $s['counter_cash'] : 0.0), 2);
+            // El efectivo que cobra el corte nuevo del domiciliario también viaja restando en el arrastre.
+            $arrastre = round($arrastre - (float) ($s['cash_charged'] ?? 0), 2);
 
             $n += $c->insertar('settlements', [[
                 'id' => $s['id'], 'type' => $tipo, 'business_id' => $tipo === 'business' ? $s['business_id'] : null,
@@ -35,6 +37,7 @@ final class Cortes implements Paso
                 'discounts' => $s['discounts'], 'platform_fee' => $s['platform_fee'], 'credit_sales' => $s['credit_sales'],
                 'carried_in' => $arrastre, 'carried_from_id' => $s['carried_from_id'], 'net_payable' => $s['net_payable'],
                 'status' => 'draft', 'notes' => $s['notes'], 'created_by' => $s['created_by'],
+                'cash_balance' => $s['cash_balance'] ?? null, 'cash_charged' => $s['cash_charged'] ?? null,
                 'created_at' => $c->fecha($s['created_at']) ?? $c->momento(), 'updated_at' => $c->fecha($s['updated_at']) ?? $c->momento(),
             ]]);
 
