@@ -98,7 +98,9 @@ class AreasApiController extends Controller
         $personas = DB::table('users')
             ->whereNotNull('area_id')
             ->groupBy('area_id')
-            ->pluck(DB::raw('COUNT(*)'), 'area_id');
+            // Con alias: PostgreSQL llama `count` a la columna y `pluck` no la encontraba.
+            ->selectRaw('area_id, COUNT(*) AS personas')
+            ->pluck('personas', 'area_id');
 
         return response()->json([
             'catalog' => PanelModules::paraPanel(),

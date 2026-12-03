@@ -6,178 +6,127 @@ namespace App\Queries;
 
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
+use App\Services\CreditoDeTienda;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
-/**
- * LAS LECTURAS DE PEDIDOS Y DE LA FLOTA QUE COMPARTE EL PANEL INTERNO.
- *
- * §12 pide las consultas complejas en `Queries/`. Estas vivían en un RASGO,
- * `App\Support\Consultas\AyudasDeAdmin`, del que tiraban nueve controladores
- * de administración y un servicio.
- *
- * POR QUÉ DEJA DE SER UN RASGO, que es el cambio de verdad:
- *
- *  1. `app/Support/Consultas/` era un segundo hogar para los objetos de
- *     consulta. Con `app/Queries/` ya creado, tener dos sitios donde buscar
- *     la misma cosa es el defecto que se cierra acá.
- *  2. Un rasgo mete sus métodos Y SUS CONSTANTES en cada clase que lo usa.
- *     Eso convertía dos decisiones --qué pedido está activo, qué pago entró--
- *     en constantes privadas de diez clases distintas. Ya pasó esta misma
- *     semana con los cinco estados del pedido.
- *  3. Un rasgo no se puede pedir, ni sustituir en una prueba, ni leer sin
- *     abrir a sus consumidores para saber quién lo usa.
- *
- * LAS DOS CONSTANTES SE FUERON A SUS MODELOS: `OrdersSales::ACTIVOS` y
- * `Payment::COBRADOS`. Describen columnas, y §07 dice que eso es lo que
- * describe un modelo. Arrastrarlas hasta acá habría sido mover el problema.
- *
- * Y DEVUELVE EL CONSTRUCTOR en `ordenesBase()`, no las filas: la paginación,
- * la búsqueda y el orden los resuelve `ListadoPaginado`, y los tres
- * consumidores le añaden filtros distintos antes de ejecutar.
- */
+// Pedidos y flota del panel interno sobre la V3, con las columnas de `orderssales` (ADR-005 §1).
 class PedidosDelPanel
 {
-    /**
-     * Subconsulta: ¿esta orden tiene al menos un pago aprobado?
-     *
-     * Se correlaciona con el alias `o` de la consulta externa, así que quien
-     * la use debe nombrar así la tabla `orderssales`.
-     *
-     * @param  Builder  $q
-     */
+    // Correlaciona con el alias `o` de la consulta externa: ¿el pedido tiene un pago cobrado?
+    /** @param  Builder  $q */
     public function pagoAprobado($q): Builder
     {
         return $q->select(DB::raw(1))
             ->from('payments as pg')
-            ->whereColumn('pg.orderSales_id', 'o.orderSales_id')
+            ->whereColumn('pg.sale_id', 'o.orderSales_id')
             ->whereIn('pg.status', Payment::COBRADOS);
     }
 
-    /** Consulta base con los nombres ya resueltos, para lista y detalle. */
+    // Los pedidos de antes más lo que la lista del panel leía de `orderssales` y del último pago.
+    public static function pedidos(string $alias = 'o'): Builder
+    {
+        $porPesar = "EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = sales.id AND si.requested_by_unit = 'cantidad'";
+        $consulta = PedidosComoAntes::consulta()
+            // El pago vigente es el último: cada intento con la pasarela abre uno nuevo (ADR-006 hecho 4).
+            ->leftJoin('payments as pu', fn (JoinClause $j) => $j->on('pu.sale_id', '=', 'sales.id')
+                ->whereRaw('pu.id = (SELECT MAX(p2.id) FROM payments p2 WHERE p2.sale_id = sales.id)'))
+            ->addSelect([
+                'sales.created_at', 'pu.payment_method_id as methods_id', 'pu.payment_form_id as forms_id',
+                'pu.cash_tendered', DB::raw('COALESCE(ua.address, sa.address_line) as address'),
+                // El buscador compara texto: el número del pedido se busca como texto.
+                DB::raw('sales.id::text as pedido_texto'),
+                DB::raw("(sales.fulfillment_type = 'pickup')::int as pickup"),
+                DB::raw('(CASE WHEN pu.payment_method_id = '.CreditoDeTienda::METODO." THEN 'store_credit'"
+                    ." WHEN pu.status = 'succeeded' THEN 'paid' WHEN pu.status = 'failed' THEN 'rejected'"
+                    ." WHEN pu.payment_intent_id IS NOT NULL THEN 'pending_online' ELSE 'pending_cash' END) as payment_state"),
+                DB::raw("(CASE WHEN NOT {$porPesar}) THEN ".OrdersSales::SIN_PESAJE
+                    ." WHEN {$porPesar} AND si.weighed_at IS NULL) THEN ".OrdersSales::POR_PESAR
+                    .' ELSE '.OrdersSales::PESADO.' END) as weighing_state'),
+                DB::raw("(CASE WHEN {$porPesar} AND si.weighed_at IS NULL) THEN NULL ELSE (SELECT MAX(si.weighed_at)"
+                    ." FROM sale_items si WHERE si.sale_id = sales.id AND si.requested_by_unit = 'cantidad') END) as weighed_at"),
+            ]);
+
+        return DB::query()->fromSub($consulta, $alias);
+    }
+
     public function ordenesBase(): Builder
     {
-        return DB::table('orderssales as o')
-            ->leftJoin('buyer as by', 'by.buyer_id', '=', 'o.buyer_id')
-            ->leftJoin('user as bu', 'bu.user_id', '=', 'by.user_id')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'o.busines_id')
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'o.domiciliary_id')
-            ->leftJoin('user as du', 'du.user_id', '=', 'd.user_id')
-            ->leftJoin('user_address as ua', 'ua.address_id', '=', 'o.address_id')
+        return self::pedidos()
+            ->leftJoin('buyers as by', 'by.id', '=', 'o.buyer_id')
+            ->leftJoin('users as bu', 'bu.id', '=', 'by.user_id')
+            ->leftJoin('businesses as b', 'b.id', '=', 'o.busines_id')
+            ->leftJoin('couriers as d', 'd.id', '=', 'o.domiciliary_id')
+            ->leftJoin('users as du', 'du.id', '=', 'd.user_id')
             ->select([
                 'o.orderSales_id', 'o.state', 'o.payment_state', 'o.total', 'o.subtotal',
                 'o.domicilio', 'o.domiciliary_fee', 'o.sale_date', 'o.created_at',
                 'o.delivery_date', 'o.dispatched_at', 'o.pickup', 'o.methods_id', 'o.forms_id',
-                // Lo que el cliente dijo que va a pagar en efectivo, y en que
-                // punto va el pesaje. El cambio NO se guarda: se calcula al
-                // pintarlo, porque sigue al total.
                 'o.cash_tendered', 'o.weighing_state', 'o.weighed_at',
                 'bu.name as buyer_name', 'bu.phone as buyer_phone',
-                'b.busines_id', 'b.name as business_name',
-                'd.domiciliary_id', 'du.name as domiciliary_name',
-                'ua.address as address',
+                'b.id as busines_id', 'b.name as business_name',
+                'o.domiciliary_id', 'du.name as domiciliary_name',
+                'o.address',
             ])
-            // Bandera derivada del registro de pagos. El panel muestra esto y
-            // no `payment_state`, para que la lista de pedidos y la de pagos
-            // no puedan contradecirse.
+            // Del registro de pagos: así la lista de pedidos y la de pagos no se contradicen.
             ->selectRaw(
-                'EXISTS (SELECT 1 FROM payments pg
-                          WHERE pg.orderSales_id = o.orderSales_id
-                            AND pg.status IN (?, ?)) as paid',
+                '(EXISTS (SELECT 1 FROM payments pg WHERE pg.sale_id = o."orderSales_id"'
+                .' AND pg.status IN ('.implode(', ', array_fill(0, count(Payment::COBRADOS), '?')).')))::int as paid',
                 Payment::COBRADOS,
             );
     }
 
-    /**
-     * La flota, con sus agregados: entregas, pedidos en curso y ganancias.
-     *
-     * `stdClass` y no `object`: los genéricos de `Collection` son INVARIANTES.
-     *
-     * @return Collection<int, stdClass>
-     */
+    /** @return Collection<int, stdClass> */
     public function resumenDomiciliarios(?int $negocioId = null): Collection
     {
-        // Mismo criterio que en `NegociosDelPanel`: agregados por subconsulta.
-        // Unir a la vez `orderssales` y `business_domiciliary` multiplicaba
-        // las ganancias por la cantidad de negocios asignados al repartidor.
-        $deOrdenes = fn (callable $extra) => $extra(
-            DB::table('orderssales')->whereColumn('orderssales.domiciliary_id', 'd.domiciliary_id'),
-        );
+        $activos = implode(', ', OrdersSales::ACTIVOS);
+        $entregado = OrdersSales::ENTREGADO;
+        // Agregados en una pasada aparte: unir pedidos y tiendas multiplicaba las ganancias.
+        $deOrdenes = PedidosComoAntes::tabla('o')
+            ->whereNotNull('o.domiciliary_id')
+            ->groupBy('o.domiciliary_id')
+            ->select('o.domiciliary_id')
+            ->selectRaw("COUNT(*) FILTER (WHERE o.state = {$entregado}) as deliveries")
+            ->selectRaw("COUNT(*) FILTER (WHERE o.state IN ({$activos})) as active_deliveries")
+            ->selectRaw("COALESCE(SUM(o.domiciliary_fee) FILTER (WHERE o.state = {$entregado}), 0) as earnings");
 
-        return DB::table('domiciliary as d')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
-            /*
-             * Los del negocio pedido, si se pide uno.
-             *
-             * Con EXISTS y no con un join: `business_domiciliary` admite que
-             * un repartidor esté en varios negocios, y unirla multiplicaría su
-             * fila una vez por cada uno. Ya pasó con las ganancias, y por eso
-             * los agregados de acá van por subconsulta.
-             */
+        // Quitar de la tienda deja el vínculo en 0 (ADR-007 hecho 12): solo cuentan los activos.
+        $tiendas = DB::table('business_couriers as bd')
+            ->join('businesses as b2', 'b2.id', '=', 'bd.business_id')
+            ->where('bd.status', 1)
+            ->groupBy('bd.courier_id')
+            ->select('bd.courier_id')
+            ->selectRaw('COUNT(*) as businesses_count')
+            ->selectRaw("STRING_AGG(b2.name, '|' ORDER BY b2.name) as businesses_names");
+
+        return DB::table('couriers as d')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
+            ->leftJoinSub($deOrdenes, 'ag', 'ag.domiciliary_id', '=', 'd.id')
+            ->leftJoinSub($tiendas, 'bt', 'bt.courier_id', '=', 'd.id')
             ->when($negocioId, fn ($q) => $q->whereExists(
-                fn ($sub) => $sub->from('business_domiciliary as bd')
-                    ->whereColumn('bd.domiciliary_id', 'd.domiciliary_id')
-                    ->where('bd.busines_id', $negocioId)
+                fn ($sub) => $sub->from('business_couriers as bd')
+                    ->whereColumn('bd.courier_id', 'd.id')
+                    ->where('bd.business_id', $negocioId)
+                    ->where('bd.status', 1)
                     ->selectRaw('1'),
             ))
             ->orderBy('u.name')
             ->select([
-                'd.domiciliary_id', 'd.user_id', 'd.available', 'd.document',
-                'd.qualification', 'd.state',
+                'd.id as domiciliary_id', 'd.user_id', 'd.document', 'd.qualification', 'd.status as state',
                 'd.contract_media_id', 'd.contract_signed_at', 'd.contract_city',
                 'u.name', 'u.email', 'u.phone',
-                // `available` es el turno (hoy salgo / hoy no). `user.state`
-                // es el acceso a la app. Son cosas distintas y la interfaz
-                // tiene que poder mostrarlas por separado.
-                'u.state as account_active',
+                // `available` es el turno de hoy; `account_active`, el acceso a la app.
+                'u.status as account_active',
             ])
-            ->selectSub(
-                $deOrdenes(fn ($q) => $q->selectRaw('COUNT(*)')->where('state', OrdersSales::ENTREGADO)),
-                'deliveries',
-            )
-            ->selectSub(
-                $deOrdenes(fn ($q) => $q->selectRaw('COUNT(*)')->whereIn('state', OrdersSales::ACTIVOS)),
-                'active_deliveries',
-            )
-            ->selectSub(
-                $deOrdenes(
-                    fn ($q) => $q->selectRaw('COALESCE(SUM(domiciliary_fee), 0)')
-                        ->where('state', OrdersSales::ENTREGADO),
-                ),
-                'earnings',
-            )
-            ->selectSub(
-                DB::table('business_domiciliary')
-                    ->selectRaw('COUNT(*)')
-                    ->whereColumn('business_domiciliary.domiciliary_id', 'd.domiciliary_id'),
-                'businesses_count',
-            )
-            // Los nombres, no solo cuántos: en la lista "1" no dice para quién
-            // trabaja, que es lo que se quiere saber de un vistazo.
-            ->selectSub(
-                DB::table('business_domiciliary as bd2')
-                    ->join('business as b2', 'b2.busines_id', '=', 'bd2.busines_id')
-                    /*
-                     * `ORDER BY ... SEPARATOR` dentro de GROUP_CONCAT es de
-                     * MySQL. En SQLite —donde corren las pruebas— es un error
-                     * de sintaxis que hacía fallar el endpoint entero con un
-                     * 500, así que esta pantalla no se podía probar.
-                     *
-                     * El separador se deja igual en ambos ('|') porque el panel
-                     * parte por él; lo que se pierde en SQLite es el orden
-                     * alfabético, que solo afecta a cómo se lee la lista y no a
-                     * lo que se está probando.
-                     */
-                    ->selectRaw(
-                        in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)
-                            ? "GROUP_CONCAT(b2.name ORDER BY b2.name SEPARATOR '|')"
-                            : "GROUP_CONCAT(b2.name, '|')"
-                    )
-                    ->whereColumn('bd2.domiciliary_id', 'd.domiciliary_id'),
-                'businesses_names',
-            )
+            ->selectRaw('(CASE WHEN d.is_available THEN 1 ELSE 0 END) as available')
+            ->selectRaw('COALESCE(ag.deliveries, 0) as deliveries')
+            ->selectRaw('COALESCE(ag.active_deliveries, 0) as active_deliveries')
+            ->selectRaw('COALESCE(ag.earnings, 0) as earnings')
+            ->selectRaw('COALESCE(bt.businesses_count, 0) as businesses_count')
+            ->addSelect('bt.businesses_names')
             ->get();
     }
 }

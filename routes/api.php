@@ -1208,6 +1208,11 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('domiciliaries/{id}/contrato', [DomiciliariosApiController::class, 'signContract'])->middleware('modulo:domiciliarios,gestionar');
 
         Route::get('payments', [PagosApiController::class, 'payments'])->middleware('modulo:pagos');
+        // Devoluciones atascadas: mueven plata, así que piden `gestionar` y aceptan `Idempotency-Key`.
+        Route::post('payments/refunds/{id}/reintentar', [PagosApiController::class, 'reintentarDevolucion'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
+        Route::post('payments/refunds/{id}/hecha', [PagosApiController::class, 'marcarDevolucionHecha'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
 
         Route::get('reviews', [ResenasApiController::class, 'reviews'])->middleware('modulo:resenas');
         Route::delete('reviews', [ResenasApiController::class, 'deleteReview'])->middleware('modulo:resenas,gestionar');

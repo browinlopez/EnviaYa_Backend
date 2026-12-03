@@ -14,8 +14,21 @@ class AuditoriaApiController extends Controller
 {
     public function audits(Request $request)
     {
-        $q = DB::table('audits as a')
-            ->leftJoin('user as u', 'u.user_id', '=', 'a.user_id')
+        $tabla = (string) config('audit.drivers.database.table', 'audits');
+
+        // En la V3 el rol de la app solo escribe la auditoría: sin permiso de leerla, se dice y no se cae.
+        if (! $this->sePuedeLeer($tabla)) {
+            return response()->json([
+                'data' => [],
+                'summary' => ['total' => 0, 'creados' => 0, 'actualizados' => 0, 'borrados' => 0, 'personas' => 0],
+                'meta' => null,
+                'unavailable' => true,
+                'message' => 'La auditoría se guarda, pero esta conexión no tiene permiso para leerla.',
+            ]);
+        }
+
+        $q = DB::table($tabla.' as a')
+            ->leftJoin('users as u', 'u.id', '=', 'a.user_id')
             ->select([
                 'a.id', 'a.event', 'a.auditable_type', 'a.auditable_id',
                 'a.old_values', 'a.new_values', 'a.url', 'a.ip_address', 'a.created_at',
@@ -43,6 +56,15 @@ class AuditoriaApiController extends Controller
             ordenPorDefecto: 'id',
             resumen: fn ($f) => $this->resumenDeAuditoria($f),
         ));
+    }
+
+    private function sePuedeLeer(string $tabla): bool
+    {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            return true;
+        }
+
+        return (bool) DB::selectOne("SELECT has_table_privilege(?, 'SELECT') AS puede", [$tabla])->puede;
     }
 
     private function resumenDeAuditoria($q): array

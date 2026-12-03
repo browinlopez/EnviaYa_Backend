@@ -8,6 +8,8 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentRefund;
+use DomainException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 // ADR-006 §3: devolución total en `payment_refunds`; Bold anula o reembolsa solo la tarjeta.
@@ -15,6 +17,8 @@ class DevolucionDelPedido
 {
     // Pasada esta hora Bold ya no anula: toca reembolso.
     private const HORA_LIMITE_PARA_ANULAR = 21;
+
+    public const PREFIJO_MANUAL = 'manual:';
 
     public function __construct(private readonly BoldService $bold) {}
 
@@ -111,6 +115,61 @@ class DevolucionDelPedido
         ])->save();
 
         return 'anulada';
+    }
+
+    // Panel: vuelve a pedirle a Bold la devolución de tarjeta que no salió; va fuera de transacción.
+    public function reintentar(PaymentRefund $devolucion, ?int $porQuien): PaymentRefund
+    {
+        $pago = $devolucion->payment;
+        $metodo = (int) $pago->payment_method_id;
+        $venta = OrdersSales::findOrFail($pago->sale_id);
+
+        if ($pago->provider !== PagoEnLinea::PROVEEDOR || $metodo !== Payment::METODO_TARJETA) {
+            throw new DomainException('Solo la tarjeta se devuelve por Bold: QR y PSE se marcan a mano.');
+        }
+
+        $ultima = PaymentRefund::where('payment_id', $pago->id)->max('id');
+        if ((int) $ultima !== (int) $devolucion->id) {
+            throw new DomainException('Ese pago ya tiene una devolución más reciente.');
+        }
+
+        if ($devolucion->status === 'failed') {
+            // `guard_payment_refund` no deja abrir otra devolución sobre una venta ya cancelada.
+            if ($venta->getAttributes()['status'] === 'cancelled') {
+                throw new DomainException('Bold la rechazó y la venta está cancelada: hay que devolverla a mano.');
+            }
+            $devolucion = PaymentRefund::create([
+                'payment_id' => $pago->id, 'amount' => $devolucion->amount, 'status' => 'pending',
+                'idempotency_key' => 'reintento:'.$devolucion->id, 'reason' => $devolucion->reason, 'requested_by' => $porQuien,
+            ]);
+        } elseif ($devolucion->status !== 'pending' || $devolucion->provider_refund_id !== null) {
+            throw new DomainException('Esa devolución no quedó atascada: está '.$devolucion->comoAntes($metodo).'.');
+        }
+
+        $this->devolver($venta, (string) $devolucion->reason);
+
+        return $devolucion->refresh();
+    }
+
+    // QR, PSE o la tarjeta devuelta en el panel de Bold: el equipo la da por hecha con su soporte.
+    public function marcarHecha(PaymentRefund $devolucion, string $referencia): PaymentRefund
+    {
+        return DB::transaction(function () use ($devolucion, $referencia) {
+            $fila = PaymentRefund::whereKey($devolucion->id)->lockForUpdate()->firstOrFail();
+
+            if ($fila->status !== 'pending' || $fila->provider_refund_id !== null) {
+                throw new DomainException('Solo se marca a mano una devolución pendiente que no pasó por Bold.');
+            }
+
+            // Sin columna para el soporte: va en `provider_refund_id` con prefijo, como la anulación.
+            $fila->forceFill([
+                'status' => 'succeeded',
+                'provider_refund_id' => self::PREFIJO_MANUAL.$referencia,
+                'confirmed_at' => now(),
+            ])->save();
+
+            return $fila;
+        });
     }
 
     private function sePuedeAnular(Payment $pago): bool
