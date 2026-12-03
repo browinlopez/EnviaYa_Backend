@@ -41,6 +41,13 @@ class PodarAuditoria extends Command
 
     public function handle(): int
     {
+        // La V3 hace la auditoría inmutable (`trg_audits_immutable`): su retención la decide la base.
+        if (DB::getDriverName() === 'pgsql') {
+            $this->info('  En la V3 la auditoría no se poda desde la app: es inmutable.');
+
+            return self::SUCCESS;
+        }
+
         $meses = max(1, (int) $this->option('meses'));
         $tanda = max(100, (int) $this->option('tanda'));
         $corte = now()->subMonths($meses);
