@@ -242,6 +242,19 @@ class LiquidacionService
         });
     }
 
+    // Si otro arrastró su rojo o partió de su saldo, anularlo cobra dos veces o pierde el efectivo.
+    public function otroPartioDe(Settlement $liq): bool
+    {
+        $partioDeSuSaldo = $liq->type === 'domiciliary' && $liq->cash_balance !== null;
+
+        return Settlement::where('state', '!=', Settlement::ANULADA)
+            ->where(fn ($q) => $q->where('carried_from_id', $liq->id)
+                ->when($partioDeSuSaldo, fn ($q) => $q->orWhere(fn ($q) => $q->where('type', 'domiciliary')
+                    ->where('domiciliary_id', $liq->domiciliary_id)->where('id', '>', $liq->id)
+                    ->whereNotNull('cash_balance'))))
+            ->exists();
+    }
+
     /**
      * Qué le toca a cada quien de un pedido.
      *
