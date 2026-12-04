@@ -5,54 +5,14 @@ declare(strict_types=1);
 use App\Http\Resources\Producto\ProductoDelNegocioResource;
 use App\Http\Resources\Producto\ProductoDestacadoResource;
 use App\Http\Resources\Producto\ProductoFavoritoResource;
-use App\Http\Resources\Producto\ProductoMasVendidoResource;
 use App\Models\Business;
-use App\Models\Product\Product;
 use App\Models\Rol;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 
-/**
- * «EL PRECIO SOLO VIAJA SI ESTÁS AFILIADO» — la regla, y las puertas que no la
- * cumplen.
- *
- * El mismo producto se sirve por SEIS formas distintas, cada una con su
- * Resource, y la regla del precio está escrita así en una de ellas: «el precio
- * solo viaja si quien pregunta está afiliado a esa tienda; sin sesión o sin
- * afiliación va en 0, y la app lo pinta como bloqueado. Es lo que impide leer
- * los precios de un negocio con el que no se tiene relación».
- *
- * Las seis, con lo que cada una comprueba:
- *
- *   | forma                             | endpoint                        | comprueba          |
- *   |-----------------------------------|---------------------------------|--------------------|
- *   | ProductoDelNegocioResource        | GET /businesses/index           | afiliación + sesión|
- *   | ProductoDeLaFichaResource         | POST /businesses/show           | afiliación         |
- *   | ProductoDestacadoResource         | GET /businesses/top-businesses  | afiliación + sesión|
- *   | ProductoFavoritoResource          | POST /favorites/index           | **nada**           |
- *   | ProductoMasVendidoResource        | POST /product/topProductsBusiness| **nada**          |
- *   | ProductoDelCatalogoPropioResource | POST /product/index             | nada, y está bien  |
- *
- * LA ÚLTIMA NO ES UNA FUGA y conviene no confundirla: ese endpoint comprueba
- * la PERTENENCIA —con la sesión de otro contesta «Ese negocio no es tuyo» con
- * un 403, comprobado— y es el surtido del propio tendero, que tiene que ver su
- * precio y su existencia. La regla protege el precio de una tienda frente a
- * OTROS, no frente a su dueño.
- *
- * LAS DOS DEL MEDIO SÍ. `/favorites/index` y `/product/topProductsBusiness`
- * piden sesión y nada más: ni pertenencia ni afiliación. Marcar una tienda
- * como favorita no exige afiliación, y los más vendidos de cualquier negocio
- * los puede pedir cualquiera con una cuenta — con sus precios y con cuánto se
- * ha pedido de cada uno, que es el surtido estrella de una tienda y lo que
- * cobra por él.
- *
- * NO SE TOCA NINGUNA. Añadir la comprobación cambia lo que reciben dos apps
- * publicadas en las tiendas, y decidir si el ranking de una tienda es público
- * es de producto. Esta prueba fija el estado de las seis para que el día que
- * se decida, se decida mirando esta tabla.
- */
+// El precio de una tienda solo lo ve su afiliado, su dueño o el equipo (decisión 2026-12-04).
 function productoDeUnaTiendaAjena(): array
 {
     Rol::firstOrCreate(['rol_id' => 1], ['name' => 'comprador', 'guard_name' => 'web']);
@@ -73,6 +33,14 @@ function productoDeUnaTiendaAjena(): array
     DB::table('products_business')->insert([
         'busines_id' => $negocio, 'products_id' => $producto,
         'price' => 4800, 'amount' => 20, 'sale_unit' => 'unidad',
+    ]);
+
+    $pedido = DB::table('orderssales')->insertGetId([
+        'busines_id' => $negocio, 'total' => 33600, 'subtotal' => 33600,
+        'domicilio' => 0, 'state' => 1, 'sale_date' => now(),
+    ], 'orderSales_id');
+    DB::table('orderssales_detail')->insert([
+        'orderSales_id' => $pedido, 'product_id' => $producto, 'amount' => 7, 'unit_price' => 4800,
     ]);
 
     $p = Business::with('products')->find($negocio)->products->first();
@@ -96,50 +64,55 @@ it('las tres formas del catalogo tapan el precio sin afiliacion', function () {
         ->toBe(4800.0);
 });
 
-it('favoritos y los mas vendidos mandan el precio igual, sin comprobar nada', function () {
+it('favoritos manda el precio igual, sin comprobar afiliacion', function () {
     $e = productoDeUnaTiendaAjena();
     $req = Request::create('/v1/favorites/index', 'POST');
     $p = $e['producto'];
 
-    /*
-     * A estos dos Resources no se les puede pasar «sin afiliacion» porque no
-     * reciben el dato: no lo miran. Eso ES el hallazgo, y por eso la prueba
-     * compara el precio que devuelven contra el que tapa el catalogo.
-     */
+    // Sigue abierto a propósito: lo fija para que el día que se cierre se vea aquí.
     $favorito = (new ProductoFavoritoResource($p))->toArray($req);
-    expect((float) $favorito['price'])->toBe(4800.0);
+    $tapado = (new ProductoDelNegocioResource($p, false, $e['user']->user_id))->toArray($req)['price'];
 
-    $masVendido = (new ProductoMasVendidoResource(
-        (object) ['product' => $p, 'product_id' => $p->products_id, 'total_ordered' => 7],
-        4800.0,
-    ))->toArray($req);
-    expect((float) $masVendido['price'])->toBe(4800.0);
-
-    // La desigualdad, que es la afirmación: el catálogo tapa y estos dos no.
-    $tapado = (new ProductoDelNegocioResource($p, false, $e['user']->user_id))
-        ->toArray($req)['price'];
-
-    expect((float) $favorito['price'])->not->toBe((float) $tapado);
-    expect((float) $masVendido['price'])->not->toBe((float) $tapado);
+    expect((float) $favorito['price'])->toBe(4800.0)
+        ->and((float) $favorito['price'])->not->toBe((float) $tapado);
 });
 
-it('los mas vendidos no piden ni pertenencia ni afiliacion, por HTTP', function () {
-    /*
-     * La de arriba prueba los Resources; esta prueba el ENDPOINT, que es
-     * donde vive la ausencia de la guarda. Con la sesión de alguien que no es
-     * dueño ni está afiliado, `/product/topProductsBusiness` contesta 200.
-     *
-     * Y la contrapartida en la misma prueba: `/product/index`, que sí
-     * comprueba pertenencia, contesta 403 con la misma sesión. Sin esa
-     * segunda mitad, un 200 aquí podría explicarse por que el escenario no
-     * tiene ninguna guarda configurada.
-     */
+it('los mas vendidos de una tienda ajena contestan 403 sin datos', function () {
     $e = productoDeUnaTiendaAjena();
 
     test()->postJson('/v1/product/topProductsBusiness', ['business_id' => $e['negocio']])
-        ->assertOk();
-
-    test()->postJson('/v1/product/index', ['business_id' => $e['negocio']])
         ->assertForbidden()
-        ->assertJsonPath('message', 'Ese negocio no es tuyo.');
+        ->assertJsonPath('message', 'Ese negocio no es tuyo.')
+        ->assertJsonMissingPath('products');
+});
+
+it('los mas vendidos los lee su dueño con la misma respuesta de siempre', function () {
+    $e = productoDeUnaTiendaAjena();
+    Rol::firstOrCreate(['rol_id' => 2], ['name' => 'tendero', 'guard_name' => 'web']);
+    $dueno = User::factory()->create(['rol' => 2]);
+    $ownerId = DB::table('owner')->insertGetId(['user_id' => $dueno->user_id, 'state' => 1], 'owner_id');
+    DB::table('owner_busines')->insert(['owner_id' => $ownerId, 'busines_id' => $e['negocio'], 'state' => 1]);
+    Sanctum::actingAs($dueno);
+
+    test()->postJson('/v1/product/topProductsBusiness', ['business_id' => $e['negocio']])
+        ->assertOk()
+        ->assertJsonPath('message', 'Productos más populares del negocio')
+        ->assertJsonCount(1, 'products')
+        ->assertJsonPath('products.0.product_id', $e['producto']->products_id)
+        ->assertJsonPath('products.0.name', 'Arroz')
+        ->assertJsonPath('products.0.price', 4800)
+        ->assertJsonPath('products.0.total_ordered', 7)
+        ->assertJsonStructure(['products' => [[
+            'product_id', 'name', 'description', 'category_id', 'image', 'state', 'price', 'total_ordered',
+        ]]]);
+});
+
+it('los mas vendidos los lee el equipo interno', function () {
+    $e = productoDeUnaTiendaAjena();
+    Rol::firstOrCreate(['rol_id' => 4], ['name' => 'admin', 'guard_name' => 'web']);
+    Sanctum::actingAs(User::factory()->create(['rol' => 4]));
+
+    test()->postJson('/v1/product/topProductsBusiness', ['business_id' => $e['negocio']])
+        ->assertOk()
+        ->assertJsonPath('products.0.total_ordered', 7);
 });
