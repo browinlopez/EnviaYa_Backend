@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\MigracionV3;
 
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Services\Identidad\RolesDelUsuario;
 use Carbon\CarbonImmutable;
@@ -93,7 +94,8 @@ final class Validacion
             ['category', 'categories'], ['product_groups', 'product_groups'], ['products', 'products'],
             ['product_aliases', 'product_aliases'], ['products_business', 'business_products'], ['catalog_uploads', 'catalog_uploads'],
             ['media_files', 'media_files'], ['device_tokens', 'device_tokens'], ['promotions', 'promotions'],
-            ['promotion_products', 'promotion_products'], ['store_credits', 'store_credits'],
+            ['promotion_products', 'promotion_products'], ['advertisers', 'advertisers'], ['coupons', 'coupons'],
+            ['store_credits', 'store_credits'],
             ['store_credit_movements', 'store_credit_movements'], ['cash_movements', 'cash_movements'], ['cash_deposits', 'cash_deposits'],
             ['domiciliary_reviews', 'courier_reviews'], ['safety_incidents', 'safety_incidents'], ['chats', 'chats'],
             ['messages', 'messages'], ['chat_participants', 'chat_participants'], ['preorders', 'preorders'],
@@ -166,6 +168,8 @@ final class Validacion
         $this->fila('total pedidos', round((float) $pedidos->sum('total'), 2), $this->v3("SELECT sum(total) v FROM app.sales WHERE channel <> 'pos'"));
         $this->fila('total mostrador', round((float) $pos->sum('total'), 2), $this->v3("SELECT sum(total) v FROM app.sales WHERE channel = 'pos'"));
 
+        $this->descuentos();
+
         $pagado = (float) $this->origen('payments')->where('payment_status', 1)->sum('amount');
         $fiado = (float) $pedidos->where('methods_id', 7)->where('state', '<>', 5)->sum('total');
         $this->fila('cobrado pedidos (payments=1 + fiado)', round($pagado + $fiado, 2),
@@ -197,6 +201,31 @@ final class Validacion
         $this->fila('cortes: lo pagado', round((float) $cortes->where('state', 2)->where('net_payable', '>', 0)->sum('net_payable'), 2), $this->v3("SELECT sum(amount) v FROM app.payouts WHERE status = 'paid'"));
         $this->fila('comprobantes: total', round((float) $this->origen('invoices')->sum('total'), 2), $this->v3('SELECT sum(total) v FROM app.invoices'));
         $this->fila('gastos: monto', round((float) $this->origen('gastos_del_negocio')->sum('monto'), 2), $this->v3('SELECT sum(amount) v FROM app.business_expenses'));
+    }
+
+    // ADR-009 hecho 40: lo que paga cada uno, contado desde MySQL sin pasar por el paso `pedidos`.
+    private function descuentos(): void
+    {
+        $cupones = $this->origen('coupons')->keyBy('id');
+        $fuente = fn ($id) => DescuentoDeLaVenta::quienPagaElCupon($cupones[$id]['advertiser_id'] ?? null, $cupones[$id]['business_id'] ?? null);
+        $canjes = $this->origen('coupon_redemptions')->where('discount', '>', 0)->groupBy('order_id');
+        $promos = $this->origen('orders_promotions')->whereNotNull('promotion_id')->groupBy('orderSales_id');
+        $esperado = ['business' => 0.0, 'platform' => 0.0, 'advertiser' => 0.0];
+        foreach ($this->origen('orderssales')->where('discount', '>', 0) as $o) {
+            $deCupones = 0.0;
+            foreach ($canjes[$o['orderSales_id']] ?? [] as $r) {
+                $esperado[$fuente($r['coupon_id'])] += (float) $r['discount'];
+                $deCupones += (float) $r['discount'];
+            }
+            $sinCanje = $deCupones == 0 && ($o['coupon_id'] ?? null) !== null && ! isset($promos[$o['orderSales_id']]);
+            $esperado[$sinCanje ? $fuente($o['coupon_id']) : 'business'] += (float) $o['discount'] - $deCupones;
+        }
+
+        $v3 = collect($this->c->db()->select('SELECT funding_source AS f, sum(amount) AS t FROM app.sale_discounts GROUP BY 1'))->pluck('t', 'f');
+        $this->fila('descuentos: total', round((float) $this->origen('orderssales')->sum('discount'), 2), $this->v3('SELECT sum(amount) v FROM app.sale_discounts'));
+        foreach ($esperado as $quien => $monto) {
+            $this->fila("descuentos que paga: {$quien}", round($monto, 2), round((float) ($v3[$quien] ?? 0), 2));
+        }
     }
 
     private function inventario(): void

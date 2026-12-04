@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\MigracionV3\Pasos;
 
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Services\Conjuntos\UnidadDelConjunto;
 use App\Services\MigracionV3\Contexto;
 use App\Services\MigracionV3\HistoriaDeVentas;
@@ -167,30 +168,69 @@ final class Pedidos implements Paso
         return $this->c->insertar('sale_fulfillments', $filas);
     }
 
+    // Cada cupón con lo que dijo su canje; la promoción de la tienda se queda con el resto.
     private function descuentos(): int
     {
+        $cupones = $this->c->porClave('coupons', 'id');
+        $canjes = collect($this->c->filas('coupon_redemptions'))->where('discount', '>', 0)->sortBy('id')->groupBy('order_id');
+        $promociones = collect($this->c->filas('orders_promotions'))->whereNotNull('promotion_id')->sortBy('promOrd_id')
+            ->groupBy('orderSales_id');
         $filas = [];
-        $conPromocion = [];
-        foreach ($this->c->filas('orders_promotions') as $op) {
-            $o = $this->orden[(int) $op['orderSales_id']] ?? null;
-            if ($o === null || $op['promotion_id'] === null || (float) $o['discount'] <= 0 || isset($conPromocion[(int) $op['orderSales_id']])) {
-                continue;
-            }
-            $conPromocion[(int) $op['orderSales_id']] = true;
-            $filas[] = [
-                'sale_id' => $op['orderSales_id'], 'business_id' => $o['busines_id'], 'promotion_id' => $op['promotion_id'],
-                'type' => 'promotion', 'amount' => $o['discount'], 'funding_source' => 'business',
-                'created_at' => $this->hora[(int) $op['orderSales_id']]['creada'],
-            ];
-        }
 
         foreach ($this->orden as $id => $o) {
-            if ((float) $o['discount'] > 0 && ! isset($conPromocion[$id])) {
-                throw new RuntimeException("El pedido {$id} tiene descuento sin promoción: no hay de dónde sacar su origen.");
+            // Todas las filas con las mismas columnas: van en un solo INSERT.
+            $base = ['sale_id' => $id, 'business_id' => $o['busines_id'], 'coupon_id' => null, 'promotion_id' => null,
+                'advertiser_id' => null, 'created_at' => $this->hora[$id]['creada']];
+            $deCupones = 0.0;
+            foreach ($canjes[$id] ?? [] as $r) {
+                $filas[] = array_merge($base, $this->filaDelCupon($id, $o, $cupones[$r['coupon_id']] ?? null, (float) $r['discount']));
+                $deCupones = round($deCupones + (float) $r['discount'], 2);
+            }
+
+            $resto = round((float) $o['discount'] - $deCupones, 2);
+            $promos = collect($promociones[$id] ?? [])->pluck('promotion_id')->unique()->values();
+            if ($resto < 0) {
+                throw new RuntimeException("Los cupones del pedido {$id} suman {$deCupones}, más que su descuento ({$o['discount']}).");
+            }
+            if ($resto > 0 && $promos->isEmpty() && $deCupones == 0 && ($o['coupon_id'] ?? null) !== null) {
+                // Sin canje pero con el cupón en el pedido: todo el descuento es de ese cupón.
+                $filas[] = array_merge($base, $this->filaDelCupon($id, $o, $cupones[$o['coupon_id']] ?? null, $resto));
+                $this->c->hallazgo('orderssales', $id, 'cupon_sin_canje', 'el descuento entero va al cupón del pedido');
+
+                continue;
+            }
+            if ($resto > 0 && $promos->isEmpty()) {
+                throw new RuntimeException("El pedido {$id} tiene {$resto} de descuento sin promoción ni cupón que lo expliquen.");
+            }
+            if ($promos->count() > 1) {
+                $this->c->hallazgo('orderssales', $id, 'varias_promociones', 'MySQL no guardó el monto de cada una: el resto va a la primera');
+            }
+            if ($resto > 0) {
+                $filas[] = array_merge($base, ['promotion_id' => $promos[0], 'type' => 'promotion', 'amount' => $resto, 'funding_source' => 'business']);
+            } elseif ($promos->isNotEmpty() && (float) $o['discount'] > 0) {
+                $this->c->hallazgo('orderssales', $id, 'promocion_sin_monto', 'los cupones cubren todo el descuento: la promoción no deja fila');
             }
         }
 
         return $this->c->insertar('sale_discounts', $filas);
+    }
+
+    /**
+     * @param  array<string, mixed>  $o
+     * @param  array<string, mixed>|null  $cupon
+     * @return array<string, mixed>
+     */
+    private function filaDelCupon(int $id, array $o, ?array $cupon, float $monto): array
+    {
+        if ($cupon === null) {
+            throw new RuntimeException("El pedido {$id} usó un cupón que no existe en MySQL.");
+        }
+        if ($cupon['business_id'] !== null && (int) $cupon['business_id'] !== (int) $o['busines_id']) {
+            throw new RuntimeException("El pedido {$id} usó el cupón {$cupon['id']}, que es de otra tienda.");
+        }
+
+        return ['coupon_id' => $cupon['id'], 'type' => 'coupon', 'amount' => round($monto, 2), 'advertiser_id' => $cupon['advertiser_id'],
+            'funding_source' => DescuentoDeLaVenta::quienPagaElCupon($cupon['advertiser_id'], $cupon['business_id'])];
     }
 
     // ADR-006: un pago por pedido (el de MySQL si existe) e intento/transacción cuando hubo Bold.

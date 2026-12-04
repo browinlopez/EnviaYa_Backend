@@ -185,7 +185,70 @@ it('repetirla no duplica nada: cada paso terminado se salta', function () {
 });
 
 it('se niega a seguir si el origen trae filas que esta versión no migra', function () {
-    $tablas = [...mysqlInventada(), 'coupons' => [['id' => 1]]];
+    $tablas = [...mysqlInventada(), 'banners' => [['id' => 1]]];
 
-    expect(fn () => migrarInventada($tablas))->toThrow(RuntimeException::class, 'coupons (1)');
+    expect(fn () => migrarInventada($tablas))->toThrow(RuntimeException::class, 'banners (1)');
 });
+
+// Pedido 1 (3.000) con descuento: `$cupones` son [cupón, monto]; `$promocion`, su id o null.
+function conDescuento(string $descuento, array $cupones, ?int $promocion): array
+{
+    $t = '2026-11-20 10:00:00';
+    $tablas = mysqlInventada();
+    $tablas['orderssales'][0]['discount'] = $descuento;
+    $tablas['orderssales'][0]['total'] = number_format(3000 - (float) $descuento, 2, '.', '');
+    $tablas['payments'][0]['amount'] = $tablas['orderssales'][0]['total'];
+    $tablas['cash_movements'][0]['amount'] = $tablas['orderssales'][0]['total'];
+    $tablas['advertisers'] = [['id' => 1, 'name' => 'Gaseosas', 'business_id' => null, 'contact_name' => null, 'contact_email' => null,
+        'contact_phone' => null, 'tax_id' => null, 'notes' => null, 'state' => 1, 'created_at' => $t, 'updated_at' => $t]];
+    $cupon = fn (int $id, ?int $negocio, ?int $anunciante) => ['id' => $id, 'code' => "CUPON{$id}", 'description' => null,
+        'type' => 'fixed', 'value' => '500.00', 'max_discount' => null, 'min_order' => '0.00', 'max_uses' => 1, 'max_uses_per_user' => 1,
+        'uses_count' => 1, 'business_id' => $negocio, 'category_id' => null, 'advertiser_id' => $anunciante,
+        'starts_at' => '2026-11-01', 'ends_at' => '2026-11-10', 'state' => 0, 'created_at' => $t, 'updated_at' => $t];
+    $tablas['coupons'] = [$cupon(1, null, null), $cupon(2, 1, null), $cupon(3, null, 1)];
+    $tablas['coupon_redemptions'] = array_map(fn ($c) => ['id' => $c[0], 'coupon_id' => $c[0], 'user_id' => 1, 'order_id' => 1,
+        'discount' => $c[1], 'state' => 1, 'created_at' => $t, 'updated_at' => $t], $cupones);
+    $tablas['promotions'] = [['promotion_id' => 1, 'busines_id' => 1, 'code_promotions' => null, 'description' => 'Promo',
+        'tipo' => 'porcentaje', 'percentage_discount' => '0.10', 'lleva' => null, 'paga' => null, 'start_date' => '2026-11-01',
+        'end_date' => '2026-11-10', 'max_usos' => 1, 'usos' => 1, 'sent_at' => null, 'recipients_count' => 0, 'created_by' => 2,
+        'state' => 0, 'created_at' => $t, 'updated_at' => $t]];
+    $tablas['orders_promotions'] = $promocion === null ? [] : [['promOrd_id' => 1, 'orderSales_id' => 1, 'promotion_id' => $promocion, 'state' => 1]];
+
+    return $tablas;
+}
+
+/** @return array<string, string> fuente => monto de los descuentos del pedido 1 */
+function descuentosDelPedido(Contexto $c): array
+{
+    return $c->db()->table('sale_discounts')->where('sale_id', 1)->groupBy('funding_source')->orderBy('funding_source')
+        ->selectRaw('funding_source, sum(amount)::text AS total')->pluck('total', 'funding_source')->all();
+}
+
+it('el pedido con solo cupón migra con el origen y quién lo paga, y la validación cuadra', function () {
+    $c = migrarInventada(conDescuento('300.00', [[1, '300.00']], null));
+
+    expect($c->db()->table('sale_discounts')->where('sale_id', 1)->first(['type', 'coupon_id', 'amount', 'funding_source']))
+        ->toEqual((object) ['type' => 'coupon', 'coupon_id' => 1, 'amount' => '300.00', 'funding_source' => 'platform'])
+        ->and($c->db()->table('coupons')->where('id', 1)->first(['status', 'starts_at', 'ends_at', 'max_uses']))
+        ->toEqual((object) ['status' => 0, 'starts_at' => '2026-11-01', 'ends_at' => '2026-11-10', 'max_uses' => 1]);
+    $informe = (new Validacion($c))->informe();
+    expect(end($informe))->toBe('Diferencias sin explicar: 0');
+});
+
+it('cupón y promoción en el mismo pedido van en filas aparte: la promoción se queda con el resto', function () {
+    $c = migrarInventada(conDescuento('900.00', [[3, '200.00'], [2, '100.00']], 1));
+
+    expect(descuentosDelPedido($c))->toBe(['advertiser' => '200.00', 'business' => '700.00'])
+        ->and($c->db()->table('sale_discounts')->where('sale_id', 1)->where('type', 'promotion')->value('amount'))->toBe('600.00')
+        ->and($c->db()->table('sale_discounts')->where('coupon_id', 3)->value('advertiser_id'))->toBe(1);
+    $informe = (new Validacion($c))->informe();
+    expect(end($informe))->toBe('Diferencias sin explicar: 0');
+});
+
+it('se niega a seguir si los cupones y la promoción no cuadran con el descuento del pedido', function (string $descuento, array $cupones, ?int $promo, string $mensaje) {
+    expect(fn () => migrarInventada(conDescuento($descuento, $cupones, $promo)))->toThrow(RuntimeException::class, $mensaje);
+})->with([
+    'cupones de más' => ['300.00', [[1, '400.00']], 1, 'más que su descuento'],
+    'resto sin promoción' => ['500.00', [[1, '300.00']], null, 'sin promoción ni cupón'],
+    'descuento sin origen' => ['500.00', [], null, 'sin promoción ni cupón'],
+]);

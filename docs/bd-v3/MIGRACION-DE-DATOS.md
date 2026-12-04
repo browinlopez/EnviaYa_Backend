@@ -42,8 +42,8 @@ aprobar están en [ADR-010](adr/ADR-010-migracion-de-datos.md); el mapeo tabla a
 | 5 | `negocios` | Organizaciones, negocios, dueños y su membresía, domiciliarios, conjuntos, direcciones y residencia |
 | 6 | `catalogo` | Grupos, productos, alias, cargas, ofertas (libra en gramos) y lote `unico` |
 | 7 | `apertura` | Saldo inicial del kardex (ADR-010 §4) |
-| 8 | `preparacion` | Promociones, cupos de fiado y vínculos abiertos para la carga (ADR-010 §2) |
-| 9 | `pedidos` | Cada pedido recorre su ciclo: líneas, dirección, entrega, descuento, pago, reserva, asignación, entrega o cancelación |
+| 8 | `preparacion` | Anunciantes; promociones, cupones, cupos de fiado y vínculos abiertos para la carga (ADR-010 §2) |
+| 9 | `pedidos` | Cada pedido recorre su ciclo: líneas, dirección, entrega, descuentos (cupón y promoción aparte), pago, reserva, asignación, entrega o cancelación |
 | 10 | `mostrador` | Por día y tienda: turno, ventas, descuento sin reserva, pago, caja y cierre sin arqueo |
 | 11 | `fiado` | Abonos en orden y cupo real |
 | 12 | `cortes` | Corte en borrador con renglones (y QR), aprobado y giro si estaba pagado |
@@ -70,7 +70,7 @@ aprobar están en [ADR-010](adr/ADR-010-migracion-de-datos.md); el mapeo tabla a
 | Spatie (`permissions`, `model_has_*`, `role_has_permissions`) y `rol` | Sin uso (ADR-002); los roles son la semilla `roles` |
 | `status_history` | El historial lo escribe el trigger; el motivo pasa a `sales.cancellation_reason` |
 | GPS y avisos leídos de más de 90 días; datos de visitantes de más de un año | Retención de ADR-007 y ADR-008 |
-| Cupones, banners, compras, devoluciones, `business_hours` y demás tablas vacías | Vacías el 2026-12-01; si traen filas el paso 1 para |
+| Campañas, banners, compras, devoluciones, `business_hours` y demás tablas vacías | Vacías el 2026-12-01; si traen filas el paso 1 para |
 
 ## Validación (`--validar`)
 
@@ -79,6 +79,7 @@ comando rechaza dentro del repositorio):
 
 - filas por entidad, MySQL contra V3 (con la retención descontada);
 - pedidos por estado 1–6 calculado (`OrdersSales::ESTADO_SQL`) y su total;
+- descuentos: el total y lo que paga cada uno (tienda, plataforma, anunciante; ADR-009 hecho 40);
 - dinero: total por negocio × mes × canal, cobrado, comisiones, devoluciones, saldos del fiado por cuenta,
   efectivo por domiciliario, cortes y giros, comprobantes, gastos;
 - inventario: vendible por oferta contra `amount`/`stock_weight` (sin las de lote vencido, que la V3 no vende);
@@ -88,7 +89,8 @@ comando rechaza dentro del repositorio):
 - los hallazgos del origen (`migracion.findings`) y qué se hizo con cada uno.
 
 Resultado en `vecipaya_v3_etl`: **0 diferencias sin explicar** con la copia del 2026-12-01 y con la del
-2026-12-03 (ensayo general: 130–135 s la migración, 1 s la validación).
+2026-12-03 (ensayo general: 130–135 s la migración, 1 s la validación). Repetido el 2026-12-04 con los
+descuentos por origen: 0 diferencias, 76 descuentos (todos promociones de la tienda), 106 s.
 
 ## El corte real
 

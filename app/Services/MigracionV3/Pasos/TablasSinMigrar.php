@@ -12,7 +12,7 @@ final class TablasSinMigrar implements Paso
 {
     // Vacías en producción el 2026-12-01: si alguna trae filas, hay que escribir su paso antes.
     public const DEBEN_ESTAR_VACIAS = [
-        'coupons', 'coupon_redemptions', 'advertisers', 'ad_campaigns', 'banners', 'banner_events',
+        'ad_campaigns', 'banners', 'banner_events',
         'featured_businesses', 'push_campaigns', 'pharmacy_products', 'restaurant_products', 'car_parts_products',
         'grocery_products', 'domiciliary_documents', 'novedades_de_entrega', 'user_reviews', 'chat_reports',
         'landing_requests', 'complex_entry_requests', 'complex_change_requests', 'payment_events',
