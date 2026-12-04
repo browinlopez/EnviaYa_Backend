@@ -13,6 +13,7 @@ use App\Models\Payment\PaymentEvent;
 use App\Models\Payment\PaymentIntent;
 use App\Services\CobroDeMostradorConQr;
 use App\Services\ConfirmacionDePago;
+use App\Services\LiberacionDelCobroFallido;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -261,9 +262,7 @@ class BoldWebhookController extends Controller
                  */
                 ConfirmacionDePago::confirmar($order);
             } else {
-                $order->update([
-                    'payment_state' => OrdersSales::PAGO_RECHAZADO,
-                ]);
+                app(LiberacionDelCobroFallido::class)->rechazar($order, (string) $type);
             }
         }
 

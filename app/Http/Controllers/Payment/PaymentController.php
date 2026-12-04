@@ -11,6 +11,7 @@ use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Services\BoldService;
 use App\Services\ConfirmacionDePago;
+use App\Services\LiberacionDelCobroFallido;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -425,9 +426,7 @@ class PaymentController extends Controller
                 if ($status === 'APPROVED') {
                     ConfirmacionDePago::confirmar($order);
                 } elseif (in_array($status, self::FALLIDOS, true)) {
-                    $order->update([
-                        'payment_state' => OrdersSales::PAGO_RECHAZADO,
-                    ]);
+                    app(LiberacionDelCobroFallido::class)->rechazar($order, $status);
                 }
 
                 $order->refresh();

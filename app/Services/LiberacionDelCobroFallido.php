@@ -17,6 +17,18 @@ class LiberacionDelCobroFallido
         private readonly RedencionDePromociones $promociones,
     ) {}
 
+    // Bold dio el cobro por perdido: si el pedido seguía esperando, se suelta como un fallo.
+    public function rechazar(OrdersSales $order, string $estado): void
+    {
+        if ($order->payment_state === OrdersSales::ESPERANDO_PAGO) {
+            $this->liberar($order, new \RuntimeException("Bold respondió {$estado}"));
+
+            return;
+        }
+
+        $order->update(['payment_state' => OrdersSales::PAGO_RECHAZADO]);
+    }
+
     public function liberar(OrdersSales $order, \Throwable $motivo): void
     {
         $soltado = DB::transaction(function () use ($order) {
