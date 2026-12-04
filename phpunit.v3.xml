@@ -5,6 +5,10 @@
          colors="true"
 >
     <testsuites>
+        <!-- Las de Unit no tocan la base: corren igual sobre la V3. -->
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
         <testsuite name="V3">
             <directory>tests/V3</directory>
         </testsuite>

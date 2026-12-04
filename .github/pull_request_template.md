@@ -15,7 +15,7 @@
 
 ## Pruebas ejecutadas (comandos y resultados)
 
-- [ ] Feature tests de este módulo.
+- [ ] Pruebas V3 de este módulo (`vendor/bin/pest -c phpunit.v3.xml`, en `tests/V3`).
 - [ ] Tests de permisos y validación cuando corresponde.
 - [ ] Pint `--test`.
 
