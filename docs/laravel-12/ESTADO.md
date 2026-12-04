@@ -479,11 +479,10 @@ dos ficheros distintos.
 >    que la app decide si ofrece el +/- o los botones de plata y porcion, y
 >    `variante`/`group` los que pintan ocho presentaciones como UNA tarjeta.
 >
-> 2. **`/favorites/index` manda el precio sin comprobar la afiliacion.** El
->    catalogo tapa el precio a quien no esta afiliado; favoritos no, y
->    marcar una tienda como favorita no exige afiliacion. En esa misma
->    respuesta ya se cerro la fuga de los datos del propietario y esta se
->    quedo.
+> 2. ~~**`/favorites/index` manda el precio sin comprobar la afiliacion.**~~
+>    **ARREGLADO el 4 de diciembre de 2026.** Favoritos arma los productos
+>    con la misma clase y la misma regla que `/businesses/index`: el precio
+>    solo lo ve el afiliado a esa tienda; el resto lo ve en 0, con candado.
 >
 > 3. ~~**Y LOS CAMPOS DEL PESO NO LLEGAN NUNCA, por ningun endpoint.**~~
 >    **ARREGLADO el 11 de noviembre de 2026.** `Business::products()`

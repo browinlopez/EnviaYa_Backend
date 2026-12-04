@@ -64,7 +64,7 @@ it('los listados y los favoritos llevan los productos de la tienda con su forma 
             'product_id', 'name', 'description', 'category', 'image', 'state', 'variante', 'group', 'price',
             'sale_unit', 'min_qty', 'step_qty', 'por_valor',
         ])
-        ->and($favorito['products'][0]['price'])->toBe('2500.00');
+        ->and($favorito['products'][0]['price'])->toBe(0);
 });
 
 it('el buscador del dueño encuentra por nombre sin importar mayúsculas y no muestra lo privado de otra tienda', function () {
