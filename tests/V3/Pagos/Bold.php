@@ -34,6 +34,9 @@ final class Bold
     // Con esto el cobro se corta por tiempo: no se sabe si Bold alcanzó a cobrar.
     public static bool $sinRespuesta = false;
 
+    // Lo que dice Bold del reembolso solicitado: PROCESSING, APPROVED, REJECTED o `caida` (500).
+    public static string $reembolso = 'PROCESSING';
+
     public static function falso(): void
     {
         self::$estado = 'APPROVED';
@@ -43,6 +46,7 @@ final class Bold
         self::$sinMonto = false;
         self::$cerrada = false;
         self::$sinRespuesta = false;
+        self::$reembolso = 'PROCESSING';
         config([
             'services.bold.base_url' => 'https://bold.prueba',
             'services.bold.webhook_secret' => self::SECRETO,
@@ -60,6 +64,9 @@ final class Bold
                 $ruta === '/v1/payment' => Http::response(['payload' => self::cobro($r->data())]),
                 $ruta === '/v1/payment/void' => Http::response(['payload' => ['status' => 'VOIDED']]),
                 $ruta === '/v1/payment/refund' => Http::response(['payload' => ['refund_id' => 'RF-1', 'status' => 'PROCESSING']]),
+                str_starts_with($ruta, '/v1/payment/refund/') => self::$reembolso === 'caida'
+                    ? Http::response(['errors' => ['caída']], 500)
+                    : Http::response(['payload' => ['status' => self::$reembolso]]),
                 str_starts_with($ruta, '/v1/payment/') => self::estado(substr($ruta, strlen('/v1/payment/'))),
                 default => Http::response([], 404),
             };

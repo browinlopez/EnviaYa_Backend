@@ -22,9 +22,8 @@ use App\Support\DominioPropio;
  * Los nombres sin sufijo siguen funcionando como respaldo: un despliegue que
  * todavia no tenga las nuevas no se cae el dia que esto suba.
  */
-$boldEntorno = env('BOLD_ENTORNO', 'prueba') === 'produccion'
-    ? 'produccion'
-    : 'prueba';
+// Falla cerrado: el sandbox solo si se escribe «prueba»; vacía o mal escrita es producción.
+$boldEntorno = env('BOLD_ENTORNO') === 'prueba' ? 'prueba' : 'produccion';
 
 if ($boldEntorno === 'produccion') {
     $boldIdentidad = env('BOLD_IDENTITY_KEY_PRODUCCION')

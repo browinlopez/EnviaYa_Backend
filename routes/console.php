@@ -158,6 +158,11 @@ Schedule::command('pagos:vencer-cobros')
     ->everyFiveMinutes()
     ->withoutOverlapping();
 
+// ADR-006 hecho 6: el reembolso que Bold está revisando se cierra cuando Bold lo aprueba o rechaza.
+Schedule::command('pagos:consultar-devoluciones')
+    ->everyThirtyMinutes()
+    ->withoutOverlapping();
+
 // A las 24 h una clave ya no protege a nadie: el reintento llega en minutos, no al otro día.
 Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
     ->dailyAt('04:30')
