@@ -34,6 +34,19 @@ it('un user_id ajeno no da precios de afiliado ni en la ficha ni en los listados
         ->assertOk()->assertJsonPath('is_affiliated', true)->assertJsonPath('products.0.price', '9500.00');
 });
 
+it('sin sesión nadie está afiliado, aunque mande un id', function () {
+    $negocio = Tiendas::crear(['name' => 'Afiliación libre V3']);
+    Surtido::oferta($negocio, 9500, 3);
+    $afiliado = Personas::con(1);
+    BusinessUserAffiliation::create(['user_id' => $afiliado->getKey(), 'busines_id' => $negocio->getKey()]);
+
+    $r = $this->getJson("/v1/top-businesses-free?user_id={$afiliado->getKey()}")->assertOk();
+    $fila = collect($r->json('businesses'))->firstWhere('business_id', (int) $negocio->id);
+
+    expect($r->json('user_authenticated'))->toBeFalse()
+        ->and($fila)->not->toBeNull()->and((float) $fila['products'][0]['price'])->toBe(0.0);
+});
+
 it('un fallo al crear producto no devuelve el mensaje interno', function () {
     [$dueno, $negocio] = Tiendas::conDueno();
     $categoria = Surtido::categoria();

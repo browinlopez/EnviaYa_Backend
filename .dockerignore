@@ -44,7 +44,7 @@ public/storage
 
 # Pruebas y documentación: no se ejecutan en producción y engordan el contexto.
 tests/
-phpunit.xml
+phpunit*.xml
 README.md
 docker-compose*.yml
 Dockerfile

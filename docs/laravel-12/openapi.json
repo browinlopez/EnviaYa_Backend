@@ -13978,7 +13978,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14937,7 +14937,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15507,7 +15507,7 @@
                 ],
                 "responses": {
                     "201": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15692,8 +15692,7 @@
                                                     "nullable": true
                                                 },
                                                 "has_review": {
-                                                    "type": "string",
-                                                    "nullable": true
+                                                    "type": "integer"
                                                 },
                                                 "is_scheduled": {
                                                     "type": "boolean"
@@ -15897,7 +15896,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16259,7 +16258,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16316,7 +16315,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16702,7 +16701,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16959,7 +16958,7 @@
                 ],
                 "responses": {
                     "201": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17000,8 +16999,7 @@
                                                             "type": "integer"
                                                         },
                                                         "created_at": {
-                                                            "type": "string",
-                                                            "nullable": true
+                                                            "type": "string"
                                                         },
                                                         "credit_debt_cap": {
                                                             "type": "string",
@@ -17765,7 +17763,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {

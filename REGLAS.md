@@ -33,9 +33,12 @@
 - [ ] `python scripts/validaciones_en_linea.py --trinquete` (el tope de validaciones en línea
       no sube: la validación nueva va en un `FormRequest`)
 - [ ] `php scripts/openapi.php` y luego `php scripts/openapi.php --revisar`
-- [ ] `php artisan test` (al menos `tests/Feature/Contrato` y lo del módulo)
+- [ ] `scripts/v3-local.ps1` (base V3 local migrada y sus pruebas de integridad)
+- [ ] `vendor/bin/pest --configuration=phpunit.v3.xml` (al menos `tests/V3/Contrato`,
+      `tests/V3/Seguridad` y lo del módulo; con `-c` falla porque ya no hay `phpunit.xml`)
 - [ ] `php scripts/comentarios.php` (comentarios nuevos de una línea)
-- [ ] El CI **Pruebas** en verde (PHP 8.2, 8.3 y MySQL).
+- [ ] `php scripts/check_classes_load.php`
+- [ ] El CI **Base V3 sobre PostgreSQL** en verde (PHP 8.2 y 8.3).
 
 ## 4. Reglas clave
 

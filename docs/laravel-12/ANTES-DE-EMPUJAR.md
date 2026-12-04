@@ -258,7 +258,7 @@ comprobado que era el único cambio, restaurado.
 | `Coupon::TIPOS` | El envío gratis sale del vocabulario: ese cupón no se puede crear |
 | `DocumentosDelDomiciliarioController::TIPOS` | Un papel sale de la lista y **no se puede subir**: el domiciliario no entrega su EPS y en el panel queda como si no la tuviera |
 
-Las seis tienen prueba, en `tests/Feature/Contrato/VocabularioGuardadoEnColumnasTest.php`,
+Las seis tienen prueba, en `tests/V3/Contrato/VocabularioGuardadoEnColumnasTest.php`,
 y las seis están **probadas rompiéndolas**: 6 de 6 cazadas. Todas se afirman
 con **literales**, porque esos valores viven en columnas de filas que ya
 existen —`personal_access_tokens.name`, `cash_deposits.canal`,
@@ -551,7 +551,7 @@ gh api -X PUT repos/browinlopez/EnviaYa_Backend/branches/main/protection   --inp
 {
   "required_status_checks": {
     "strict": true,
-    "contexts": ["pruebas", "pruebas-mysql"]
+    "contexts": ["Esquema V3 en PostgreSQL 16 (PHP 8.2)", "Esquema V3 en PostgreSQL 16 (PHP 8.3)"]
   },
   "enforce_admins": true,
   "required_pull_request_reviews": null,
@@ -567,8 +567,9 @@ Tres cosas de ese cuerpo:
 - **`enforce_admins: true`** hace que la regla valga también para quien la
   puso. Sin eso, protege de todo el mundo menos de quien más empuja.
 - **`required_pull_request_reviews: null`** es deliberado, por lo de arriba.
-- **Los nombres de los checks** son los de los flujos
-  (`.github/workflows/pruebas.yml` y `pruebas-mysql.yml`). Si no coinciden
+- **Los nombres de los checks** son los de los trabajos de
+  `.github/workflows/pruebas-pgsql.yml` (desde la V3, la única suite; antes eran `pruebas.yml` y
+  `pruebas-mysql.yml`). Si no coinciden
   exactamente, GitHub espera para siempre un check que nunca llega y la rama
   queda sin poder fusionar: conviene comprobarlos con
   `gh api repos/browinlopez/EnviaYa_Backend/commits/main/check-runs --jq '.check_runs[].name'`

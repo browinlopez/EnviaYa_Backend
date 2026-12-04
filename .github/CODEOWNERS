@@ -44,7 +44,7 @@
 # El contrato de la API: lo consumen dos apps publicadas en las tiendas.
 /routes/api.php                          @browinlopez
 /app/Http/Resources/                     @browinlopez
-/tests/Feature/Contrato/                 @browinlopez
+/tests/V3/Contrato/                      @browinlopez
 /docs/laravel-12/openapi.json            @browinlopez
 
 # El propio pipeline, y las acciones externas que ejecuta.

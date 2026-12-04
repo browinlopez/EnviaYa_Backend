@@ -22,7 +22,7 @@ pruebas de integridad.
 ## Pruebas y cuentas de prueba
 
 - Las pruebas de los módulos ya pasados corren sobre `vecipaya_v3_test`, cada una en una
-  transacción que se deshace: `vendor/bin/pest -c phpunit.v3.xml` (carpeta `tests/V3`).
+  transacción que se deshace: `vendor/bin/pest --configuration=phpunit.v3.xml` (carpeta `tests/V3`).
 - Una cuenta por rol en `vecipaya_v3`: define `V3_CLAVE_DE_PRUEBA` solo en tu sesión y corre
   `php artisan v3:cuentas-de-prueba`. Los correos son `*@vecipaya.test`; la clave no se guarda
   en ningún archivo. Se puede repetir: repone las mismas siete cuentas, la «Tienda de prueba» (en
