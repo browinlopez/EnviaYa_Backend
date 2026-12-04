@@ -205,6 +205,13 @@ class OrdersSales extends Audit
         return $query->whereIn('sales.channel', self::CANALES_DE_PEDIDO)->where('sales.status', '!=', 'draft');
     }
 
+    // ADR-006 hecho 3: el borrador que espera a Bold no existe para la tienda ni para el vecino.
+    /** @param Builder<OrdersSales> $query */
+    public function scopeSinBorrador(Builder $query): Builder
+    {
+        return $query->where('sales.status', '!=', 'draft');
+    }
+
     // La entrega unida como `f`, una sola vez, para filtrar por estado o por fechas en SQL.
     /** @param Builder<OrdersSales> $query */
     public function scopeConEntrega(Builder $query): Builder

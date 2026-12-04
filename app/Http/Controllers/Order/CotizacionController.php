@@ -73,7 +73,8 @@ class CotizacionController extends Controller
         $request->validate([
             'busines_id' => 'required|integer|exists:businesses,id',
             'products' => 'required|array|min:1',
-            'products.*.product_id' => 'required|integer',
+            // Pagar una preorden repitiendo una línea se llevaría el doble al precio pactado.
+            'products.*.product_id' => 'required|integer'.($request->filled('preorder_message_id') ? '|distinct' : ''),
             'products.*.amount' => 'required|integer|min:1|max:1000',
             /*
              * El peso va en campos propios y `amount` se queda entero: migrar
