@@ -33,20 +33,29 @@ function ventaDeMostrador(int $productoId, string $forma): TestResponse
     ], ['Idempotency-Key' => (string) Str::uuid()]);
 }
 
-it('el pedido con QR que nadie pagó en una hora se cancela y suelta lo apartado', function () {
+it('el pedido con QR que nadie pagó en una hora suelta lo apartado y sigue escondido', function (string $bold) {
     $e = Pedidos::armar();
     $id = pedidoConQrAbandonado($e);
     expect((float) Surtido::saldo($e->arroz)->reserved)->toBe(2.0);
 
-    Bold::$estado = 'PROCESSING';
+    Bold::$estado = $bold;
     Carbon::setTestNow(now()->addMinutes(61));
     $this->artisan('pagos:vencer-cobros')->assertSuccessful();
 
-    expect(DB::table('sales')->where('id', $id)->value('status'))->toBe('cancelled')
-        ->and(DB::table('payments')->where('sale_id', $id)->value('status'))->toBe('cancelled')
+    expect(DB::table('sales')->where('id', $id)->value('status'))->toBe('draft')
+        ->and(DB::table('payments')->where('sale_id', $id)->value('status'))->toBe('failed')
         ->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(0.0);
     Http::assertSent(fn ($r) => $r->method() === 'GET' && str_ends_with($r->url(), '/v1/payment/'.Bold::referencia($id)));
-});
+
+    Sanctum::actingAs($e->vecino);
+    $this->postJson('/v1/orders/user', ['user_id' => $e->vecino->getKey()])->assertOk()->assertJsonCount(0, 'orders');
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/orders/business', ['business_id' => $e->negocio->id])->assertOk()->assertJsonCount(0, 'orders');
+
+    // Una segunda vuelta no lo vuelve a tocar: ya no espera a Bold.
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+    expect(DB::table('sales')->where('id', $id)->value('status'))->toBe('draft');
+})->with(['Bold sigue procesando' => ['PROCESSING'], 'Bold lo dio por vencido' => ['EXPIRED']]);
 
 it('si Bold sí cobró, el barrido lo captura por el camino de siempre', function () {
     $e = Pedidos::armar();

@@ -37,6 +37,7 @@ use App\Services\TarifaPorDistancia;
 use App\Services\Ventas\CicloDeLaVenta;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -284,30 +285,12 @@ class OrderController extends Controller
                 $pago = $pasarela->cobrar($pago, $request->input('payment_method'), $request->input('payer'));
                 $cobrando = false;
             }
-        } catch (FalloDeLaPasarela $e) {
-            $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
-            Log::warning('Bold no abrió el cobro del pedido', ['estado' => $e->estado(), 'codigo' => $e->codigo()]);
-
-            return response()->json([
-                'message' => 'No pudimos iniciar el cobro, así que no creamos el pedido. Inténtalo de nuevo o elige pago en efectivo.',
-            ], 422);
-        } catch (QueryException $e) {
-            // Es un RuntimeException, pero su mensaje lleva el SQL y los datos: no va al cliente.
-            $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
-            report($e);
-
-            return response()->json(['message' => 'Error al crear la orden'], 422);
-        } catch (\RuntimeException $e) {
-            $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
-            // Muchos cupones fallidos seguidos llegan como 429, igual que en la cotización.
-            $estado = $e instanceof CuponQueNoAplica ? $e->estado : 422;
-
-            return response()->json(['message' => $e->getMessage()], $estado);
         } catch (\Throwable $e) {
-            $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
-            report($e);
+            if ($cobrando && isset($pago) && self::sinRespuestaDeBold($e)) {
+                return $this->cobroSinConfirmar($pago, $e);
+            }
 
-            return response()->json(['message' => 'Error al crear la orden'], 422);
+            return $this->noSeCreo($e, $abierta, $cobrando, $liberacion, $pago ?? null);
         }
 
         try {
@@ -330,6 +313,55 @@ class OrderController extends Controller
                 'status' => $pago->status === 'succeeded' ? 'approved' : 'running',
             ],
         ], 201);
+    }
+
+    // Sin respuesta, Bold pudo cobrar: un 502-504 o un corte de red no es un «no».
+    private static function sinRespuestaDeBold(\Throwable $e): bool
+    {
+        return $e instanceof ConnectionException
+            || ($e instanceof FalloDeLaPasarela && in_array($e->estado(), [502, 503, 504], true));
+    }
+
+    // El pago queda pendiente y escondido: si Bold cobró, el aviso o el barrido lo capturan.
+    private function cobroSinConfirmar(Payment $pago, \Throwable $e): JsonResponse
+    {
+        Log::warning('Bold no contestó al cobrar: el pago queda pendiente', [
+            'sale_id' => $pago->sale_id, 'payment_id' => $pago->id, 'error' => $e->getMessage(),
+        ]);
+
+        return response()->json([
+            'message' => 'No pudimos confirmar el pago con el banco. Si te lo descontaron, tu pedido aparece solo '
+                .'en unos minutos; si no, inténtalo de nuevo en un rato.',
+            'reason' => 'cobro_sin_confirmar',
+        ], 503);
+    }
+
+    private function noSeCreo(
+        \Throwable $e,
+        bool $abierta,
+        bool $cobrando,
+        LiberacionDelCobroFallido $liberacion,
+        ?Payment $pago,
+    ): JsonResponse {
+        $this->deshacer($abierta, $cobrando, $liberacion, $pago, $e);
+
+        if ($e instanceof FalloDeLaPasarela) {
+            Log::warning('Bold no abrió el cobro del pedido', ['estado' => $e->estado(), 'codigo' => $e->codigo()]);
+
+            return response()->json([
+                'message' => 'No pudimos iniciar el cobro, así que no creamos el pedido. Inténtalo de nuevo o elige pago en efectivo.',
+            ], 422);
+        }
+
+        // Es un RuntimeException, pero su mensaje lleva el SQL y los datos: no va al cliente.
+        if ($e instanceof \RuntimeException && ! $e instanceof QueryException) {
+            // Muchos cupones fallidos seguidos llegan como 429, igual que en la cotización.
+            return response()->json(['message' => $e->getMessage()], $e instanceof CuponQueNoAplica ? $e->estado : 422);
+        }
+
+        report($e);
+
+        return response()->json(['message' => 'Error al crear la orden'], 422);
     }
 
     // Antes del commit basta el rollBack; durante el cobro el pedido ya existe y hay que soltarlo.

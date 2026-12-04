@@ -12,16 +12,16 @@ class VencerCobros extends Command
 {
     protected $signature = 'pagos:vencer-cobros';
 
-    protected $description = 'Consulta a Bold los cobros en línea abiertos hace más de una hora: captura o cancela';
+    protected $description = 'Consulta a Bold los cobros en línea abiertos hace más de una hora: captura o vence';
 
     public function handle(CobrosVencidos $vencidos): int
     {
         $cuenta = $vencidos->barrer();
 
         $this->info(sprintf(
-            '  Cobrados: %d · cancelados: %d · sin respuesta de Bold: %d',
+            '  Cobrados: %d · vencidos: %d · sin respuesta de Bold: %d',
             $cuenta[CobrosVencidos::COBRADO],
-            $cuenta[CobrosVencidos::CANCELADO],
+            $cuenta[CobrosVencidos::VENCIDO],
             $cuenta[CobrosVencidos::SIN_RESPUESTA],
         ));
 

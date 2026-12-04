@@ -26,6 +26,9 @@ class ConfirmacionDePago
     // El cobro llegó tarde a un pago ya cancelado o con otro monto: la plata se devuelve a mano.
     public const SIN_COBRO = 'sin_cobro';
 
+    // Lo que lee el panel de pagos para sacar el cobro que hay que devolver a mano.
+    public const MARCA_SIN_CAPTURAR = 'Cobro que no se pudo capturar: devolver a mano.';
+
     // Estados finales de Bold en que el cobro no se logró.
     public const FALLIDOS = ['REJECTED', 'FAILED', 'VOIDED', 'EXPIRED'];
 
@@ -168,6 +171,19 @@ class ConfirmacionDePago
             'sale_id' => $pago->sale_id,
             'transaction_id' => $consulta['transaction_id'] ?? null,
             'motivo' => $porque,
+        ]);
+
+        // El barrido y el sondeo no pasan por el aviso: la marca queda en la base, no solo en el log.
+        DB::table('payment_events')->insertOrIgnore([
+            'provider' => PagoEnLinea::PROVEEDOR,
+            'notification_id' => 'sin-captura:'.$pago->payment_intent_id,
+            'event_type' => 'UNMATCHED_CAPTURE',
+            'reference_id' => (string) PaymentIntent::whereKey($pago->payment_intent_id)->value('provider_reference'),
+            'payload' => json_encode($consulta),
+            'received_at' => now(),
+            'processed_at' => now(),
+            'processing_error' => self::MARCA_SIN_CAPTURAR.' ('.$porque.')',
+            'payment_intent_id' => $pago->payment_intent_id,
         ]);
 
         return self::SIN_COBRO;
