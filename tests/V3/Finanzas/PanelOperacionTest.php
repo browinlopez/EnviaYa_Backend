@@ -199,14 +199,13 @@ it('SST: incidentes con tipo y gravedad en español, y no se cierran sin accione
     expect(DB::table('safety_incidents')->where('id', $id)->value('closed_at'))->not->toBeNull();
 });
 
-it('ajustes, áreas y auditoría leen sobre la V3; la auditoría avisa que no se puede leer', function () {
+it('ajustes, áreas y auditoría leen sobre la V3', function () {
     Sanctum::actingAs(Personas::con(4));
 
     $this->getJson('/v1/admin/settings')->assertOk();
     $areas = $this->getJson('/v1/admin/areas')->assertOk()->json('areas');
     expect(collect($areas)->firstWhere('code', 'sistema')['users_count'])->toBeGreaterThanOrEqual(1);
-    $this->getJson('/v1/admin/audits?page=1')->assertOk()
-        ->assertJsonPath('unavailable', true)->assertJsonPath('data', []);
+    $this->getJson('/v1/admin/audits?page=1')->assertOk()->assertJsonMissingPath('unavailable');
 });
 
 it('el resumen por área cuenta desde las tablas V3', function () {

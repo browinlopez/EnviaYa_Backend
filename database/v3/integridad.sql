@@ -312,6 +312,31 @@ DO $t$ BEGIN
 END $t$;
 RESET ROLE;
 
+-- ADR-009 §5: el panel lee la auditoría por una vista sin valores sensibles; la tabla sigue cerrada.
+INSERT INTO audit.audits (event, auditable_type, auditable_id, old_values, new_values) VALUES
+    ('updated', 'App\Models\User', 9001, '{"name": "Vecina", "password": "x", "delivery_pin": "1234"}',
+     '{"name": "Vecina", "perfil": {"remember_token": "t", "pin_hash": "h", "two_factor_secret": "s"}}');
+SELECT format('SET LOCAL ROLE %I', :'runtime') \gexec
+DO $t$ BEGIN
+    PERFORM pg_temp.acepta('la app lee la auditoría por la vista del panel',
+        $$SELECT count(*) FROM audit.audits_panel$$);
+    PERFORM pg_temp.rechaza('la app lee los valores crudos de la auditoría',
+        $$SELECT old_values FROM audit.audits$$);
+    PERFORM pg_temp.rechaza('la app cambia auditoría', $$UPDATE audit.audits SET event = event$$);
+    PERFORM pg_temp.rechaza('la app vacía la auditoría', $$TRUNCATE audit.audits$$);
+    PERFORM pg_temp.rechaza('la app escribe en la vista del panel',
+        $$INSERT INTO audit.audits_panel (event, auditable_type, auditable_id) VALUES ('created', 'x', 1)$$);
+    PERFORM pg_temp.rechaza('la app cambia la auditoría por la vista', $$UPDATE audit.audits_panel SET event = event$$);
+    PERFORM pg_temp.rechaza('la app borra la auditoría por la vista', $$DELETE FROM audit.audits_panel$$);
+END $t$;
+INSERT INTO resultado
+SELECT 'la vista del panel no muestra claves, tokens, secretos ni PIN',
+       count(*) = 1 AND bool_and(v.texto !~ '(password|token|secret|pin)' AND v.texto ~ 'Vecina'),
+       string_agg(v.texto, ' ')
+FROM audit.audits_panel p, LATERAL (SELECT concat(p.old_values::text, ' ', p.new_values::text) AS texto) v
+WHERE p.auditable_type = 'App\Models\User' AND p.auditable_id = 9001;
+RESET ROLE;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 

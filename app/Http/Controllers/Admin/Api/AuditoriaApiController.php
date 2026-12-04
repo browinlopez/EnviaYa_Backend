@@ -14,9 +14,9 @@ class AuditoriaApiController extends Controller
 {
     public function audits(Request $request)
     {
-        $tabla = (string) config('audit.drivers.database.table', 'audits');
+        $tabla = $this->tablaDeLectura();
 
-        // En la V3 el rol de la app solo escribe la auditoría: sin permiso de leerla, se dice y no se cae.
+        // Sin el permiso de leer la vista (falta el rol lector en la V3), se dice y no se cae.
         if (! $this->sePuedeLeer($tabla)) {
             return response()->json([
                 'data' => [],
@@ -58,13 +58,26 @@ class AuditoriaApiController extends Controller
         ));
     }
 
+    private function tablaDeLectura(): string
+    {
+        // En la V3 la app no lee `audit.audits`: lee la vista sin valores sensibles (MR-20261203_019).
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            return 'audit.audits_panel';
+        }
+
+        return (string) config('audit.drivers.database.table', 'audits');
+    }
+
     private function sePuedeLeer(string $tabla): bool
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {
             return true;
         }
 
-        return (bool) DB::selectOne("SELECT has_table_privilege(?, 'SELECT') AS puede", [$tabla])->puede;
+        return (bool) DB::selectOne(
+            "SELECT coalesce(has_table_privilege(to_regclass(?), 'SELECT'), false) AS puede",
+            [$tabla],
+        )->puede;
     }
 
     private function resumenDeAuditoria($q): array
