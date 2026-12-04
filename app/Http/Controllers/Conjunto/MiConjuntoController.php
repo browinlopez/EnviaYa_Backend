@@ -11,6 +11,7 @@ use App\Http\Resources\Conjunto\ConjuntoResource;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
 use App\Services\MediaService;
+use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -151,7 +152,7 @@ class MiConjuntoController extends Controller
             // `MediaService` solo lanza `RuntimeException`, y hasta envuelve el
             // fallo del almacenamiento con un texto legible (`explicar()`).
             // Lo que no sea eso no es culpa de quien sube la foto.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([

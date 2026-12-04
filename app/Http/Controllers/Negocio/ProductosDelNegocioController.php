@@ -21,6 +21,7 @@ use App\Services\Inventario\InventarioV3;
 use App\Services\Inventario\SinExistencias;
 use App\Services\Inventario\UnidadQueNoCambia;
 use App\Services\MediaService;
+use App\Support\ErrorParaElCliente;
 use App\Support\ProductTypeSchema;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
@@ -120,7 +121,7 @@ class ProductosDelNegocioController extends Controller
                 $request->user()->user_id,
             );
         } catch (\RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([
