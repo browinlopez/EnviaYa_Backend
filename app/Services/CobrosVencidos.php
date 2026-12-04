@@ -27,6 +27,9 @@ class CobrosVencidos
 
     private const LOTE = 200;
 
+    // Lo que Bold da por perdido; cualquier otro estado puede acabar cobrando.
+    private const RECHAZOS_FINALES = ['REJECTED', 'FAILED', 'VOIDED', 'EXPIRED', 'NOT_FOUND'];
+
     public function __construct(
         private readonly BoldService $bold,
         private readonly LiberacionDelCobroFallido $liberacion,
@@ -71,13 +74,8 @@ class CobrosVencidos
     // Se pregunta por cada intento: pudo pagar el QR del primero después de reintentar.
     private function resolverPedido(OrdersSales $pedido): string
     {
-        $referencias = PaymentIntent::where('orderSales_id', $pedido->orderSales_id)
-            ->orderByDesc('id')
-            ->pluck('bold_reference_id')
-            ->filter();
-
-        foreach ($referencias as $referencia) {
-            $consulta = $this->consultar((string) $referencia, ['order_id' => $pedido->orderSales_id]);
+        foreach ($this->referencias($pedido) as $referencia) {
+            $consulta = $this->consultar($referencia, ['order_id' => $pedido->orderSales_id]);
 
             if ($consulta === null) {
                 return self::SIN_RESPUESTA;
@@ -90,9 +88,60 @@ class CobrosVencidos
             }
         }
 
-        $this->liberacion->liberar($pedido, new RuntimeException('Cobro en línea sin pagar después de una hora.'));
+        $this->soltar($pedido, 'Cobro en línea sin pagar después de una hora.');
 
         return self::SOLTADO;
+    }
+
+    // El reintento no vuelve a cobrar mientras un cobro cortado pueda haber salido.
+    public function antesDeReintentar(OrdersSales $pedido): string
+    {
+        $dudas = false;
+
+        foreach ($this->referencias($pedido) as $referencia) {
+            $consulta = $this->consultar($referencia, ['order_id' => $pedido->orderSales_id]);
+            $estado = strtoupper((string) ($consulta['status'] ?? ''));
+
+            if ($estado === 'APPROVED') {
+                $this->confirmarPedido($pedido, (array) $consulta);
+
+                return self::COBRADO;
+            }
+
+            $dudas = $dudas || ! in_array($estado, self::RECHAZOS_FINALES, true);
+        }
+
+        if ($dudas) {
+            return self::SIN_RESPUESTA;
+        }
+
+        $this->soltar($pedido, 'Bold rechazó el cobro que se había cortado.');
+
+        return self::SOLTADO;
+    }
+
+    /** @return list<string> */
+    private function referencias(OrdersSales $pedido): array
+    {
+        return PaymentIntent::where('orderSales_id', $pedido->orderSales_id)
+            ->orderByDesc('id')
+            ->pluck('bold_reference_id')
+            ->filter()
+            ->map(fn ($r) => (string) $r)
+            ->values()
+            ->all();
+    }
+
+    private function soltar(OrdersSales $pedido, string $motivo): void
+    {
+        $this->liberacion->liberar($pedido, new RuntimeException($motivo));
+
+        // Si el pedido sí se soltó, el pago que esperaba respuesta ya no va a cobrar.
+        if ($pedido->payment_state === OrdersSales::PAGO_RECHAZADO) {
+            Payment::where('orderSales_id', $pedido->orderSales_id)
+                ->where('status', Payment::SIN_RESPUESTA)
+                ->update(['status' => 'rejected']);
+        }
     }
 
     private function resolverVenta(VentaDeMostrador $venta): string
@@ -137,10 +186,25 @@ class CobrosVencidos
     /** @param array<string, mixed> $consulta */
     private function confirmarPedido(OrdersSales $pedido, array $consulta): void
     {
-        if (! empty($consulta['transaction_id'])) {
-            Payment::where('orderSales_id', $pedido->orderSales_id)
-                ->where('provider_payment_id', $consulta['transaction_id'])
-                ->update(['payment_status' => 1, 'status' => 'approved', 'payment_date' => now()]);
+        $transaccion = $consulta['transaction_id'] ?? null;
+        $aprobado = ['payment_status' => 1, 'status' => 'approved', 'payment_date' => now()];
+
+        $pago = ($transaccion ? Payment::where('orderSales_id', $pedido->orderSales_id)
+            ->where('provider_payment_id', $transaccion)->first() : null)
+            ?? Payment::where('orderSales_id', $pedido->orderSales_id)
+                ->where('status', Payment::SIN_RESPUESTA)->latest('payments_id')->first();
+
+        if ($pago) {
+            $pago->update($aprobado + ['provider_payment_id' => $pago->provider_payment_id ?? $transaccion]);
+        } elseif ($transaccion) {
+            // Un corte de antes de guardar el pago primero: sin fila el panel no lo ve ni se devuelve.
+            Payment::create($aprobado + [
+                'orderSales_id' => $pedido->orderSales_id, 'methods_id' => $pedido->methods_id,
+                'provider' => 'bold', 'provider_payment_id' => $transaccion, 'amount' => $pedido->total,
+                'subtotal' => $pedido->subtotal, 'domicilio' => $pedido->domicilio,
+                'domiciliary_fee' => $pedido->domiciliary_fee, 'total' => $pedido->total,
+                'provider_snapshot' => $consulta, 'state' => 1,
+            ]);
         }
 
         ConfirmacionDePago::confirmar($pedido);

@@ -144,3 +144,122 @@ test('lo que Bold cobra después de soltar el pedido no lo revive y sale marcado
     expect(collect(test()->getJson('/v1/admin/payments?status_group=sin_capturar')->assertOk()->json('data'))
         ->pluck('orderSales_id')->all())->toBe([$pedido->orderSales_id]);
 });
+
+/** Bold cuyo cobro y consulta cambian a mitad de la prueba. */
+function boldQueCambia(array &$bold): void
+{
+    Http::fake(function (PeticionHttp $p) use (&$bold) {
+        $respuesta = match (true) {
+            $p->method() === 'GET' => $bold['consulta'],
+            str_ends_with($p->url(), '/v1/payment-intent') => Http::response(['payload' => ['status' => 'ACTIVE']], 201),
+            default => $bold['cobro'],
+        };
+
+        return $respuesta instanceof Closure ? $respuesta($p) : $respuesta;
+    });
+}
+
+function cobrosMandadosABold(): int
+{
+    return Http::recorded(fn (PeticionHttp $p) => $p->method() === 'POST' && str_ends_with($p->url(), '/v1/payment'))->count();
+}
+
+test('reintentar tras un corte no cobra otra vez mientras Bold no diga qué pasó', function (mixed $consulta) {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::failedConnection('cURL error 28: timed out'), 'consulta' => $consulta];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertStatus(503);
+
+    pagarConTarjeta($t)->assertStatus(503)->assertJsonPath('reason', 'cobro_sin_confirmar');
+
+    expect(cobrosMandadosABold())->toBe(1)
+        ->and(OrdersSales::count())->toBe(1)
+        ->and(OrdersSales::value('payment_state'))->toBe(OrdersSales::ESPERANDO_PAGO);
+})->with([
+    'Bold no contesta' => [fn () => Http::failedConnection('cURL error 28: timed out')],
+    'sigue procesando' => [fn () => Http::response(['payload' => ['status' => 'PROCESSING']])],
+]);
+
+test('si el cobro cortado sí salió, el reintento entrega ese pedido sin cobrar de nuevo', function () {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::failedConnection('cURL error 28: timed out'), 'consulta' => null];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertStatus(503);
+    $pedido = OrdersSales::firstOrFail();
+
+    $bold['consulta'] = Http::response(['payload' => ['status' => 'APPROVED', 'transaction_id' => 'TX-1']]);
+    pagarConTarjeta($t)->assertCreated()->assertJsonPath('action.status', 'approved');
+
+    expect(cobrosMandadosABold())->toBe(1)
+        ->and(OrdersSales::count())->toBe(1)
+        ->and($pedido->refresh()->payment_state)->toBe('paid')
+        ->and(arrozSinApartar($t))->toBe(8)
+        ->and(DB::table('payments')->where('orderSales_id', $pedido->orderSales_id)->pluck('provider_payment_id')->all())
+        ->toBe(['TX-1']);
+});
+
+test('si Bold rechazó el cobro cortado, el reintento cobra de nuevo sobre el mismo pedido', function () {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::failedConnection('cURL error 28: timed out'), 'consulta' => null];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertStatus(503);
+
+    $bold['consulta'] = Http::response(['payload' => ['status' => 'REJECTED']]);
+    $bold['cobro'] = Http::response(['payload' => ['transaction_id' => 'TX-2', 'status' => 'PROCESSING']], 201);
+    pagarConTarjeta($t)->assertCreated();
+
+    expect(cobrosMandadosABold())->toBe(2)
+        ->and(OrdersSales::count())->toBe(1)
+        ->and(arrozSinApartar($t))->toBe(8);
+});
+
+test('el cobro cortado deja su pago pendiente y el barrido lo aprueba', function () {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::failedConnection('cURL error 28: timed out'), 'consulta' => null];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertStatus(503);
+    $pedido = OrdersSales::firstOrFail();
+
+    expect(filaEnElPanel($pedido->orderSales_id, '?status_group=pendientes'))->not->toBeNull();
+
+    $this->travel(61)->minutes();
+    $bold['consulta'] = Http::response(['payload' => ['status' => 'APPROVED', 'transaction_id' => 'TX-1']]);
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+
+    $pago = DB::table('payments')->where('orderSales_id', $pedido->orderSales_id)->sole();
+    expect($pago->payment_status)->toBe(1)
+        ->and($pago->status)->toBe('approved')
+        ->and($pago->provider_payment_id)->toBe('TX-1')
+        ->and(filaEnElPanel($pedido->orderSales_id, '?status_group=aprobados'))->not->toBeNull();
+});
+
+test('un rechazo o anulación tardía de Bold no esconde un pedido ya pagado', function (string $tipo) {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::response(['payload' => ['transaction_id' => 'TX-1', 'status' => 'PROCESSING']], 201),
+        'consulta' => Http::response(['payload' => ['status' => 'PROCESSING']])];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertCreated();
+    $pedido = OrdersSales::firstOrFail();
+    avisoTardioDeBold('SALE_APPROVED', 'TX-1', 'notif-1')->assertOk();
+    expect($pedido->refresh()->payment_state)->toBe('paid');
+
+    avisoTardioDeBold($tipo, 'TX-1', 'notif-2')->assertOk();
+
+    expect($pedido->refresh()->payment_state)->toBe('paid')
+        ->and(DB::table('payments')->where('orderSales_id', $pedido->orderSales_id)->value('payment_status'))->toBe(1)
+        ->and(OrdersSales::confirmados()->count())->toBe(1);
+})->with(['SALE_REJECTED', 'VOID_APPROVED']);
+
+test('la anulación que pidió la devolución sí se registra en el pago', function () {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::response(['payload' => ['transaction_id' => 'TX-1', 'status' => 'PROCESSING']], 201),
+        'consulta' => Http::response(['payload' => ['status' => 'PROCESSING']])];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertCreated();
+    avisoTardioDeBold('SALE_APPROVED', 'TX-1', 'notif-1')->assertOk();
+    DB::table('payments')->where('provider_payment_id', 'TX-1')->update(['refund_status' => 'anulada']);
+
+    avisoTardioDeBold('VOID_APPROVED', 'TX-1', 'notif-2')->assertOk();
+
+    expect(DB::table('payments')->where('provider_payment_id', 'TX-1')->value('status'))->toBe('void_approved');
+});

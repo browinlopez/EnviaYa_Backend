@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\Log;
 // El pedido ya se guardó antes de llamar a Bold: si el cobro no sale, se suelta lo que apartó.
 class LiberacionDelCobroFallido
 {
+    // Lo que queda en el log cuando Bold dice «no» de un cobro que ya dio por bueno.
+    public const MARCA_REVISAR = 'Bold rechazó un cobro ya aprobado: revisar a mano.';
+
     public function __construct(
         private readonly ExistenciasDelPedido $existencias,
         private readonly CouponService $cupones,
@@ -24,6 +27,13 @@ class LiberacionDelCobroFallido
     {
         if ($order->payment_state === OrdersSales::ESPERANDO_PAGO) {
             $this->liberar($order, new \RuntimeException("Bold respondió {$estado}"));
+
+            return;
+        }
+
+        // Un pedido pagado no se esconde por un aviso tardío: puede venir de otro intento.
+        if ($order->payment_state === 'paid') {
+            Log::warning(self::MARCA_REVISAR, ['order_id' => $order->orderSales_id, 'estado' => $estado]);
 
             return;
         }

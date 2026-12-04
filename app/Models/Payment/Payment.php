@@ -41,6 +41,9 @@ class Payment extends Audit
      */
     public const COBRADOS = ['approved', 'paid'];
 
+    // Pendiente en el panel: se guardó antes de llamar a Bold y Bold no alcanzó a contestar.
+    public const SIN_RESPUESTA = 'pending_sin_respuesta';
+
     protected $fillable = [
         'orderSales_id',
         'methods_id',

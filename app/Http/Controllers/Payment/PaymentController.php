@@ -217,7 +217,34 @@ class PaymentController extends Controller
             ],
         ];
 
-        $boldResponse = $bold->makePayment($body);
+        // Se guarda antes de llamar a Bold: si la llamada se corta y Bold cobró, el pago ya existe.
+        $pago = Payment::create([
+            'orderSales_id' => $order->orderSales_id,
+            'methods_id' => $order->methods_id,
+            'provider' => 'bold',
+            'amount' => $order->total,
+            // Con el desglose real: sin `domicilio` el pago en línea no le daba ingreso al domiciliario.
+            'subtotal' => $order->subtotal,
+            'domicilio' => $order->domicilio,
+            'domiciliary_fee' => $order->domiciliary_fee,
+            'total' => $order->total,
+            'status' => Payment::SIN_RESPUESTA,
+            'payment_status' => 0,
+            'provider_snapshot' => ['reference_id' => $intent->bold_reference_id],
+            'payment_date' => now(),
+            'state' => 1,
+        ]);
+
+        try {
+            $boldResponse = $bold->makePayment($body);
+        } catch (\Throwable $e) {
+            // Un «no» de Bold no cobró nada; sin respuesta el pago queda pendiente para el barrido.
+            if (! LiberacionDelCobroFallido::sinRespuesta($e)) {
+                $pago->delete();
+            }
+
+            throw $e;
+        }
 
         // Manejo del QR
         $next = $boldResponse['next_actions'] ?? [];
@@ -231,28 +258,16 @@ class PaymentController extends Controller
         $qrExpiresAt = $this->caducidadDelQr($next);
 
         // Guardamos el intento de pago como "running" / pending
-        return Payment::create([
-            'orderSales_id' => $order->orderSales_id,
-            'methods_id' => $order->methods_id,
-            'provider' => 'bold',
+        $pago->update([
             'provider_payment_id' => $boldResponse['transaction_id'] ?? null,
-            'amount' => $order->total,
-            // Desglose real de la orden. `subtotal` traía el total completo y
-            // `domicilio` ni se enviaba, así que quedaba en 0: por eso los
-            // pedidos pagados en línea no le generaban ingreso al domiciliario.
-            'subtotal' => $order->subtotal,
-            'domicilio' => $order->domicilio,
-            'domiciliary_fee' => $order->domiciliary_fee,
-            'total' => $order->total,
             'status' => 'running', // estado inicial
-            'payment_status' => 0,  // aún no aprobado
             'provider_snapshot' => $boldResponse,
             'redirect_url' => $redirectUrl,
             'qr_payload' => $qrPayload,
             'qr_expires_at' => $qrExpiresAt,
-            'payment_date' => now(),
-            'state' => 1,
         ]);
+
+        return $pago;
     }
 
     /**

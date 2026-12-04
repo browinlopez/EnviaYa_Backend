@@ -221,8 +221,11 @@ class BoldWebhookController extends Controller
             $intent = PaymentIntent::where('bold_reference_id', $reference)->first();
 
             if ($intent) {
+                // Sin transacción conocida, el aviso es del cobro que se cortó antes de saberla.
                 return Payment::where('orderSales_id', $intent->orderSales_id)
                     ->where('provider', 'bold')
+                    ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [Payment::SIN_RESPUESTA])
+                    ->orderBy('payments_id')
                     ->first();
             }
         }
@@ -242,11 +245,24 @@ class BoldWebhookController extends Controller
             return;
         }
 
+        // Solo la anulación que pedimos al devolver deshace un cobro ya aprobado.
+        $anulacionPedida = $type === 'VOID_APPROVED' && $payment->refund_status === 'anulada';
+
+        if ($isRejected && (int) $payment->payment_status === 1 && ! $anulacionPedida) {
+            Log::warning(LiberacionDelCobroFallido::MARCA_REVISAR, [
+                'payment_id' => $payment->getKey(), 'order_id' => $payment->orderSales_id, 'tipo' => $type,
+            ]);
+
+            return;
+        }
+
         $payment->update([
             'payment_status' => $isApproved ? 1 : 0,
             'status' => strtolower($type),
             'provider_snapshot' => $payload,
             'payment_date' => now(),
+            // El pago guardado antes de un corte con Bold no conocía su transacción.
+            'provider_payment_id' => $payment->provider_payment_id ?? ($payload['subject'] ?? null),
         ]);
 
         $order = OrdersSales::find($payment->orderSales_id);
@@ -261,6 +277,8 @@ class BoldWebhookController extends Controller
                  * cliente había pagado.
                  */
                 ConfirmacionDePago::confirmar($order);
+            } elseif ($anulacionPedida) {
+                $order->update(['payment_state' => OrdersSales::PAGO_RECHAZADO]);
             } else {
                 app(LiberacionDelCobroFallido::class)->rechazar($order, (string) $type);
             }
