@@ -14,7 +14,8 @@
 - **parcial**: la V3 cubre algunos casos; la nota dice cuáles faltan.
 - **sin cobertura**: ninguna prueba V3 lo comprueba; la nota da la razón.
 - **pendiente**: falta de verdad y conviene portarla (va en la lista del final).
-- «Portable»: la prueba no depende del esquema (configuración, servicios puros, escaneo de código). Se puede mover a `tests/Unit` casi tal cual.
+- «Portada a …»: el archivo se movió con `git mv` a `tests/V3/` y corre con `phpunit.v3.xml`.
+- «Portable»: la prueba no depende del esquema (configuración, servicios puros, escaneo de código). Se puede mover casi tal cual.
 - «Barrido»: `Finanzas/BarridoDeLecturasTest` solo comprueba que ningún GET responde 500. No cuenta como cobertura.
 - Las rutas de la tabla son de `tests/V3/` (sin el prefijo).
 
@@ -22,7 +23,7 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| ExampleTest.php | 2 | — | sin cobertura | La raíz `/` redirige al sitio público. Riesgo bajo. Portable. |
+| ExampleTest.php | 2 | — | sin cobertura | La raíz `/` redirige al sitio público. Portable. **pendiente** (riesgo bajo) |
 | ProductSchemaTest.php | 9 | Catalogo/CatalogoDeLaTiendaTest, Catalogo/PanelDeProductosTest | parcial | Cubre el esquema por tipo y `product/create` sobre la oferta V3. Falta: campos de farmacia (INVIMA, fórmula) y rechazo de campos o categorías de otro tipo. **pendiente** |
 | ProfileTest.php | 7 | Finanzas/BorrarCuentaTest | parcial | Cubre borrar la cuenta (anonimiza, el historial del pedido se queda, exige la clave). Falta: el `/profile` web de Breeze (ver, editar). La ruta sigue en `routes/web.php`. **pendiente** |
 
@@ -65,20 +66,20 @@
 | PaginacionServidorTest.php | 6 | Finanzas/PanelOperacionTest | parcial | Cubre `page` y `meta.total` en pedidos y pagos. Falta: techo de `per_page`, la búsqueda antes de contar y la **lista blanca de `sort`** (`sort=DROP TABLE`). **pendiente** |
 | PanelViejoRetiradoTest.php | 4 | — | sin cobertura | El panel web viejo ya no tiene rutas; queda `/dashboard`, que redirige. Falta el guardia de regresión: un comprador con sesión web no alcanza el admin y los Excel piden permiso. **pendiente** |
 | PermisosPorAreaTest.php | 16 | Identidad/PanelYPuertasTest | parcial | Cubre «cada puerta a su rol» y «un área sin el módulo queda fuera». Falta: la matriz por área (Marketing, Contabilidad, SST, Calidad, Comercial, Gerencia), solo Tecnología gestiona áreas y las protecciones del área de sistema. **pendiente** |
-| RutasSinDestinoTest.php | 2 | (Barrido, solo GET) | sin cobertura | Toda ruta resuelve a un método y todo middleware existe. Portable, sin BD. **pendiente** |
+| RutasSinDestinoTest.php | 2 | Areas/RutasSinDestinoTest | cubierta | Portada a `tests/V3/Areas/RutasSinDestinoTest.php`. Toda ruta resuelve a un método y todo middleware existe. |
 
 ## Auth
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| AuthenticationTest.php | 4 | — | sin cobertura | Login web de Breeze (`routes/auth.php` sigue activo). **pendiente** |
+| AuthenticationTest.php | 4 | Auth/AuthenticationTest | cubierta | Portada a `tests/V3/Auth/AuthenticationTest.php`. Login web de Breeze. |
 | AutorizacionDeDatosTest.php | 6 | Conjuntos/ResidenciaTest (manda `consentimiento`) | sin cobertura | Ninguna prueba V3 rechaza un registro sin consentimiento ni revisa la constancia (hora del servidor, versión, IP). **pendiente** (legal) |
-| CorreoDeVerificacionTest.php | 6 | Identidad/RegistroYVerificacionTest | parcial | Cubre que el correo lleva el token. Falta: marca, logo, emojis y enlace en texto. Portable. |
-| EmailVerificationTest.php | 3 | — | sin cobertura | Verificación de Breeze (`laravel-verify-email`), aún en `routes/auth.php`. **pendiente** (riesgo bajo; quizá retirar la ruta) |
-| LimiteDeAccesoTest.php | 1 | — | sin cobertura | El login limita a 10 por minuto. **pendiente** (seguridad) |
-| PasswordConfirmationTest.php | 3 | — | sin cobertura | `confirm-password` de Breeze. **pendiente** |
-| PasswordResetTest.php | 4 | — | sin cobertura | Restablecer la clave por correo (Breeze). **pendiente** (seguridad) |
-| PasswordUpdateTest.php | 2 | — | sin cobertura | `PUT /password` web exige la clave actual. **pendiente** |
+| CorreoDeVerificacionTest.php | 6 | Auth/CorreoDeVerificacionTest, Identidad/RegistroYVerificacionTest | cubierta | Portada a `tests/V3/Auth/CorreoDeVerificacionTest.php`. Marca, logo, emojis y enlace en texto. |
+| EmailVerificationTest.php | 3 | — | sin cobertura | Verificación de Breeze (`laravel-verify-email`), aún en `routes/auth.php`. En la V3 sus 3 pruebas salen saltadas: no se portó. **pendiente** (riesgo bajo; quizá retirar la ruta) |
+| LimiteDeAccesoTest.php | 1 | Auth/LimiteDeAccesoTest | cubierta | Portada a `tests/V3/Auth/LimiteDeAccesoTest.php`. El login limita a 10 por minuto. |
+| PasswordConfirmationTest.php | 3 | Auth/PasswordConfirmationTest | cubierta | Portada a `tests/V3/Auth/PasswordConfirmationTest.php`. `confirm-password` de Breeze. |
+| PasswordResetTest.php | 4 | Auth/PasswordResetTest | cubierta | Portada a `tests/V3/Auth/PasswordResetTest.php`. Restablecer la clave por correo. |
+| PasswordUpdateTest.php | 2 | Auth/PasswordUpdateTest | cubierta | Portada a `tests/V3/Auth/PasswordUpdateTest.php`. `PUT /password` exige la clave actual. |
 | ReenviarVerificacionWebTest.php | 7 | Identidad/RegistroYVerificacionTest | parcial | Cubre el enlace vencido renovado y que reenviar no rompe el primero (por API). Falta: la página web `/verify-email/reenviar`, que no revele quién tiene cuenta y que avise si el correo no sale. |
 | RegistrationTest.php | 2 | Identidad/RegistroYVerificacionTest | parcial | Cubre que el registro de la app da el rol 1. Falta: que el `/register` web de Breeze no exista. |
 | RegistroResistenteTest.php | 8 | Identidad/RegistroYVerificacionTest | parcial | Cubre el correo repetido y el reenvío. Falta: el fallo del correo no tumba el registro, un correo inexistente no delata y pulsar el enlace dos veces. |
@@ -108,7 +109,7 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| LoQueNoAvisaCuandoEstaMalTest.php | 14 | Pagos/FirmaDelAvisoDeBoldTest | parcial | Cubre `BOLD_ENTORNO` en producción. Falta: el comando `configuracion:comprobar`, el NIT del acuerdo, la clave de respaldo vacía o ausente, URLs fuera del disco local. Portable. **pendiente** |
+| LoQueNoAvisaCuandoEstaMalTest.php | 14 | Configuracion/LoQueNoAvisaCuandoEstaMalTest | cubierta | Portada a `tests/V3/Configuracion/LoQueNoAvisaCuandoEstaMalTest.php`. El comprobante sale de una entrega V3 en vez de un insert a mano en `invoices`. |
 
 ## Conjunto
 
@@ -188,17 +189,17 @@
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
 | EntidadesConArchivosTest.php | 10 | — | sin cobertura | `admin/media/*`: permisos por área y módulo, consulta no borra. **pendiente** (seguridad) |
-| ExtensionDelArchivoTest.php | 3 | — | sin cobertura | **Un PNG llamado `.php` se guarda como `.png`**. Portable. **pendiente** (seguridad) |
+| ExtensionDelArchivoTest.php | 3 | Media/ExtensionDelArchivoTest | cubierta | Portada a `tests/V3/Media/ExtensionDelArchivoTest.php`. Un PNG llamado `.php` se guarda como `.png` (escribe `media_files` en la V3). |
 
 ## Negocio
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| AgruparVariantesTest.php | 18 | — | sin cobertura | Agrupa variantes por nombre. Servicio puro: portable. **pendiente** (riesgo bajo) |
+| AgruparVariantesTest.php | 18 | Negocio/AgruparVariantesTest | cubierta | Portada a `tests/V3/Negocio/AgruparVariantesTest.php`. Servicio puro, sin cambios. |
 | AlcancePorNegocioTest.php | 14 | Negocios/PanelDelDuenoYDomiciliariosTest, Catalogo/ProductosDelDuenoTest, Ventas/ListadosDePedidosTest | parcial | Cubre `X-Negocio`, que no se usa el negocio de otro y el aislamiento. Falta: un `business_id` en el cuerpo no cambia el alcance, cuenta sin negocios, resumen de nuevos, nombre compartido, auditoría. |
 | AliasDeProductoTest.php | 9 | — | sin cobertura | Alias de producto en la carga. **pendiente** (riesgo bajo) |
 | AltaDeDomiciliarioTest.php | 7 | Logistica/DespachoBloqueadoTest, Negocios/PanelDelDuenoYDomiciliariosTest | parcial | Cubre que sin acuerdo ni papeles no reparte y la vinculación. Falta: correo o cédula repetidos, no vincular por id a secas, desvinculado no ve papeles. |
-| ArchivoRealDePuntoDeVentaTest.php | 3 | — | sin cobertura | Lector de `.xls` (BIFF) del punto de venta. Portable. **pendiente** |
+| ArchivoRealDePuntoDeVentaTest.php | 3 | Negocio/ArchivoRealDePuntoDeVentaTest | cubierta | Portada a `tests/V3/Negocio/ArchivoRealDePuntoDeVentaTest.php`. Lector de `.xls` BIFF del punto de venta. |
 | BolsillosDeLaSemanaTest.php | 14 | Ventas/ListadosDePedidosTest, Pagos/MostradorYAislamientoTest | parcial | Leen `negocio/ingresos`. Falta: bolsillos por medio, rangos, fechas al revés, pagado y cancelado no cuenta. |
 | CargaDeCatalogoTest.php | 14 | Catalogo/CargaDeCatalogoTest | parcial | Cubre crear o reconocer productos y rechazar filas malas. Falta: encolar, no duplicar, nombre repetido, precios «a la colombiana», plantilla, carga de otra tienda. |
 | CargaDeFarmaciaTest.php | 9 | — | sin cobertura | Columnas de droguería en la carga. **pendiente** |
@@ -216,7 +217,7 @@
 | FichaDelDomiciliarioTest.php | 8 | Logistica/FlotaDeLaTiendaTest | parcial | Cubre la ficha y que otra tienda no la ve. Falta: solo pedidos de tu tienda, papeles faltantes y vencidos, no sirve el archivo. |
 | HistorialDePedidosTest.php | 13 | Ventas/ListadosDePedidosTest | parcial | Cubre el historial y sus cifras. Falta: filtros por pago, paginar, rango recortado, porcentaje a tiempo. |
 | IdempotenciaEnDineroTest.php | 13 | Logistica/CustodiaDeEfectivoTest, Ventas/CicloDelPedidoTest, Pagos/BoldDespuesDelCommitTest | parcial | Cubre el reintento con la misma clave en la entrega de efectivo y en el pedido. Falta: **misma clave con otra venta**, **409 mientras sigue en curso**, vence a las 24 h, clave por usuario, abono y gasto con clave, todas las rutas de dinero llevan el middleware, poda. **pendiente** (dinero) |
-| LoQueTardaLaCocinaCuentaTest.php | 7 | — | sin cobertura | El tiempo de cocina en el plazo. Portable. **pendiente** (riesgo bajo) |
+| LoQueTardaLaCocinaCuentaTest.php | 7 | Negocio/LoQueTardaLaCocinaCuentaTest | cubierta | Portada a `tests/V3/Negocio/LoQueTardaLaCocinaCuentaTest.php`. El pedido con platos se arma con `Pedidos::armar` y `restaurant_products.preparation_minutes`. |
 | LogoDeLaTiendaTest.php | 2 | — | sin cobertura | `negocio/me/logo`. **pendiente** (riesgo bajo) |
 | MasVendidosTest.php | 4 | Finanzas/MasVendidosYPulsoTest | parcial | Cubre lo entregado de la tienda. Falta: rango de fechas, `dias`, 422 por rango malo. |
 | MostradorConQrTest.php | 6 | Pagos/MostradorYAislamientoTest, Finanzas/LiquidacionesYGirosTest, Pagos/BoldDespuesDelCommitTest | parcial | Cubre la espera, el cobro con comisión, el cancelado y el corte. Falta: si Bold falla, no queda venta a medias. |
@@ -260,8 +261,8 @@
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
 | AvisoRepetidoDeBoldTest.php | 5 | Pagos/PasarelaBoldTest | parcial | Cubre que el aviso repetido no cobra dos veces. Falta: aviso sin id, índice único, no anunciar dos veces. |
-| ConsultaDelPagoTest.php | 4 | Pagos/PasarelaBoldTest | parcial | Cubre el 503 cuando Bold no contesta. Falta: referencia desconocida da 404 y el cuerpo de la pasarela no llega al teléfono. |
-| LlamadasABoldTest.php | 3 | — | sin cobertura | Las siete llamadas al cliente de Bold (URL, clave, errores). Portable con `Http::fake`. **pendiente** (dinero) |
+| ConsultaDelPagoTest.php | 4 | Pagos/ConsultaDelPagoTest, Pagos/PasarelaBoldTest | cubierta | Portada a `tests/V3/Pagos/ConsultaDelPagoTest.php`. La referencia es de un pago propio: la V3 da 404 a un pago ajeno antes de llamar a Bold. |
+| LlamadasABoldTest.php | 3 | Pagos/LlamadasABoldTest | cubierta | Portada a `tests/V3/Pagos/LlamadasABoldTest.php`. Las siete llamadas a Bold, su clave y el error crudo. |
 | BoldDespuesDelCommitTest.php (solo en Devs) | 4 | Pagos/BoldDespuesDelCommitTest | parcial | Portada. Falta: si Bold falla, **el cupón vuelve** (las existencias sí se comprueban). |
 
 ## Panel
@@ -283,11 +284,11 @@
 | CobroConPasarelaTest.php | 11 | Pagos/PasarelaBoldTest | parcial | Cubre PSE, QR, Bold que no abre, rechazado y sondeo. Falta: el pagador es el comprador del pedido, el sondeo no borra el QR, caducidad leída, pagar en línea al recoger. |
 | ConCuantoPagaTest.php | 10 | Ventas/CicloDelPedidoTest (`paga_con`) | parcial | Usa `paga_con` al entregar. Falta: guardarlo al pedir, cambio negativo, valores absurdos, crédito. |
 | CustodiaDeEfectivoTest.php | 11 | Logistica/CustodiaDeEfectivoTest | parcial | Cubre que el cobro sube y la consignación confirmada baja. Falta: consignación parcial, confirmar dos veces, rechazada, ajuste a mano. **pendiente** (dinero) |
-| DatosParaLaPasarelaTest.php | 4 | — | sin cobertura | Ciudad, postal y país que se mandan a Bold. Portable. **pendiente** |
+| DatosParaLaPasarelaTest.php | 4 | — | sin cobertura | Ciudad, postal y país que se mandan a Bold. No se portó: prueba `PaymentController::createIntent`, que en la V3 ya no existe. En la V3, `PagoEnLinea::cobrar` manda `province` siempre nulo (v2 mandaba el departamento). **pendiente**: decidir si es a propósito. |
 | DineroDelPedidoTest.php | 8 | — | sin cobertura | **Comisión sobre la venta, no sobre el domicilio**, el cupón baja la comisión, subsidio del envío gratis, la comisión se congela. **pendiente** (dinero) |
 | EfectivoEndpointsTest.php | 12 | Logistica/CustodiaDeEfectivoTest | parcial | Cubre el saldo, declarar, confirmar y la lista del panel. Falta: el saldo sale de la sesión (no del parámetro), sin monto, **el domiciliario no confirma sus propios depósitos**, confirmar dos veces da 422. **pendiente** (dinero) |
 | ExistenciasYPrecioCeroTest.php | 8 | Ventas/CancelacionYExistenciasTest, Ventas/CicloDelPedidoTest, Catalogo/CatalogoDeLaTiendaTest | parcial | Cubre descontar, el saldo negativo, que cancelar suelta y el reintento. Falta: **un producto a $0 en el carrito no entra**. **pendiente** (dinero) |
-| LaHoraProgramadaEsLaDeAquiTest.php | 3 | — | sin cobertura | Hora programada en hora de Colombia. Portable. **pendiente** (riesgo bajo) |
+| LaHoraProgramadaEsLaDeAquiTest.php | 3 | Pedidos/LaHoraProgramadaEsLaDeAquiTest | cubierta | Portada a `tests/V3/Pedidos/LaHoraProgramadaEsLaDeAquiTest.php`. Hora programada en hora de Colombia. |
 | LiquidacionDiariaTest.php | 9 | Finanzas/LiquidacionesYGirosTest | parcial | Cubre los cortes de tienda y domiciliario, el comando y sin repetir. Falta: **el pago rechazado o en espera no entra al corte**, el cupón se resta antes de la comisión. **pendiente** (dinero) |
 | MediosQueSeCobranTest.php | 4 | Pagos/PasarelaBoldTest | cubierta | «Lista solo los medios que se cobran». |
 | PedidoBajoLlaveTest.php | 4 | — | sin cobertura | Bloqueo de fila al cambiar de estado (dos domiciliarios aceptan a la vez). Revisaba el SQL `for update`. **pendiente** (dinero y seguridad) |
@@ -297,7 +298,7 @@
 | PlazoDeEntregaTest.php | 15 | — | sin cobertura | Plazo prometido por distancia y medición «a tiempo». **pendiente** |
 | PosicionDelDomiciliarioTest.php | 6 | Logistica/UbicacionYTorreTest, Logistica/DomiciliarioDeLaSesionTest | parcial | Cubre quién puede ver la posición. Falta: el comprador deja de verla al entregar, 403 a un desconocido. **pendiente** (privacidad) |
 | RutaDelPedidoTest.php | 15 | Logistica/CicloDeEntregaTest | parcial | Lee `rutas?order_id`. Falta: caché, 503 sin clave, fallo de Google no se guarda, OSRM, ruta de un pedido ajeno. **pendiente** |
-| TarifaPorDistanciaTest.php | 7 | — | sin cobertura | Tarifa del domicilio por escalones. Portable. **pendiente** (dinero) |
+| TarifaPorDistanciaTest.php | 7 | Pedidos/TarifaPorDistanciaTest | cubierta | Portada a `tests/V3/Pedidos/TarifaPorDistanciaTest.php`. Escalones, la base sin coordenadas y el radio máximo desde ajustes. |
 | TopeDeEfectivoTest.php | 10 | Logistica/DespachoBloqueadoTest | parcial | Cubre el tope lleno. Falta: justo en el tope, ya pagado no cuenta, consignar libera, tope en cero, el tendero lo pone. |
 | VenderPorPesoTest.php | 24 | Catalogo/InventarioTest, Ventas/CancelacionYExistenciasTest, Finanzas/MasVendidosYPulsoTest | parcial | Cubre la libra en gramos y que el pesaje ajusta sin cambiar lo cobrado. Falta: venta por valor, app vieja 422, 200 kilos, nadie pesa el de otra tienda, cotización igual. **pendiente** (dinero) |
 | WebhookDeBoldTest.php | 12 | Pagos/PasarelaBoldTest, Pagos/FirmaDelAvisoDeBoldTest | parcial | Cubre la firma, producción sin llave, el modo pruebas, el aviso repetido y el aprobado que confirma. Falta: **`VOID_APPROVED` y `VOID_REJECTED`**, rechazado marca el pedido, aviso de un pago que no existe responde 200, todo aviso queda guardado. **pendiente** (dinero) |
@@ -309,7 +310,7 @@
 | AvisoDeMensajeTest.php | 6 | Comunicacion/ChatTest | parcial | Cubre que llega el aviso. Falta: no al que escribe, título con el nombre, nombre de la tienda, recorte. |
 | AvisoUnaVezPorPedidoTest.php | 2 | — | sin cobertura | No repetir el aviso de entrega. **pendiente** |
 | AvisosDePedidoTest.php | 9 | — | sin cobertura | Push al aceptar, despachar, entregar y pedido nuevo; **el aviso abre el pedido**. **pendiente** |
-| CadaTelefonoPorSuCaminoTest.php | 5 | — | sin cobertura | Enrutar iPhone por APNs y Android por Firebase. Portable. **pendiente** |
+| CadaTelefonoPorSuCaminoTest.php | 5 | Push/CadaTelefonoPorSuCaminoTest | cubierta | Portada a `tests/V3/Push/CadaTelefonoPorSuCaminoTest.php`. APNs para iPhone y Firebase para Android. |
 | NotificacionesTest.php | 13 | Finanzas/MercadeoTest | parcial | Cubre la campaña enviada una sola vez y el segmento. Falta: **registrar y retirar `/devices`**, nadie retira el teléfono de otro, tokens muertos, lotes. **pendiente** |
 | RecogerYProgramadosTest.php | 6 | — | sin cobertura | «Listo para recoger» y recordatorio de programados. **pendiente** |
 | RecordatoriosYCodigoParaRecogerTest.php | 4 | Ventas/PedidoYCodigoDeLaSesionTest, Ventas/ListadosDePedidosTest | parcial | Cubre el código para recoger y el bloqueo. Falta: recordatorios a los 30 y 15 minutos. |
@@ -322,12 +323,12 @@
 | ConsultasPorNegocioTest.php | 5 | — | sin cobertura | N+1 en la vitrina, medido sobre v2. Igual que la anterior. |
 | ConsultasPorPedidoTest.php | 3 | — | sin cobertura | N+1 en el tablero, medido sobre v2. |
 | EfectivoDeLaFlotaTest.php | 3 | — | sin cobertura | Cálculo por lotes contra uno a uno, sobre v2. |
-| FiltroDeFechasTest.php | 11 | — | sin cobertura | Rangos de fecha y guardia contra `whereDate` en `app/`. Portable. **pendiente** |
+| FiltroDeFechasTest.php | 11 | Rendimiento/FiltroDeFechasTest | cubierta | Portada a `tests/V3/Rendimiento/FiltroDeFechasTest.php`. Las fechas viajan como lista `VALUES`: el rol de la app no crea tablas, ni temporales. |
 | LosIndicesDeclaradosExistenTest.php | 3 | — | sin cobertura | Índices de las migraciones MySQL. La V3 tiene otro esquema: no aplica. |
-| MedidaDeLaPeticionTest.php | 9 | — | sin cobertura | Registro de medida por petición, sin datos personales. Portable. **pendiente** |
+| MedidaDeLaPeticionTest.php | 9 | Rendimiento/MedidaDeLaPeticionTest | cubierta | Portada a `tests/V3/Rendimiento/MedidaDeLaPeticionTest.php`. Las personas salen de `Personas::con`. |
 | PedidosPorTomarTest.php | 4 | Ventas/PedidosConDireccionEnConjuntoTest | parcial | Cubre «sin carga perezosa». Falta: por tomar sin comprador ni dirección (ver PedidosDelDomiciliario). |
 | PlanDeLasConsultasCalientesTest.php | 5 | — | sin cobertura | `EXPLAIN` de MySQL: no aplica. |
-| PresupuestoDeConsultasTest.php | 5 | — | sin cobertura | Aviso al pasar el presupuesto de consultas, sin SQL. Portable. **pendiente** (riesgo bajo) |
+| PresupuestoDeConsultasTest.php | 7 | Rendimiento/PresupuestoDeConsultasTest | cubierta | Portada a `tests/V3/Rendimiento/PresupuestoDeConsultasTest.php`. Las personas salen de `Personas::con`. |
 | TableroDePedidosTest.php | 4 | Ventas/ListadosDePedidosTest | parcial | Cubre los pedidos en curso. Falta: cerrados hoy sí, de otros días no. |
 | TableroDelPanelTest.php | 3 | Finanzas/PanelOperacionTest | parcial | Cubre el inicio. Falta: los dos nombres de cada cifra coinciden. |
 | TorreDeControlTest.php | 2 | — | sin cobertura | Una consulta por moto: medido sobre v2. |
@@ -337,7 +338,7 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| ExcelSinFormulasTest.php | 2 | — | sin cobertura | **Un `=HYPERLINK` en un nombre llega como texto**; toda hoja hereda el binder. **pendiente** (seguridad) |
+| ExcelSinFormulasTest.php | 2 | Reportes/ExcelSinFormulasTest | cubierta | Portada a `tests/V3/Reportes/ExcelSinFormulasTest.php`. Arma la tienda con los ayudantes V3 y busca su fila en vez de suponer la 2. |
 | FiltrosPorNegocioYConjuntoTest.php | 8 | Finanzas/ReportesDelPanelTest, Finanzas/PanelOperacionTest | parcial | Cubre el filtro por conjunto y los domiciliarios por tienda. Falta: `reports-desglose`, 404 por métrica, productos por negocio. |
 | LibroExcelTest.php | 6 | Finanzas/ReportesDelPanelTest | parcial | Cubre los libros. Falta: periodo pedido, fechas al revés, área sin reportes, consulta sí descarga. |
 | ReportesTest.php | 9 | Finanzas/ReportesDelPanelTest | parcial | Cubre las cifras base. Falta: periodo anterior, filtro por municipio, concentración, tipo inexistente, rango acotado. |
@@ -346,15 +347,15 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| TopesDeLasLlamadasHttpTest.php | 3 | — | sin cobertura | Escanea `app/`: toda llamada HTTP tiene timeout. Portable. **pendiente** |
-| TopesDelAlmacenamientoTest.php | 3 | — | sin cobertura | Topes de los discos de objetos. Portable. **pendiente** |
+| TopesDeLasLlamadasHttpTest.php | 3 | Resiliencia/TopesDeLasLlamadasHttpTest | cubierta | Portada a `tests/V3/Resiliencia/TopesDeLasLlamadasHttpTest.php`. El escáner salta `Http::fake` (el ensayo de `bold:comprobar` no sale a la red). |
+| TopesDelAlmacenamientoTest.php | 3 | Resiliencia/TopesDelAlmacenamientoTest | cubierta | Portada a `tests/V3/Resiliencia/TopesDelAlmacenamientoTest.php`. Topes de los discos y la sonda contra un servidor mudo. |
 
 ## Respaldos
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| AvisosDeLasCopiasTest.php | 6 | — | sin cobertura | Avisos de la copia fallida y latido. Portable. **pendiente** |
-| ElRespaldoNoVaABucketPublicoTest.php | 6 | Despliegue/RespaldoDeLaV3Test | parcial | La V3 cubre el `pg_dump` con el rol de respaldo. Falta: **un disco público aborta el respaldo**. Portable. **pendiente** (seguridad y pérdida de datos) |
+| AvisosDeLasCopiasTest.php | 6 | Respaldos/AvisosDeLasCopiasTest | cubierta | Portada a `tests/V3/Respaldos/AvisosDeLasCopiasTest.php`. Avisos de fallo y latido de las copias. |
+| ElRespaldoNoVaABucketPublicoTest.php | 6 | Respaldos/ElRespaldoNoVaABucketPublicoTest, Despliegue/RespaldoDeLaV3Test | cubierta | Portada a `tests/V3/Respaldos/ElRespaldoNoVaABucketPublicoTest.php`. Un disco con URL pública aborta el respaldo. |
 
 ## Solicitudes
 
@@ -372,7 +373,7 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| CambioDeCorreoTest.php | 4 | Identidad/PerfilYCuentasDePruebaTest | parcial | Cubre corregir el perfil. Falta: **cambiar el correo exige la contraseña**, un correo vacío no lo borra. **pendiente** (seguridad) |
+| CambioDeCorreoTest.php | 4 | Usuarios/CambioDeCorreoTest, Identidad/PerfilYCuentasDePruebaTest | cubierta | Portada a `tests/V3/Usuarios/CambioDeCorreoTest.php`. Cambiar el correo exige la contraseña. |
 
 ## Contrato
 
@@ -386,15 +387,16 @@
 
 | Estado | Archivos |
 |---|---|
-| cubierta | 3 |
-| parcial | 119 |
-| sin cobertura | 69 |
+| cubierta | 29 |
+| parcial | 114 |
+| sin cobertura | 48 |
 | **Total** | **191** (189 de v3 más 2 solo de Devs; CuponEnCotizacion está en las dos ramas y cuenta una vez) |
 
-De los 69 «sin cobertura», 56 son pendientes y 13 no:
-- semillas de demostración solo de v2 (4);
-- pruebas de rendimiento o índices atadas a MySQL o al esquema v2 (8);
-- un arreglo puntual de datos (1).
+- 26 de las «cubierta» son archivos portados a `tests/V3/` (147 pruebas). Ya no quedan en `tests/Feature`.
+- De los 48 «sin cobertura», 35 son pendientes y 13 no:
+  - semillas de demostración solo de v2 (4);
+  - pruebas de rendimiento o índices atadas a MySQL o al esquema v2 (8);
+  - un arreglo puntual de datos (1).
 
 ## Pendientes por riesgo
 
@@ -410,44 +412,39 @@ De los 69 «sin cobertura», 56 son pendientes y 13 no:
 8. Marketing/PromocionUsosTest y OrderCouponTest: carrera por el último uso, descuento mandado por el cliente.
 9. Negocio/DescuentoPorPromocionTest: comisión sobre el subtotal descontado, no sumar promociones.
 10. Pedidos/ExistenciasYPrecioCeroTest: un producto a $0 en el carrito.
-11. Pedidos/TarifaPorDistanciaTest y LlamadasABoldTest (portables).
-12. Facturas/ComprobantesTest: consecutivo sin huecos, desglose cuadra, motivo obligatorio.
-13. Pagos/BoldDespuesDelCommit (Devs): el cupón vuelve si Bold falla.
-14. Pedidos/VenderPorPesoTest: venta por valor y pesos absurdos.
+11. Facturas/ComprobantesTest: consecutivo sin huecos, desglose cuadra, motivo obligatorio.
+12. Pagos/BoldDespuesDelCommit (Devs): el cupón vuelve si Bold falla.
+13. Pedidos/VenderPorPesoTest: venta por valor y pesos absurdos.
+14. Pedidos/DatosParaLaPasarelaTest: en la V3, `province` va siempre nulo (ver la fila).
 
 ### 2. Seguridad y privacidad
 
 1. Areas/PermisosPorAreaTest y NivelAccesoTest: matriz por área, consulta sin escritura.
 2. Areas/PaginacionServidorTest y Paginacion/ListadosPaginadosTest: lista blanca de `sort`.
-3. Media/ExtensionDelArchivoTest y EntidadesConArchivosTest: subir `.php`, permisos de archivos.
+3. Media/EntidadesConArchivosTest: permisos de los archivos por área.
 4. Pedidos/AutorizacionDePedidoTest: aceptar por la tienda, cargar a otro domiciliario.
 5. Pedidos/CanalesEnVivoTest: el canal en vivo de la tienda.
 6. Conjunto/PorteriaTest: código de un solo uso, vencido y límites por minuto y por conjunto.
 7. Conjunto/SeguridadDelConjuntoTest y ClaveProvisionalTest: conjunto o cuenta desactivados, clave provisional.
-8. Auth/PasswordResetTest, LimiteDeAccesoTest, AuthenticationTest, PasswordUpdateTest, PasswordConfirmationTest: Breeze web sigue en `routes/auth.php`.
-9. Usuarios/CambioDeCorreoTest: cambiar el correo sin la contraseña.
-10. Negocio/VentasDeMisNegociosTest: ventas de otro dueño.
-11. Reportes/ExcelSinFormulasTest y Conjunto/ReporteExcelDelConjuntoTest: fórmulas en Excel.
-12. Domiciliarios/LaFotoDeQueSeEntregoTest: foto en una entrega ajena.
-13. Privacidad: Conjunto/LibroDeLaPorteriaTest (enmascarar), Conjunto/PorteriaSinValoresTest, Cobertura/CatalogoPublicoTest, Negocio/ClientesDelNegocioTest, Pedidos/PedidosDelDomiciliarioTest, Pedidos/PosicionDelDomiciliarioTest.
-14. Soporte/AyudaDesdeLaAppTest y Cobertura/ConjuntoDeLaDireccionTest: pedido o dirección de otro.
-15. Areas/PanelViejoRetiradoTest y RutasSinDestinoTest (portable).
-16. Auth/AutorizacionDeDatosTest y Solicitudes/SolicitudesWebTest: consentimiento y adjuntos privados (legal).
-17. Domiciliarios/ContratoDesdeLaAppTest: firma del acuerdo (legal).
+8. Negocio/VentasDeMisNegociosTest: ventas de otro dueño.
+9. Conjunto/ReporteExcelDelConjuntoTest: fórmulas en el Excel del conjunto.
+10. Domiciliarios/LaFotoDeQueSeEntregoTest: foto en una entrega ajena.
+11. Privacidad: Conjunto/LibroDeLaPorteriaTest (enmascarar), Conjunto/PorteriaSinValoresTest, Cobertura/CatalogoPublicoTest, Negocio/ClientesDelNegocioTest, Pedidos/PedidosDelDomiciliarioTest, Pedidos/PosicionDelDomiciliarioTest.
+12. Soporte/AyudaDesdeLaAppTest y Cobertura/ConjuntoDeLaDireccionTest: pedido o dirección de otro.
+13. Areas/PanelViejoRetiradoTest: guardia del panel web viejo.
+14. Auth/AutorizacionDeDatosTest y Solicitudes/SolicitudesWebTest: consentimiento y adjuntos privados (legal).
+15. Domiciliarios/ContratoDesdeLaAppTest: firma del acuerdo (legal).
 
 ### 3. Pérdida de datos
 
-1. Respaldos/ElRespaldoNoVaABucketPublicoTest y AvisosDeLasCopiasTest (portables).
-2. Conjunto/BorrarConjuntoTest: no borrar con personal, entradas o residentes.
-3. Operacion/SaludDeLasColasTest: aviso de la cola caída.
+1. Conjunto/BorrarConjuntoTest: no borrar con personal, entradas o residentes.
+2. Operacion/SaludDeLasColasTest: aviso de la cola caída.
 
 ### 4. Resto (funcional, riesgo medio o bajo)
 
-- **Ajustes y operación:** Ajustes/AjustesTest, Ajustes/MantenimientoTest, Configuracion/LoQueNoAvisaCuandoEstaMalTest, Auth/VerificarDesdeElPanelTest, Panel/ElFiltroDeEstadoTieneListaBlancaTest.
-- **Avisos push:** Push/AvisosDePedidoTest, AvisoUnaVezPorPedidoTest, CadaTelefonoPorSuCaminoTest, NotificacionesTest (`/devices`), RecogerYProgramadosTest.
-- **Pedidos y entrega:** Pedidos/CoberturaDeEntregaTest, PlazoDeEntregaTest, RutaDelPedidoTest, DatosParaLaPasarelaTest, LaHoraProgramadaEsLaDeAquiTest; Negocio/RecibiendoPedidosTest; Domiciliarios/EntreDespacharYEntregarTest; ProductSchemaTest.
+- **Ajustes y operación:** Ajustes/AjustesTest, Ajustes/MantenimientoTest, Auth/VerificarDesdeElPanelTest, Panel/ElFiltroDeEstadoTieneListaBlancaTest.
+- **Avisos push:** Push/AvisosDePedidoTest, AvisoUnaVezPorPedidoTest, NotificacionesTest (`/devices`), RecogerYProgramadosTest.
+- **Pedidos y entrega:** Pedidos/CoberturaDeEntregaTest, PlazoDeEntregaTest, RutaDelPedidoTest; Negocio/RecibiendoPedidosTest; Domiciliarios/EntreDespacharYEntregarTest; ProductSchemaTest.
 - **Conjunto:** Conjunto/AdministradorDelConjuntoTest, VentanaDelMesPasadoTest.
-- **Catálogo y carga:** Negocio/CargaDeFarmaciaTest, CargaDesdePuntoDeVentaTest, ArchivoRealDePuntoDeVentaTest, DatosDelTipoDesdeElPanelTest, AliasDeProductoTest, AgruparVariantesTest, ElCatalogoEsDeSuOficioTest, PlantillaDeCatalogoTest, OrdenarCategoriasTest, LoQueTardaLaCocinaCuentaTest, LogoDeLaTiendaTest, PedidosPorPeriodoTest, EsperaDeLaFranjaTest; Negocios/LaEtiquetaDePromocionNoVaAlPesoTest.
-- **Rendimiento (portables):** Rendimiento/FiltroDeFechasTest, MedidaDeLaPeticionTest, PresupuestoDeConsultasTest.
-- **Resiliencia (portables):** Resiliencia/TopesDeLasLlamadasHttpTest, TopesDelAlmacenamientoTest.
+- **Catálogo y carga:** Negocio/CargaDeFarmaciaTest, CargaDesdePuntoDeVentaTest, DatosDelTipoDesdeElPanelTest, AliasDeProductoTest, ElCatalogoEsDeSuOficioTest, PlantillaDeCatalogoTest, OrdenarCategoriasTest, LogoDeLaTiendaTest, PedidosPorPeriodoTest, EsperaDeLaFranjaTest; Negocios/LaEtiquetaDePromocionNoVaAlPesoTest.
 - **Varios:** Chat/PreordenesDelPanelTest, Alertas/ResumenDiarioTest, ProfileTest (`/profile` web), Auth/EmailVerificationTest, ExampleTest.
