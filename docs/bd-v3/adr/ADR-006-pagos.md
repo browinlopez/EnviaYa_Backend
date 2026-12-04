@@ -74,7 +74,13 @@ quedaron aprobadas tal como se implementaron; la 8 es **temporal hasta finanzas 
 6. **Tipo de devolución sin columna.** `payment_refunds` no dice si fue anulación o reembolso: la
    anulación del mismo día se guarda con `provider_refund_id = void:<transacción>` (sale `anulada`), el
    reembolso con el id que da Bold (`solicitada` hasta confirmarse, luego `devuelta`), y QR/PSE quedan
-   `pending` sin id (`manual`). Alternativa: una columna `kind` con migración.
+   `pending` sin id (`manual`). Alternativa: una columna `kind` con migración. El reembolso
+   `solicitada` se cierra solo (revisión del 2026-12-04): `pagos:consultar-devoluciones`, cada 30
+   minutos, pregunta a Bold (`GET /v1/payment/refund/{transacción}`); `APPROVED` lo deja `succeeded`
+   (`devuelta`) y `REJECTED` lo deja `failed` (`rechazada`, que el panel reintenta). «Reintentar» en el
+   panel sobre uno solicitado hace la misma consulta en vez de negarse, y bloquea la fila de la
+   devolución para que dos clics no le pidan el reembolso dos veces a Bold. Además, `BOLD_ENTORNO`
+   falla cerrado: sin la variable, vacía o mal escrita es `produccion`; el sandbox solo con `prueba`.
 7. **El QR del mostrador no toca el kardex hasta que se paga.** La venta `pos` queda `pending` con su
    pago pendiente; al confirmarse se confirma, descuenta, cobra con la comisión (`gateway_fee`,
    `operacion.comision_qr`) y se cierra. Cancelar el QR que nadie pagó cancela la venta sin mover el

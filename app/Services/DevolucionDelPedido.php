@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentRefund;
 use DomainException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -117,38 +119,103 @@ class DevolucionDelPedido
         return 'anulada';
     }
 
-    // Panel: vuelve a pedirle a Bold la devolución de tarjeta que no salió; va fuera de transacción.
+    // Panel: vuelve a pedirle a Bold la devolución atascada; la fila bloqueada evita pedirla dos veces.
     public function reintentar(PaymentRefund $devolucion, ?int $porQuien): PaymentRefund
     {
         $pago = $devolucion->payment;
         $metodo = (int) $pago->payment_method_id;
-        $venta = OrdersSales::findOrFail($pago->sale_id);
 
         if ($pago->provider !== PagoEnLinea::PROVEEDOR || $metodo !== Payment::METODO_TARJETA) {
             throw new DomainException('Solo la tarjeta se devuelve por Bold: QR y PSE se marcan a mano.');
         }
 
-        $ultima = PaymentRefund::where('payment_id', $pago->id)->max('id');
-        if ((int) $ultima !== (int) $devolucion->id) {
-            throw new DomainException('Ese pago ya tiene una devolución más reciente.');
+        if ($this->esReembolsoSolicitado($devolucion)) {
+            return $this->consultar($devolucion);
         }
 
-        if ($devolucion->status === 'failed') {
-            // `guard_payment_refund` no deja abrir otra devolución sobre una venta ya cancelada.
-            if ($venta->getAttributes()['status'] === 'cancelled') {
-                throw new DomainException('Bold la rechazó y la venta está cancelada: hay que devolverla a mano.');
+        return DB::transaction(function () use ($devolucion, $pago, $metodo, $porQuien) {
+            $fila = PaymentRefund::whereKey($devolucion->id)->lockForUpdate()->firstOrFail();
+            $venta = OrdersSales::findOrFail($pago->sale_id);
+
+            $ultima = PaymentRefund::where('payment_id', $pago->id)->max('id');
+            if ((int) $ultima !== (int) $fila->id) {
+                throw new DomainException('Ese pago ya tiene una devolución más reciente.');
             }
-            $devolucion = PaymentRefund::create([
-                'payment_id' => $pago->id, 'amount' => $devolucion->amount, 'status' => 'pending',
-                'idempotency_key' => 'reintento:'.$devolucion->id, 'reason' => $devolucion->reason, 'requested_by' => $porQuien,
-            ]);
-        } elseif ($devolucion->status !== 'pending' || $devolucion->provider_refund_id !== null) {
-            throw new DomainException('Esa devolución no quedó atascada: está '.$devolucion->comoAntes($metodo).'.');
+
+            if ($fila->status === 'failed') {
+                // `guard_payment_refund` no deja abrir otra devolución sobre una venta ya cancelada.
+                if ($venta->getAttributes()['status'] === 'cancelled') {
+                    throw new DomainException('Bold la rechazó y la venta está cancelada: hay que devolverla a mano.');
+                }
+                $fila = PaymentRefund::create([
+                    'payment_id' => $pago->id, 'amount' => $fila->amount, 'status' => 'pending',
+                    'idempotency_key' => 'reintento:'.$fila->id, 'reason' => $fila->reason, 'requested_by' => $porQuien,
+                ]);
+            } elseif ($fila->status !== 'pending' || $fila->provider_refund_id !== null) {
+                throw new DomainException('Esa devolución no quedó atascada: está '.$fila->comoAntes($metodo).'.');
+            }
+
+            $this->devolver($venta, (string) $fila->reason);
+
+            return $fila->refresh();
+        });
+    }
+
+    // El reembolso que Bold está revisando: se le pregunta y se cierra cuando contesta.
+    public function consultar(PaymentRefund $devolucion): PaymentRefund
+    {
+        $pago = $devolucion->payment;
+
+        try {
+            $estado = strtoupper((string) ($this->bold->estadoDeDevolucion((string) $pago->provider_payment_id)['status'] ?? ''));
+        } catch (FalloDeLaPasarela|ConnectionException $e) {
+            Log::warning('Bold no contestó por un reembolso', ['refund_id' => $devolucion->id, 'error' => $e->getMessage()]);
+
+            return $devolucion;
         }
 
-        $this->devolver($venta, (string) $devolucion->reason);
+        $nuevo = match ($estado) {
+            'APPROVED' => ['status' => 'succeeded', 'confirmed_at' => now()],
+            'REJECTED', 'FAILED' => ['status' => 'failed'],
+            default => null,
+        };
 
-        return $devolucion->refresh();
+        if ($nuevo === null) {
+            return $devolucion;
+        }
+
+        return DB::transaction(function () use ($devolucion, $nuevo) {
+            $fila = PaymentRefund::whereKey($devolucion->id)->lockForUpdate()->firstOrFail();
+
+            if ($this->esReembolsoSolicitado($fila)) {
+                $fila->forceFill($nuevo)->save();
+            }
+
+            return $fila;
+        });
+    }
+
+    /** @return int cuántos reembolsos en curso se consultaron */
+    public function consultarSolicitados(): int
+    {
+        $enCurso = PaymentRefund::where('status', 'pending')->whereNotNull('provider_refund_id')
+            ->where('provider_refund_id', 'not like', PaymentRefund::PREFIJO_ANULACION.'%')
+            ->where('provider_refund_id', 'not like', self::PREFIJO_MANUAL.'%')
+            ->orderBy('id')->limit(100)->get();
+
+        foreach ($enCurso as $devolucion) {
+            $this->consultar($devolucion);
+        }
+
+        return $enCurso->count();
+    }
+
+    private function esReembolsoSolicitado(PaymentRefund $d): bool
+    {
+        $id = (string) $d->provider_refund_id;
+
+        return $d->status === 'pending' && $id !== ''
+            && ! str_starts_with($id, PaymentRefund::PREFIJO_ANULACION) && ! str_starts_with($id, self::PREFIJO_MANUAL);
     }
 
     // QR, PSE o la tarjeta devuelta en el panel de Bold: el equipo la da por hecha con su soporte.
