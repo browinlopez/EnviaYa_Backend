@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $business_id
  * @property int $user_id
+ * @property int|null $address_id
  * @property-read int $busines_id
  */
 class BusinessUserAffiliation extends Audit
@@ -26,7 +27,7 @@ class BusinessUserAffiliation extends Audit
     /** @var array<string, array{0: string, 1: ?string}> */
     protected array $nombresDeAntes = ['busines_id' => ['business_id', 'int']];
 
-    protected $fillable = ['user_id', 'busines_id', 'business_id'];
+    protected $fillable = ['user_id', 'busines_id', 'business_id', 'address_id'];
 
     // La fecha es nueva en la V3: la respuesta de afiliar no la publicaba.
     protected $hidden = ['created_at'];

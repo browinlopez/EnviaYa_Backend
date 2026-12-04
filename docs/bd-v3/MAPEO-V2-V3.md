@@ -111,7 +111,7 @@ nombres de MySQL (`NombresDeAntes`, accesores y pivotes `VinculoDelDueno` /
 | — | `businesses.organization_id`, `timezone` (`America/Bogota`), `currency` (`COP`) | nuevas; ocultas en la respuesta |
 | `owner_busines(owner_id, busines_id, state)` | `business_owners(owner_id, business_id, status)` + `business_memberships(user_id, business_id, role_id=owner, is_active)` | se escriben juntas (`DuenosDelNegocio`); quién administra qué lo dice la membresía activa (la misma que da el rol 2). El `pivot` sigue diciendo `owner_id`, `busines_id`, `state` |
 | `business_domiciliary(busines_id, domiciliary_id, state)` | `business_couriers(business_id, courier_id, status)` | el `pivot` sigue diciendo `domiciliary_id`, `busines_id`, `state` |
-| `business_user_affiliations(id, user_id, busines_id)` | `business_customers(id, user_id, business_id, created_at)` | tope de tres por tipo de negocio en el backend; `created_at` oculta |
+| `business_user_affiliations(id, user_id, busines_id, address_id)` | `business_customers(id, user_id, business_id, address_id, created_at)` | tres por tipo alrededor de cada dirección (ADR-003, 2026-12-04); `created_at` oculta |
 | `business_user_favorites(…, busines_id)` | `business_user_favorites(…, business_id)` | |
 | `business_reviews.reviews_id`, `busines_id`, `state` | `id`, `business_id`, `status` | `buyer_id` apunta a `buyers.id` |
 | `category_business` | `business_categories` | mismas columnas e ids 1–4 |

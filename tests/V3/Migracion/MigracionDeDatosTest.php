@@ -69,6 +69,7 @@ function mysqlInventada(): array
         'user_address' => [['address_id' => 1, 'user_id' => 1, 'address' => 'Calle inventada 1', 'street' => null, 'complex_id' => null,
             'tower' => null, 'apartment' => null, 'latitude' => null, 'longitude' => null, 'alias_id' => null, 'state' => 1,
             'municipality_id' => null, 'nombre' => null]],
+        'business_user_affiliations' => [['id' => 1, 'user_id' => 1, 'busines_id' => 1, 'address_id' => 1]],
         'products' => array_map(fn ($id) => ['products_id' => $id, 'group_id' => null, 'name' => "Producto {$id}", 'barcode' => null,
             'variante' => null, 'content' => null, 'presentation' => null, 'requiere_frio' => 0, 'description' => null, 'brand' => null,
             'category_id' => null, 'image' => null, 'state' => 1, 'origen' => 'equipo', 'busines_id_propietario' => null,
@@ -163,6 +164,16 @@ it('conserva ids y deja el mostrador después de los pedidos con su turno cerrad
         ->and($db->table('payouts')->value('provider_reference'))->toBe('TRF-1')
         ->and($db->table('sale_fulfillments')->where('sale_id', 4)->value('delivery_pin_hash'))->not->toBeNull()
         ->and($db->table('users')->where('id', 1)->value('policy_ip'))->toBeNull();
+});
+
+it('la afiliación conserva la dirección desde la que se hizo; sin la columna en MySQL queda nula', function () {
+    $db = migrarInventada(mysqlInventada())->db();
+    expect($db->table('business_customers')->where('id', 1)->value('address_id'))->toBe(1);
+
+    DB::connection(MIGRADOR)->rollBack();
+    DB::connection(MIGRADOR)->beginTransaction();
+    $antes = [...mysqlInventada(), 'business_user_affiliations' => [['id' => 1, 'user_id' => 1, 'busines_id' => 1]]];
+    expect(migrarInventada($antes)->db()->table('business_customers')->where('id', 1)->value('address_id'))->toBeNull();
 });
 
 it('repetirla no duplica nada: cada paso terminado se salta', function () {

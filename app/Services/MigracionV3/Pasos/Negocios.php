@@ -18,7 +18,17 @@ final class Negocios implements Paso
 
     public function ejecutar(Contexto $c): int
     {
-        return $this->negocios($c) + $this->domiciliarios($c) + $this->conjuntos($c) + $this->direcciones($c);
+        return $this->negocios($c) + $this->domiciliarios($c) + $this->conjuntos($c) + $this->direcciones($c)
+            + $this->clientes($c);
+    }
+
+    // Después de las direcciones: la afiliación apunta a la dirección desde la que se hizo (ADR-003).
+    private function clientes(Contexto $c): int
+    {
+        return $c->insertar('business_customers', array_map(fn ($a) => [
+            'id' => $a['id'], 'business_id' => $a['busines_id'], 'user_id' => $a['user_id'],
+            'address_id' => $a['address_id'] ?? null,
+        ], $c->filas('business_user_affiliations')));
     }
 
     // ADR-003 §1: una organización por negocio; dos locales con el mismo NIT la comparten.
@@ -71,10 +81,6 @@ final class Negocios implements Paso
                 'role_id' => $duenoRol, 'is_active' => (int) $ob['state'] === 1,
             ]]);
         }
-
-        $n += $c->insertar('business_customers', array_map(fn ($a) => [
-            'id' => $a['id'], 'business_id' => $a['busines_id'], 'user_id' => $a['user_id'],
-        ], $c->filas('business_user_affiliations')));
 
         $n += $c->insertar('business_user_favorites', array_map(fn ($f) => [
             'id' => $f['id'], 'user_id' => $f['user_id'], 'business_id' => $f['busines_id'],

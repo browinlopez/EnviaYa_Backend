@@ -69,10 +69,33 @@
 - Aprobado también: el rol 5 se llama `dueno_conjunto`. La app mostrará un mensaje claro con botón
   de soporte a la cuenta de negocio sin tienda (PR de la app, antes del corte).
 
+### Afiliación por ubicación (regla del dueño, aprobada el 2026-12-04)
+
+Pedido del dueño: «que tome la ubicación de la persona, y las tiendas alrededor en base a eso es que si
+se puede afiliar o no». Reemplaza el «tres por tipo en cualquier parte» de la decisión 2.
+
+- **Alrededor = la tienda llega a la dirección.** El mismo criterio que el listado (`in_range`) y que
+  crear el pedido: `TarifaPorDistancia::kilometros()` + `reparteHasta()` (línea recta hasta
+  `operacion.radio_maximo_km`; en 0 no hay límite; sin coordenadas se deja pasar).
+- **Desde qué dirección.** Si la app manda `address_id` (la dirección elegida) se usa solo esa. Si no,
+  vale cualquier dirección guardada activa a la que llegue la tienda, la más cercana con cupo primero.
+  Sin direcciones guardadas no se puede afiliar.
+- **Tres por tipo alrededor de cada dirección.** Para la dirección D se cuentan las afiliaciones del
+  mismo tipo cuya tienda llega a D, se hayan hecho desde donde se hayan hecho. Una tienda que cubre dos
+  direcciones cercanas cuenta en las dos, así que no se duplican cupos; Casa y Trabajo lejos dan tres
+  por tipo alrededor de cada una.
+- **Lo de antes se respeta.** No se borra ninguna afiliación; las que quedan lejos no ocupan cupo.
+  Retirar una dirección libera sus cupos y no desafilia a nadie.
+- **El dueño de negocio** (`toggleBusinesses`, `AfiliationUser`, `POST /v1/negocio/clientes/{id}`) sigue
+  la misma regla con las direcciones del cliente: al menos una debe estar cubierta.
+- `business_customers.address_id` guarda la dirección desde la que se hizo (nula en las de antes),
+  [MR-20261204_020](../migraciones/MR-20261204_020-la-afiliacion-recuerda-desde-donde.md). El 422 trae
+  `reason` (`fuera_de_cobertura`, `tope_por_tipo`, `sin_direccion`) y un `message` en palabras sencillas.
+
 ## Validation and rollback/recovery
 
 - Pruebas Pest sobre `vecipaya_v3_test`: crear un negocio (con y sin NIT), listar negocios cercanos
-  y por tipo, ficha de la tienda, favoritos, calificaciones, afiliación con su tope, direcciones
+  y por tipo, ficha de la tienda, favoritos, calificaciones, afiliación por ubicación con su tope, direcciones
   con y sin conjunto, membresía del dueño y `rol`.
 - Recuperación: todo vive en la rama `v3/postgres`.
 
