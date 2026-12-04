@@ -31,6 +31,9 @@ final class Bold
     // Con esto la pasarela no abre el cobro (500 al crear el intento).
     public static bool $cerrada = false;
 
+    // Con esto el cobro se corta por tiempo: no se sabe si Bold alcanzó a cobrar.
+    public static bool $sinRespuesta = false;
+
     public static function falso(): void
     {
         self::$estado = 'APPROVED';
@@ -39,6 +42,7 @@ final class Bold
         self::$moneda = 'COP';
         self::$sinMonto = false;
         self::$cerrada = false;
+        self::$sinRespuesta = false;
         config([
             'services.bold.base_url' => 'https://bold.prueba',
             'services.bold.webhook_secret' => self::SECRETO,
@@ -52,6 +56,7 @@ final class Bold
                 $ruta === '/v1/payment-intent' => self::$cerrada
                     ? Http::response(['errors' => ['no']], 500)
                     : Http::response(['payload' => ['status' => 'ACTIVE']], 201),
+                $ruta === '/v1/payment' && self::$sinRespuesta => Http::failedConnection('cURL error 28: timed out'),
                 $ruta === '/v1/payment' => Http::response(['payload' => self::cobro($r->data())]),
                 $ruta === '/v1/payment/void' => Http::response(['payload' => ['status' => 'VOIDED']]),
                 $ruta === '/v1/payment/refund' => Http::response(['payload' => ['refund_id' => 'RF-1', 'status' => 'PROCESSING']]),

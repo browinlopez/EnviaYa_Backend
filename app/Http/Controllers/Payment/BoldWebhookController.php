@@ -82,7 +82,7 @@ class BoldWebhookController extends Controller
 
         $this->cerrar($evento, $tipo === 'SALE_APPROVED' && $real !== 'APPROVED'
             ? "El aviso dice aprobado y Bold dice {$real}: no se cobra."
-            : ($resultado === ConfirmacionDePago::SIN_COBRO ? 'Cobro que no se pudo capturar: devolver a mano.' : null));
+            : ($resultado === ConfirmacionDePago::SIN_COBRO ? ConfirmacionDePago::MARCA_SIN_CAPTURAR : null));
 
         return response()->json(['ok' => true, 'resultado' => $resultado]);
     }

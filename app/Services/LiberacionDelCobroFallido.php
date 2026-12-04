@@ -9,10 +9,10 @@ use App\Models\Payment\Payment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-// ADR-006 hecho 3: si Bold no abre el cobro, se cierra como un rechazo y el pedido sigue escondido.
+// ADR-006 hechos 3 y 14: lo que Bold no cobró se cierra como rechazo y el pedido sigue escondido.
 class LiberacionDelCobroFallido
 {
-    public function liberar(Payment $pago, \Throwable $motivo): void
+    public function liberar(Payment $pago, \Throwable|string $motivo): void
     {
         $soltado = DB::transaction(function () use ($pago) {
             $venta = OrdersSales::whereKey($pago->sale_id)->lockForUpdate()->first();
@@ -42,7 +42,7 @@ class LiberacionDelCobroFallido
             'sale_id' => $pago->sale_id,
             'payment_id' => $pago->id,
             'liberado' => $soltado,
-            'error' => $motivo->getMessage(),
+            'error' => is_string($motivo) ? $motivo : $motivo->getMessage(),
         ]);
     }
 }

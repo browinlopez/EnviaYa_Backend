@@ -16,6 +16,7 @@ use App\Services\Inventario\InventarioV3;
 use App\Services\Ventas\CajaAutomatica;
 use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -102,7 +103,8 @@ class VentaDeMostradorController extends Controller
         try {
             // Sin transacción alrededor: el cobro confirma sus filas antes de llamar a Bold.
             $this->qr->cobrar($venta);
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException|ConnectionException $e) {
+            // Un QR que no llegó a la pantalla nadie lo pudo pagar: cancelarlo es seguro aun con un corte.
             Log::warning('No se pudo generar el QR del mostrador', ['venta' => $venta->id, 'error' => $e->getMessage()]);
             $this->qr->cancelar($venta, $quien);
 

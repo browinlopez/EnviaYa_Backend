@@ -9,7 +9,7 @@ use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
-use App\Services\Ventas\CicloDeLaVenta;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -18,22 +18,22 @@ class CobrosVencidos
 {
     public const COBRADO = 'cobrado';
 
-    public const CANCELADO = 'cancelado';
+    public const VENCIDO = 'vencido';
 
     public const SIN_RESPUESTA = 'sin_respuesta';
 
     public function __construct(
         private readonly BoldService $bold,
         private readonly ConfirmacionDePago $confirmacion,
-        private readonly CicloDeLaVenta $ciclo,
         private readonly CobroDeMostradorConQr $mostrador,
+        private readonly LiberacionDelCobroFallido $liberacion,
     ) {}
 
     // Pedidos escondidos y QR del mostrador con el cobro abierto desde antes del plazo de la pasarela.
     /** @return array<string, int> cuántos quedaron de cada forma */
     public function barrer(): array
     {
-        $cuenta = [self::COBRADO => 0, self::CANCELADO => 0, self::SIN_RESPUESTA => 0];
+        $cuenta = [self::COBRADO => 0, self::VENCIDO => 0, self::SIN_RESPUESTA => 0];
         $pagos = Payment::query()
             ->join('sales as s', 's.id', '=', 'payments.sale_id')
             ->where('payments.status', 'pending')
@@ -65,7 +65,7 @@ class CobrosVencidos
         }
     }
 
-    // Bold decide: si cobró se captura como siempre; si no, la venta se cancela y suelta todo.
+    // Bold decide: si cobró se captura; si no, el pedido queda escondido como un rechazo (hecho 3).
     private function resolver(int $ventaId, int $intentoId): string
     {
         $intento = PaymentIntent::find($intentoId);
@@ -84,18 +84,21 @@ class CobrosVencidos
             }
 
             $consulta = ['status' => 'EXPIRED'];
+        } catch (ConnectionException) {
+            return self::SIN_RESPUESTA;
         }
 
         if ($this->confirmacion->aplicar($intento, $consulta) === ConfirmacionDePago::COBRADO) {
             return self::COBRADO;
         }
 
-        $this->cancelar($ventaId);
+        $this->vencer($ventaId, $intentoId);
 
-        return self::CANCELADO;
+        return self::VENCIDO;
     }
 
-    private function cancelar(int $ventaId): void
+    // El rechazo ya quedó aplicado; lo que siga en curso o sin capturar se cierra igual.
+    private function vencer(int $ventaId, int $intentoId): void
     {
         $venta = OrdersSales::find($ventaId);
 
@@ -103,18 +106,17 @@ class CobrosVencidos
             return;
         }
 
+        // El mostrador sí cancela: su venta no la ve el vecino y la caja no cierra con ella abierta.
         if ($venta->channel === 'pos') {
             $this->mostrador->cancelar($venta, null);
 
             return;
         }
 
-        DB::transaction(function () use ($ventaId) {
-            $venta = OrdersSales::whereKey($ventaId)->lockForUpdate()->first();
+        $pago = Payment::where('payment_intent_id', $intentoId)->where('status', 'pending')->first();
 
-            if ($venta !== null && $venta->status === 'draft') {
-                $this->ciclo->cancelar($venta, null, 'No se completó el pago en línea.');
-            }
-        });
+        if ($pago !== null) {
+            $this->liberacion->liberar($pago, 'No se completó el pago en línea.');
+        }
     }
 }

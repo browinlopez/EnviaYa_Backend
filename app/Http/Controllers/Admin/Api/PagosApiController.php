@@ -10,10 +10,12 @@ use App\Http\Requests\Admin\ReintentarDevolucionRequest;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentRefund;
 use App\Queries\PedidosComoAntes;
+use App\Services\ConfirmacionDePago;
 use App\Services\DevolucionDelPedido;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
 use DomainException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -34,8 +36,8 @@ class PagosApiController extends Controller
         $proveedor = '(COALESCE(p.provider, CASE WHEN p.payment_method_id = '.self::METODO_EFECTIVO." THEN '".self::EFECTIVO."' END))";
         $pagos = DB::table('payments as p')
             ->join('sales as s', 's.id', '=', 'p.sale_id')
-            // La pasarela abre la venta como borrador: no es un pedido hasta que Bold cobra (ADR-006 hecho 3).
-            ->where('s.status', '!=', 'draft')
+            // El borrador no es un pedido (ADR-006 hecho 3), salvo que Bold cobrara y haya que devolverlo.
+            ->where(fn ($w) => $w->where('s.status', '!=', 'draft')->orWhereExists(self::sinCapturar()))
             ->leftJoin('payment_refunds as pr', fn ($j) => $j->on('pr.payment_id', '=', 'p.id')
                 ->whereRaw('pr.id = (SELECT MAX(r2.id) FROM payment_refunds r2 WHERE r2.payment_id = p.id)'))
             ->select([
@@ -46,6 +48,7 @@ class PagosApiController extends Controller
                 // El buscador compara texto: el número del pedido se busca como texto.
                 DB::raw('p.sale_id::text as pedido_texto'),
             ])
+            ->selectSub(self::sinCapturar(), 'sin_capturar')
             ->selectRaw("{$proveedor} as provider")
             ->selectRaw("(CASE WHEN p.status = 'succeeded' THEN 1 ELSE 0 END) as payment_status")
             ->selectRaw('('.self::ESTADO_SQL.') as status')
@@ -69,6 +72,9 @@ class PagosApiController extends Controller
                 // La última devolución, para reintentarla o darla por hecha desde el panel.
                 'p.refund_id',
             ])
+            // Cobrado por Bold sin casar con el pedido (tarde, cancelado u otro monto): devolver a mano.
+            ->selectRaw('(p.sin_capturar IS NOT NULL) as cobro_sin_capturar')
+            ->addSelect('p.sin_capturar as cobro_sin_capturar_motivo')
             ->selectRaw('(CASE WHEN p.refund_id IS NULL THEN NULL ELSE '.self::devolucionComoAntes().' END) as refund_status');
 
         $this->filtrarPagos($q, $request);
@@ -87,6 +93,15 @@ class PagosApiController extends Controller
             ordenPorDefecto: 'payments_id',
             resumen: fn ($filtrada) => $this->resumenDePagos($filtrada),
         ));
+    }
+
+    // La marca que deja `ConfirmacionDePago::cobroTardio` o el aviso de Bold, por intento.
+    private static function sinCapturar(): Builder
+    {
+        return DB::table('payment_events as e')->select('e.processing_error')
+            ->whereColumn('e.payment_intent_id', 'p.payment_intent_id')
+            ->where('e.processing_error', 'like', ConfirmacionDePago::MARCA_SIN_CAPTURAR.'%')
+            ->orderByDesc('e.id')->limit(1);
     }
 
     // `PaymentRefund::comoAntes` en SQL, sobre la fila derivada `p`.
@@ -125,6 +140,7 @@ class PagosApiController extends Controller
             'aprobados' => $q->where('p.status', 'approved'),
             'pendientes' => $q->where('p.status', 'pending'),
             'fallidos' => $q->whereIn('p.status', ['rejected', 'cancelled']),
+            'sin_capturar' => $q->whereNotNull('p.sin_capturar'),
             default => null,
         };
     }

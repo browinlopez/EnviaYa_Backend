@@ -60,8 +60,9 @@ class ArmadoDelPedido
             'created_by' => $compradorUserId,
             'channel' => $canal,
             'fulfillment_type' => $esRecogida ? 'pickup' : 'delivery',
-            // ADR-006 §2: con pasarela nace escondido (`draft`) y aparece cuando Bold confirma el cobro.
-            'status' => in_array($metodoId, PagoEnLinea::CON_PASARELA, true) ? 'draft' : 'pending',
+            // ADR-006 §2: con pasarela nace escondido; en $0 no hay cobro que esperar y nace como cualquiera.
+            'status' => in_array($metodoId, PagoEnLinea::CON_PASARELA, true) && (float) $cifras['total'] > 0
+                ? 'draft' : 'pending',
             'delivery_fee' => round((float) $cifras['domicilio'], 2),
             'discount' => 0,
             'courier_fee' => round((float) $cifras['domiciliaryFee'], 2),
