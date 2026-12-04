@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Mail\ResumenDiario;
 use App\Models\Area;
 use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
 use App\Services\ResumenDeArea;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
@@ -53,6 +54,7 @@ class EnviarResumenDiario extends Command
 
         $urlPanel = rtrim((string) config('app.panel_url', config('app.url')), '/');
         $seco = (bool) $this->option('seco');
+        $admin = app(RolesDelUsuario::class)->idEnLaV3(RolesDelUsuario::ADMIN);
         $enviados = 0;
         $sinGente = [];
 
@@ -66,9 +68,11 @@ class EnviarResumenDiario extends Command
              * SOAT vencido puede avisarle a su jefe, y enterarse tarde por no
              * estar en la lista es peor que un correo de más.
              */
+            // En la V3 el rol vive en `user_roles` y el estado en `status`, no en `rol` y `state`.
             $destinatarios = User::where('area_id', $area->id)
-                ->where('rol', 4)
-                ->where(fn ($q) => $q->where('state', 1)->orWhereNull('state'))
+                ->whereExists(fn ($q) => $q->from('user_roles as ur')->whereColumn('ur.user_id', 'users.id')
+                    ->where('ur.role_id', $admin)->selectRaw('1'))
+                ->where('status', 1)
                 ->whereNotNull('email')
                 ->pluck('email')
                 ->all();
