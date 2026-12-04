@@ -2,42 +2,7 @@
 
 declare(strict_types=1);
 
-/*
- * GENERA EL CONTRATO OpenAPI DE `/v1` DESDE EL ROUTER — §34.
- *
- *     php scripts/openapi.php            # escribe docs/laravel-12/openapi.json
- *     php scripts/openapi.php --revisar  # no escribe; sale 1 si el fichero no esta al dia
- *
- * POR QUE GENERADO Y NO ESCRITO A MANO. §34 pide «el contrato como codigo» y
- * mantener la compatibilidad de los consumidores. Un fichero OpenAPI escrito a
- * mano empieza siendo verdad y deja de serlo con el primer cambio de ruta que
- * nadie refleja; a partir de ahi es peor que no tenerlo, porque alguien lo lee
- * y le cree. Generarlo del router significa que no puede mentir sobre que
- * rutas existen, con que verbo y detras de que middleware.
- *
- * DE DONDE SALE CADA COSA, Y QUE NO SE INVENTA:
- *
- *   rutas, verbos, nombres   del router. Exacto.
- *   seguridad                del middleware de cada ruta: `auth:sanctum`
- *                            significa Bearer. Aqui la autorizacion va por
- *                            middleware y no por Policy —es una excepcion
- *                            decidida, ver EXCEPCIONES.md— asi que la lista
- *                            de middleware ES el contrato de permisos y viaja
- *                            en `x-middleware`.
- *   parametros de ruta       de la propia URI.
- *   cuerpo de la peticion    de las reglas del `FormRequest` que la firma del
- *                            metodo declare. Son 111 de 294 rutas.
- *   respuestas               de `tests/Feature/Contrato/forma-de-las-respuestas.json`
- *                            donde la haya (3 endpoints), y de los codigos
- *                            que el middleware hace posibles.
- *
- * LAS 183 RUTAS SIN `FormRequest` SALEN CON EL CUERPO SIN DOCUMENTAR, y
- * marcadas con `x-cuerpo: "no documentado"`. Eso es a proposito: validan en
- * linea —41 casos con su motivo escrito, ver EXCEPCIONES.md— y leer esas
- * reglas de dentro del metodo pediria ejecutar el controlador. Un esquema
- * inventado para rellenar el hueco seria una afirmacion falsa sobre lo que la
- * API acepta, y este fichero existe para que se le pueda creer.
- */
+// OpenAPI de /v1 sale del router y no se escribe a mano: así no miente; --revisar solo comprueba.
 
 /*
  * LOS `use` VAN ARRIBA, ANTES DEL ARRANQUE, y no es estilo: es que si no, el
@@ -168,7 +133,7 @@ function respuestaCongelada(string $verbo, string $uri): ?array
     static $todo = null;
 
     if ($todo === null) {
-        $f = dirname(__DIR__).'/tests/Feature/Contrato/forma-de-las-respuestas.json';
+        $f = dirname(__DIR__).'/tests/V3/Contrato/forma-de-las-respuestas.json';
         $todo = is_file($f) ? (array) json_decode((string) file_get_contents($f), true) : [];
     }
 
@@ -385,7 +350,7 @@ foreach ($rutas as [$verbo, $uri, $r]) {
     if ($forma !== null) {
         $codigo = (string) $forma['estado'];
         $op['responses'][$codigo] = [
-            'description' => 'Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json',
+            'description' => 'Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json',
             'content' => ['application/json' => ['schema' => esquemaDesdeLaForma($forma['forma'])]],
         ];
         $conRespuesta++;

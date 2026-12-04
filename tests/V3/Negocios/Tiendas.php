@@ -72,11 +72,11 @@ final class Tiendas
         return [$camino => get_debug_type($valor)];
     }
 
-    /** @return array<string, string> la forma congelada de una respuesta en tests/Feature/Contrato */
+    /** @return array<string, string> la forma congelada de una respuesta en tests/V3/Contrato */
     public static function congelada(string $clave): array
     {
         $todo = json_decode((string) file_get_contents(
-            base_path('tests/Feature/Contrato/forma-de-las-respuestas.json'),
+            base_path('tests/V3/Contrato/forma-de-las-respuestas.json'),
         ), true);
 
         return $todo[$clave]['forma'];
