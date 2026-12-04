@@ -14,6 +14,7 @@ use App\Models\Marketing\Banner;
 use App\Models\Marketing\Coupon;
 use App\Models\Marketing\FeaturedBusiness;
 use App\Models\Marketing\PushCampaign;
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Queries\PedidosComoAntes;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\Push\Notificador;
@@ -51,10 +52,11 @@ class MarketingApiController extends Controller
         $comprometido = (float) AdCampaign::where('status', AdCampaign::ACTIVA)->sum('budget')
             + (float) FeaturedBusiness::vigente()->sum('paid_amount');
 
-        // Los canjes son los descuentos con cupón de ventas que no se cancelaron (ADR-009).
+        // Los canjes son los descuentos con cupón de las ventas que cuentan como uso (ADR-009).
         $canjes = FiltroDeFechas::desde(
-            DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')
-                ->where('d.type', 'coupon')->where('s.status', '!=', 'cancelled'),
+            DescuentoDeLaVenta::soloLasQueCuentan(
+                DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')->where('d.type', 'coupon')
+            ),
             'd.created_at',
             $desde,
         )

@@ -263,7 +263,7 @@
 | AvisoRepetidoDeBoldTest.php | 5 | Pagos/PasarelaBoldTest | parcial | Cubre que el aviso repetido no cobra dos veces. Falta: aviso sin id, índice único, no anunciar dos veces. |
 | ConsultaDelPagoTest.php | 4 | Pagos/ConsultaDelPagoTest, Pagos/PasarelaBoldTest | cubierta | Portada a `tests/V3/Pagos/ConsultaDelPagoTest.php`. La referencia es de un pago propio: la V3 da 404 a un pago ajeno antes de llamar a Bold. |
 | LlamadasABoldTest.php | 3 | Pagos/LlamadasABoldTest | cubierta | Portada a `tests/V3/Pagos/LlamadasABoldTest.php`. Las siete llamadas a Bold, su clave y el error crudo. |
-| BoldDespuesDelCommitTest.php (solo en Devs) | 4 | Pagos/BoldDespuesDelCommitTest | parcial | Portada. «El cupón vuelve si Bold falla» está escrita y **en `skip`: es un fallo abierto**. La venta del cobro fallido queda `draft` con su fila en `sale_discounts`, y los usos (app y `guard_sale_discount`) solo descuentan lo cancelado. Arreglarlo pide decidir entre cancelar ese borrador (pasa a verse en los listados) o cambiar el conteo en el trigger y en cuatro consultas. |
+| BoldDespuesDelCommitTest.php (solo en Devs) | 4 | Pagos/BoldDespuesDelCommitTest, Pagos/CuponDelCobroFallidoTest | cubierta | Portada, con «el cupón vuelve si Bold falla» (era un fallo, arreglado: ADR-006 hecho 12). El borrador que espera a Bold aparta el uso; el cobro fallido o rechazado lo devuelve, también el tope por persona y la promoción. |
 
 ## Panel
 
@@ -406,15 +406,15 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 
 | Estado | Archivos |
 |---|---|
-| cubierta | 95 |
-| parcial | 83 |
+| cubierta | 96 |
+| parcial | 82 |
 | sin cobertura | 13 |
 | **Total** | **191** (189 de v3 más 2 solo de Devs; CuponEnCotizacion está en las dos ramas y cuenta una vez) |
 
 - 26 de las «cubierta» son archivos portados a `tests/V3/` (147 pruebas). Ya no quedan en `tests/Feature`.
-- Los 35 pendientes de la lista de abajo se cubrieron en la V3 (#74 a #80). De ellos quedan dos fallos
-  abiertos con su prueba en `skip`: el cupón que no vuelve si Bold falla y el programado para recoger
-  que no se recuerda (ver sus filas).
+- Los 35 pendientes de la lista de abajo se cubrieron en la V3 (#74 a #80). De ellos queda un fallo
+  abierto con su prueba en `skip`: el programado para recoger que no se recuerda (ver su fila). El cupón
+  que no volvía si Bold fallaba ya se arregló (ADR-006 hecho 12).
 - Los 13 «sin cobertura» que quedan no son pendientes:
   - semillas de demostración solo de v2 (4);
   - pruebas de rendimiento o índices atadas a MySQL o al esquema v2 (8);
