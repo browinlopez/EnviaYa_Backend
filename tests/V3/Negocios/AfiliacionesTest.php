@@ -11,6 +11,7 @@ it('el vecino se afilia solo, con tope de tres tiendas del mismo tipo', function
     $vecino = Personas::con(1);
     $tiendas = collect(range(1, 4))->map(fn () => Tiendas::crear(['type' => 1]));
     $farmacia = Tiendas::crear(['type' => 2]);
+    Tiendas::direccion($vecino);
     Sanctum::actingAs($vecino);
 
     $afiliar = fn ($n) => $this->postJson('/v1/businesses/affiliations/AfiliationUser', [
@@ -18,7 +19,7 @@ it('el vecino se afilia solo, con tope de tres tiendas del mismo tipo', function
     ]);
 
     $r = $afiliar($tiendas[0])->assertCreated();
-    expect(array_keys($r->json('affiliation')))->toEqualCanonicalizing(['id', 'user_id', 'busines_id'])
+    expect(array_keys($r->json('affiliation')))->toEqualCanonicalizing(['id', 'user_id', 'busines_id', 'address_id'])
         ->and($r->json('affiliation.busines_id'))->toBe((int) $tiendas[0]->getKey());
 
     $afiliar($tiendas[0])->assertStatus(409);
@@ -60,6 +61,7 @@ it('el dueño busca a su cliente por teléfono, lo afilia a su tienda y lo ve en
     [$dueno, $negocio] = Tiendas::conDueno();
     $vecino = Personas::con(1);
     $vecino->update(['phone' => '300 765 4321']);
+    Tiendas::direccion($vecino);
     $tendero = Personas::con(3);
     $tendero->update(['phone' => '3007654321']);
 

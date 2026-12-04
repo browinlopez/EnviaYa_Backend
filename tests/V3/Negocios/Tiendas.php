@@ -6,6 +6,7 @@ namespace Tests\V3\Negocios;
 
 use App\Models\Business;
 use App\Models\User;
+use App\Models\User\UserAddress;
 use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -40,6 +41,15 @@ final class Tiendas
             'state' => true,
             'email_verified_at' => now(),
         ]);
+    }
+
+    // Afiliarse pide una dirección guardada (regla del 2026-12-04); sin coordenadas todas llegan.
+    public static function direccion(User $persona, ?float $lat = null, ?float $lng = null): int
+    {
+        return (int) UserAddress::create([
+            'user_id' => $persona->getKey(), 'address' => 'Calle 1 # 2-3', 'state' => 1,
+            'latitude' => $lat, 'longitude' => $lng,
+        ])->getKey();
     }
 
     /** @return array{0: User, 1: Business} */

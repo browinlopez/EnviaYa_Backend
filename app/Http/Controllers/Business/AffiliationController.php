@@ -14,6 +14,7 @@ use App\Http\Requests\Business\DesafiliarClienteRequest;
 use App\Models\Business;
 use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
+use App\Services\AfiliacionPorUbicacion;
 use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,19 @@ use Illuminate\Http\Request;
 class AffiliationController extends Controller
 {
     use ComprobarPertenencia;
+
+    public function __construct(private readonly AfiliacionPorUbicacion $ubicacion) {}
+
+    /** @return array<string, mixed> */
+    private function decidirAfiliacion(Request $request, ?int $addressId): array
+    {
+        return $this->ubicacion->decidir(
+            (int) $request->user_id,
+            Business::findOrFail($request->busines_id),
+            $addressId,
+            (int) $request->user()?->user_id === (int) $request->user_id,
+        );
+    }
 
     /**
      * Afiliarse a una tienda es cosa de dos: el comprador puede hacerlo por su
@@ -64,14 +78,21 @@ class AffiliationController extends Controller
             $affiliation->delete();
 
             return response()->json(['message' => 'Usuario desafiliado']);
-        } else {
-            BusinessUserAffiliation::create([
-                'user_id' => $userId,
-                'busines_id' => $businessId,
-            ]);
-
-            return response()->json(['message' => 'Usuario afiliado']);
         }
+
+        $decision = $this->decidirAfiliacion($request, null);
+
+        if (! isset($decision['address_id'])) {
+            return response()->json($decision, 422);
+        }
+
+        BusinessUserAffiliation::create([
+            'user_id' => $userId,
+            'busines_id' => $businessId,
+            'address_id' => $decision['address_id'],
+        ]);
+
+        return response()->json(['message' => 'Usuario afiliado']);
     }
 
     // Buscar comprador por número de teléfono y rol
@@ -144,9 +165,6 @@ class AffiliationController extends Controller
         ]);
     }
 
-    /** Cuántos negocios de un mismo tipo puede tener un comprador. */
-    public const AFILIACIONES_POR_TIPO = 3;
-
     // Afiliacion movil usuarios
     public function AfiliationUser(AfiliarClienteRequest $request)
     {
@@ -169,35 +187,20 @@ class AffiliationController extends Controller
             ], 409);
         }
 
-        /*
-         * 2️⃣ TRES POR TIPO DE NEGOCIO, NO TRES EN TOTAL.
-         *
-         * Se contaban todas juntas: quien era cliente de su tienda y de dos
-         * droguerías ya no podía afiliarse a ningún restaurante, que no
-         * compite con ninguna de las tres. El tope es para no repartirse
-         * entre demasiadas tiendas del MISMO oficio; entre oficios no hay
-         * nada que repartir.
-         *
-         * La respuesta dice el tipo y el tope, para que la app lo cuente en
-         * sus palabras («Ya tienes 3 droguerías»).
-         */
-        $tipo = (int) Business::whereKey($businessId)->value('business_category_id');
-        $delMismoTipo = BusinessUserAffiliation::where('user_id', $userId)
-            ->whereHas('business', fn ($q) => $q->where('business_category_id', $tipo))
-            ->count();
+        $decision = $this->decidirAfiliacion(
+            $request,
+            $request->filled('address_id') ? (int) $request->address_id : null,
+        );
 
-        if ($delMismoTipo >= self::AFILIACIONES_POR_TIPO) {
-            return response()->json([
-                'message' => 'Ya estás afiliado a '.self::AFILIACIONES_POR_TIPO.' negocios de este tipo.',
-                'limite' => self::AFILIACIONES_POR_TIPO,
-                'tipo' => $tipo,
-            ], 422);
+        if (! isset($decision['address_id'])) {
+            return response()->json($decision, 422);
         }
 
         // 3️⃣ Crear afiliación
         $affiliation = BusinessUserAffiliation::create([
             'user_id' => $userId,
             'busines_id' => $businessId,
+            'address_id' => $decision['address_id'],
         ]);
 
         return response()->json([
