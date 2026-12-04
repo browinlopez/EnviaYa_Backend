@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\FiltrarLiquidacionesRequest;
 use App\Http\Requests\Admin\GenerarLiquidacionRequest;
 use App\Models\Operacion\Settlement;
 use App\Services\LiquidacionService;
+use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
 use RuntimeException;
 
@@ -77,7 +78,7 @@ class OperacionApiController extends Controller
         } catch (RuntimeException $e) {
             // "No hay pedidos sin liquidar" es información útil, no un fallo:
             // llega tal cual para que quien genera sepa qué pasó.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Domiciliary;
 use App\Queries\EfectivoDeLaTienda;
 use App\Services\CustodiaDeEfectivo;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use RuntimeException;
 
@@ -145,9 +146,11 @@ class EfectivoDeLaTiendaController extends Controller
                 $datos['idempotency_key'] ?? null,
             );
         } catch (RuntimeException $e) {
+            $motivo = ErrorParaElCliente::mensaje($e);
+
             return response()->json([
-                'message' => $e->getMessage(),
-                'errors' => ['amount' => [$e->getMessage()]],
+                'message' => $motivo,
+                'errors' => ['amount' => [$motivo]],
             ], 422);
         }
 

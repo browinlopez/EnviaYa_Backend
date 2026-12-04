@@ -188,3 +188,21 @@ test('la nota de quien confirma se guarda', function () {
 
     expect($deposito->fresh()->notes)->toBe('Verificado contra el extracto del 5.');
 });
+
+test('quien es domiciliario y del equipo tampoco confirma su propia consignacion', function () {
+    $yo = contable();
+    $domiId = DB::table('domiciliary')->insertGetId([
+        'user_id' => $yo->user_id, 'available' => 1, 'qualification' => 0, 'state' => 1,
+    ], 'domiciliary_id');
+    DB::table('cash_movements')->insert([
+        'domiciliary_id' => $domiId, 'type' => 'recaudo', 'amount' => 32000, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $deposito = app(CustodiaDeEfectivo::class)->declararDeposito($domiId, ['amount' => 32000]);
+
+    Sanctum::actingAs($yo);
+
+    $this->putJson("/v1/admin/cash-deposits/{$deposito->id}", ['state' => 'confirmada'])->assertStatus(403);
+
+    expect(app(CustodiaDeEfectivo::class)->saldo($domiId))->toBe(32000.0)
+        ->and($deposito->fresh()->state)->toBe(CashDeposit::PENDIENTE);
+});

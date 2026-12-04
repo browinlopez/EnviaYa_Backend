@@ -11,6 +11,7 @@ use App\Http\Requests\Domiciliary\SoltarPedidoRequest;
 use App\Models\Order\OrdersSales;
 use App\Services\Avisos;
 use App\Services\NovedadesDeEntrega;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -96,7 +97,7 @@ class EnCaminoController extends Controller
         try {
             $this->novedades->soltar($pedido, $domiciliarioId, (int) $request->user()->user_id, $datos['motivo'], $datos['nota'] ?? null);
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json(['message' => 'Listo, lo soltaste. El negocio ya sabe.']);
@@ -123,7 +124,7 @@ class EnCaminoController extends Controller
                 isset($datos['longitude']) ? (float) $datos['longitude'] : null,
             );
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([
