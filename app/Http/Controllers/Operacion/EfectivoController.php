@@ -147,6 +147,11 @@ class EfectivoController extends Controller
 
         $usuarioId = (int) $request->user()->user_id;
 
+        // Con los dos roles, confirmar la propia consignación sería saldar su deuda con un clic.
+        if ((int) $deposito->domiciliary?->user_id === $usuarioId) {
+            return response()->json(['message' => 'No puedes resolver tus propias consignaciones.'], 403);
+        }
+
         try {
             $deposito = $datos['state'] === 'confirmada'
                 ? $this->custodia->confirmarDeposito($deposito, $usuarioId, $datos['notes'] ?? null)

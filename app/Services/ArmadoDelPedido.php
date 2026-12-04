@@ -115,8 +115,10 @@ class ArmadoDelPedido
         $alPeso = UnidadDeVenta::esPeso($oferta->sale_unit);
 
         if ($alPeso) {
-            $cantidad = round((float) $this->cantidadPedida($p, $precios) * $factor, 3);
-            $unitario = PrecioDeLaLinea::unitario($this->economia->importeDeLinea($p, $precios, $surtido), $cantidad);
+            [$unitario, $cantidad] = PrecioDeLaLinea::pactado(
+                $this->economia->importeDeLinea($p, $precios, $surtido),
+                round((float) $this->cantidadPedida($p, $precios) * $factor, 3),
+            );
         } else {
             $cantidad = (float) $p['amount'];
             $unitario = round($precio / $factor, 4);
@@ -176,11 +178,20 @@ class ArmadoDelPedido
                 'amount' => (float) $promo['ahorro'], 'funding_source' => 'business', 'texto' => $promo['texto'] ?? null];
         }
 
+        // Cupón y promoción juntos no pasan del subtotal: la última fila se recorta al tope ya calculado.
+        $queda = round((float) $cifras['descuento'], 2);
+        $total = 0.0;
         foreach ($filas as $fila) {
+            $fila['amount'] = round(min((float) $fila['amount'], $queda), 2);
+            if ($fila['amount'] <= 0) {
+                continue;
+            }
+            $queda = round($queda - $fila['amount'], 2);
+            $total += $fila['amount'];
             $this->apuntarDescuento($venta, $fila);
         }
 
-        return round(array_sum(array_column($filas, 'amount')), 2);
+        return round($total, 2);
     }
 
     // El tope lo cierra `guard_sale_discount` con la fila bloqueada: quien llega tarde recibe un 422.

@@ -172,11 +172,10 @@ class VentaDeMostradorController extends Controller
         }
 
         // En la V3 la cantidad va en la unidad del kardex (gramos para la libra).
-        $cantidad = round(($porValor ? $plata / $precio : $pedida) * $factor, 3);
         $importe = $porValor ? $plata : round($precio * $pedida, 2);
+        [$unitario, $cantidad] = PrecioDeLaLinea::pactado($importe, round(($porValor ? $plata / $precio : $pedida) * $factor, 3));
 
-        return $this->renglon($pb, $nombre, $porValor ? 'valor' : 'cantidad', $cantidad,
-            PrecioDeLaLinea::unitario($importe, $cantidad), $importe);
+        return $this->renglon($pb, $nombre, $porValor ? 'valor' : 'cantidad', $cantidad, $unitario, $importe);
     }
 
     /** @return array<string, mixed> */

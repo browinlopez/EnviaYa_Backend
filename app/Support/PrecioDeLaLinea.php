@@ -31,6 +31,22 @@ final class PrecioDeLaLinea
         return $base;
     }
 
+    // Si ningún precio cuadra, correr la cantidad una milésima evita cobrar un centavo de más.
+    /** @return array{0: float, 1: float} precio y cantidad */
+    public static function pactado(float $importe, float $cantidad): array
+    {
+        foreach ([0, -1, 1, -2, 2] as $paso) {
+            $otra = round($cantidad + $paso / 1000, 3);
+            $precio = self::unitario($importe, $otra);
+
+            if ($otra > 0 && self::importe($precio, $otra) === round($importe, 2)) {
+                return [$precio, $otra];
+            }
+        }
+
+        return [self::unitario($importe, $cantidad), $cantidad];
+    }
+
     public static function importe(float $precio, float $cantidad): float
     {
         return round(round($precio, 4) * round($cantidad, 3), 2);

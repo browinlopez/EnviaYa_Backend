@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
+use Tests\V3\Identidad\Personas;
 use Tests\V3\Negocios\Tiendas;
 use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
@@ -153,3 +154,22 @@ it('si Bold falla al cobrar una preorden del chat, se puede volver a pagar', fun
     expect(DB::table('preorders')->where('message_id', $mensaje)->value('sale_id'))->toBe($id);
     $pagar()->assertStatus(409)->assertJsonPath('reason', 'preorden_pagada');
 });
+
+it('si Bold falla al cobrar, el cupón vuelve: el reintento lo puede usar', function () {
+    $vistos = [];
+    $caido = true;
+    boldQueMiraLaBase($vistos, $caido);
+    $e = Pedidos::armar();
+    Sanctum::actingAs(Personas::con(4));
+    $this->postJson('/v1/admin/marketing/coupons', [
+        'code' => 'UNAVEZ', 'type' => 'percent', 'value' => 10, 'max_uses' => 1, 'max_uses_per_user' => 1,
+        'starts_at' => now()->subDay()->toDateString(), 'ends_at' => now()->addWeek()->toDateString(),
+    ])->assertCreated();
+    $lineas = [Pedidos::unidades($e->arroz->product_id, 2)];
+
+    $e->pedir($lineas, ['methods_id' => 5, 'coupon_code' => 'UNAVEZ'])->assertStatus(422);
+
+    $caido = false;
+    $id = (int) $e->pedir($lineas, ['methods_id' => 5, 'coupon_code' => 'UNAVEZ'])->assertCreated()->json('order.order_id');
+    expect((float) DB::table('sales')->where('id', $id)->value('discount'))->toBe(700.0);
+})->skip('Bug abierto: la venta escondida con el cobro fallido sigue contando el uso (ver PRUEBAS-RETIRADAS).');
