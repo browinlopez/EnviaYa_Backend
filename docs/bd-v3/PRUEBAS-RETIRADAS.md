@@ -117,17 +117,17 @@
 |---|---|---|---|---|
 | AdministradorDelConjuntoTest.php | 16 | Conjuntos/ResidenciaTest, Conjuntos/AislamientoYAnonimizacionTest | parcial | Cubre asignar el dueño desde el panel y el personal. Falta: el anterior baja a celador y pierde el rol, no duplicar, no convertir a un comprador, 404, consulta no nombra, la clave no se devuelve. **pendiente** |
 | AutorizacionDelResidenteTest.php | 11 | Conjuntos/PorteriaTest, Conjuntos/ResidenciaConfirmadaTest | parcial | Cubre preguntar, contestar y ver la respuesta. Falta: vencimiento, push con etiqueta, «nadie tiene la app», quien no vive ahí no contesta, «tu pedido ya entró». |
-| BorrarConjuntoTest.php | 5 | — | sin cobertura | No se borra un conjunto con personal, entradas o residentes; 404 si no existe. **pendiente** (pérdida de datos) |
+| BorrarConjuntoTest.php | 5 | Conjuntos/BorrarConjuntoTest | cubierta | Sin nada detrás se borra, 404 si no existe, no se borra con personal, con entradas ni con residentes. |
 | CifrasDeHoyTest.php | 1 | Conjuntos/PorteriaTest | parcial | Lee `conjunto/resumen`, pero no comprueba las cifras de hoy. |
-| ClaveProvisionalTest.php | 7 | Identidad/InicioDeSesionTest | parcial | Solo comprueba que el login trae `must_change_password`. Falta: la portería responde 403 con la clave provisional, cambiarla abre, restablecer cierra sesiones, no se pone desde el alta. **pendiente** (seguridad) |
-| LibroDeLaPorteriaTest.php | 6 | Conjuntos/PorteriaTest | parcial | Cubre el libro. Falta: **el celador ve la cédula y el teléfono enmascarados**, auditoría de la salida, y que `%` y `_` en la búsqueda no lo devuelvan todo. **pendiente** (privacidad) |
+| ClaveProvisionalTest.php | 7 | Identidad/InicioDeSesionTest, Conjuntos/SeguridadDelPersonalTest | cubierta | El celador nuevo sale con la clave provisional aunque el alta diga lo contrario, la portería responde 403 `must_change_password` (perfil y `conjunto/me` siguen abiertos), cambiarla abre, restablecerla la vuelve provisional y cierra sesiones, no bloquea al administrador. |
+| LibroDeLaPorteriaTest.php | 6 | Conjuntos/PorteriaTest, Conjuntos/LibroSinDatosDeMasTest | cubierta | El celador ve cédula y teléfono enmascarados (también en «adentro»), el administrador completos, buscar por nombre, `%` y `_` no lo devuelven todo, la salida queda en la auditoría. |
 | LibroPaginadoTest.php | 5 | Conjuntos/PorteriaTest | parcial | Cubre el filtro `kind`. Falta: 50 por página, techo de 100, cifras del día entero, `dentro`. |
-| PorteriaSinValoresTest.php | 3 | — | sin cobertura | Verificar y el libro no exponen el total ni los precios del pedido. **pendiente** (privacidad) |
-| PorteriaTest.php | 34 | Conjuntos/PorteriaTest, Conjuntos/AislamientoYAnonimizacionTest | parcial | Cubre la entrada con código, el aislamiento entre conjuntos y el reporte por conjunto. Falta: **código de un solo uso y vencido**, **límite por minuto y por conjunto**, domiciliario o cuenta desactivados, no revelar datos sin pedidos, serie y fechas de reportes. **pendiente** (seguridad) |
-| ReporteExcelDelConjuntoTest.php | 3 | — | sin cobertura | `conjunto/reportes/excel`: hojas, cifras iguales al JSON, sin nombres ni fórmulas. **pendiente** |
+| PorteriaSinValoresTest.php | 3 | Conjuntos/LibroSinDatosDeMasTest | cubierta | Verificar no trae el total ni precios (los renglones van sin precio) y el libro no trae el total ni al celador ni al administrador. |
+| PorteriaTest.php | 34 | Conjuntos/PorteriaTest, Conjuntos/AislamientoYAnonimizacionTest, Conjuntos/CodigosYTopesDeLaPorteriaTest, Conjuntos/SeguridadDelPersonalTest | parcial | Entrada con código, aislamiento y reporte ya estaban. `CodigosYTopesDeLaPorteriaTest`: código vencido, el nuevo invalida el anterior, de un solo uso (el rechazado no se gasta), sin pedidos no hay ficha, domiciliario o cuenta desactivados, tope por minuto y por conjunto. Falta (no estaba en los pendientes): la cédula que sirve varias veces, la serie y las fechas de los reportes. |
+| ReporteExcelDelConjuntoTest.php | 3 | Conjuntos/ExcelDelConjuntoSinFormulasTest | parcial | Ninguna celda del libro es fórmula y lo escrito por vecinos o domiciliarios queda como texto. Falta: las hojas y que las cifras sean las del JSON. |
 | ReportePorCeladorTest.php | 2 | Conjuntos/PorteriaTest | parcial | Lee `conjunto/reportes`. Falta: el libro por celador y por día. |
 | ResumenConCalendarioTest.php | 3 | Conjuntos/PorteriaTest | parcial | Falta: el rango `desde`/`hasta` y el 422 de más de 92 días o al revés. |
-| SeguridadDelConjuntoTest.php | 8 | Conjuntos/AislamientoYAnonimizacionTest | parcial | Cubre desactivar un celador. Falta: un **conjunto desactivado** saca a su personal, el **token de una cuenta deshabilitada** deja de servir, se cierran las sesiones, auditoría, Excel sin fórmulas, 422 por fechas basura. **pendiente** (seguridad) |
+| SeguridadDelConjuntoTest.php | 8 | Conjuntos/AislamientoYAnonimizacionTest, Conjuntos/SeguridadDelPersonalTest, Conjuntos/ExcelDelConjuntoSinFormulasTest, Conjuntos/LibroSinDatosDeMasTest | cubierta | Conjunto desactivado saca a su personal, cuenta deshabilitada no sigue con su token, desactivar un celador le quita el acceso y cierra sus sesiones, auditoría de la salida, Excel sin fórmulas, 422 por fechas basura. |
 | SinTurnoNoPasaNadieTest.php | 4 | Conjuntos/PorteriaTest | parcial | Cubre que sin turno no anota y que al iniciar ya puede. Falta: verificar sin turno y que el administrador no necesita turno. |
 | SolicitudDeCambioDeFormaTest.php | 4 | Conjuntos/PerfilDelConjuntoTest | parcial | Cubre la PQRS en revisión. Falta: no mandar otra encima, pedir lo mismo da 422, el celador no la pide. |
 | TurnosEHistorialTest.php | 12 | Conjuntos/PorteriaTest, Conjuntos/AislamientoYAnonimizacionTest | parcial | Cubre turnos y el historial ajeno. Falta: paginar el historial, horas de alerta, filtrar por fechas, cerrar el turno al desactivar. |
@@ -443,10 +443,10 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 3. ~~Media/EntidadesConArchivosTest~~: cubierta por Media/ArchivosPorAreaTest.
 4. ~~Pedidos/AutorizacionDePedidoTest~~: cubierta por Ventas/QuienMueveElPedidoTest.
 5. ~~Pedidos/CanalesEnVivoTest~~: cubierta por Ventas/QuienMueveElPedidoTest.
-6. Conjunto/PorteriaTest: código de un solo uso, vencido y límites por minuto y por conjunto.
-7. Conjunto/SeguridadDelConjuntoTest y ClaveProvisionalTest: conjunto o cuenta desactivados, clave provisional.
+6. ~~Conjunto/PorteriaTest~~: cubierta por Conjuntos/CodigosYTopesDeLaPorteriaTest.
+7. ~~Conjunto/SeguridadDelConjuntoTest y ClaveProvisionalTest~~: cubierta por Conjuntos/SeguridadDelPersonalTest.
 8. Negocio/VentasDeMisNegociosTest: ventas de otro dueño.
-9. Conjunto/ReporteExcelDelConjuntoTest: fórmulas en el Excel del conjunto.
+9. ~~Conjunto/ReporteExcelDelConjuntoTest~~: fórmulas cubiertas por Conjuntos/ExcelDelConjuntoSinFormulasTest.
 10. Domiciliarios/LaFotoDeQueSeEntregoTest: foto en una entrega ajena.
 11. Privacidad: Conjunto/LibroDeLaPorteriaTest (enmascarar), Conjunto/PorteriaSinValoresTest, Cobertura/CatalogoPublicoTest, Negocio/ClientesDelNegocioTest, Pedidos/PedidosDelDomiciliarioTest, Pedidos/PosicionDelDomiciliarioTest.
 12. Soporte/AyudaDesdeLaAppTest y Cobertura/ConjuntoDeLaDireccionTest: pedido o dirección de otro.
@@ -456,7 +456,7 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 
 ### 3. Pérdida de datos
 
-1. Conjunto/BorrarConjuntoTest: no borrar con personal, entradas o residentes.
+1. ~~Conjunto/BorrarConjuntoTest~~: cubierta por Conjuntos/BorrarConjuntoTest.
 2. Operacion/SaludDeLasColasTest: aviso de la cola caída.
 
 ### 4. Resto (funcional, riesgo medio o bajo)
