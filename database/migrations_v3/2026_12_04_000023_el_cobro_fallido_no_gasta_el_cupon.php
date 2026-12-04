@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         DB::connection($this->getConnection())->unprepared(self::guarda(
-            "(s.status IN ('pending','confirmed','completed') OR (s.status='draft' AND EXISTS(SELECT 1 FROM app.payments p WHERE p.sale_id=s.id AND p.status IN ('pending','succeeded'))))"
+            "(s.status IN ('pending','confirmed','completed') OR (s.status='draft' AND EXISTS(SELECT 1 FROM app.payments p WHERE p.sale_id=s.id AND (p.status='succeeded' OR (p.status='pending' AND p.created_at>now()-interval '60 minutes')))))"
         ));
     }
 

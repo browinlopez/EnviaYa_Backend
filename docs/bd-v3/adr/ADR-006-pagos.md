@@ -104,9 +104,12 @@ quedaron aprobadas tal como se implementaron; la 8 es **temporal hasta finanzas 
     intentos fallidos»; migración 000023,
     [MR-20261204_021](../migraciones/MR-20261204_021-el-cobro-fallido-no-gasta-el-cupon.md)). Una fila de
     `sale_discounts` cuenta como uso si su venta está `pending`, `confirmed` o `completed`, o si está en
-    `draft` con un pago `pending` o `succeeded` (el cobro en línea que todavía espera a Bold aparta el uso,
-    así dos pedidos a la vez no pasan el tope). No cuentan la venta `cancelled` ni el `draft` cuyos pagos
-    fallaron (Bold no abrió el cobro o lo rechazó). La misma regla vale para el tope total y el de cada
+    `draft` con un pago `succeeded` o con un pago `pending` de menos de 60 minutos (el cobro en línea que
+    todavía espera a Bold aparta el uso, así dos pedidos a la vez no pasan el tope; pasada la hora deja de
+    apartarlo, para que un QR o un PSE que nadie paga no agote la promoción). No cuentan la venta
+    `cancelled` ni el `draft` cuyos pagos fallaron (Bold no abrió el cobro o lo rechazó). Riesgo aceptado:
+    si Bold aprueba después de la hora y otro ya tomó el último uso, el tope se pasa en uno. Un barrido
+    futuro que cancele los borradores viejos es compatible: lo `cancelled` ya no cuenta. La misma regla vale para el tope total y el de cada
     persona, en `guard_sale_discount`, en `v_coupon_usage` y en la app
     (`DescuentoDeLaVenta::soloLasQueCuentan`: usos del cupón y de la promoción, el tope por persona y los
     canjes del tablero de mercadeo). Alternativa descartada: cancelar el borrador fallido (saldría en el

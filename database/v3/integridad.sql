@@ -364,6 +364,22 @@ INSERT INTO resultado
 SELECT 'v_coupon_usage no cuenta el cobro fallido', reserved_or_used = 1, 'usos = ' || reserved_or_used
 FROM app.v_coupon_usage WHERE coupon_id = 9001;
 
+-- El cobro que nadie pagó en una hora deja de apartar: la fecha se corre a mano, sin el trigger del pago.
+ALTER TABLE payments DISABLE TRIGGER trg_payments_lifecycle;
+UPDATE payments SET created_at = now() - interval '61 minutes' WHERE id = 9011;
+ALTER TABLE payments ENABLE TRIGGER trg_payments_lifecycle;
+INSERT INTO resultado
+SELECT 'v_coupon_usage no cuenta el borrador que esperó más de una hora', reserved_or_used = 0, 'usos = ' || reserved_or_used
+FROM app.v_coupon_usage WHERE coupon_id = 9001;
+INSERT INTO sales (id, business_id, buyer_id, channel, fulfillment_type)
+VALUES (9012, 9001, 9001, 'app', 'pickup');
+
+DO $t$ BEGIN
+    PERFORM pg_temp.acepta('el cupón del borrador que esperó más de una hora vuelve',
+        $$INSERT INTO app.sale_discounts (sale_id, business_id, coupon_id, type, amount, funding_source)
+          VALUES (9012, 9001, 9001, 'coupon', 300, 'platform')$$);
+END $t$;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 

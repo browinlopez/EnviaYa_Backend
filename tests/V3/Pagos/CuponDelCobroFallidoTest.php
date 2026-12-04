@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
@@ -10,6 +11,8 @@ use Tests\V3\Ventas\Pedidos;
 
 // ADR-006 hecho 12: el borrador que espera a Bold aparta el uso; el que falló no cuenta.
 beforeEach(fn () => Bold::falso());
+
+afterEach(fn () => Carbon::setTestNow());
 
 function cuponDeUnUso(array $datos): int
 {
@@ -109,4 +112,20 @@ it('la promoción tampoco se gasta con el cobro fallido', function () {
     expect((float) DB::table('sales')->where('id', $venta)->value('discount'))->toBe(700.0);
     Sanctum::actingAs($e->dueno);
     $this->getJson('/v1/negocio/promociones')->assertOk()->assertJsonPath('promociones.0.usos', 1);
+});
+
+it('el cobro que nadie paga deja de apartar el uso pasada una hora', function () {
+    $e = Pedidos::armar();
+    $id = cuponDeUnUso(['code' => 'OLVIDADO', 'max_uses' => 1, 'max_uses_per_user' => 1]);
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], ['methods_id' => 5, 'coupon_code' => 'OLVIDADO'])->assertCreated();
+
+    Carbon::setTestNow(now()->addMinutes(59));
+    expect(usosDelCupon($id)[0])->toBe(1);
+
+    // La base usa su propio reloj (lo prueba integridad.sql); aquí, la cuenta de la app.
+    Carbon::setTestNow(now()->addMinutes(2));
+    expect(usosDelCupon($id)[0])->toBe(0);
+    Sanctum::actingAs($e->vecino);
+    $this->postJson('/v1/ads/coupons/validate', ['code' => 'OLVIDADO', 'subtotal' => 7000])->assertOk()
+        ->assertJsonPath('valid', true);
 });

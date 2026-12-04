@@ -160,8 +160,8 @@
 **Mercadeo**
 
 33. **Los usos de cupones y promociones salen de `sale_discounts`** de las ventas que cuentan (ADR-006, hecho
-    12): cancelar devuelve el uso solo, y el borrador de Bold lo aparta mientras espera pero no si el cobro
-    falló. Un solo escritor (`ArmadoDelPedido`); quien llega tarde con la cotización vieja recibe 422.
+    12): cancelar devuelve el uso solo, y el borrador de Bold lo aparta mientras espera (hasta una hora) pero
+    no si el cobro falló. Un solo escritor (`ArmadoDelPedido`); quien llega tarde con la cotización vieja recibe 422.
 34. **Retirar en vez de borrar:** el cupón, banner o anunciante que otra tabla cita queda `status = -1`, fuera
     de listas y de la app; un banner con eventos se retira. Lo que nada cita se borra.
 35. **Envío gratis con tope de usos: 422 «no disponible»**: no deja fila en `sale_discounts`, así que sus usos
