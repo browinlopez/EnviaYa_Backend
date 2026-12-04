@@ -9,21 +9,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Business\AlternarFavoritoRequest;
 use App\Http\Requests\Business\MisFavoritosRequest;
 use App\Http\Resources\Negocio\NegocioFavoritoResource;
-use App\Http\Resources\Negocio\PropietarioResource;
 use App\Http\Resources\Negocio\ResenaDelNegocioResource;
-use App\Http\Resources\Producto\ProductoFavoritoResource;
+use App\Http\Resources\Producto\ProductoDelNegocioResource;
 use App\Models\Business\BusinessUserFavorite;
+use App\Models\User;
 use App\Services\TarifaPorDistancia;
 
 class FavoriteController extends Controller
 {
     use ComprobarPertenencia;
 
-    /*
-     * Sin el presentador: la forma de cada pieza vive en su Resource. Ver
-     * `PropietarioResource`, `ProductoFavoritoResource` y
-     * `ResenaDelNegocioResource`.
-     */
+    // La forma de cada pieza vive en su Resource: propietario, producto y reseña.
     public function __construct(
         private readonly TarifaPorDistancia $distancias,
     ) {}
@@ -118,8 +114,11 @@ class FavoriteController extends Controller
             ]))
             ->get();
 
-        // Transformamos a un array similar al index
-        $formatted = $favorites->map(function ($favorite) use ($lat, $lon, $ligero) {
+        // La misma regla del catálogo: el precio solo lo ve el afiliado a esa tienda.
+        $afiliadas = User::with('affiliatedBusinesses')->findOrFail($userId)
+            ->affiliatedBusinesses->pluck('busines_id')->all();
+
+        $formatted = $favorites->map(function ($favorite) use ($lat, $lon, $ligero, $afiliadas, $userId) {
             $business = $favorite->business;
 
             $km = $this->distancias->kilometros(
@@ -137,16 +136,11 @@ class FavoriteController extends Controller
                     'delivery_fee' => $this->distancias->paraDistancia($km),
                     'in_range' => $this->distancias->reparteHasta($km),
                 ],
-                /*
-                 * OJO CON EL PRECIO: `ProductoFavoritoResource` NO comprueba
-                 * la afiliacion, al contrario que los dos listados del
-                 * catalogo. Esta medido y escrito en la cabecera de esa clase
-                 * y en la de `NegocioFavoritoResource`; es un asunto de
-                 * producto sin decidir, no una errata.
-                 */
                 productos: $ligero
                     ? []
-                    : ProductoFavoritoResource::collection($business->products)->resolve(),
+                    : ProductoDelNegocioResource::deLaTienda(
+                        $business, in_array($business->busines_id, $afiliadas), $userId,
+                    ),
                 resenas: $ligero
                     ? []
                     : ResenaDelNegocioResource::collection($business->reviews)->resolve(),
