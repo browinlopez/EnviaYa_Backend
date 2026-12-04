@@ -8,6 +8,7 @@ use App\Models\Rol;
 use App\Models\User;
 use App\Services\Ajustes;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -46,7 +47,7 @@ use Illuminate\Support\Facades\Hash;
  *
  * Todo lleva correo `@demo.example.com`, así que `DemoPurgeSeeder` lo retira.
  */
-class ConjuntoVillaCarolinaDemoSeeder extends SemillaDeMysql
+class ConjuntoVillaCarolinaDemoSeeder extends Seeder
 {
     private const CONJUNTO = 3;
 
@@ -316,6 +317,7 @@ class ConjuntoVillaCarolinaDemoSeeder extends SemillaDeMysql
                     'complex_id' => self::CONJUNTO,
                     'tower' => $torre,
                     'apartment' => $apto,
+                    'residency_state' => 'confirmada',
                     'latitude' => $conjunto->latitude,
                     'longitude' => $conjunto->longitude,
                     'municipality_id' => $conjunto->municipality_id,

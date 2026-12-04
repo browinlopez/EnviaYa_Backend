@@ -6,6 +6,7 @@ use App\Models\Domiciliary;
 use App\Models\Rol;
 use App\Models\User;
 use App\Services\Ajustes;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
@@ -38,7 +39,7 @@ use Illuminate\Support\Facades\Hash;
  *
  *     php artisan db:seed --class=PorteriaDemoSeeder
  */
-class PorteriaDemoSeeder extends SemillaDeMysql
+class PorteriaDemoSeeder extends Seeder
 {
     /** Conjunto Villa Carolina: es el que administra la cuenta de pruebas. */
     private const CONJUNTO = 3;
@@ -166,6 +167,7 @@ class PorteriaDemoSeeder extends SemillaDeMysql
             'complex_id' => $conjunto->complex_id,
             'tower' => '4',
             'apartment' => '1203',
+            'residency_state' => 'confirmada',
             // Hereda las coordenadas del conjunto, igual que hace el registro.
             'latitude' => $conjunto->latitude ?? null,
             'longitude' => $conjunto->longitude ?? null,

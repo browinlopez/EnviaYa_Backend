@@ -64,6 +64,14 @@ it('con modo pruebas se acepta la llave vacía y queda un aviso en el registro',
     Log::shouldHaveReceived('warning')->withArgs(fn ($m) => str_contains($m, 'BOLD_MODO_PRUEBAS'));
 });
 
+it('con modo pruebas una firma de otra llave sigue sin pasar', function () {
+    config(['services.bold.modo_pruebas' => true]);
+    [$id, $ref] = pedidoConQrSinCobrar();
+
+    Bold::avisar($ref, firma: firmaV3($ref, 'llave-de-otro'))->assertStatus(400);
+    expect(DB::table('sales')->where('id', $id)->value('status'))->toBe('draft');
+});
+
 it('el modo pruebas no vale con BOLD_ENTORNO=produccion', function () {
     config(['services.bold.entorno' => 'produccion', 'services.bold.modo_pruebas' => true]);
     [, $ref] = pedidoConQrSinCobrar();

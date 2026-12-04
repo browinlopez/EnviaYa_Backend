@@ -259,3 +259,39 @@ it('la consignación de después salda el rojo del corte anterior del domiciliar
         ->assertJsonPath('carried_from_id', $primero);
     $this->putJson("/v1/admin/settlements/{$segundo}", ['state' => 1])->assertOk();
 });
+
+it('anular el corte del domiciliario y repetirlo no cobra el efectivo dos veces', function () {
+    $e = Pedidos::armar();
+    $ids = entregados($e, 1);
+    $domi = Flota::domiId($e->domi);
+    [$cobro] = efectivoYComision($ids);
+    Sanctum::actingAs(Personas::con(4));
+
+    $primero = (int) corteDe('domiciliary', $domi)->assertCreated()->json('id');
+    $this->deleteJson("/v1/admin/settlements/{$primero}")->assertOk();
+    $otro = (int) corteDe('domiciliary', $domi)->assertCreated()->json('id');
+
+    $this->getJson("/v1/admin/settlements/{$otro}")
+        ->assertJsonPath('cash_charged', number_format($cobro, 2, '.', ''))
+        ->assertJsonPath('carried_from_id', null);
+});
+
+it('un corte migrado sin saldo no sirve de punto de partida ni arrastra su rojo', function () {
+    $e = Pedidos::armar();
+    $primeras = entregados($e, 1);
+    $domi = Flota::domiId($e->domi);
+    [$cobro1] = efectivoYComision($primeras);
+    Sanctum::actingAs(Personas::con(4));
+    $viejo = (int) corteDe('domiciliary', $domi)->assertCreated()->json('id');
+    // Así llegan los cortes de MySQL: sin saldo de efectivo.
+    DB::table('settlements')->where('id', $viejo)->update(['cash_balance' => null]);
+    $this->putJson("/v1/admin/settlements/{$viejo}", ['state' => 1])->assertOk();
+    [$cobro2] = efectivoYComision(entregados($e, 1));
+    Sanctum::actingAs(Personas::con(4));
+
+    $liq = (int) corteDe('domiciliary', $domi)->assertCreated()->json('id');
+
+    $this->getJson("/v1/admin/settlements/{$liq}")
+        ->assertJsonPath('cash_charged', number_format($cobro1 + $cobro2, 2, '.', ''))
+        ->assertJsonPath('carried_from_id', null);
+});

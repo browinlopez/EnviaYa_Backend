@@ -139,6 +139,23 @@ it('el administrador de otro conjunto no confirma a nadie de este, y el celador 
     expect(estadoDeLaResidencia($vecina))->toBe('pending');
 });
 
+it('la dirección sin conjunto no abre residencia', function () {
+    $vecino = Personas::con(1);
+    $d = UserAddress::create(['user_id' => $vecino->getKey(), 'address' => 'Calle 1', 'state' => 1]);
+
+    expect($d->fresh()->residency_state)->toBeNull()
+        ->and(DB::table('complex_unit_memberships')->where('user_id', $vecino->getKey())->count())->toBe(0);
+});
+
+it('el vecino no se confirma a sí mismo', function () {
+    $c = Conjunto::armar();
+    $vecina = $c->vecino('3', '502', confirmado: false);
+
+    Sanctum::actingAs($vecina);
+    $this->postJson('/v1/conjunto/residentes/'.direccionActiva($vecina)->address_id.'/confirmar')->assertForbidden();
+    expect(estadoDeLaResidencia($vecina))->toBe('pending');
+});
+
 it('el detalle de residentes dice quién está confirmado', function () {
     $c = Conjunto::armar();
     $vecina = $c->vecino('3', '502', confirmado: false);
