@@ -27,7 +27,7 @@ class PinDeEntregaController extends Controller
     public function delComprador(Request $request, int $id)
     {
         $comprador = Buyer::where('user_id', $request->user()->user_id)->first();
-        $pedido = OrdersSales::find($id);
+        $pedido = OrdersSales::sinBorrador()->find($id);
 
         if (! $comprador || ! $pedido || (int) $pedido->buyer_id !== (int) $comprador->buyer_id) {
             return response()->json(['message' => 'Ese pedido no es tuyo.'], 404);
@@ -69,7 +69,7 @@ class PinDeEntregaController extends Controller
     {
         $negocio = (int) $request->attributes->get('busines_id');
 
-        return OrdersSales::whereKey($id)->where('business_id', $negocio)->first();
+        return OrdersSales::whereKey($id)->where('business_id', $negocio)->sinBorrador()->first();
     }
 
     private function datos(OrdersSales $pedido, bool $paraElCliente = false): array

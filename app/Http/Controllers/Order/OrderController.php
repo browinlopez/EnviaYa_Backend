@@ -79,7 +79,8 @@ class OrderController extends Controller
             'busines_id' => 'required|integer|exists:businesses,id',
             'address_id' => 'required_if:pickup,false|nullable|integer',
             'products' => 'required|array|min:1',
-            'products.*.product_id' => 'required|integer',
+            // Pagar una preorden repitiendo una línea se llevaría el doble al precio pactado.
+            'products.*.product_id' => 'required|integer'.($request->filled('preorder_message_id') ? '|distinct' : ''),
             'products.*.amount' => 'required|integer|min:1|max:1000',
             'products.*.pedido_por' => 'sometimes|nullable|in:valor,cantidad',
             'products.*.requested_qty' => 'sometimes|nullable|numeric|min:0.001|max:5000',
@@ -387,7 +388,7 @@ class OrderController extends Controller
     public function cancel(Request $request, $id, CancelacionDelPedido $cancelaciones)
     {
         $usuario = $request->user();
-        $order = OrdersSales::with('buyer')->find($id);
+        $order = OrdersSales::with('buyer')->sinBorrador()->find($id);
 
         if (! $order) {
             return response()->json(['message' => 'Pedido no encontrado'], 404);
@@ -397,13 +398,19 @@ class OrderController extends Controller
             return response()->json(['message' => 'Este pedido no es tuyo.'], 403);
         }
 
+        $tarde = fn () => response()->json([
+            'message' => 'Ya no se puede cancelar: el negocio empezó a prepararlo. Escríbele por el chat del pedido.',
+        ], 422);
+
         if ($order->state !== OrdersSales::NUEVO) {
-            return response()->json([
-                'message' => 'Ya no se puede cancelar: el negocio empezó a prepararlo. Escríbele por el chat del pedido.',
-            ], 422);
+            return $tarde();
         }
 
-        $hecho = $cancelaciones->cancelar($order, (int) $usuario->user_id, CancelacionDelPedido::COMPRADOR, $request->input('motivo'));
+        $hecho = $cancelaciones->cancelar($order, (int) $usuario->user_id, CancelacionDelPedido::COMPRADOR, $request->input('motivo'), [OrdersSales::NUEVO]);
+
+        if ($hecho['cambio']) {
+            return $tarde();
+        }
 
         if ($hecho['ya_estaba']) {
             return response()->json(['message' => 'Este pedido ya estaba cancelado.', 'reason' => 'ya_cancelado'], 409);
@@ -426,7 +433,7 @@ class OrderController extends Controller
     ) {
         try {
             $respuesta = DB::transaction(function () use ($request, $ciclo, $reglas, $distancias, $plazos) {
-                $order = OrdersSales::lockForUpdate()->find($request->order_id);
+                $order = OrdersSales::lockForUpdate()->sinBorrador()->find($request->order_id);
 
                 return $this->moverPedido($request, $order, $ciclo, $reglas, $distancias, $plazos);
             });

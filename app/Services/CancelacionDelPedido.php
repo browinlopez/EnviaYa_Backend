@@ -30,16 +30,24 @@ class CancelacionDelPedido
         return $origen === self::TIENDA ? 'Cancelado por el negocio' : 'Cancelado por el comprador';
     }
 
-    /** @return array{ya_estaba: bool, motivo: string, devolucion: ?string, aviso: ?string} */
-    public function cancelar(OrdersSales $order, int $porQuien, string $origen, ?string $motivo = null): array
+    /**
+     * @param  list<int>  $desde  estados desde los que quien llama puede cancelar; vacío, cualquiera
+     * @return array{ya_estaba: bool, cambio: bool, motivo: string, devolucion: ?string, aviso: ?string}
+     */
+    public function cancelar(OrdersSales $order, int $porQuien, string $origen, ?string $motivo = null, array $desde = []): array
     {
         $motivo = trim((string) $motivo) ?: $this->motivoPorDefecto($origen);
 
-        $hecho = DB::transaction(function () use ($order, $porQuien, $motivo) {
+        $hecho = DB::transaction(function () use ($order, $porQuien, $motivo, $desde) {
             $fresco = OrdersSales::whereKey($order->id)->lockForUpdate()->first();
 
             if (! $fresco || $fresco->status === 'cancelled') {
                 return false;
+            }
+
+            // Lo leído antes del bloqueo pudo cambiar: la tienda aceptó o despachó mientras tanto.
+            if ($desde !== [] && ! in_array($fresco->state, $desde, true)) {
+                return 'cambio';
             }
 
             // ADR-006 §3: lo cobrado se devuelve antes de cancelar; el fiado al instante, Bold después.
@@ -51,8 +59,8 @@ class CancelacionDelPedido
             return true;
         });
 
-        if (! $hecho) {
-            return ['ya_estaba' => true, 'motivo' => $motivo, 'devolucion' => null, 'aviso' => null];
+        if ($hecho !== true) {
+            return ['ya_estaba' => $hecho === false, 'cambio' => $hecho === 'cambio', 'motivo' => $motivo, 'devolucion' => null, 'aviso' => null];
         }
 
         $order->refresh();
@@ -66,7 +74,7 @@ class CancelacionDelPedido
             Log::warning('No se pudo anunciar la cancelación', ['order_id' => $order->id, 'error' => $e->getMessage()]);
         }
 
-        return ['ya_estaba' => false, 'motivo' => $motivo, 'devolucion' => $devolucion, 'aviso' => $aviso];
+        return ['ya_estaba' => false, 'cambio' => false, 'motivo' => $motivo, 'devolucion' => $devolucion, 'aviso' => $aviso];
     }
 
     private function avisar(OrdersSales $order, string $origen, string $motivo, ?string $devolucion, ?string $aviso): void

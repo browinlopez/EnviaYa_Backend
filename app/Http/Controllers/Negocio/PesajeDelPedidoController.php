@@ -51,6 +51,7 @@ class PesajeDelPedidoController extends Controller
         // 404 y no 403: «prohibido» sobre el número de otra tienda confirmaría que existe.
         $pedido = OrdersSales::whereKey((int) $request->input('order_id'))
             ->where('business_id', $businessId)
+            ->sinBorrador()
             ->lockForUpdate()
             ->first();
 
