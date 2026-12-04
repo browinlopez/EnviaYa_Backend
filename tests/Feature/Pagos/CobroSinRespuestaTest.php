@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Area;
+use App\Models\Notification;
 use App\Models\Order\OrdersSales;
 use App\Models\Rol;
 use App\Models\User;
@@ -262,4 +263,72 @@ test('la anulación que pidió la devolución sí se registra en el pago', funct
     avisoTardioDeBold('VOID_APPROVED', 'TX-1', 'notif-2')->assertOk();
 
     expect(DB::table('payments')->where('provider_payment_id', 'TX-1')->value('status'))->toBe('void_approved');
+});
+
+/** @return list<string> los tipos de aviso que recibió el comprador por ese pedido */
+function avisosDelComprador(array $t, int $pedido): array
+{
+    return Notification::where('user_id', $t['comprador']->user_id)->get()
+        ->filter(fn ($a) => (int) ($a->datos['order_id'] ?? 0) === $pedido)->pluck('tipo')->values()->all();
+}
+
+test('al comprador se le avisa cuando el banco confirma el cobro cortado', function () {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::failedConnection('cURL error 28: timed out'), 'consulta' => null];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertStatus(503);
+    $pedido = OrdersSales::firstOrFail();
+
+    $this->travel(61)->minutes();
+    $bold['consulta'] = Http::response(['payload' => ['status' => 'APPROVED', 'transaction_id' => 'TX-1']]);
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+
+    expect(avisosDelComprador($t, $pedido->orderSales_id))->toBe(['pago_confirmado']);
+});
+
+test('al comprador se le avisa cuando el banco rechaza el cobro cortado', function () {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::failedConnection('cURL error 28: timed out'), 'consulta' => null];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertStatus(503);
+    $pedido = OrdersSales::firstOrFail();
+
+    $this->travel(61)->minutes();
+    $bold['consulta'] = Http::response(['payload' => ['status' => 'REJECTED']]);
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+
+    expect(avisosDelComprador($t, $pedido->orderSales_id))->toBe(['pago_rechazado']);
+});
+
+test('el QR que nadie pagó no le manda aviso de rechazo al comprador', function () {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::response(['payload' => ['transaction_id' => 'TX-1', 'status' => 'PROCESSING']], 201),
+        'consulta' => Http::response(['payload' => ['status' => 'EXPIRED']])];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertCreated();
+
+    $this->travel(61)->minutes();
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+
+    expect(avisosDelComprador($t, OrdersSales::firstOrFail()->orderSales_id))->toBe([]);
+});
+
+test('el aviso de Bold que rechaza el cobro cortado suelta el pedido y le avisa al comprador', function () {
+    $t = tiendaConTarjeta();
+    $bold = ['cobro' => Http::failedConnection('cURL error 28: timed out'), 'consulta' => null];
+    boldQueCambia($bold);
+    pagarConTarjeta($t)->assertStatus(503);
+    $pedido = OrdersSales::firstOrFail();
+    $referencia = (string) DB::table('payment_intents')->where('orderSales_id', $pedido->orderSales_id)->value('bold_reference_id');
+
+    $cuerpo = json_encode(['id' => 'n-1', 'type' => 'SALE_REJECTED', 'subject' => 'TX-9',
+        'data' => ['metadata' => ['reference' => $referencia]]]);
+    $this->call('POST', '/v1/webhooks/bold', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_BOLD_SIGNATURE' => hash_hmac('sha256', base64_encode($cuerpo), 'secreto-de-prueba'),
+    ], $cuerpo)->assertOk();
+
+    expect($pedido->refresh()->payment_state)->toBe(OrdersSales::PAGO_RECHAZADO)
+        ->and(DB::table('payments')->where('orderSales_id', $pedido->orderSales_id)->value('provider_payment_id'))->toBe('TX-9')
+        ->and(avisosDelComprador($t, $pedido->orderSales_id))->toBe(['pago_rechazado']);
 });

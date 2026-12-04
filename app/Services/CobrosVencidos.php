@@ -115,7 +115,8 @@ class CobrosVencidos
             return self::SIN_RESPUESTA;
         }
 
-        $this->soltar($pedido, 'Bold rechazó el cobro que se había cortado.');
+        // Quien reintenta está mirando la pantalla: el aviso del «no» le sobra.
+        $this->soltar($pedido, 'Bold rechazó el cobro que se había cortado.', avisar: false);
 
         return self::SOLTADO;
     }
@@ -132,15 +133,19 @@ class CobrosVencidos
             ->all();
     }
 
-    private function soltar(OrdersSales $pedido, string $motivo): void
+    private function soltar(OrdersSales $pedido, string $motivo, bool $avisar = true): void
     {
         $this->liberacion->liberar($pedido, new RuntimeException($motivo));
 
         // Si el pedido sí se soltó, el pago que esperaba respuesta ya no va a cobrar.
         if ($pedido->payment_state === OrdersSales::PAGO_RECHAZADO) {
-            Payment::where('orderSales_id', $pedido->orderSales_id)
+            $cortados = Payment::where('orderSales_id', $pedido->orderSales_id)
                 ->where('status', Payment::SIN_RESPUESTA)
                 ->update(['status' => 'rejected']);
+
+            if ($cortados > 0 && $avisar) {
+                AvisoDelCobro::rechazado($pedido);
+            }
         }
     }
 

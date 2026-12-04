@@ -11,6 +11,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentEvent;
 use App\Models\Payment\PaymentIntent;
+use App\Services\AvisoDelCobro;
 use App\Services\CobroDeMostradorConQr;
 use App\Services\ConfirmacionDePago;
 use App\Services\LiberacionDelCobroFallido;
@@ -256,6 +257,8 @@ class BoldWebhookController extends Controller
             return;
         }
 
+        $cortado = $payment->status === Payment::SIN_RESPUESTA;
+
         $payment->update([
             'payment_status' => $isApproved ? 1 : 0,
             'status' => strtolower($type),
@@ -281,6 +284,10 @@ class BoldWebhookController extends Controller
                 $order->update(['payment_state' => OrdersSales::PAGO_RECHAZADO]);
             } else {
                 app(LiberacionDelCobroFallido::class)->rechazar($order, (string) $type);
+
+                if ($cortado && $order->refresh()->payment_state === OrdersSales::PAGO_RECHAZADO) {
+                    AvisoDelCobro::rechazado($order);
+                }
             }
         }
 
