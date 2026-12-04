@@ -120,6 +120,6 @@ jobs:
         if: github.event_name == 'pull_request'
         run: php scripts/comentarios.php --base "origin/${{ github.base_ref }}"
 
-      # Unit y V3 (contrato y seguridad incluidos), contra la base de pruebas recién migrada.
+      # Sin phpunit.xml Pest solo entiende --configuration: con -c le pega su configuración generada.
       - name: Pruebas (Pest sobre PostgreSQL)
-        run: vendor/bin/pest -c phpunit.v3.xml
+        run: vendor/bin/pest --configuration=phpunit.v3.xml
