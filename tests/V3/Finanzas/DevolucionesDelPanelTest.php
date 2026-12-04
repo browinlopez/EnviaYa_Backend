@@ -15,7 +15,8 @@ use Tests\V3\Ventas\Pedidos;
 
 beforeEach(function () {
     Bold::falso();
-    Carbon::setTestNow(Carbon::parse('2026-12-02 10:00', 'America/Bogota'));
+    // Mañana y no una fecha fija: el trigger vence las reservas con el reloj real de la base.
+    Carbon::setTestNow(Carbon::parse('tomorrow 10:00', 'America/Bogota'));
 });
 
 afterEach(fn () => Carbon::setTestNow());
@@ -63,7 +64,7 @@ it('pasadas las 9 p. m. el reintento pide el reembolso, que queda solicitado', f
     $e = Pedidos::armar();
     [, $pago] = cobradoPorBold($e, 2);
     $d = devolucionAtascada($pago);
-    Carbon::setTestNow(Carbon::parse('2026-12-02 22:00', 'America/Bogota'));
+    Carbon::setTestNow(Carbon::parse('tomorrow 22:00', 'America/Bogota'));
     equipoDePagos();
 
     $this->postJson("/v1/admin/payments/refunds/{$d->id}/reintentar")->assertOk()
@@ -81,7 +82,7 @@ it('la rechazada de una venta viva se reintenta con otra devolución; la de una 
     expect($nueva)->not->toBe($d->id)->and(PaymentRefund::find($nueva)->idempotency_key)->toBe('reintento:'.$d->id);
 
     // Venta cancelada: Bold la rechazó y la V3 no deja abrir otra.
-    Carbon::setTestNow(Carbon::parse('2026-12-02 22:00', 'America/Bogota'));
+    Carbon::setTestNow(Carbon::parse('tomorrow 22:00', 'America/Bogota'));
     [$otra, $pagoOtro] = cobradoPorBold($e, 2);
     Sanctum::actingAs($e->vecino);
     $this->putJson("/v1/orders/{$otra}/cancel")->assertOk();

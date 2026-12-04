@@ -52,7 +52,8 @@ it('efectivo: el pago se cancela con el pedido', function () {
 });
 
 it('la tarjeta cobrada hoy se anula al cancelar: devolución total, una sola vez', function () {
-    Carbon::setTestNow(Carbon::parse('2026-12-02 10:00', 'America/Bogota'));
+    // Mañana y no una fecha fija: el trigger vence las reservas con el reloj real de la base.
+    Carbon::setTestNow(Carbon::parse('tomorrow 10:00', 'America/Bogota'));
     $e = Pedidos::armar();
     $id = pagadoEnLinea($e, 2, ['payment_method' => ['token' => 'tok']]);
 
@@ -75,10 +76,10 @@ it('la tarjeta cobrada hoy se anula al cancelar: devolución total, una sola vez
 });
 
 it('pasadas las 9 p. m. se pide el reembolso, que queda en curso y se confirma después', function () {
-    Carbon::setTestNow(Carbon::parse('2026-12-02 10:00', 'America/Bogota'));
+    Carbon::setTestNow(Carbon::parse('tomorrow 10:00', 'America/Bogota'));
     $e = Pedidos::armar();
     $id = pagadoEnLinea($e, 2, ['payment_method' => ['token' => 'tok']]);
-    Carbon::setTestNow(Carbon::parse('2026-12-02 22:00', 'America/Bogota'));
+    Carbon::setTestNow(Carbon::parse('tomorrow 22:00', 'America/Bogota'));
 
     Sanctum::actingAs($e->vecino);
     $this->putJson("/v1/orders/{$id}/cancel")->assertOk()->assertJsonPath('devolucion', 'solicitada');
