@@ -74,6 +74,7 @@ class ConfirmacionDePago
          * app— y donde repetir el codigo lo habria dejado sin poner.
          */
         AvisoDePedidoNuevo::anunciar($order);
+        AvisoDelCobro::confirmado($order);
 
         return true;
     }

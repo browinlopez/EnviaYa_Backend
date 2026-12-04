@@ -81,6 +81,7 @@ class Avisos
      * domiciliarios distintos, y un chat trae muchos mensajes.
      */
     private const UNA_VEZ_POR_PEDIDO = [
+        'pago_confirmado',
         'domiciliario_en_porteria',
         'pedido_nuevo',
         'pedido_aceptado',
