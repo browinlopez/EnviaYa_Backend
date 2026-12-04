@@ -4,7 +4,7 @@
 
 - `phpunit.xml` y `tests/Feature/**` prueban el esquema v2 (MySQL) con `RefreshDatabase` sobre SQLite en memoria o MySQL.
 - En la V3 ese esquema no existe: la base es PostgreSQL con el esquema V3 ya migrado.
-- La suite que queda es `tests/V3/**` (unos 74 archivos), que corre `phpunit.v3.xml` sobre PostgreSQL en la CI (`.github/workflows/pruebas-pgsql.yml`).
+- La suite que queda es `tests/V3/**`, que corre `phpunit.v3.xml` sobre PostgreSQL en la CI (`.github/workflows/pruebas-pgsql.yml`).
 - `tests/Unit` no se retira: pasa a correr con `phpunit.v3.xml`.
 - Este mapa dice, por cada archivo retirado, qué prueba V3 cubre su intención.
 
@@ -377,11 +377,30 @@
 
 ## Contrato
 
-(lo completa el PR de las suites)
+No se retira: los 36 archivos y las tres instantáneas (`superficie-api.json`, `superficie-web.json`,
+`forma-de-las-respuestas.json`) se movieron a `tests/V3/Contrato/` (190 pruebas).
+
+- 16 pasaban tal cual (solo se acortaron los comentarios); 20 se rearmaron con los ayudantes V3 sin aflojar
+  ninguna afirmación. Ninguno se retiró.
+- `superficie-api.json` se regeneró: +3 rutas de #55 (`GET v1/conjunto/residentes/por-confirmar`,
+  `POST …/{id}/confirmar`, `POST …/{id}/rechazar`); ninguna quitada ni cambiada.
+- `forma-de-las-respuestas.json`: `order.has_review` pasa de `null` a `int` (la V3 manda 0, #37) y
+  `review.business.created_at` de `null` a `string` (en la V3 no puede ser nulo).
 
 ## Seguridad
 
-(lo completa el PR de las suites)
+No se retira: 19 archivos en `tests/V3/Seguridad/` (152 pruebas), todos en verde; ninguna regresión.
+
+| Archivo | Destino | Nota |
+|---|---|---|
+| ElChatEsDeQuienParticipaTest | Comunicacion/ElChatEsDeQuienParticipaTest | Ya estaba en la V3; se sumaron «por su número» y «cambiar el mensaje de otro». |
+| LaAfiliacionEsDeQuienPreguntaTest | Negocios/LaAfiliacionEsDeLaSesionTest | Ya estaba; se sumó «sin sesión nadie está afiliado». |
+| FavoritosYResenasSonDeQuienPreguntaTest | Seguridad/ (3 casos) + Negocios/FavoritosYResenasTest | El caso feliz ya lo cubría la V3. |
+| Los otros 18 | `tests/V3/Seguridad/<mismo nombre>` | 6 pasaban tal cual; el resto rearmado con los ayudantes V3. |
+
+Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
+`Ventas/PedidoYCodigoDeLaSesionTest`, `Logistica/DomiciliarioDeLaSesionTest` y
+`Pagos/FirmaDelAvisoDeBoldTest`, completados en #67.
 
 ## Resumen
 

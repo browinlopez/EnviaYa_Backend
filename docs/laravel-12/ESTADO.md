@@ -434,7 +434,7 @@ rompe clientes.
 >   devolvía un 403. Guardado como «la respuesta de antes», la comparación de
 >   después habría comparado dos errores iguales y dado verde.
 >
-> **La red que queda** es `tests/Feature/Contrato/FormaDeLaRespuestaTest.php`,
+> **La red que queda** es `tests/V3/Contrato/FormaDeLaRespuestaTest.php`,
 > hermana del congelado de rutas: congela el camino de cada clave y el TIPO de
 > su valor —no la cifra, que cambia con los datos— y se regenera con
 > `CONGELAR_FORMA=1`. Probada rompiéndola de dos maneras: quitando un campo y
@@ -512,7 +512,7 @@ dos ficheros distintos.
 > respuesta de hoy porque no hay ni un producto al peso configurado, asi que
 > arreglarla solo hace que el camino funcione el dia que alguien lo use.
 >
-> Fijadas en `tests/Feature/Contrato/ElProductoSeVeDistintoSegunLaPuertaTest.php`
+> Fijadas en `tests/V3/Contrato/ElProductoSeVeDistintoSegunLaPuertaTest.php`
 > con la lista exacta de campos, para que el arreglo sea deliberado.
 
 | ~~§34 OpenAPI~~ | **Hecho el 11 de noviembre de 2026**: `docs/laravel-12/openapi.json`, GENERADO del router por `scripts/openapi.php` y comprobado en el CI con `--revisar`. Eran 294 operaciones aquel día y hoy son **292**, porque el fichero se regenera con cada retirada y no se corrige a mano. Un fichero escrito a mano deja de ser verdad con el primer cambio de ruta |

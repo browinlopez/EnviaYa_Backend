@@ -258,7 +258,7 @@ comprobado que era el único cambio, restaurado.
 | `Coupon::TIPOS` | El envío gratis sale del vocabulario: ese cupón no se puede crear |
 | `DocumentosDelDomiciliarioController::TIPOS` | Un papel sale de la lista y **no se puede subir**: el domiciliario no entrega su EPS y en el panel queda como si no la tuviera |
 
-Las seis tienen prueba, en `tests/Feature/Contrato/VocabularioGuardadoEnColumnasTest.php`,
+Las seis tienen prueba, en `tests/V3/Contrato/VocabularioGuardadoEnColumnasTest.php`,
 y las seis están **probadas rompiéndolas**: 6 de 6 cazadas. Todas se afirman
 con **literales**, porque esos valores viven en columnas de filas que ya
 existen —`personal_access_tokens.name`, `cash_deposits.canal`,
