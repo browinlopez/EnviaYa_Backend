@@ -404,7 +404,9 @@ BEGIN
     IF fallas > 0 THEN
         RAISE EXCEPTION 'integridad: % caso(s) fallaron', fallas;
     END IF;
-    RAISE NOTICE 'integridad: % casos, todos pasan', (SELECT count(*) FROM resultado);
 END $t$;
+
+-- Por stdout y no con NOTICE: PowerShell 5.1 toma cualquier línea de stderr como un error.
+SELECT format('integridad: %s casos, todos pasan', count(*)) AS resumen FROM resultado;
 
 ROLLBACK;

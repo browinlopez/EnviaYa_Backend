@@ -14,7 +14,12 @@ foreach ($clave in 'DB_V3_PORT', 'DB_V3_DATABASE', 'DB_V3_DATABASE_TEST', 'DB_V3
 }
 
 $contenedor = 'vecipaya-pg'
-function Invoke-Docker { & docker @args; if ($LASTEXITCODE -ne 0) { throw "docker $($args -join ' ') falló" } }
+# Lo que docker o psql dicen por stderr (un NOTICE) no es un fallo; el código de salida, sí.
+function Invoke-Docker {
+    $ErrorActionPreference = 'Continue'
+    & docker @args
+    if ($LASTEXITCODE -ne 0) { throw "docker $($args -join ' ') falló" }
+}
 
 # 1. El contenedor propio de la V3 (PostgreSQL 16, como la CI), con su volumen.
 $existe = docker ps -a --filter "name=^$contenedor$" --format '{{.Names}}'
