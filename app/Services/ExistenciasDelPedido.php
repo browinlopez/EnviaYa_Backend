@@ -35,19 +35,33 @@ class ExistenciasDelPedido
         }
     }
 
-    // Una reserva vencida no se consume: se marca vencida y se aparta otra vez antes de descontar.
+    // La reserva vencida, o la de un lote que se venció, no se consume: se aparta otra vez.
     public function consumir(OrdersSales $pedido, ?int $autor): void
     {
         foreach ($this->lineas($pedido) as $linea) {
             $vencidas = DB::table('inventory_reservations')->where('sale_item_id', $linea)->where('status', 'active')
                 ->whereRaw('expires_at <= clock_timestamp()')->update(['status' => 'expired']);
+            $deLoteVencido = $this->soltarLasDeLoteVencido($linea);
 
-            if ($vencidas > 0) {
+            // ADR-005, excepción: sin lote vendible sale del saldo suelto, aunque quede negativo.
+            if ($vencidas + $deLoteVencido > 0) {
                 $this->inventario->reservar($linea);
             }
 
             $this->inventario->consumir($linea, $autor);
         }
+    }
+
+    // El mismo corte que `apply_inventory_movement`: la fecha en la zona horaria de la tienda.
+    private function soltarLasDeLoteVencido(int $linea): int
+    {
+        $loteVencido = fn ($q) => $q->from('inventory_batches as b')
+            ->join('businesses as biz', 'biz.id', '=', 'r.business_id')
+            ->whereColumn('b.id', 'r.batch_id')
+            ->whereRaw('b.expiration_date < (clock_timestamp() AT TIME ZONE biz.timezone)::date');
+
+        return DB::table('inventory_reservations as r')->where('r.sale_item_id', $linea)->where('r.status', 'active')
+            ->whereExists($loteVencido)->update(['status' => 'released']);
     }
 
     /** @return list<int> */
