@@ -17,6 +17,7 @@ use App\Models\Buyer\Buyer;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
+use App\Models\Payment\PaymentIntent;
 use App\Models\User\UserAddress;
 use App\Services\Ajustes;
 use App\Services\ArmadoDelPedido;
@@ -24,6 +25,7 @@ use App\Services\AvisoDePedidoNuevo;
 use App\Services\AvisoDePedidoParaTomar;
 use App\Services\Avisos;
 use App\Services\CancelacionDelPedido;
+use App\Services\CobrosVencidos;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
 use App\Services\LiberacionDelCobroFallido;
@@ -55,6 +57,7 @@ class OrderController extends Controller
         TarifaPorDistancia $distancias,
         PagoEnLinea $pasarela,
         LiberacionDelCobroFallido $liberacion,
+        CobrosVencidos $cobros,
     ) {
         // La app nueva manda business_id / payment_method_id / quantity; el contrato de antes, los otros.
         if (! $request->filled('busines_id') && $request->filled('business_id')) {
@@ -195,6 +198,10 @@ class OrderController extends Controller
             }
         }
 
+        if ($cortado = $this->cobroCortado($buyer, (int) $business->id, $metodo, $cobros)) {
+            return $cortado;
+        }
+
         DB::beginTransaction();
         // Tras el commit no queda transacción propia: un rollBack ahí desharía la de quien nos llame.
         $abierta = true;
@@ -321,6 +328,49 @@ class OrderController extends Controller
     {
         return $e instanceof ConnectionException
             || ($e instanceof FalloDeLaPasarela && in_array($e->estado(), [502, 503, 504], true));
+    }
+
+    // Un cobro cortado pudo salir: antes de cobrar otra vez se le pregunta a Bold por él.
+    private function cobroCortado(Buyer $buyer, int $negocioId, int $metodo, CobrosVencidos $cobros): ?JsonResponse
+    {
+        $pago = in_array($metodo, PagoEnLinea::CON_PASARELA, true)
+            ? Payment::query()
+                ->join('sales as s', 's.id', '=', 'payments.sale_id')
+                ->join('payment_intents as pi', 'pi.id', '=', 'payments.payment_intent_id')
+                ->where('s.buyer_id', $buyer->id)
+                ->where('s.business_id', $negocioId)
+                ->where('s.status', 'draft')
+                ->where('payments.status', 'pending')
+                // Bold abrió el intento y el cobro nunca contestó: sin eso no hubo cobro que repetir.
+                ->where('pi.status', 'active')
+                ->whereNotExists(fn ($q) => $q->from('payment_transactions as t')
+                    ->whereColumn('t.payment_intent_id', 'pi.id')
+                    ->whereNotNull('t.response')
+                    ->selectRaw('1'))
+                ->orderByDesc('payments.id')
+                ->first(['payments.*'])
+            : null;
+
+        if ($pago === null) {
+            return null;
+        }
+
+        $intento = PaymentIntent::findOrFail($pago->payment_intent_id);
+
+        return match ($cobros->antesDeReintentar($intento)) {
+            CobrosVencidos::SIN_RESPUESTA => $this->cobroSinConfirmar(
+                $pago, new \RuntimeException('El cobro anterior sigue sin respuesta de Bold.'),
+            ),
+            CobrosVencidos::COBRADO => response()->json([
+                'message' => 'Orden creada',
+                'order' => new PedidoResource(
+                    OrdersSales::findOrFail($pago->sale_id)->loadMissing(PedidoResource::relaciones()),
+                ),
+                'bold_reference_id' => $intento->provider_reference,
+                'action' => ['qr_payload' => null, 'redirect_url' => null, 'status' => 'approved'],
+            ], 201),
+            default => null,
+        };
     }
 
     // El pago queda pendiente y escondido: si Bold cobró, el aviso o el barrido lo capturan.
