@@ -228,7 +228,7 @@ la lista.
   identificador: el módulo es el mismo para nativo y para web, así que el
   arreglo cubre las dos. Lo que no se manda no se puede falsear.
 
-Ocho pruebas en `tests/Feature/Seguridad/LaFichaDelDomiciliarioEsSuyaTest.php`
+Ocho pruebas en `tests/V3/Seguridad/LaFichaDelDomiciliarioEsSuyaTest.php`
 —comprador 403, el propio 200 sin mandar nada, el propio 200 mandando su id
 como la app vieja, su tienda 200, otra tienda 403, el control de que esa misma
 sesión sí llega a `/v1/profile`, la forma intacta y la columna nueva filtrada—.

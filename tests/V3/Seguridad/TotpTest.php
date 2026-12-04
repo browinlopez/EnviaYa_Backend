@@ -2,28 +2,11 @@
 
 use App\Services\Totp;
 
-/**
- * TOTP CONTRA LOS VECTORES DEL RFC 6238
- *
- * El algoritmo está escrito a mano para no traer un paquete por sesenta líneas.
- * Lo que compensa esa decisión es esto: los mismos vectores de prueba que
- * publica el RFC y que pasa cualquier implementación seria. Si el código de acá
- * coincide con ellos, coincide con Google Authenticator, con Authy y con
- * 1Password; si no coincidiera, nadie podría entrar y no habría forma de saber
- * por qué.
- *
- * El secreto de los vectores es el ASCII "12345678901234567890", que en base32
- * es GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ.
- */
+// Algoritmo escrito a mano: coincidir con los vectores del RFC 6238 es coincidir con las apps.
 const SECRETO_RFC = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
 it('reproduce los códigos del RFC 6238', function (int $instante, string $esperado) {
-    /*
-     * El RFC publica los vectores en OCHO dígitos; las apps de autenticación
-     * usan seis, que son los seis últimos del mismo número. Se comprueban los
-     * ocho para que la coincidencia sea con el vector completo y no con una
-     * coincidencia parcial afortunada.
-     */
+    // Ocho dígitos: se compara con el vector completo y no con una coincidencia parcial afortunada.
     expect(Totp::codigo(SECRETO_RFC, $instante, 8))->toBe($esperado);
 })->with([
     [59, '94287082'],
@@ -43,18 +26,13 @@ it('acepta el código del momento', function () {
 it('tolera hasta medio minuto de desfase entre relojes', function () {
     $ahora = time();
 
-    /*
-     * El reloj del teléfono y el del servidor no coinciden al segundo, y teclear
-     * seis dígitos lleva unos cuantos. Sin tolerancia, uno de cada varios
-     * códigos correctos se rechaza y la gente concluye que "esto no funciona".
-     */
+    // Los relojes no coinciden al segundo: sin tolerancia se rechazan códigos correctos.
     expect(Totp::verificar(SECRETO_RFC, Totp::codigo(SECRETO_RFC, $ahora - 30), $ahora))->toBeTrue();
     expect(Totp::verificar(SECRETO_RFC, Totp::codigo(SECRETO_RFC, $ahora + 30), $ahora))->toBeTrue();
 });
 
 it('rechaza un código de hace dos minutos', function () {
-    // Con demasiada tolerancia el código vale minutos y deja de ser de un solo
-    // uso: quien mire por encima del hombro tendría tiempo de sobra.
+    // Con demasiada tolerancia el código valdría minutos para quien mire por encima del hombro.
     $ahora = time();
 
     expect(Totp::verificar(SECRETO_RFC, Totp::codigo(SECRETO_RFC, $ahora - 120), $ahora))
@@ -79,8 +57,7 @@ it('un secreto nuevo no vale para el código de otro', function () {
 it('el secreto es base32 utilizable por las apps', function () {
     $s = Totp::secreto();
 
-    // Las apps solo aceptan el alfabeto base32: una minúscula o un 1 hacen que
-    // el escaneo falle sin decir por qué.
+    // Una minúscula o un 1 hacen que el escaneo falle sin decir por qué.
     expect($s)->toMatch('/^[A-Z2-7]{32}$/');
 });
 

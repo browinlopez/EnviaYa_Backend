@@ -1,52 +1,29 @@
 <?php
 
-use App\Models\Rol;
+use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
+use App\Models\User\UserAddress;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
+use Tests\V3\Identidad\Personas;
+use Tests\V3\Negocios\Tiendas;
 
-/**
- * QUE LO QUE PIDES SEA TUYO.
- *
- * Los permisos del proyecto son por MÓDULO y nunca por REGISTRO:
- * `EnsureModuleAccess` responde «¿puede ver la sección Pedidos?» y jamás
- * «¿puede ver ESTE pedido?». Para los paneles eso se resolvió con middleware
- * propio, pero las rutas antiguas —las que usa la app publicada— siguen
- * recibiendo el identificador en el cuerpo. Y un identificador en el cuerpo es
- * una sugerencia, no una credencial: son correlativos.
- *
- * Todo lo que se prueba acá se comprobó primero EXPLOTÁNDOLO. Con la cuenta de
- * un comprador se leyeron 21 pedidos de un negocio ajeno, cada uno con el
- * nombre, el correo, el teléfono y la dirección de quien lo hizo.
- *
- * Cada prueba usa a un COMPRADOR contra lo de un tercero. No hace falta ser
- * tendero para intentarlo, y ese es justamente el problema.
- */
+// Un id en el cuerpo es una sugerencia, no una credencial: así se leyeron 21 pedidos ajenos.
+
 function unComprador(): User
 {
-    Rol::firstOrCreate(['rol_id' => 1], ['name' => 'comprador', 'guard_name' => 'web']);
-
-    $u = User::factory()->create(['rol' => 1]);
-
-    DB::table('buyer')->insert([
-        'user_id' => $u->user_id, 'qualification' => 0, 'state' => 1,
-    ]);
-
-    return $u;
+    return Personas::con(1);
 }
 
 function unNegocioAjeno(): int
 {
-    $tipo = DB::table('category_business')->insertGetId(['name' => 'Tienda'], 'id');
-
-    return DB::table('business')->insertGetId([
-        'name' => 'La del vecino', 'qualification' => 0, 'state' => 1, 'type' => $tipo,
-    ], 'busines_id');
+    return (int) Tiendas::crear(['name' => 'La del vecino'])->getKey();
 }
 
-/* ===================================================================== */
-/*  PEDIDOS Y DINERO DE OTRA TIENDA */
-/* ===================================================================== */
+function afiliadosDe(int $negocio): array
+{
+    return DB::table('business_customers')->where('business_id', $negocio)->pluck('user_id')->all();
+}
 
 test('un comprador no puede leer los pedidos de una tienda ajena', function () {
     $yo = unComprador();
@@ -54,10 +31,7 @@ test('un comprador no puede leer los pedidos de una tienda ajena', function () {
 
     Sanctum::actingAs($yo);
 
-    /*
-     * Esta es LA prueba. Antes devolvía la lista entera con
-     * `buyer.user.name`, `.email`, `.phone` y `.address` de cada comprador.
-     */
+    // Antes devolvía la lista con nombre, correo, teléfono y dirección de cada comprador.
     $this->postJson('/v1/orders/business', ['business_id' => $ajeno])
         ->assertStatus(403);
 });
@@ -76,8 +50,7 @@ test('un comprador no puede listar el catalogo de una tienda ajena', function ()
 
     Sanctum::actingAs($yo);
 
-    // El catálogo con precios es información comercial: a cuánto vende cada
-    // cosa el de al lado.
+    // El catálogo con precios es información comercial del de al lado.
     $this->postJson('/v1/product/index', ['business_id' => unNegocioAjeno()])
         ->assertStatus(403);
 });
@@ -94,13 +67,9 @@ test('un comprador no puede cambiarle el nombre ni el NIT a una tienda ajena', f
         'NIT' => '000',
     ])->assertStatus(403);
 
-    expect(DB::table('business')->where('busines_id', $ajeno)->value('name'))
+    expect(DB::table('businesses')->where('id', $ajeno)->value('name'))
         ->toBe('La del vecino');
 });
-
-/* ===================================================================== */
-/*  AFILIACIONES: LOS CLIENTES DE OTRA TIENDA */
-/* ===================================================================== */
 
 test('un comprador se puede afiliar y desafiliar a sí mismo desde la ficha', function () {
     $yo = unComprador();
@@ -108,23 +77,18 @@ test('un comprador se puede afiliar y desafiliar a sí mismo desde la ficha', fu
 
     Sanctum::actingAs($yo);
 
-    /*
-     * Es el botón «Afiliar negocio» de la app publicada. Hubo un tiempo en que
-     * esto respondía 403 a todo el mundo y nadie se podía afiliar.
-     */
+    // Es el botón «Afiliar negocio» de la app: hubo un tiempo en que daba 403 a todos.
     $this->postJson('/v1/businesses/affiliations/AfiliationUser', [
         'user_id' => $yo->user_id, 'busines_id' => $tienda,
     ])->assertStatus(201);
 
-    expect(DB::table('business_user_affiliations')
-        ->where('user_id', $yo->user_id)->where('busines_id', $tienda)->count())->toBe(1);
+    expect(afiliadosDe($tienda))->toBe([$yo->user_id]);
 
     $this->postJson('/v1/businesses/affiliations/DesafiliationUser', [
         'user_id' => $yo->user_id, 'busines_id' => $tienda,
     ])->assertOk();
 
-    expect(DB::table('business_user_affiliations')
-        ->where('busines_id', $tienda)->count())->toBe(0);
+    expect(afiliadosDe($tienda))->toBe([]);
 });
 
 test('un comprador no puede afiliar ni desafiliar a otra persona en una tienda ajena', function () {
@@ -132,7 +96,7 @@ test('un comprador no puede afiliar ni desafiliar a otra persona en una tienda a
     $otro = unComprador();
     $ajeno = unNegocioAjeno();
 
-    DB::table('business_user_affiliations')->insert(['user_id' => $otro->user_id, 'busines_id' => $ajeno]);
+    BusinessUserAffiliation::create(['user_id' => $otro->user_id, 'busines_id' => $ajeno]);
 
     Sanctum::actingAs($yo);
 
@@ -146,8 +110,7 @@ test('un comprador no puede afiliar ni desafiliar a otra persona en una tienda a
         'user_id' => $tercero->user_id, 'busines_id' => $ajeno,
     ])->assertStatus(403);
 
-    expect(DB::table('business_user_affiliations')
-        ->where('busines_id', $ajeno)->pluck('user_id')->all())->toBe([$otro->user_id]);
+    expect(afiliadosDe($ajeno))->toBe([$otro->user_id]);
 });
 
 test('un comprador no puede listar los clientes de una tienda ajena', function () {
@@ -160,19 +123,13 @@ test('un comprador no puede listar los clientes de una tienda ajena', function (
     ])->assertStatus(403);
 });
 
-/* ===================================================================== */
-/*  DATOS PERSONALES */
-/* ===================================================================== */
-
 test('nadie puede leer las direcciones de otra persona', function () {
     $yo = unComprador();
     $otro = unComprador();
 
-    DB::table('user_address')->insert([
-        'user_id' => $otro->user_id,
-        'address' => 'Calle 12 #65-15',
-        'latitude' => 10.9, 'longitude' => -74.8,
-        'state' => 1,
+    UserAddress::create([
+        'user_id' => $otro->user_id, 'address' => 'Calle 12 #65-15',
+        'latitude' => 10.9, 'longitude' => -74.8, 'state' => 1,
     ]);
 
     Sanctum::actingAs($yo);
@@ -186,17 +143,14 @@ test('nadie puede borrar la direccion de otra persona', function () {
     $yo = unComprador();
     $otro = unComprador();
 
-    $id = DB::table('user_address')->insertGetId([
-        'user_id' => $otro->user_id, 'address' => 'Calle 12 #65-15', 'state' => 1,
-    ], 'address_id');
+    $id = UserAddress::create(['user_id' => $otro->user_id, 'address' => 'Calle 12 #65-15', 'state' => 1])->id;
 
     Sanctum::actingAs($yo);
 
     $this->deleteJson("/v1/users/addresses/{$id}", ['user_id' => $otro->user_id])
         ->assertStatus(403);
 
-    expect((bool) DB::table('user_address')->where('address_id', $id)->value('state'))
-        ->toBeTrue();
+    expect((int) DB::table('user_addresses')->where('id', $id)->value('status'))->toBe(1);
 });
 
 test('nadie puede desactivar la cuenta de otra persona', function () {
@@ -205,11 +159,7 @@ test('nadie puede desactivar la cuenta de otra persona', function () {
 
     Sanctum::actingAs($yo);
 
-    /*
-     * Bastaba con saber un correo —y el de cualquier tienda está publicado—
-     * para dejar a esa persona fuera. Uno por uno se apagaba la plataforma
-     * entera, administradores incluidos.
-     */
+    // Con el correo publicado de cualquier tienda se apagaba la plataforma, admins incluidos.
     $this->deleteJson('/v1/users/delete', ['email' => $otro->email])
         ->assertStatus(403);
 
@@ -227,23 +177,16 @@ test('cada quien si puede darse de baja', function () {
     expect((bool) User::find($yo->user_id)->state)->toBeFalse();
 });
 
-/* ===================================================================== */
-/*  EL CATALOGO DE LA PLATAFORMA */
-/* ===================================================================== */
-
 test('un comprador no puede crear ni borrar categorias de la plataforma', function () {
     $yo = unComprador();
 
     Sanctum::actingAs($yo);
 
-    /*
-     * Las categorías organizan el catálogo de TODOS los negocios. Borrar una
-     * deja sin sección a los productos que colgaban de ella.
-     */
+    // Las categorías ordenan el catálogo de todos los negocios.
     $this->postJson('/v1/categories/create', ['name' => 'Inventada'])
         ->assertStatus(403);
 
-    expect(DB::table('category')->where('name', 'Inventada')->exists())->toBeFalse();
+    expect(DB::table('categories')->where('name', 'Inventada')->exists())->toBeFalse();
 });
 
 test('un comprador no puede dar de alta un negocio', function () {

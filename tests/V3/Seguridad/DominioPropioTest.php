@@ -1,17 +1,9 @@
 <?php
 
-/**
- * Los enlaces que salen del servidor van siempre al dominio vigente.
- *
- * Falló en producción: el entorno siguió con `APP_URL` en el dominio anterior
- * después de la mudanza, y el enlace del correo de verificación mandaba a un
- * sitio que ya no existe. Nadie lo notó al desplegar; lo notó la primera
- * persona que intentó verificar su correo.
- */
+// Falló en producción: tras la mudanza el correo de verificación iba a un dominio que ya no existe.
 
 use App\Support\DominioPropio;
 
-/** Carga un archivo de configuración como lo haría Laravel con ese entorno. */
 function configuracionCon(string $archivo, array $entorno): array
 {
     foreach ($entorno as $k => $v) {
@@ -51,8 +43,7 @@ test('cualquier otro dominio pasa sin tocarse', function () {
         'http://127.0.0.1:8000',
         'https://api.vecipaya.com',
         'https://staging.example.com',
-        // Se parece, pero no es el dominio anterior.
-        'https://mal'.DominioPropio::ANTERIOR,
+        'https://mal'.DominioPropio::ANTERIOR, // se parece, pero no es el dominio anterior
     ] as $url) {
         expect(DominioPropio::url($url, 'x'))->toBe($url);
     }

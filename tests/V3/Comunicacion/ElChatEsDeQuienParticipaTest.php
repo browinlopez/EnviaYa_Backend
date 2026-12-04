@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Chat\Message;
 use App\Models\User;
 use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Contracts\Broadcasting\Factory;
@@ -37,6 +38,20 @@ it('nadie lee la conversación de una pareja ajena ni la lista de otro', functio
     $pareja->assertForbidden();
     $lista->assertForbidden();
     expect($pareja->getContent().$lista->getContent())->not->toContain('deslactosada');
+});
+
+it('nadie lee una conversación ajena por su número ni cambia el mensaje de otro', function () {
+    [, , , $chat] = chatDeMostradorV3();
+    $mensaje = Message::where('chat_id', $chat)->firstOrFail();
+    Sanctum::actingAs(Personas::con(1));
+
+    $r = $this->postJson('/v1/chats/messages', ['chat_id' => $chat]);
+    $r->assertForbidden();
+    expect($r->getContent())->not->toContain('deslactosada');
+
+    $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje->getKey(), 'content' => ['texto' => 'otro']])
+        ->assertForbidden();
+    expect($mensaje->fresh()->content)->toBe('¿Tiene leche deslactosada?');
 });
 
 it('quienes conversan siguen leyendo, y quien también administra la tienda lee su chat', function () {
