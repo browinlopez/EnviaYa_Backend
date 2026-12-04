@@ -34,13 +34,13 @@ it('la comisión sale de la venta de la tienda, no del domicilio', function () {
         ->and((float) $v->platform_fee)->toBe(round(10500 * 0.03, 2));
 });
 
-it('el cupón baja también la comisión: no se cobra sobre plata que la tienda no recibe', function () {
+it('el cupón de la plataforma no baja la comisión: la tienda recibe el subtotal entero', function () {
     Ajustes::guardar(['operacion.comision_plataforma' => 0.03], null);
     cuponDeLaPlataforma('MITAD', 'percent', 50);
     $v = ventaDeTresArroces(Pedidos::armar(), ['coupon_code' => 'MITAD']);
 
     expect((float) $v->discount)->toBe(5250.0)
-        ->and((float) $v->platform_fee)->toBe(round(5250 * 0.03, 2));
+        ->and((float) $v->platform_fee)->toBe(round(10500 * 0.03, 2));
 });
 
 it('con envío gratis el cliente no paga domicilio, la plataforma lo subsidia y el domiciliario cobra igual', function () {
