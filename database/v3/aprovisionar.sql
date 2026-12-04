@@ -11,6 +11,12 @@ SELECT format('CREATE ROLE %I LOGIN', :'runtime')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'runtime') \gexec
 SELECT format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'runtime', :'runtime_clave') \gexec
 
+-- La app lee la auditoría solo por la vista del panel: el permiso va a este rol sin login, no al runtime.
+SELECT 'CREATE ROLE vecipaya_lector_auditoria NOLOGIN'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vecipaya_lector_auditoria') \gexec
+SELECT format('GRANT vecipaya_lector_auditoria TO %I', :'runtime')
+WHERE NOT pg_has_role(:'runtime', 'vecipaya_lector_auditoria', 'MEMBER') \gexec
+
 SELECT format('CREATE DATABASE %I OWNER %I ENCODING %L TEMPLATE template0', :'base', :'migrador', 'UTF8')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'base') \gexec
 SELECT format('ALTER DATABASE %I SET timezone TO %L', :'base', 'UTC') \gexec

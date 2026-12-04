@@ -107,6 +107,13 @@
     trigger si la última devolución del pago está `failed`, sin pasar de lo cobrado (migración).
 15. **La auditoría no se puede listar con el rol de la app** (solo `INSERT` y `SELECT (id)`): el panel
     responde la forma de siempre vacía con `unavailable: true`. Alternativa: una vista de lectura con permiso.
+    - **Hecho** (migración 000021,
+      [MR-20261203_019](../migraciones/MR-20261203_019-auditoria-de-solo-lectura-para-el-panel.md)): el panel
+      lee `audit.audits_panel`, una vista de solo lectura del migrador que quita las claves sensibles de
+      `old_values`/`new_values`. El permiso va al rol sin login `vecipaya_lector_auditoria` (lo crea
+      `aprovisionar.sql` y se lo da al runtime). El runtime sigue sin leer, cambiar, borrar ni vaciar
+      `audit.audits`; `unavailable: true` queda solo si falta ese permiso.
+    - **La retención de la auditoría sigue pendiente** (hecho 12): el plazo lo decide el dueño.
 16. **Borrar la cuenta anonimiza** (requisito de Apple, misma respuesta): nombre «Cuenta eliminada», correo
     `eliminada-<id>@vecipaya.invalid`, sin teléfono, clave ni 2FA, `status = 0`, `deleted_at`; retira sus
     direcciones (cierra la residencia), desactiva perfiles, membresías y celador, y borra tokens y
