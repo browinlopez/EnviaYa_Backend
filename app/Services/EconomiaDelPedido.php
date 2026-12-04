@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Marketing\Coupon;
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Product\ProductBusiness;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Collection;
@@ -330,16 +332,9 @@ class EconomiaDelPedido
             $tarifaBase * (float) Ajustes::valor('operacion.reparto_domiciliario')
         );
 
-        /*
-         * Comisión de la plataforma sobre la venta del negocio.
-         *
-         * Sobre el subtotal MENOS el descuento, que es lo que el negocio
-         * va a cobrar de verdad: cobrarle comisión sobre un dinero que no
-         * recibió sería cobrarle dos veces la promoción. El domicilio no
-         * entra: no es venta suya.
-         */
+        // ADR-009 hecho 41: va sobre lo que recibe la tienda; el descuento que no paga ella no la baja.
         $platformFee = round(
-            max(0.0, $subtotal - $descuento)
+            max(0.0, $subtotal - $this->descuentoDeLaTienda($cupon, round($descuentoCupon, 2), $descuento))
             * (float) Ajustes::valor('operacion.comision_plataforma'),
             2
         );
@@ -364,5 +359,16 @@ class EconomiaDelPedido
             // Con que distancia se calculo, para poder decirlo en pantalla.
             'km' => $kmDeEntrega,
         ];
+    }
+
+    // Mismo reparto que `ArmadoDelPedido::guardarDescuentos`: el cupón primero, la promoción al tope.
+    private function descuentoDeLaTienda(?Coupon $cupon, float $descuentoCupon, float $descuento): float
+    {
+        $delCupon = round(min($descuentoCupon, $descuento), 2);
+        $deLaPromo = round($descuento - $delCupon, 2);
+        $pagaElla = $cupon !== null
+            && DescuentoDeLaVenta::quienPagaElCupon($cupon->advertiser_id, $cupon->business_id) === 'business';
+
+        return round(($pagaElla ? $delCupon : 0.0) + $deLaPromo, 2);
     }
 }

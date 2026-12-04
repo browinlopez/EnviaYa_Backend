@@ -196,8 +196,21 @@
     - Un cupón sin nada que diga quién lo paga es de la plataforma; el envío gratis no deja fila en
       `sale_discounts` (rebaja el domicilio, `delivery_subsidy`) y ya lo pone la plataforma.
     - La comisión sigue sobre el subtotal menos todo el descuento (`EconomiaDelPedido`), como antes.
-      Alternativa: cobrarla sobre lo que recibe la tienda.
+      Alternativa: cobrarla sobre lo que recibe la tienda. **Cambiado por el hecho 41.**
     - Antes el corte le restaba a la tienda todo `sales.discount`: el cupón de la plataforma lo pagaba ella.
+
+### La comisión sobre lo que recibe la tienda (decisión del dueño del 2026-12-04)
+
+41. **La comisión se cobra sobre lo que recibe la tienda:** el subtotal menos solo el descuento que paga ella
+    (`funding_source = business`). Aprobado por el dueño el 2026-12-04; reemplaza la última viñeta del hecho 40.
+    - El cupón de la plataforma y el del anunciante no la bajan: la tienda recibe el subtotal entero en el corte.
+      La promoción de la tienda y su cupón sí.
+    - Se calcula una vez al pedir (`EconomiaDelPedido`, con el mismo reparto de cupón y promoción que
+      `ArmadoDelPedido` guarda en `sale_discounts`) y se congela en `sales.platform_fee`. El corte
+      (`LiquidacionService`), «cuánto te queda» (`CuentaDelNegocio`) y el inversionista leen esa columna.
+    - Lo ya vendido no se recalcula: la migración copia la comisión de MySQL tal como se cobró, y los pedidos
+      de la V3 anteriores a este cambio conservan la suya.
+    - Antes un cupón de la plataforma de 50 % le bajaba a la mitad la comisión a la tienda que cobraba todo.
 
 ## Validation and rollback/recovery
 

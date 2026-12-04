@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Queries\VentasDelNegocio;
+use App\Services\Ajustes;
 use App\Services\CuentaDelNegocio;
 use App\Services\PinDeEntrega;
 use Illuminate\Support\Facades\DB;
@@ -107,4 +108,30 @@ it('el inversionista ve el descuento de la plataforma como costo y el del anunci
     expect((float) $c['descuentos_plataforma']['valor'])->toBe(700.0)
         ->and((float) $c['por_cobrar_anunciantes']['valor'])->toBe(700.0)
         ->and((float) $c['ingreso']['valor'])->toEqual(round((float) $ventas->sum('platform_fee') + $margen - 700, 2));
+});
+
+it('la comisión sale de lo que recibe la tienda: solo el descuento que paga ella la baja', function () {
+    Ajustes::guardar(['operacion.comision_plataforma' => 0.03], null);
+    [, $ids] = tresCupones();
+
+    foreach ($ids as $fuente => $id) {
+        $base = $fuente === 'business' ? 7000 - 700 : 7000;
+        expect((float) DB::table('sales')->where('id', $id)->value('platform_fee'))->toBe(round($base * 0.03, 2));
+    }
+});
+
+it('la promoción de la tienda baja la comisión y el cupón de la plataforma encima no', function () {
+    Ajustes::guardar(['operacion.comision_plataforma' => 0.03], null);
+    $e = Pedidos::armar();
+    cuponQuePaga('VECI10');
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/negocio/promociones', ['tipo' => 'porcentaje', 'porcentaje' => 20, 'texto' => 'Promo', 'hasta' => 'semana'])
+        ->assertCreated();
+
+    $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], ['coupon_code' => 'VECI10'])
+        ->assertCreated()->json('order.order_id');
+    $venta = DB::table('sales')->where('id', $id)->first();
+
+    expect((float) $venta->discount)->toBe(2100.0)
+        ->and((float) $venta->platform_fee)->toBe(round((7000 - 1400) * 0.03, 2));
 });
