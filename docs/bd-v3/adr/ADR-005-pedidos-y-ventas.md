@@ -167,7 +167,9 @@ rechaza una salida que deja `on_hand < reserved`; `apply_inventory_reservation` 
   reserva) y la reserva de un pedido de la app o del chat no exigen saldo; tampoco el consumo de una
   reserva ya hecha ni una entrada (`quantity_delta >= 0`), que solo importan cuando el saldo ya quedó
   por debajo. Una oferta sin fila de saldo la estrena con la venta; un lote vencido no se aparta y la
-  venta sale del saldo suelto.
+  venta sale del saldo suelto. Si el lote apartado se vence entre el pedido y la entrega, al entregar
+  esa reserva se suelta y se aparta otra vez sin el lote (revisión del 2026-12-04): la entrega no se
+  frena por «Cannot sell expired lot».
 - **Lo que sigue igual:** `reserved >= 0`; una reserva no pasa de su línea ni de su vencimiento; un
   ajuste o una salida que no sea venta no baja de lo apartado ni de cero; unidades enteras en lo que
   va por unidad.
