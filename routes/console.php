@@ -153,6 +153,11 @@ Schedule::command('pedidos:recordar-programados')
     ->everyMinute()
     ->withoutOverlapping();
 
+// ADR-006 hecho 14: el cobro en línea que nadie pagó en una hora se captura o suelta lo apartado.
+Schedule::command('pagos:vencer-cobros')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
 // A las 24 h una clave ya no protege a nadie: el reintento llega en minutos, no al otro día.
 Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
     ->dailyAt('04:30')

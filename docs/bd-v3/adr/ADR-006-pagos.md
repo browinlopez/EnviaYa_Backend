@@ -123,6 +123,18 @@ quedaron aprobadas tal como se implementaron; la 8 es **temporal hasta finanzas 
     cuadra su `line_total` moviendo el precio de 4 decimales y, si hace falta, la cantidad unas
     milésimas (hasta 10 g en gramos). La consulta a Bold sin monto, con otro monto o con otra moneda
     no captura: queda en `processing_error` para revisarla a mano.
+14. **Los cobros en línea abandonados se vencen** (revisión del 2026-12-04). VERIFIED: nada soltaba lo
+    apartado de un QR, PSE o tarjeta que nadie pagó (solo al entregar), y un QR del mostrador de ayer
+    esperando el pago hacía fallar con 500 la primera venta de mostrador del día (`guard_cash_session`).
+    `pagos:vencer-cobros`, cada 5 minutos, toma los pagos `pending` con intento abiertos hace más de 60
+    minutos (el plazo del hecho 12; el QR de Bold vence en 10) de un pedido en `draft` o de un QR del
+    mostrador, y le pregunta a Bold: `APPROVED` captura por el camino de siempre; cualquier otro estado
+    (o 404) cancela la venta con su pago (suelta lo apartado y el cupón deja de contar; motivo «No se
+    completó el pago en línea.»). Si Bold no contesta se reintenta en la siguiente vuelta. La caja
+    automática hace lo mismo con los QR del turno de ayer antes de cerrarlo y, si aun así no puede
+    cerrarlo, vende en ese turno en vez de fallar. A diferencia del hecho 3 (el rechazo inmediato deja el
+    `draft` escondido), el pedido vencido sí sale cancelado en el historial del vecino. Si Bold aprueba
+    después de cancelado, queda en `processing_error` para devolverlo a mano (hecho 5).
 
 ## Validation and rollback/recovery
 
