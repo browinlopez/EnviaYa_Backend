@@ -100,7 +100,8 @@ class CobrosVencidos
             return self::SIN_RESPUESTA;
         }
 
-        return match ($this->confirmacion->aplicar($intento, (array) $consulta)) {
+        // Quien reintenta está mirando la pantalla: el aviso del «no» le sobra.
+        return match ($this->confirmacion->aplicar($intento, (array) $consulta, avisarRechazo: false)) {
             ConfirmacionDePago::COBRADO => self::COBRADO,
             ConfirmacionDePago::RECHAZADO => self::VENCIDO,
             default => self::SIN_RESPUESTA,
