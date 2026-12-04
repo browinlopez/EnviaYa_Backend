@@ -86,3 +86,26 @@ it('con la llave secreta una firma válida pasa sin modo pruebas', function () {
     avisoDeBoldConFirma('secreto-de-prueba')->assertOk();
     avisoDeBoldConFirma('', 'vacia-con-llave')->assertStatus(400);
 });
+
+it('sin BOLD_ENTORNO, vacía o mal escrita, Bold va en producción', function (?string $entorno) {
+    $antes = [$_ENV['BOLD_ENTORNO'] ?? null, $_SERVER['BOLD_ENTORNO'] ?? null, getenv('BOLD_ENTORNO')];
+    unset($_ENV['BOLD_ENTORNO'], $_SERVER['BOLD_ENTORNO']);
+    putenv('BOLD_ENTORNO');
+    if ($entorno !== null) {
+        $_ENV['BOLD_ENTORNO'] = $_SERVER['BOLD_ENTORNO'] = $entorno;
+        putenv("BOLD_ENTORNO={$entorno}");
+    }
+
+    try {
+        $bold = (require config_path('services.php'))['bold'];
+    } finally {
+        unset($_ENV['BOLD_ENTORNO'], $_SERVER['BOLD_ENTORNO']);
+        putenv('BOLD_ENTORNO');
+        $antes[0] === null ?: $_ENV['BOLD_ENTORNO'] = $antes[0];
+        $antes[1] === null ?: $_SERVER['BOLD_ENTORNO'] = $antes[1];
+        $antes[2] === false ?: putenv('BOLD_ENTORNO='.$antes[2]);
+    }
+
+    expect($bold['entorno'])->toBe($entorno === 'prueba' ? 'prueba' : 'produccion');
+})->with(['sin la variable' => [null], 'vacía' => [''], 'mal escrita' => ['pruebas'], 'Prueba' => ['Prueba'],
+    'producción' => ['produccion'], 'prueba' => ['prueba']]);

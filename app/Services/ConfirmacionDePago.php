@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Order\OrdersSales;
+use Illuminate\Support\Facades\Log;
 
 /**
  * El momento en que un intento de compra se convierte en un pedido.
@@ -26,6 +27,9 @@ use App\Models\Order\OrdersSales;
  */
 class ConfirmacionDePago
 {
+    // Lo que dice el panel de pagos del cobro que hay que devolver a mano.
+    public const MARCA_SIN_CAPTURAR = 'Cobro que no se pudo capturar: devolver a mano.';
+
     /**
      * Da el pago por bueno y, si el pedido estaba escondido, lo saca a la luz.
      *
@@ -43,7 +47,12 @@ class ConfirmacionDePago
         $estabaEsperando = OrdersSales::query()
             ->whereKey($order->getKey())
             ->where('payment_state', OrdersSales::ESPERANDO_PAGO)
+            ->where('state', '!=', OrdersSales::CANCELADO)
             ->update(['payment_state' => 'paid']) === 1;
+
+        if (! $estabaEsperando && self::sinCapturar($order)) {
+            return false;
+        }
 
         $order->payment_state = 'paid';
         $order->save();
@@ -65,6 +74,25 @@ class ConfirmacionDePago
          * app— y donde repetir el codigo lo habria dejado sin poner.
          */
         AvisoDePedidoNuevo::anunciar($order);
+
+        return true;
+    }
+
+    // Ya soltado o cancelado: revivirlo daría un pedido sin inventario apartado; se devuelve a mano.
+    private static function sinCapturar(OrdersSales $order): bool
+    {
+        $actual = OrdersSales::whereKey($order->getKey())->first(['payment_state', 'state']);
+
+        if (! $actual || ! in_array($actual->payment_state, OrdersSales::SIN_PAGO, true)) {
+            return false;
+        }
+
+        // El pago aprobado sobre el pedido escondido es la marca: el panel de pagos la saca de ahí.
+        Log::warning(self::MARCA_SIN_CAPTURAR, [
+            'order_id' => $order->orderSales_id, 'cancelado' => (int) $actual->state === OrdersSales::CANCELADO,
+        ]);
+        $order->payment_state = $actual->payment_state;
+        $order->syncOriginalAttribute('payment_state');
 
         return true;
     }

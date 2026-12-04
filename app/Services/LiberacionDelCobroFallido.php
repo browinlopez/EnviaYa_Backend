@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Order\OrdersSales;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -27,6 +29,13 @@ class LiberacionDelCobroFallido
         }
 
         $order->update(['payment_state' => OrdersSales::PAGO_RECHAZADO]);
+    }
+
+    // Sin respuesta, Bold pudo cobrar: un corte de red o un 502-504 no es un «no» y no se suelta.
+    public static function sinRespuesta(\Throwable $e): bool
+    {
+        return $e instanceof ConnectionException
+            || ($e instanceof FalloDeLaPasarela && in_array($e->estado(), [502, 503, 504], true));
     }
 
     public function liberar(OrdersSales $order, \Throwable $motivo): void
