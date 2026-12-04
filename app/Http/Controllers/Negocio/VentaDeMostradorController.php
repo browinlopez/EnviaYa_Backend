@@ -148,7 +148,10 @@ class VentaDeMostradorController extends Controller
         if (! UnidadDeVenta::esPeso($unidad)) {
             $cantidad = (float) ($l['amount'] ?? 1);
 
-            return $this->renglon($pb, $nombre, null, $cantidad, round($precio, 4), $precio * $cantidad);
+            // Pesos enteros, como el pedido: el QR de Bold no cobra centavos.
+            $importe = round($precio * $cantidad);
+
+            return $this->renglon($pb, $nombre, null, $cantidad, PrecioDeLaLinea::unitario($importe, $cantidad), $importe);
         }
 
         $porValor = ($l['pedido_por'] ?? null) === 'valor';
@@ -172,7 +175,7 @@ class VentaDeMostradorController extends Controller
         }
 
         // En la V3 la cantidad va en la unidad del kardex (gramos para la libra).
-        $importe = $porValor ? $plata : round($precio * $pedida, 2);
+        $importe = round($porValor ? $plata : $precio * $pedida);
         [$unitario, $cantidad] = PrecioDeLaLinea::pactado($importe, round(($porValor ? $plata / $precio : $pedida) * $factor, 3));
 
         return $this->renglon($pb, $nombre, $porValor ? 'valor' : 'cantidad', $cantidad, $unitario, $importe);

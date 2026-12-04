@@ -238,7 +238,7 @@ class Promotion extends Audit
         }
 
         if ($this->tipo === self::PORCENTAJE) {
-            return round($cantidad * $precio * (float) $this->percentage_discount, 2);
+            return round($cantidad * $precio * (float) $this->percentage_discount);
         }
 
         // `nxm`: por cada grupo completo de `lleva`, se regalan
@@ -256,7 +256,8 @@ class Promotion extends Audit
 
         $gratis = intdiv($cantidad, $lleva) * ($lleva - $paga);
 
-        return round($gratis * $precio, 2);
+        // Bold cobra pesos enteros: un descuento con centavos dejaría el total sin poder capturarse.
+        return round($gratis * $precio);
     }
 
     /**

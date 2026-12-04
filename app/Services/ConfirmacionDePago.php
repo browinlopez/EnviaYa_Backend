@@ -80,9 +80,15 @@ class ConfirmacionDePago
     private function cobrar(PaymentIntent $intento, Payment $pago, PaymentTransaction $transaccion, array $consulta, bool &$nuevo): string
     {
         $monto = $consulta['amount']['total_amount'] ?? ($consulta['amount']['total'] ?? null);
+        $moneda = $consulta['amount']['currency'] ?? null;
 
-        if (is_numeric($monto) && round((float) $monto, 2) !== round((float) $pago->amount, 2)) {
+        // Sin monto no hay cómo saber qué se cobró: se deja para revisar a mano en vez de capturar.
+        if (! is_numeric($monto) || round((float) $monto, 2) !== round((float) $pago->amount, 2)) {
             return $this->cobroTardio($pago, $consulta, 'el monto de Bold no es el del pedido');
+        }
+
+        if ($moneda !== null && strtoupper((string) $moneda) !== strtoupper((string) $pago->currency)) {
+            return $this->cobroTardio($pago, $consulta, 'la moneda de Bold no es la del pedido');
         }
 
         $idBold = (string) ($consulta['transaction_id'] ?? $transaccion->provider_transaction_id ?? '');

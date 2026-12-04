@@ -19,6 +19,15 @@ final class Bold
 
     public static ?float $monto = null;
 
+    // Como Bold de verdad: la consulta devuelve lo que se mandó a cobrar, no lo que guardó la base.
+    /** @var array<string, array<string, mixed>> */
+    public static array $cobrado = [];
+
+    // `null` quita la clave de la respuesta, para probar la consulta que no trae monto o moneda.
+    public static ?string $moneda = 'COP';
+
+    public static bool $sinMonto = false;
+
     // Con esto la pasarela no abre el cobro (500 al crear el intento).
     public static bool $cerrada = false;
 
@@ -26,6 +35,9 @@ final class Bold
     {
         self::$estado = 'APPROVED';
         self::$monto = null;
+        self::$cobrado = [];
+        self::$moneda = 'COP';
+        self::$sinMonto = false;
         self::$cerrada = false;
         config([
             'services.bold.base_url' => 'https://bold.prueba',
@@ -56,6 +68,7 @@ final class Bold
     private static function cobro(array $datos): array
     {
         $medio = $datos['payment_method']['name'] ?? 'QR';
+        self::$cobrado[(string) $datos['reference_id']] = (array) ($datos['amount'] ?? []);
 
         return [
             'transaction_id' => 'TX-'.$datos['reference_id'],
@@ -74,13 +87,15 @@ final class Bold
             return Http::response(['errors' => ['caída']], 500);
         }
 
-        $monto = self::$monto ?? (float) DB::table('payment_intents')->where('provider_reference', $referencia)->value('amount');
+        $monto = self::$monto ?? self::$cobrado[$referencia]['total_amount']
+            ?? (float) DB::table('payment_intents')->where('provider_reference', $referencia)->value('amount');
+        $importe = array_filter(['total_amount' => $monto, 'currency' => self::$moneda], fn ($v) => $v !== null);
 
-        return Http::response(['payload' => [
+        return Http::response(['payload' => array_filter([
             'status' => self::$estado,
             'transaction_id' => 'TX-'.$referencia,
-            'amount' => ['total_amount' => $monto],
-        ]]);
+            'amount' => self::$sinMonto ? null : $importe,
+        ], fn ($v) => $v !== null)]);
     }
 
     /** @param array<string, mixed> $extra */

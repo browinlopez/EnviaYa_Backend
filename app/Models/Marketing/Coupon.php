@@ -188,6 +188,6 @@ class Coupon extends Model
             $bruto = min($bruto, (float) $this->max_discount);
         }
 
-        return round(min($bruto, $subtotal), 2);
+        return round(min($bruto, $subtotal));
     }
 }

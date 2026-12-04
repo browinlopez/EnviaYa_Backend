@@ -109,15 +109,16 @@ class EconomiaDelPedido
 
         $unidad = $surtido[$id]->sale_unit ?? UnidadDeVenta::UNIDAD;
 
+        // Pesos enteros: Bold no cobra centavos y la captura compara el monto exacto.
         if (! UnidadDeVenta::esPeso($unidad)) {
-            return round($precio * (float) ($linea['amount'] ?? 0), 2);
+            return round($precio * (float) ($linea['amount'] ?? 0));
         }
 
         if (($linea['pedido_por'] ?? null) === 'valor') {
-            return round((float) ($linea['requested_value'] ?? 0), 2);
+            return round((float) ($linea['requested_value'] ?? 0));
         }
 
-        return round($precio * (float) ($linea['requested_qty'] ?? 0), 2);
+        return round($precio * (float) ($linea['requested_qty'] ?? 0));
     }
 
     /**
@@ -263,7 +264,7 @@ class EconomiaDelPedido
             ? ['tarifa' => 0.0, 'km' => null]
             : $this->distancias->entre($latNegocio, $lonNegocio, $latEntrega, $lonEntrega);
 
-        $tarifaBase = $distancia['tarifa'];
+        $tarifaBase = round((float) $distancia['tarifa']);
         $kmDeEntrega = $distancia['km'];
 
         /*
