@@ -253,7 +253,7 @@ it('VOID_REJECTED no le quita el pago a un pedido que SI esta pagado', function 
     expect(PaymentEvent::where('event_type', 'VOID_REJECTED')->exists())->toBeTrue();
 });
 
-it('VOID_APPROVED si deshace la venta', function () {
+it('VOID_APPROVED de la anulacion que pedimos si deshace la venta', function () {
     // El contrario del de arriba, para que la diferencia quede fijada.
     $e = pedidoEsperandoCobroDeBold();
 
@@ -263,6 +263,9 @@ it('VOID_APPROVED si deshace la venta', function () {
         'subject' => 'tx-123',
         'data' => ['metadata' => ['reference' => $e['referencia']]],
     ])->assertOk();
+
+    // Solo la anulación que pidió la devolución deshace un cobro aprobado.
+    Payment::where('provider_payment_id', 'tx-123')->update(['refund_status' => 'anulada']);
 
     avisoDeBold([
         'id' => 'notif-anulada',

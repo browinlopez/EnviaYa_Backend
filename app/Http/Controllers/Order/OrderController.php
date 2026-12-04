@@ -15,6 +15,8 @@ use App\Models\Business;
 use App\Models\Buyer\Buyer;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
+use App\Models\Payment\Payment;
+use App\Models\Payment\PaymentIntent;
 use App\Models\User\UserAddress;
 use App\Services\Ajustes;
 use App\Services\ArmadoDelPedido;
@@ -24,6 +26,7 @@ use App\Services\Avisos;
 use App\Services\BoldService;
 use App\Services\CancelacionDelPedido;
 use App\Services\CobroContraEntrega;
+use App\Services\CobrosVencidos;
 use App\Services\CreditoDeTienda;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
@@ -56,6 +59,7 @@ class OrderController extends Controller
         PagoEnLinea $pasarela,
         TarifaPorDistancia $distancias,
         LiberacionDelCobroFallido $liberacion,
+        CobrosVencidos $cobros,
     ) {
         /* ========= COMPATIBILIDAD DE NOMBRES =========
            La app migrada a la API nueva manda business_id / payment_method_id
@@ -278,6 +282,10 @@ class OrderController extends Controller
                     'message' => 'Los pedidos programados solo se aceptan entre 7:00 AM y 9:00 PM',
                 ], 422);
             }
+        }
+
+        if ($cortado = $this->cobroCortado($buyer, $business, (int) $request->methods_id, $cobros)) {
+            return $cortado;
         }
 
         DB::beginTransaction();
@@ -600,6 +608,37 @@ class OrderController extends Controller
                 .'en unos minutos; si no, inténtalo de nuevo en un rato.',
             'reason' => 'cobro_sin_confirmar',
         ], 503);
+    }
+
+    // Un cobro cortado pudo salir: antes de cobrar otra vez se le pregunta a Bold por él.
+    private function cobroCortado(Buyer $buyer, Business $business, int $metodo, CobrosVencidos $cobros): ?JsonResponse
+    {
+        $pedido = in_array($metodo, PagoEnLinea::CON_PASARELA, true)
+            ? OrdersSales::where('buyer_id', $buyer->buyer_id)
+                ->where('busines_id', $business->busines_id)
+                ->where('payment_state', OrdersSales::ESPERANDO_PAGO)
+                ->whereHas('payments', fn ($q) => $q->where('status', Payment::SIN_RESPUESTA))
+                ->latest('orderSales_id')
+                ->first()
+            : null;
+
+        if (! $pedido) {
+            return null;
+        }
+
+        return match ($cobros->antesDeReintentar($pedido)) {
+            CobrosVencidos::SIN_RESPUESTA => $this->cobroSinConfirmar(
+                $pedido, new \RuntimeException('El cobro anterior sigue sin respuesta de Bold.'),
+            ),
+            CobrosVencidos::COBRADO => response()->json([
+                'message' => 'Orden creada',
+                'order' => new PedidoResource($pedido->refresh()->loadMissing(PedidoResource::relaciones())),
+                'bold_reference_id' => PaymentIntent::where('orderSales_id', $pedido->orderSales_id)
+                    ->latest('id')->value('bold_reference_id'),
+                'action' => ['qr_payload' => null, 'redirect_url' => null, 'status' => 'approved'],
+            ], 201),
+            default => null,
+        };
     }
 
     // Bold sin el medio se explica; lo demás puede traer SQL o el cuerpo crudo de la pasarela.
