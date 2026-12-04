@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as Consulta;
 use Illuminate\Support\Facades\DB;
 
-// Código de descuento; sus usos salen de `sale_discounts` sin las ventas canceladas (ADR-009).
+// Código de descuento; sus usos salen de `sale_discounts` de las ventas que cuentan (ADR-009).
 /**
  * @property int $id
  * @property string $type
@@ -125,8 +125,9 @@ class Coupon extends Model
 
     private static function usosDe(): Consulta
     {
-        return DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')
-            ->where('s.status', '!=', 'cancelled')->selectRaw('count(*) as usos');
+        return DescuentoDeLaVenta::soloLasQueCuentan(
+            DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')
+        )->selectRaw('count(*) as usos');
     }
 
     // El envío gratis no deja fila en `sale_discounts` (rebaja el domicilio): con tope no se cuenta.

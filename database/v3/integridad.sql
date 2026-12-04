@@ -337,6 +337,33 @@ FROM audit.audits_panel p, LATERAL (SELECT concat(p.old_values::text, ' ', p.new
 WHERE p.auditable_type = 'App\Models\User' AND p.auditable_id = 9001;
 RESET ROLE;
 
+-- ADR-006 hecho 12: el borrador que espera a Bold aparta el cupón; si el cobro falla, lo suelta.
+INSERT INTO coupons (id, code, value, max_uses, starts_at, ends_at)
+VALUES (9001, 'INTEGRIDAD', 10, 1, CURRENT_DATE - 1, CURRENT_DATE + 1);
+INSERT INTO sales (id, business_id, buyer_id, channel, fulfillment_type) VALUES
+    (9010, 9001, 9001, 'app', 'pickup'),
+    (9011, 9001, 9001, 'app', 'pickup');
+INSERT INTO payments (id, sale_id, business_id, payment_method_id, amount, idempotency_key)
+VALUES (9010, 9010, 9001, (SELECT id FROM payment_methods WHERE code = 'cash'), 3000, 'cupon-9010');
+INSERT INTO sale_discounts (sale_id, business_id, coupon_id, type, amount, funding_source)
+VALUES (9010, 9001, 9001, 'coupon', 300, 'platform');
+
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('el cupón apartado por un borrador que espera el cobro',
+        $$INSERT INTO app.sale_discounts (sale_id, business_id, coupon_id, type, amount, funding_source)
+          VALUES (9011, 9001, 9001, 'coupon', 300, 'platform')$$);
+    UPDATE app.payments SET status = 'failed' WHERE id = 9010;
+    PERFORM pg_temp.acepta('el cupón del borrador con el cobro fallido vuelve',
+        $$INSERT INTO app.sale_discounts (sale_id, business_id, coupon_id, type, amount, funding_source)
+          VALUES (9011, 9001, 9001, 'coupon', 300, 'platform')$$);
+END $t$;
+
+INSERT INTO payments (id, sale_id, business_id, payment_method_id, amount, idempotency_key)
+VALUES (9011, 9011, 9001, (SELECT id FROM payment_methods WHERE code = 'cash'), 3000, 'cupon-9011');
+INSERT INTO resultado
+SELECT 'v_coupon_usage no cuenta el cobro fallido', reserved_or_used = 1, 'usos = ' || reserved_or_used
+FROM app.v_coupon_usage WHERE coupon_id = 9001;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 

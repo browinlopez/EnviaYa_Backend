@@ -130,11 +130,12 @@ class Promotion extends Audit
         return (int) self::usosDe()->where('d.promotion_id', $this->getKey())->value('usos');
     }
 
-    // Igual que `guard_sale_discount`: todo menos lo cancelado, así cancelar devuelve el uso solo.
+    // Igual que `guard_sale_discount`: cancelar o fallar el cobro en línea devuelve el uso solo.
     private static function usosDe(): Consulta
     {
-        return DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')
-            ->where('s.status', '!=', 'cancelled')->selectRaw('count(*) as usos');
+        return DescuentoDeLaVenta::soloLasQueCuentan(
+            DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')
+        )->selectRaw('count(*) as usos');
     }
 
     public function getTypeAttribute(?string $valor): ?string

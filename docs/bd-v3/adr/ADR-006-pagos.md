@@ -100,6 +100,17 @@ quedaron aprobadas tal como se implementaron; la 8 es **temporal hasta finanzas 
     `pivot`; sin `logo`, que producción tampoco tiene), con forma congelada; `payment_method_forms`
     trae en la semilla las diez parejas de producción. El intento guarda en `payload` solo
     referencia, monto y descripción, sin datos del comprador.
+12. **El intento fallido no gasta el cupón ni la promoción** (regla del dueño del 2026-12-04, «no contar los
+    intentos fallidos»; migración 000023,
+    [MR-20261204_021](../migraciones/MR-20261204_021-el-cobro-fallido-no-gasta-el-cupon.md)). Una fila de
+    `sale_discounts` cuenta como uso si su venta está `pending`, `confirmed` o `completed`, o si está en
+    `draft` con un pago `pending` o `succeeded` (el cobro en línea que todavía espera a Bold aparta el uso,
+    así dos pedidos a la vez no pasan el tope). No cuentan la venta `cancelled` ni el `draft` cuyos pagos
+    fallaron (Bold no abrió el cobro o lo rechazó). La misma regla vale para el tope total y el de cada
+    persona, en `guard_sale_discount`, en `v_coupon_usage` y en la app
+    (`DescuentoDeLaVenta::soloLasQueCuentan`: usos del cupón y de la promoción, el tope por persona y los
+    canjes del tablero de mercadeo). Alternativa descartada: cancelar el borrador fallido (saldría en el
+    historial del vecino).
 
 ## Validation and rollback/recovery
 

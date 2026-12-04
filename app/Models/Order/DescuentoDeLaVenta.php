@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Order;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as Consulta;
 
 // El descuento ya calculado al pedir (`sale_discounts`); cupones y promociones son de mercadeo.
 /**
@@ -27,4 +28,14 @@ class DescuentoDeLaVenta extends Model
     ];
 
     protected $casts = ['amount' => 'decimal:2'];
+
+    // Igual que `guard_sale_discount`: el borrador que espera a Bold aparta el uso; el fallido no.
+    public static function soloLasQueCuentan(Consulta $q, string $venta = 's'): Consulta
+    {
+        return $q->where(fn (Consulta $w) => $w->whereIn("{$venta}.status", ['pending', 'confirmed', 'completed'])
+            ->orWhere(fn (Consulta $b) => $b->where("{$venta}.status", 'draft')->whereExists(
+                fn (Consulta $p) => $p->selectRaw('1')->from('payments as pu')->whereColumn('pu.sale_id', "{$venta}.id")
+                    ->whereIn('pu.status', ['pending', 'succeeded'])
+            )));
+    }
 }

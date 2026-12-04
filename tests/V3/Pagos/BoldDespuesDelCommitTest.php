@@ -172,4 +172,4 @@ it('si Bold falla al cobrar, el cupón vuelve: el reintento lo puede usar', func
     $caido = false;
     $id = (int) $e->pedir($lineas, ['methods_id' => 5, 'coupon_code' => 'UNAVEZ'])->assertCreated()->json('order.order_id');
     expect((float) DB::table('sales')->where('id', $id)->value('discount'))->toBe(700.0);
-})->skip('Bug abierto: la venta escondida con el cobro fallido sigue contando el uso (ver PRUEBAS-RETIRADAS).');
+});

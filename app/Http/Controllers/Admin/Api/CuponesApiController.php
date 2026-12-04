@@ -63,7 +63,7 @@ class CuponesApiController extends Controller
             ], 422);
         }
 
-        // Usado solo en pedidos cancelados: `sale_discounts` lo cita (FK RESTRICT), así que se retira.
+        // Usado solo en ventas que no cuentan: `sale_discounts` lo cita (FK RESTRICT), así que se retira.
         $c->borrarORetirar($c->redemptions()->exists());
 
         return response()->json(['message' => 'Cupón eliminado.']);
