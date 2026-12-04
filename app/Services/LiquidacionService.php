@@ -103,10 +103,26 @@ class LiquidacionService
     public function anular(Settlement $liq): void
     {
         DB::transaction(function () use ($liq) {
+            if ($this->otroDependeDe($liq)) {
+                throw new RuntimeException('Otro corte posterior partió de este. Anula primero el más reciente.');
+            }
+
             SettlementItem::where('settlement_id', $liq->id)->delete();
             CashDeposit::where('settlement_id', $liq->id)->update(['settlement_id' => null]);
             $liq->forceFill(['status' => 'cancelled'])->save();
         });
+    }
+
+    // Si otro arrastró su rojo o partió de su saldo, anularlo cobra dos veces o pierde el efectivo.
+    private function otroDependeDe(Settlement $liq): bool
+    {
+        $partioDeSuSaldo = $liq->type === 'courier' && $liq->cash_balance !== null;
+
+        return Settlement::where('status', '!=', 'cancelled')
+            ->where(fn ($q) => $q->where('carried_from_id', $liq->id)
+                ->when($partioDeSuSaldo, fn ($q) => $q->orWhere(fn ($q) => $q->where('type', 'courier')
+                    ->where('courier_id', $liq->courier_id)->where('id', '>', $liq->id)->whereNotNull('cash_balance'))))
+            ->exists();
     }
 
     // Un giro de un corte aprobado; si la referencia ya se usó, es el mismo giro y no se repite.

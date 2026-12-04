@@ -60,7 +60,11 @@
    giros.
 4. **Borrar un borrador lo anula**: se borran sus renglones (lo exige `guard_settlement`), se sueltan sus
    ventas y lo entregado en el mostrador, y el corte queda visible como anulado (3). Antes desaparecía.
-   Alternativa: esconder los anulados del listado.
+   Alternativa: esconder los anulados del listado. **Corregido el 2026-12-04**
+   ([MR-20261204_022](../migraciones/MR-20261204_022-no-se-anula-el-corte-del-que-parte-otro.md)): no se
+   anula el borrador que otro corte vivo arrastró ni, del domiciliario, el anterior al último con saldo
+   (422 y `guard_settlement`); se anula primero el más nuevo. Antes la tienda pagaba su rojo dos veces o
+   el efectivo del domiciliario quedaba sin cobrar.
 5. **Lo entregado en el mostrador viaja dentro de `carried_in`.** `guard_settlement` exige
    neto = renglones + arrastre; la API lo vuelve a separar (`counter_cash` y `carried_in` como antes).
    Alternativa: una columna `counter_cash` incluida en el guard (migración).

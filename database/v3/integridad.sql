@@ -380,6 +380,20 @@ DO $t$ BEGIN
           VALUES (9012, 9001, 9001, 'coupon', 300, 'platform')$$);
 END $t$;
 
+-- Anular el corte del que partió otro vivo cobraría su rojo dos veces: primero se anula el más nuevo.
+INSERT INTO settlements (id, type, business_id, period_start, period_end, net_payable, carried_in) VALUES
+    (9001, 'business', 9001, CURRENT_DATE - 1, CURRENT_DATE - 1, -5000, -5000);
+INSERT INTO settlements (id, type, business_id, period_start, period_end, carried_from_id, net_payable, carried_in) VALUES
+    (9002, 'business', 9001, CURRENT_DATE, CURRENT_DATE, 9001, -5000, -5000);
+
+DO $t$ BEGIN
+    PERFORM pg_temp.rechaza('anular el corte que otro vivo arrastró',
+        $$UPDATE app.settlements SET status = 'cancelled' WHERE id = 9001$$);
+    UPDATE app.settlements SET status = 'cancelled' WHERE id = 9002;
+    PERFORM pg_temp.acepta('anular el corte cuando ya no lo arrastra ninguno vivo',
+        $$UPDATE app.settlements SET status = 'cancelled' WHERE id = 9001$$);
+END $t$;
+
 -- Resumen: una fila por caso; si alguno falló, se detiene con error.
 SELECT CASE WHEN ok THEN 'PASA' ELSE 'FALLA' END AS estado, caso, detalle FROM resultado;
 

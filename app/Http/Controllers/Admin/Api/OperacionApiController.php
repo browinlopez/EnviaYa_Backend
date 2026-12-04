@@ -118,7 +118,11 @@ class OperacionApiController extends Controller
             ], 422);
         }
 
-        $this->liquidaciones->anular($s);
+        try {
+            $this->liquidaciones->anular($s);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['message' => 'Liquidación eliminada.']);
     }
