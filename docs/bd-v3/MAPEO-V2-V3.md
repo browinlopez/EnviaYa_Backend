@@ -38,7 +38,7 @@ sus pruebas.
 | Ventas | `status_history` | `sale_status_history` (lo llena el trigger, sin motivo) | VERIFIED |
 | Ventas | `coupon_redemptions`, `orders_promotions` | `sale_discounts` (catálogos de cupones y promociones: mercadeo) | VERIFIED (solo la escritura del descuento) |
 | Ventas | preórdenes en `messages.content` (JSON) y `preorders` | `preorders` + `preorder_items` + `preorder_events` | VERIFIED |
-| Compras | `orderspurchase`, `orderspursh_detail` | `purchase_orders`, `purchase_order_items` | ASSUMPTION |
+| Compras | `orderspurchase`, `orderspursh_detail` | `purchase_orders`, `purchase_order_items` | VERIFIED (sin uso: ninguna ruta, modelo ni servicio las toca en Devs ni en la V3; vacías en producción y `TablasSinMigrar` frena el corte si traen filas) |
 | Pagos | `payments`, `payment_intents`, `payment_transactions`, `payment_events` | `payments` + `payment_intents` / `payment_transactions` / `payment_events` / `payment_refunds` | VERIFIED |
 | Pagos | `store_credits`, `store_credit_movements` (fiado) | `store_credits` + `store_credit_movements` + `v_store_credit_balances` | VERIFIED |
 | Logística | `orderssales.domiciliary_id` (+ `status_history` al soltar) | `delivery_assignments` + `delivery_events` + `delivery_proofs` | VERIFIED |

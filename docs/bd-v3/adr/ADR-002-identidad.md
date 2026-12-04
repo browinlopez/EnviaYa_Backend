@@ -44,6 +44,10 @@
    corte a Devs.
 5. **Spatie Permission sale del modelo `User`** en la rama V3, porque no se usa y sus tablas no
    existen.
+   Antes del corte también sale el paquete (`composer remove spatie/laravel-permission`), su
+   `config/permission.php` (apuntaba a tablas de MySQL y a un modelo `Rol` que ya no existe) y las
+   cuatro semillas de permisos de MySQL. La migración de MySQL que crea sus tablas se queda como
+   historia de `Devs`: en la V3 no corre.
 
 ## Consequences and risks
 
