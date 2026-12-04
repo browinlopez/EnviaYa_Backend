@@ -216,7 +216,7 @@
 | EsperaDeLaFranjaTest.php | 3 | — | sin cobertura | `stats.espera_desde` en `negocio/me`. **pendiente** (riesgo bajo) |
 | FichaDelDomiciliarioTest.php | 8 | Logistica/FlotaDeLaTiendaTest | parcial | Cubre la ficha y que otra tienda no la ve. Falta: solo pedidos de tu tienda, papeles faltantes y vencidos, no sirve el archivo. |
 | HistorialDePedidosTest.php | 13 | Ventas/ListadosDePedidosTest | parcial | Cubre el historial y sus cifras. Falta: filtros por pago, paginar, rango recortado, porcentaje a tiempo. |
-| IdempotenciaEnDineroTest.php | 13 | Logistica/CustodiaDeEfectivoTest, Ventas/CicloDelPedidoTest, Pagos/BoldDespuesDelCommitTest | parcial | Cubre el reintento con la misma clave en la entrega de efectivo y en el pedido. Falta: **misma clave con otra venta**, **409 mientras sigue en curso**, vence a las 24 h, clave por usuario, abono y gasto con clave, todas las rutas de dinero llevan el middleware, poda. **pendiente** (dinero) |
+| IdempotenciaEnDineroTest.php | 13 | Finanzas/IdempotenciaEnDineroTest, Logistica/CustodiaDeEfectivoTest, Ventas/CicloDelPedidoTest | cubierta | `IdempotenciaEnDineroTest` (V3): misma venta y misma clave repite la respuesta, otra venta con la misma clave 422 `IDEMPOTENCY_KEY_REUSED`, 409 `IDEMPOTENCY_IN_PROGRESS` mientras sigue en curso, clave que no es UUID, sin clave son dos, el rechazo no gasta la clave, vence a las 24 h, clave por usuario, abono y gasto con clave, las rutas de dinero llevan el middleware, la poda. La entrega de efectivo con clave ya estaba en CustodiaDeEfectivoTest. |
 | LoQueTardaLaCocinaCuentaTest.php | 7 | Negocio/LoQueTardaLaCocinaCuentaTest | cubierta | Portada a `tests/V3/Negocio/LoQueTardaLaCocinaCuentaTest.php`. El pedido con platos se arma con `Pedidos::armar` y `restaurant_products.preparation_minutes`. |
 | LogoDeLaTiendaTest.php | 2 | — | sin cobertura | `negocio/me/logo`. **pendiente** (riesgo bajo) |
 | MasVendidosTest.php | 4 | Finanzas/MasVendidosYPulsoTest | parcial | Cubre lo entregado de la tienda. Falta: rango de fechas, `dias`, 422 por rango malo. |
@@ -275,8 +275,8 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| AutorizacionDePedidoTest.php | 9 | Logistica/CicloDeEntregaTest, Ventas/CicloDelPedidoTest, Logistica/DomiciliarioDeLaSesionTest | parcial | Cubre que el domiciliario toma para sí y que solo él entrega. Falta: **un desconocido o el comprador aceptan por la tienda**, **cargarle un pedido a otro domiciliario**. **pendiente** (seguridad) |
-| CanalesEnVivoTest.php | 8 | Comunicacion/AvisosTest, Comunicacion/ElChatEsDeQuienParticipaTest | parcial | Cubre los avisos propios, no marcar el ajeno y el canal del chat. Falta: **el canal en vivo de la tienda** (desconocido o domiciliario de otra tienda). **pendiente** (seguridad) |
+| AutorizacionDePedidoTest.php | 9 | Logistica/CicloDeEntregaTest, Ventas/CicloDelPedidoTest, Logistica/DomiciliarioDeLaSesionTest, Ventas/QuienMueveElPedidoTest | cubierta | Tomar para sí y que solo él entrega ya estaban. `QuienMueveElPedidoTest`: un desconocido o el comprador no aceptan por la tienda; un desconocido u otro domiciliario no le cargan el pedido a otro. |
+| CanalesEnVivoTest.php | 8 | Comunicacion/AvisosTest, Comunicacion/ElChatEsDeQuienParticipaTest, Ventas/QuienMueveElPedidoTest | cubierta | Avisos y canal del chat ya estaban. `QuienMueveElPedidoTest`: `business.{id}` es del dueño y de sus domiciliarios, no de un desconocido, del comprador ni de otra tienda; `negocio.{id}.torre` solo del dueño. |
 | CancelarConDevolucionTest.php | 12 | Pagos/EfectivoYDevolucionesTest, Finanzas/PromocionesYCuponesTest | parcial | Cubre efectivo, anular con tarjeta, reembolso después de las 9 p. m., QR a mano, no pasar de lo cobrado y el cupón que vuelve. Falta: el reporte de quién y por qué, la tienda se entera, Bold caído no frena la cancelación. |
 | CancelarDesdeLaTiendaTest.php | 8 | Ventas/CancelacionYExistenciasTest, Pagos/EfectivoYDevolucionesTest | parcial | Cubre cancelar con motivo y otra tienda. Falta: ya despachado, avisos, cancelar dos veces. |
 | CancelarPedidoTest.php | 4 | Ventas/CancelacionYExistenciasTest | parcial | Cubre cancelar en 1 y no en 2. Falta: el pedido de otra persona y 404. |
@@ -291,8 +291,8 @@
 | LaHoraProgramadaEsLaDeAquiTest.php | 3 | Pedidos/LaHoraProgramadaEsLaDeAquiTest | cubierta | Portada a `tests/V3/Pedidos/LaHoraProgramadaEsLaDeAquiTest.php`. Hora programada en hora de Colombia. |
 | LiquidacionDiariaTest.php | 9 | Finanzas/LiquidacionesYGirosTest, Finanzas/CorteSoloConLoCobradoTest | cubierta | Cortes de tienda y domiciliario, comando, sin repetir. `CorteSoloConLoCobradoTest`: el pago en espera o rechazado y el QR sin pagar no entran; el QR cobrado entra al siguiente corte. El cupón que se resta antes de la comisión: Ventas/DineroDelPedidoTest. |
 | MediosQueSeCobranTest.php | 4 | Pagos/PasarelaBoldTest | cubierta | «Lista solo los medios que se cobran». |
-| PedidoBajoLlaveTest.php | 4 | — | sin cobertura | Bloqueo de fila al cambiar de estado (dos domiciliarios aceptan a la vez). Revisaba el SQL `for update`. **pendiente** (dinero y seguridad) |
-| PedidoIdempotenteTest.php | 3 | Ventas/CicloDelPedidoTest, Pagos/BoldDespuesDelCommitTest | parcial | Cubre la misma clave con el mismo pedido. Falta: **la misma clave con otro pedido se rechaza**. |
+| PedidoBajoLlaveTest.php | 4 | Ventas/PedidoBajoLlaveTest | cubierta | El pedido se lee `FOR UPDATE` dentro de la transacción que lo escribe y la cierra; si dos domiciliarios lo toman, el segundo no se lo queda; entregar deja estado y cobro juntos. |
+| PedidoIdempotenteTest.php | 3 | Ventas/CicloDelPedidoTest, Pagos/BoldDespuesDelCommitTest, Finanzas/IdempotenciaEnDineroTest | cubierta | La misma clave con el mismo pedido; con otro carrito, 422 y no crea nada. |
 | PedidoSoloSiSePagaTest.php | 6 | Pagos/PasarelaBoldTest | parcial | Cubre escondido hasta cobrar y que aparece al cobrar. Falta: contra entrega visible, históricos, no anunciar dos veces. |
 | PedidosDelDomiciliarioTest.php | 11 | Ventas/CicloDelPedidoTest, Logistica/FlotaDeLaTiendaTest, Logistica/DomiciliarioDeLaSesionTest, Ventas/PedidosConDireccionEnConjuntoTest | parcial | Cubre por tomar, solo sus tiendas y el alcance por sesión. Falta: **por tomar sin datos del comprador**, no ve su comisión, no le ofrece «recoger en tienda». **pendiente** (privacidad) |
 | PlazoDeEntregaTest.php | 15 | — | sin cobertura | Plazo prometido por distancia y medición «a tiempo». **pendiente** |
@@ -423,8 +423,8 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 
 1. ~~Pedidos/WebhookDeBoldTest~~: cubierta por Pagos/AvisosDeBoldTest.
 2. ~~Pedidos/DineroDelPedidoTest~~: cubierta por Ventas/DineroDelPedidoTest.
-3. Negocio/IdempotenciaEnDineroTest: misma clave con otro cuerpo, 409 en curso, vencimiento, abono y gasto.
-4. Pedidos/PedidoBajoLlaveTest: bloqueo de fila; dos aceptan el mismo pedido.
+3. ~~Negocio/IdempotenciaEnDineroTest~~: cubierta por Finanzas/IdempotenciaEnDineroTest.
+4. ~~Pedidos/PedidoBajoLlaveTest~~: cubierta por Ventas/PedidoBajoLlaveTest.
 5. ~~Credito/CreditoDeTiendaTest~~: cubierta por Pagos/CupoDelFiadoTest (y FiadoTest).
 6. ~~Pedidos/LiquidacionDiariaTest~~: cubierta por Finanzas/CorteSoloConLoCobradoTest.
 7. ~~Pedidos/EfectivoEndpointsTest y CustodiaDeEfectivoTest~~: cubierta por Logistica/ConsignacionesDelDomiciliarioTest; arreglado que el domiciliario del equipo confirmara su propia consignación.
@@ -441,8 +441,8 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 1. Areas/PermisosPorAreaTest y NivelAccesoTest: matriz por área, consulta sin escritura.
 2. Areas/PaginacionServidorTest y Paginacion/ListadosPaginadosTest: lista blanca de `sort`.
 3. Media/EntidadesConArchivosTest: permisos de los archivos por área.
-4. Pedidos/AutorizacionDePedidoTest: aceptar por la tienda, cargar a otro domiciliario.
-5. Pedidos/CanalesEnVivoTest: el canal en vivo de la tienda.
+4. ~~Pedidos/AutorizacionDePedidoTest~~: cubierta por Ventas/QuienMueveElPedidoTest.
+5. ~~Pedidos/CanalesEnVivoTest~~: cubierta por Ventas/QuienMueveElPedidoTest.
 6. Conjunto/PorteriaTest: código de un solo uso, vencido y límites por minuto y por conjunto.
 7. Conjunto/SeguridadDelConjuntoTest y ClaveProvisionalTest: conjunto o cuenta desactivados, clave provisional.
 8. Negocio/VentasDeMisNegociosTest: ventas de otro dueño.
