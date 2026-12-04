@@ -17,6 +17,10 @@ class DestacadosDeProductoController extends Controller
 
     public function mostPopularProducts(MasVendidosDelNegocioRequest $request)
     {
+        // Unidades vendidas y precios son datos del negocio: solo los lee su dueño o el equipo.
+        if ($no = $this->negarNegocioAjeno($request, $request->business_id)) {
+            return $no;
+        }
 
         $limit = $request->get('limit', 10); // por defecto top 10
 

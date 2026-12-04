@@ -5,17 +5,17 @@ declare(strict_types=1);
 use App\Http\Resources\Producto\ProductoDelNegocioResource;
 use App\Http\Resources\Producto\ProductoDestacadoResource;
 use App\Http\Resources\Producto\ProductoFavoritoResource;
-use App\Http\Resources\Producto\ProductoMasVendidoResource;
 use App\Models\Business;
 use App\Models\Product\Product;
 use App\Models\User;
+use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Http\Request;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Identidad\Personas;
 use Tests\V3\Negocios\Tiendas;
 
-// El precio se tapa sin afiliación en tres puertas y no en otras tres: queda medido cuál es cuál.
+// El precio de una tienda solo lo ve su afiliado, su dueño o el equipo (decisión 2026-12-04).
 
 /** @return array{user: User, negocio: int, producto: Product} */
 function productoDeUnaTiendaAjenaV3(): array
@@ -25,7 +25,8 @@ function productoDeUnaTiendaAjenaV3(): array
     Sanctum::actingAs($user);
 
     $negocio = Tiendas::crear(['name' => 'La de la otra cuadra']);
-    Surtido::oferta($negocio, 4800, 20, ['sale_unit' => 'unidad'], Surtido::producto(['name' => 'Arroz']));
+    $oferta = Surtido::oferta($negocio, 4800, 20, ['sale_unit' => 'unidad'], Surtido::producto(['name' => 'Arroz']));
+    Surtido::venta($oferta, 7);
 
     $p = Business::with('products')->find($negocio->id)->products->first();
 
@@ -47,35 +48,52 @@ it('las tres formas del catalogo tapan el precio sin afiliacion', function () {
         ->toBe(4800.0);
 });
 
-it('favoritos y los mas vendidos mandan el precio igual, sin comprobar nada', function () {
+it('favoritos manda el precio igual, sin comprobar afiliacion', function () {
     $e = productoDeUnaTiendaAjenaV3();
     $req = Request::create('/v1/favorites/index', 'POST');
     $p = $e['producto'];
 
+    // Sigue abierto a propósito: lo fija para que el día que se cierre se vea aquí.
     $favorito = (new ProductoFavoritoResource($p))->toArray($req);
-    expect((float) $favorito['price'])->toBe(4800.0);
+    $tapado = (new ProductoDelNegocioResource($p, false, $e['user']->user_id))->toArray($req)['price'];
 
-    $masVendido = (new ProductoMasVendidoResource(
-        (object) ['product' => $p, 'product_id' => $p->products_id, 'total_ordered' => 7],
-        4800.0,
-    ))->toArray($req);
-    expect((float) $masVendido['price'])->toBe(4800.0);
-
-    // La desigualdad, que es la afirmación: el catálogo tapa y estos dos no.
-    $tapado = (new ProductoDelNegocioResource($p, false, $e['user']->user_id))
-        ->toArray($req)['price'];
-
-    expect((float) $favorito['price'])->not->toBe((float) $tapado);
-    expect((float) $masVendido['price'])->not->toBe((float) $tapado);
+    expect((float) $favorito['price'])->toBe(4800.0)
+        ->and((float) $favorito['price'])->not->toBe((float) $tapado);
 });
 
-it('los mas vendidos no piden ni pertenencia ni afiliacion, por HTTP', function () {
+it('los mas vendidos de una tienda ajena contestan 403 sin datos', function () {
     $e = productoDeUnaTiendaAjenaV3();
 
     test()->postJson('/v1/product/topProductsBusiness', ['business_id' => $e['negocio']])
-        ->assertOk();
-
-    test()->postJson('/v1/product/index', ['business_id' => $e['negocio']])
         ->assertForbidden()
-        ->assertJsonPath('message', 'Ese negocio no es tuyo.');
+        ->assertJsonPath('message', 'Ese negocio no es tuyo.')
+        ->assertJsonMissingPath('products');
+});
+
+it('los mas vendidos los lee su dueño con la misma respuesta de siempre', function () {
+    $e = productoDeUnaTiendaAjenaV3();
+    $dueno = Tiendas::cuenta();
+    app(DuenosDelNegocio::class)->vincular((int) $dueno->getKey(), $e['negocio']);
+    Sanctum::actingAs($dueno->fresh());
+
+    test()->postJson('/v1/product/topProductsBusiness', ['business_id' => $e['negocio']])
+        ->assertOk()
+        ->assertJsonPath('message', 'Productos más populares del negocio')
+        ->assertJsonCount(1, 'products')
+        ->assertJsonPath('products.0.product_id', $e['producto']->products_id)
+        ->assertJsonPath('products.0.name', 'Arroz')
+        ->assertJsonPath('products.0.price', 4800)
+        ->assertJsonPath('products.0.total_ordered', 7)
+        ->assertJsonStructure(['products' => [[
+            'product_id', 'name', 'description', 'category_id', 'image', 'state', 'price', 'total_ordered',
+        ]]]);
+});
+
+it('los mas vendidos los lee el equipo interno', function () {
+    $e = productoDeUnaTiendaAjenaV3();
+    Sanctum::actingAs(Personas::con(4));
+
+    test()->postJson('/v1/product/topProductsBusiness', ['business_id' => $e['negocio']])
+        ->assertOk()
+        ->assertJsonPath('products.0.total_ordered', 7);
 });
