@@ -62,10 +62,10 @@
 | ClavesDeSemillaTest.php | 9 | Identidad/PerfilYCuentasDePruebaTest, Finanzas/SemillaV3Test | parcial | Cubre la clave del entorno y que sin ella no siembra. Las semillas MySQL se niegan en la V3. Falta: en producción no siembra; el admin sembrado entra al panel. |
 | DireccionDeEntregaTest.php | 4 | Negocios/DireccionesTest, Ventas/PedidosConDireccionEnConjuntoTest | parcial | Cubre guardar con nombre y listarla. Falta: dirección sin calle; el domiciliario recibe las dos juntas. |
 | MunicipioDeLaDireccionTest.php | 7 | Negocios/DireccionesTest | parcial | Cubre guardar con «Bogotá». Falta: tildes, desempate por departamento, municipio desconocido. |
-| NivelAccesoTest.php | 11 | Identidad/PanelYPuertasTest | parcial | Cubre que el gestor modifica, que consulta solo mira y que asignar un área cambia el nivel. Falta: consulta en SST y Marketing, auxiliar sin reparto de permisos, nadie se pone a sí mismo en consulta, permisos recortados. **pendiente** |
-| PaginacionServidorTest.php | 6 | Finanzas/PanelOperacionTest | parcial | Cubre `page` y `meta.total` en pedidos y pagos. Falta: techo de `per_page`, la búsqueda antes de contar y la **lista blanca de `sort`** (`sort=DROP TABLE`). **pendiente** |
-| PanelViejoRetiradoTest.php | 4 | — | sin cobertura | El panel web viejo ya no tiene rutas; queda `/dashboard`, que redirige. Falta el guardia de regresión: un comprador con sesión web no alcanza el admin y los Excel piden permiso. **pendiente** |
-| PermisosPorAreaTest.php | 16 | Identidad/PanelYPuertasTest | parcial | Cubre «cada puerta a su rol» y «un área sin el módulo queda fuera». Falta: la matriz por área (Marketing, Contabilidad, SST, Calidad, Comercial, Gerencia), solo Tecnología gestiona áreas y las protecciones del área de sistema. **pendiente** |
+| NivelAccesoTest.php | 11 | Identidad/PanelYPuertasTest, Areas/PermisosPorAreaTest | cubierta | Gestor modifica y consulta mira ya estaban. `PermisosPorAreaTest`: consulta en Marketing no crea cupones, consulta en SST no registra documentos ni incidentes, el auxiliar de Tecnología no reparte permisos, Tecnología cambia el nivel de otro, nadie se pone a sí mismo en consulta, `me/permissions` llega recortado. |
+| PaginacionServidorTest.php | 6 | Finanzas/PanelOperacionTest, Areas/ListaBlancaDelOrdenTest | cubierta | `page` y `meta.total` ya estaban. `ListaBlancaDelOrdenTest`: techo de 200 en `per_page` y la lista blanca de `sort` (`(SELECT 1)`, `DROP TABLE`, `; delete`) en siete listados, mirando que no llegue al SQL. La búsqueda antes de contar la cubre PanelOperacionTest. |
+| PanelViejoRetiradoTest.php | 4 | Areas/GuardiasDelPanelTest | cubierta | Las rutas web viejas dan 404 a un comprador con sesión (leer y escribir), el Excel nuevo pide permiso y `/dashboard` redirige al panel. |
+| PermisosPorAreaTest.php | 16 | Identidad/PanelYPuertasTest, Areas/PermisosPorAreaTest | cubierta | La matriz por área (Marketing, Contabilidad, SST, Calidad, Comercial, Gerencia), solo Tecnología gestiona áreas, el área de sistema no se toca ni se borra, no se borra un área con personas, no se le quita el gestor a la propia área, gestionar implica ver, `me/permissions`. |
 | RutasSinDestinoTest.php | 2 | Areas/RutasSinDestinoTest | cubierta | Portada a `tests/V3/Areas/RutasSinDestinoTest.php`. Toda ruta resuelve a un método y todo middleware existe. |
 
 ## Auth
@@ -188,7 +188,7 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| EntidadesConArchivosTest.php | 10 | — | sin cobertura | `admin/media/*`: permisos por área y módulo, consulta no borra. **pendiente** (seguridad) |
+| EntidadesConArchivosTest.php | 10 | Media/ArchivosPorAreaTest | cubierta | Área ajena no ve, consulta no sube ni borra ni cambia el principal, el gestor pasa la puerta, cada entidad a su módulo, tipo sin archivos frente a registro inexistente, toda raíz declara módulo. «Ya no aplica»: resolver el nombre de carpeta de cada entidad (detalle de v2). |
 | ExtensionDelArchivoTest.php | 3 | Media/ExtensionDelArchivoTest | cubierta | Portada a `tests/V3/Media/ExtensionDelArchivoTest.php`. Un PNG llamado `.php` se guarda como `.png` (escribe `media_files` en la V3). |
 
 ## Negocio
@@ -254,7 +254,7 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| ListadosPaginadosTest.php | 10 | Finanzas/PanelOperacionTest, Identidad/PanelYPuertasTest | parcial | Cubre paginar, filtrar y resumir en el servidor. Falta: techo de `per_page`, **`sort` fuera de la lista** (`sort=(SELECT 1)`), conteo por rol, promedio de reseñas indefinido. **pendiente** |
+| ListadosPaginadosTest.php | 10 | Finanzas/PanelOperacionTest, Identidad/PanelYPuertasTest, Areas/ListaBlancaDelOrdenTest | cubierta | Paginar, filtrar y resumir en el servidor. `ListaBlancaDelOrdenTest`: techo de `per_page`, `sort` fuera de la lista y el promedio de reseñas en `null` sin reseñas. El conteo por rol de usuarios queda en PanelYPuertasTest. |
 
 ## Pagos
 
@@ -269,7 +269,7 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| ElFiltroDeEstadoTieneListaBlancaTest.php | 6 | — | sin cobertura | Rechazar un estado que no existe, estados sin repetir, la campaña no se marca enviada a mano. **pendiente** |
+| ElFiltroDeEstadoTieneListaBlancaTest.php | 6 | Areas/GuardiasDelPanelTest | cubierta | Seis listados aceptan sus estados y rechazan con 422 uno inventado; la campaña de avisos no se marca enviada a mano. |
 
 ## Pedidos
 
@@ -438,9 +438,9 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 
 ### 2. Seguridad y privacidad
 
-1. Areas/PermisosPorAreaTest y NivelAccesoTest: matriz por área, consulta sin escritura.
-2. Areas/PaginacionServidorTest y Paginacion/ListadosPaginadosTest: lista blanca de `sort`.
-3. Media/EntidadesConArchivosTest: permisos de los archivos por área.
+1. ~~Areas/PermisosPorAreaTest y NivelAccesoTest~~: cubierta por Areas/PermisosPorAreaTest.
+2. ~~Areas/PaginacionServidorTest y Paginacion/ListadosPaginadosTest~~: cubierta por Areas/ListaBlancaDelOrdenTest.
+3. ~~Media/EntidadesConArchivosTest~~: cubierta por Media/ArchivosPorAreaTest.
 4. ~~Pedidos/AutorizacionDePedidoTest~~: cubierta por Ventas/QuienMueveElPedidoTest.
 5. ~~Pedidos/CanalesEnVivoTest~~: cubierta por Ventas/QuienMueveElPedidoTest.
 6. Conjunto/PorteriaTest: código de un solo uso, vencido y límites por minuto y por conjunto.
@@ -450,7 +450,7 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 10. Domiciliarios/LaFotoDeQueSeEntregoTest: foto en una entrega ajena.
 11. Privacidad: Conjunto/LibroDeLaPorteriaTest (enmascarar), Conjunto/PorteriaSinValoresTest, Cobertura/CatalogoPublicoTest, Negocio/ClientesDelNegocioTest, Pedidos/PedidosDelDomiciliarioTest, Pedidos/PosicionDelDomiciliarioTest.
 12. Soporte/AyudaDesdeLaAppTest y Cobertura/ConjuntoDeLaDireccionTest: pedido o dirección de otro.
-13. Areas/PanelViejoRetiradoTest: guardia del panel web viejo.
+13. ~~Areas/PanelViejoRetiradoTest~~: cubierta por Areas/GuardiasDelPanelTest.
 14. Auth/AutorizacionDeDatosTest y Solicitudes/SolicitudesWebTest: consentimiento y adjuntos privados (legal).
 15. Domiciliarios/ContratoDesdeLaAppTest: firma del acuerdo (legal).
 
