@@ -32,6 +32,10 @@ class ConsultaDePedidosController extends Controller
     // Función para obtener todas las órdenes de un usuario
     public function ordersUser(PedidosDelUsuarioRequest $request)
     {
+        // Ids correlativos: con uno ajeno se leía el historial, direcciones y domiciliario de otro.
+        if ($no = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $no;
+        }
 
         $buyer = Buyer::where('user_id', $request->user_id)->first();
 
