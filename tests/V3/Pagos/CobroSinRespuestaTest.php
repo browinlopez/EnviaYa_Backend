@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -180,4 +181,41 @@ it('si Bold rechazó el cobro cortado, el reintento cobra de nuevo', function ()
     expect(cobrosMandadosABold())->toBe(2)
         ->and(DB::table('payments')->where('sale_id', $venta)->value('status'))->toBe('failed')
         ->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(2.0);
+});
+
+/** @return list<string> los avisos que recibió el comprador por esa venta */
+function avisosDelVecino(Pedidos $e, int $venta): array
+{
+    return Notification::where('user_id', $e->vecino->id)->get()
+        ->filter(fn ($a) => (int) ($a->datos['order_id'] ?? 0) === $venta)->pluck('tipo')->values()->all();
+}
+
+it('al comprador se le avisa cuando el banco confirma o rechaza el cobro cortado', function (string $estado, array $avisos) {
+    $e = Pedidos::armar();
+    Bold::$sinRespuesta = true;
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], [
+        'methods_id' => 2, 'payment_method' => ['token' => 'tok-prueba'],
+    ])->assertStatus(503);
+    $venta = (int) DB::table('sales')->where('business_id', $e->negocio->id)->value('id');
+
+    Bold::$estado = $estado;
+    Carbon::setTestNow(now()->addMinutes(61));
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+
+    expect(avisosDelVecino($e, $venta))->toBe($avisos);
+})->with([
+    'aprobado' => ['APPROVED', ['pago_confirmado']],
+    'rechazado' => ['REJECTED', ['pago_rechazado']],
+]);
+
+it('el QR que nadie pagó no le manda aviso de rechazo al comprador', function () {
+    $e = Pedidos::armar();
+    $venta = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], ['methods_id' => 5])
+        ->assertCreated()->json('order.order_id');
+
+    Bold::$estado = 'EXPIRED';
+    Carbon::setTestNow(now()->addMinutes(61));
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+
+    expect(avisosDelVecino($e, $venta))->toBe([]);
 });

@@ -35,12 +35,13 @@ class ConfirmacionDePago
     public function __construct(private readonly InventarioV3 $inventario) {}
 
     /** @param array<string, mixed> $consulta lo que respondió `BoldService::checkPayment` */
-    public function aplicar(PaymentIntent $intento, array $consulta): string
+    public function aplicar(PaymentIntent $intento, array $consulta, bool $avisarRechazo = true): string
     {
         $estado = strtoupper((string) ($consulta['status'] ?? ''));
         $nuevo = false;
+        $cortado = false;
 
-        $resultado = DB::transaction(function () use ($intento, $consulta, $estado, &$nuevo) {
+        $resultado = DB::transaction(function () use ($intento, $consulta, $estado, &$nuevo, &$cortado) {
             $pago = Payment::where('payment_intent_id', $intento->id)->lockForUpdate()->first();
             $transaccion = PaymentTransaction::where('payment_intent_id', $intento->id)->orderByDesc('id')->lockForUpdate()->first();
 
@@ -61,6 +62,8 @@ class ConfirmacionDePago
             }
 
             if (in_array($estado, self::FALLIDOS, true)) {
+                // Sin respuesta guardada, el cobro se cortó y al comprador se le prometió el resultado.
+                $cortado = $transaccion->response === null;
                 $this->rechazar($intento, $pago, $transaccion, $consulta);
 
                 return self::RECHAZADO;
@@ -73,7 +76,7 @@ class ConfirmacionDePago
         });
 
         if ($resultado === self::COBRADO || $resultado === self::RECHAZADO) {
-            $this->anunciar($intento, $nuevo);
+            $this->anunciar($intento, $nuevo, $avisarRechazo && $cortado);
         }
 
         return $resultado;
@@ -205,7 +208,7 @@ class ConfirmacionDePago
     }
 
     // Después del commit y tolerando fallos: el cobro ya quedó guardado; perder el aviso solo demora.
-    private function anunciar(PaymentIntent $intento, bool $nuevo): void
+    private function anunciar(PaymentIntent $intento, bool $nuevo, bool $rechazoCortado = false): void
     {
         $pago = Payment::where('payment_intent_id', $intento->id)->first();
         $venta = OrdersSales::find($intento->sale_id);
@@ -213,6 +216,11 @@ class ConfirmacionDePago
         try {
             if ($nuevo && $venta !== null) {
                 AvisoDePedidoNuevo::anunciar($venta);
+                AvisoDelCobro::confirmado($venta);
+            }
+
+            if ($rechazoCortado && $venta !== null) {
+                AvisoDelCobro::rechazado($venta);
             }
 
             if ($pago !== null) {
