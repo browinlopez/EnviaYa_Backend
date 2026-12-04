@@ -72,9 +72,9 @@ class CuentaDelNegocio
         // (`VentasDelNegocio`): entregados, con el pago confirmado, por el
         // día en que se pidieron.
         $pedidos = VentasDelNegocio::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
-            ->get(['sales.id as orderSales_id', 'sales.subtotal', 'sales.discount', 'sales.platform_fee']);
+            ->get(['sales.id as orderSales_id', DB::raw(VentasDelNegocio::IMPORTE_APP.' as importe'), 'sales.platform_fee']);
 
-        $ventasApp = (float) $pedidos->sum(fn ($o) => (float) $o->subtotal - (float) $o->discount);
+        $ventasApp = (float) $pedidos->sum(fn ($o) => (float) $o->importe);
         $comision = (float) $pedidos->sum(fn ($o) => (float) $o->platform_fee);
 
         [$costo, $sinCosto] = $this->costoDeLoVendido($negocio, $pedidos->pluck('orderSales_id')->all());

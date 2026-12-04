@@ -8,6 +8,7 @@ use App\Models\Operacion\CashDeposit;
 use App\Models\Operacion\Payout;
 use App\Models\Operacion\Settlement;
 use App\Models\Operacion\SettlementItem;
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Support\FiltroDeFechas;
 use Illuminate\Database\Query\Builder;
@@ -168,7 +169,8 @@ class LiquidacionService
             ->tap(fn ($q) => FiltroDeFechas::hasta($q, 's.created_at', $hasta))
             ->orderBy('s.id')
             ->select(['s.id', 's.business_id', 's.channel', 's.subtotal', 's.delivery_fee', 's.courier_fee', 's.discount',
-                's.platform_fee', 's.total', 'cobro.payment_method_id as methods_id', 'cobro.gateway_fee'])
+                's.platform_fee', 's.total', 'cobro.payment_method_id as methods_id', 'cobro.gateway_fee',
+                DB::raw(DescuentoDeLaVenta::pagadoPorSql('business', 's.id').' as discount_business')])
             ->joinLateral(DB::table('payments as p')->whereColumn('p.sale_id', 's.id')->where('p.status', 'succeeded')
                 ->orderByDesc('p.id')->limit(1)->select(['p.payment_method_id', 'p.gateway_fee']), 'cobro');
 
@@ -217,7 +219,8 @@ class LiquidacionService
         if ($tipoV3 === 'business') {
             $credito = (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? (float) $v->total : 0.0;
             $subtotal = (float) $v->subtotal;
-            $descuento = (float) $v->discount;
+            // ADR-009 hecho 40: el de la plataforma o del anunciante no se le cobra a la tienda.
+            $descuento = (float) $v->discount_business;
             $retencion = (float) $v->platform_fee;
 
             return [$subtotal, 0.0, $descuento, round($subtotal - $descuento - $retencion - $credito, 2), $retencion, $credito];
