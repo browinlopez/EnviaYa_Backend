@@ -284,7 +284,7 @@
 | CobroConPasarelaTest.php | 11 | Pagos/PasarelaBoldTest | parcial | Cubre PSE, QR, Bold que no abre, rechazado y sondeo. Falta: el pagador es el comprador del pedido, el sondeo no borra el QR, caducidad leída, pagar en línea al recoger. |
 | ConCuantoPagaTest.php | 10 | Ventas/CicloDelPedidoTest (`paga_con`) | parcial | Usa `paga_con` al entregar. Falta: guardarlo al pedir, cambio negativo, valores absurdos, crédito. |
 | CustodiaDeEfectivoTest.php | 11 | Logistica/CustodiaDeEfectivoTest | parcial | Cubre que el cobro sube y la consignación confirmada baja. Falta: consignación parcial, confirmar dos veces, rechazada, ajuste a mano. **pendiente** (dinero) |
-| DatosParaLaPasarelaTest.php | 4 | — | sin cobertura | Ciudad, postal y país que se mandan a Bold. No se portó: prueba `PaymentController::createIntent`, que en la V3 ya no existe. En la V3, `PagoEnLinea::cobrar` manda `province` siempre nulo (v2 mandaba el departamento). **pendiente**: decidir si es a propósito. |
+| DatosParaLaPasarelaTest.php | 4 | Pagos/DatosParaLaPasarelaTest | cubierta | Ciudad, departamento y país que se mandan a Bold, como texto, en el intento y en el cobro. El departamento sale de la dirección (municipio → departamento), como en v2; sin municipio va nulo. |
 | DineroDelPedidoTest.php | 8 | — | sin cobertura | **Comisión sobre la venta, no sobre el domicilio**, el cupón baja la comisión, subsidio del envío gratis, la comisión se congela. **pendiente** (dinero) |
 | EfectivoEndpointsTest.php | 12 | Logistica/CustodiaDeEfectivoTest | parcial | Cubre el saldo, declarar, confirmar y la lista del panel. Falta: el saldo sale de la sesión (no del parámetro), sin monto, **el domiciliario no confirma sus propios depósitos**, confirmar dos veces da 422. **pendiente** (dinero) |
 | ExistenciasYPrecioCeroTest.php | 8 | Ventas/CancelacionYExistenciasTest, Ventas/CicloDelPedidoTest, Catalogo/CatalogoDeLaTiendaTest | parcial | Cubre descontar, el saldo negativo, que cancelar suelta y el reintento. Falta: **un producto a $0 en el carrito no entra**. **pendiente** (dinero) |
@@ -434,7 +434,7 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 11. Facturas/ComprobantesTest: consecutivo sin huecos, desglose cuadra, motivo obligatorio.
 12. Pagos/BoldDespuesDelCommit (Devs): el cupón vuelve si Bold falla.
 13. Pedidos/VenderPorPesoTest: venta por valor y pesos absurdos.
-14. Pedidos/DatosParaLaPasarelaTest: en la V3, `province` va siempre nulo (ver la fila).
+14. ~~Pedidos/DatosParaLaPasarelaTest~~: cubierta por Pagos/DatosParaLaPasarelaTest; `province` vuelve a llevar el departamento.
 
 ### 2. Seguridad y privacidad
 

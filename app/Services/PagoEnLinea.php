@@ -8,6 +8,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
+use App\Models\User\UserAddress;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -63,7 +64,7 @@ class PagoEnLinea
             'street2' => '',
             'city' => $venta->direccion?->municipality_name,
             'zip_code' => '130001',
-            'province' => null,
+            'province' => $this->departamento($venta->direccion?->user_address_id),
             'country' => 'CO',
             'phone' => $usuario->phone ?? '3000000000',
         ];
@@ -81,6 +82,16 @@ class PagoEnLinea
             $this->medio((int) $pago->payment_method_id, $medio ?? []),
             ['key' => 'order_id', 'value' => (string) $venta->id],
         );
+    }
+
+    // La venta guarda solo el municipio; el departamento sale de la dirección de la persona.
+    private function departamento(?int $direccionId): ?string
+    {
+        if ($direccionId === null) {
+            return null;
+        }
+
+        return UserAddress::with('municipality.department')->find($direccionId)?->municipality?->department?->name;
     }
 
     // Las filas se confirman antes de llamar a Bold: un cobro nunca queda sin intento ni pago.
