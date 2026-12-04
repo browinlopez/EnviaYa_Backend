@@ -229,10 +229,9 @@ class RegistroController extends Controller
                 ], 409);
             }
 
-            return response()->json([
-                'message' => 'Error al registrar el usuario',
-                'error' => $e->getMessage(),
-            ], 500);
+            report($e);
+
+            return response()->json(['message' => 'Error al registrar el usuario'], 500);
         }
     }
 }

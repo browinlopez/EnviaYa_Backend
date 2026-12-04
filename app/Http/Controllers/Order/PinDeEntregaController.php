@@ -9,6 +9,7 @@ use App\Models\Buyer\Buyer;
 use App\Models\Order\OrdersSales;
 use App\Services\NovedadesDeEntrega;
 use App\Services\PinDeEntrega;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use RuntimeException;
 
@@ -59,7 +60,7 @@ class PinDeEntregaController extends Controller
         try {
             $novedades->recibirDevolucion($pedido, (int) $request->user()->user_id);
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json(['message' => 'Listo. El pedido quedó cancelado y los productos volvieron al inventario.']);

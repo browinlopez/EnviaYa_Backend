@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Models\Product\CatalogUpload;
 use App\Services\ImportadorDeCatalogo;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -50,7 +51,7 @@ class ProcesarCargaDeCatalogo implements ShouldQueue
     {
         CatalogUpload::whereKey($this->cargaId)->update([
             'status' => CatalogUpload::ESTADOS['fallida'],
-            'summary' => json_encode(['error' => $e->getMessage()]),
+            'summary' => json_encode(['error' => ErrorParaElCliente::mensaje($e, 'No se pudo procesar el archivo. Inténtalo de nuevo.')]),
         ]);
     }
 }
