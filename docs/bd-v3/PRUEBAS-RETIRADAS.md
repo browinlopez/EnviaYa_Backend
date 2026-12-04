@@ -312,7 +312,7 @@
 | AvisosDePedidoTest.php | 9 | Push/AvisosDePedidoTest | cubierta | Push al aceptar, despachar (domiciliario y comprador) y entregar; `order_id` y `business_id` en los datos para abrir el pedido; título con lo que pasó; pedido nuevo a todos los dueños; la promoción sale una vez en lote; con tarjeta la tienda se entera cuando Bold confirma. |
 | CadaTelefonoPorSuCaminoTest.php | 5 | Push/CadaTelefonoPorSuCaminoTest | cubierta | Portada a `tests/V3/Push/CadaTelefonoPorSuCaminoTest.php`. APNs para iPhone y Firebase para Android. |
 | NotificacionesTest.php | 13 | Finanzas/MercadeoTest, Push/TelefonosDeLaPersonaTest | parcial | `/devices`: registrar sin duplicar, validar y 401, el teléfono cambia de dueño, revivir un token muerto, cerrar sesión lo borra, nadie retira el de otro (200 sin revelar). Falta: tokens muertos, lotes y contadores de las campañas. |
-| RecogerYProgramadosTest.php | 6 | Push/RecogerYProgramadosTest | parcial | «Listo para recoger» una vez (422 a domicilio o sin aceptar, 403 otra tienda), entrega en mano con PIN, recoger no llama domiciliarios, recordatorios de 30 y 15 min del programado a domicilio. **Fallo abierto, prueba en `skip`**: el programado para recoger nunca se recuerda (`OrdersSales::PROGRAMADO_SQL` y `is_scheduled` solo miran `delivery`). No se arregló porque cambia `is_scheduled` en la respuesta de los pedidos para recoger. |
+| RecogerYProgramadosTest.php | 6 | Push/RecogerYProgramadosTest | cubierta | «Listo para recoger» una vez (422 a domicilio o sin aceptar, 403 otra tienda), entrega en mano con PIN, recoger no llama domiciliarios, recordatorios de 30 y 15 min del programado a domicilio y del programado para recoger (era un fallo, arreglado: ADR-005 §16); la recogida sin hora no se recuerda. |
 | RecordatoriosYCodigoParaRecogerTest.php | 4 | Ventas/PedidoYCodigoDeLaSesionTest, Ventas/ListadosDePedidosTest | parcial | Cubre el código para recoger y el bloqueo. Falta: recordatorios a los 30 y 15 minutos. |
 
 ## Rendimiento
@@ -406,15 +406,15 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 
 | Estado | Archivos |
 |---|---|
-| cubierta | 96 |
-| parcial | 82 |
+| cubierta | 97 |
+| parcial | 81 |
 | sin cobertura | 13 |
 | **Total** | **191** (189 de v3 más 2 solo de Devs; CuponEnCotizacion está en las dos ramas y cuenta una vez) |
 
 - 26 de las «cubierta» son archivos portados a `tests/V3/` (147 pruebas). Ya no quedan en `tests/Feature`.
-- Los 35 pendientes de la lista de abajo se cubrieron en la V3 (#74 a #80). De ellos queda un fallo
-  abierto con su prueba en `skip`: el programado para recoger que no se recuerda (ver su fila). El cupón
-  que no volvía si Bold fallaba ya se arregló (ADR-006 hecho 12).
+- Los 35 pendientes de la lista de abajo se cubrieron en la V3 (#74 a #80), sin pruebas en `skip`. Los
+  dos fallos que quedaron abiertos ya se arreglaron: el cupón que no volvía si Bold fallaba (ADR-006
+  hecho 12) y el programado para recoger que no se recordaba (ADR-005 §16).
 - Los 13 «sin cobertura» que quedan no son pendientes:
   - semillas de demostración solo de v2 (4);
   - pruebas de rendimiento o índices atadas a MySQL o al esquema v2 (8);
@@ -466,7 +466,7 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 ### 4. Resto (funcional, riesgo medio o bajo)
 
 - ~~Ajustes y operación~~: Configuracion/AjustesDelPanelTest, Configuracion/MantenimientoDeLaAppTest, Identidad/VerificarCorreoDesdeElPanelTest, Areas/GuardiasDelPanelTest.
-- ~~Avisos push~~: Push/AvisosDePedidoTest, AvisoUnaVezPorPedidoTest, TelefonosDeLaPersonaTest, RecogerYProgramadosTest (el programado para recoger queda como fallo abierto).
+- ~~Avisos push~~: Push/AvisosDePedidoTest, AvisoUnaVezPorPedidoTest, TelefonosDeLaPersonaTest, RecogerYProgramadosTest (el programado para recoger ya se recuerda).
 - ~~Pedidos y entrega~~: Pedidos/CoberturaDeEntregaTest, PlazoDeEntregaTest, RutaDelPedidoTest; Negocio/RecibiendoPedidosTest; Logistica/EntreDespacharYEntregarTest; Catalogo/EsquemaDelProductoTest.
 - ~~Conjunto~~: Conjuntos/ResponsableDelConjuntoTest, VentanaDeLosDomiciliosTest.
 - ~~Catálogo y carga~~: los once en `tests/V3/Negocio` y `tests/V3/Negocios` con el mismo nombre.

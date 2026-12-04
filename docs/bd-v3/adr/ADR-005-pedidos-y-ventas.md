@@ -125,8 +125,11 @@ la 8 y la 10 cambiaron (ver abajo) y el resto quedó aprobado tal como se implem
 15. **El domiciliario tiene que estar vinculado a la tienda** (`business_couriers` activo) para
     despacharle: 422 `no_vinculado`. Papeles y tope de efectivo se revisan cuando pase logística.
 16. **Fechas:** `sale_date` es `created_at`; `delivery_date` es `fulfilled_at`, o la hora programada
-    de un programado; `pickup_time` es la hora programada de una recogida (una recogida no puede
-    tener las dos). Los cancelados cuentan por `cancelled_at` (antes `updated_at`).
+    de un programado; `pickup_time` es la hora programada de una recogida. Los cancelados cuentan por
+    `cancelled_at` (antes `updated_at`). **La recogida con hora también es un programado** (regla del
+    dueño del 2026-12-04): `is_scheduled` sale `true`, `delivery_date` trae la misma hora que
+    `pickup_time` (como en `Devs`) y recibe los recordatorios de 30 y 15 minutos. La app solo manda
+    `pickup_time` cuando el cliente programa.
 17. **«Paga con» menos del total no se guarda** (`ck_payments_amounts` pide `cash_tendered >= amount`).
 
 ## Validation and rollback/recovery

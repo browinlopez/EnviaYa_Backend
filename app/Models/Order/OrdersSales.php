@@ -186,10 +186,10 @@ class OrdersSales extends Audit
         ." WHEN f.status = 'failed' THEN 6"
         ." WHEN f.status IN ('dispatched', 'arrived') THEN 3 ELSE 2 END";
 
-    public const FECHA_DE_ENTREGA_SQL = "COALESCE(f.fulfilled_at, CASE WHEN sales.fulfillment_type = 'delivery'"
-        .' THEN f.scheduled_at END)';
+    // Regla del dueño (2026-12-04): la recogida con hora también es un programado.
+    public const PROGRAMADO_SQL = "(sales.fulfillment_type IN ('delivery', 'pickup') AND f.scheduled_at IS NOT NULL)";
 
-    public const PROGRAMADO_SQL = "(sales.fulfillment_type = 'delivery' AND f.scheduled_at IS NOT NULL)";
+    public const FECHA_DE_ENTREGA_SQL = 'COALESCE(f.fulfilled_at, CASE WHEN '.self::PROGRAMADO_SQL.' THEN f.scheduled_at END)';
 
     public function minutosDeCocina(): int
     {
@@ -274,7 +274,8 @@ class OrdersSales extends Audit
 
     public function getIsScheduledAttribute(): bool
     {
-        return ($this->attributes['fulfillment_type'] ?? null) === 'delivery' && $this->entrega?->scheduled_at !== null;
+        return in_array($this->attributes['fulfillment_type'] ?? null, ['delivery', 'pickup'], true)
+            && $this->entrega?->scheduled_at !== null;
     }
 
     public function getDeliveryDateAttribute(): ?Carbon
