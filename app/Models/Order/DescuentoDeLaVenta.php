@@ -32,6 +32,20 @@ class DescuentoDeLaVenta extends Model
     // El plazo de `guard_sale_discount` (migración 000023): un QR sin pagar no aparta para siempre.
     public const MINUTOS_QUE_APARTA_EL_COBRO = 60;
 
+    // ADR-009 hecho 40: la tienda carga solo con lo que ella paga, no con lo de la plataforma.
+    public const DE_LA_TIENDA_SQL = "COALESCE((SELECT SUM(d.amount) FROM sale_discounts d WHERE d.sale_id = sales.id AND d.funding_source = 'business'), 0)";
+
+    public const FUENTES = ['business', 'platform', 'advertiser'];
+
+    public static function pagadoPorSql(string $fuente, string $venta): string
+    {
+        if (! in_array($fuente, self::FUENTES, true)) {
+            throw new \InvalidArgumentException("Fuente de descuento desconocida: {$fuente}");
+        }
+
+        return "COALESCE((SELECT SUM(d.amount) FROM sale_discounts d WHERE d.sale_id = {$venta} AND d.funding_source = '{$fuente}'), 0)";
+    }
+
     // Igual que `guard_sale_discount`: el borrador que espera a Bold aparta el uso; el fallido no.
     public static function soloLasQueCuentan(Consulta $q, string $venta = 's'): Consulta
     {

@@ -20,16 +20,12 @@ use Illuminate\Database\Query\Builder;
  *    venta (productos menos descuento), congelado en el pedido.
  *  · Margen del domicilio = Σ (`domicilio` − `domiciliary_fee`): lo que pagó
  *    el comprador por el domicilio menos lo que se lleva el domiciliario.
- *  · Ingreso de la plataforma = comisiones + margen del domicilio.
  *  · Tasa de comisión efectiva (take rate) = ingreso ÷ ventas.
  *  · Subsidios = Σ `delivery_subsidy`: lo que la plataforma rebajó del
  *    domicilio en promociones. YA ESTÁ DESCONTADO del margen del domicilio
  *    —`domicilio` es la tarifa menos la rebaja, y el domiciliario cobra
  *    sobre la tarifa entera (`EconomiaDelPedido`)—, así que se informa para
  *    medir cuánto cuestan las campañas, no se resta otra vez.
- *
- * Los descuentos de cupones y promociones no tocan el ingreso: en la
- * liquidación se le descuentan al negocio.
  *
  * Sensible por diseño (es la plata de la empresa), sin una puerta aparte: lo
  * ve quien entra al panel del inversionista.
@@ -61,7 +57,9 @@ class IngresosDelInversionista extends BaseDelInversionista
             COALESCE(SUM(o.platform_fee), 0) as comisiones,
             COALESCE(SUM(o.domicilio), 0) as domicilios,
             COALESCE(SUM(o.domiciliary_fee), 0) as pago_domiciliarios,
-            COALESCE(SUM(o.delivery_subsidy), 0) as subsidios');
+            COALESCE(SUM(o.delivery_subsidy), 0) as subsidios,
+            COALESCE(SUM(o.descuento_plataforma), 0) as descuentos_plataforma,
+            COALESCE(SUM(o.descuento_anunciante), 0) as por_cobrar_anunciantes');
     }
 
     private function cifrasDe(Builder $q): array
@@ -74,7 +72,9 @@ class IngresosDelInversionista extends BaseDelInversionista
         $ventas = $this->pesos($s->ventas ?? 0);
         $comisiones = $this->pesos($s->comisiones ?? 0);
         $margen = $this->pesos(($s->domicilios ?? 0) - ($s->pago_domiciliarios ?? 0));
-        $ingreso = round($comisiones + $margen, 2);
+        // ADR-009 hecho 40: el descuento de la plataforma es su costo; el del anunciante, por cobrar.
+        $descuentos = $this->pesos($s->descuentos_plataforma ?? 0);
+        $ingreso = round($comisiones + $margen - $descuentos, 2);
 
         return [
             'ventas' => $ventas,
@@ -85,6 +85,8 @@ class IngresosDelInversionista extends BaseDelInversionista
             'ingreso' => $ingreso,
             'take_rate' => $ventas > 0 ? round($ingreso / $ventas * 100, 2) : null,
             'subsidios' => $this->pesos($s->subsidios ?? 0),
+            'descuentos_plataforma' => $descuentos,
+            'por_cobrar_anunciantes' => $this->pesos($s->por_cobrar_anunciantes ?? 0),
             'ingreso_por_pedido' => $this->cociente($ingreso, (int) ($s->pedidos ?? 0), 2),
         ];
     }

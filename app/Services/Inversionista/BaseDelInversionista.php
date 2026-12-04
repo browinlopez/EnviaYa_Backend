@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Inversionista;
 
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Queries\PedidosComoAntes;
 use App\Services\CreditoDeTienda;
@@ -408,6 +409,8 @@ abstract class BaseDelInversionista
 
         return DB::query()->fromSub(PedidosComoAntes::consulta()->addSelect([
             'sales.platform_fee', 'sales.delivery_subsidy',
+            DB::raw(DescuentoDeLaVenta::pagadoPorSql('platform', 'sales.id').' as descuento_plataforma'),
+            DB::raw(DescuentoDeLaVenta::pagadoPorSql('advertiser', 'sales.id').' as descuento_anunciante'),
             DB::raw("CASE WHEN sales.fulfillment_type = 'pickup' THEN 1 ELSE 0 END as pickup"),
             DB::raw('CASE WHEN '.OrdersSales::PROGRAMADO_SQL.' THEN 1 ELSE 0 END as is_scheduled'),
             DB::raw("COALESCE({$pago}, 'pending_cash') as payment_state"),

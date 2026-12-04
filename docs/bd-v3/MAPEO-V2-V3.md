@@ -322,6 +322,7 @@ implementarlo están **pendientes del OK del dueño**.
 | `orders_promotions` | `sale_discounts` (`type = promotion`, `funding_source = business`) | cancelar devuelve el uso solo |
 | `coupon_redemptions(user_id, order_id, discount, state)` | `sale_discounts` (`type = coupon`) + `sales.buyer_id` → `buyers.user_id` | canjes del panel: `order_id` = `sale_id`, `discount` = `amount` |
 | cupón con `advertiser_id` | `funding_source = advertiser` + `sale_discounts.advertiser_id` | antes `platform` |
+| cupón con `business_id` (sin anunciante) / sin ninguno | `funding_source = business` / `platform` | el corte resta solo `business` (ADR-009 hecho 40) |
 | `advertisers.state`, `ad_campaigns.state`, `banners.state`, `featured_businesses.state`, `push_campaigns.state` | `status` | -1 = retirado (cupones, banners, anunciantes) |
 | `banner_events.day` | `banner_events.event_date` | |
 | segmentos del push: `user.rol`, `user_address`, `buyer_complex`, `orderssales` | `RolesDelUsuario::sqlDelRol`, `user_addresses`, `complex_unit_memberships`, `PedidosComoAntes` | |

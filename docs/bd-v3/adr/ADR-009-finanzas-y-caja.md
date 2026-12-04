@@ -181,6 +181,24 @@
 39. VERIFIED: ningún código escribe `ledger_*` ni `reconciliations`, y ningún código lee una tabla parecida
     de MySQL.
 
+### Quién paga el descuento (decisión del dueño del 2026-12-04)
+
+40. **A la tienda solo se le resta el descuento que paga ella** (`sale_discounts.funding_source`). Aprobado
+    por el dueño el 2026-12-04.
+    - `business`: la promoción de la tienda y el cupón con `business_id` (sin anunciante). Lo resta el corte
+      (`LiquidacionService::repartir`: renglón `discount` y total `discounts`), «cuánto te queda» y las ventas
+      de la tienda (`VentasDelNegocio::IMPORTE_APP`).
+    - `platform`: el cupón sin tienda ni anunciante. Es un costo de la plataforma: el corte le paga a la tienda
+      el subtotal entero y el ingreso del inversionista lo resta (`descuentos_plataforma`).
+    - `advertiser`: el cupón con `advertiser_id` (gana aunque tenga tienda). La plataforma se lo paga a la
+      tienda en el corte y queda por cobrárselo al anunciante (`por_cobrar_anunciantes` del inversionista;
+      `sale_discounts.advertiser_id` dice a quién).
+    - Un cupón sin nada que diga quién lo paga es de la plataforma; el envío gratis no deja fila en
+      `sale_discounts` (rebaja el domicilio, `delivery_subsidy`) y ya lo pone la plataforma.
+    - La comisión sigue sobre el subtotal menos todo el descuento (`EconomiaDelPedido`), como antes.
+      Alternativa: cobrarla sobre lo que recibe la tienda.
+    - Antes el corte le restaba a la tienda todo `sales.discount`: el cupón de la plataforma lo pagaba ella.
+
 ## Validation and rollback/recovery
 
 - Pruebas Pest sobre `vecipaya_v3_test`:

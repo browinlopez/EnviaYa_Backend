@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -13,8 +14,8 @@ use Illuminate\Support\Facades\DB;
 // Lo vendido de una tienda: la app y el chat entregados, más el mostrador (canal `pos`).
 final class VentasDelNegocio
 {
-    // Lo que es de la tienda: productos menos descuento; el domicilio no es venta suya.
-    public const IMPORTE_APP = 'sales.subtotal - sales.discount';
+    // Lo de la tienda: productos menos el descuento que ella paga; el domicilio no es venta suya.
+    public const IMPORTE_APP = 'sales.subtotal - '.DescuentoDeLaVenta::DE_LA_TIENDA_SQL;
 
     /** @return EloquentBuilder<OrdersSales> */
     public static function pedidosDeLaApp(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): EloquentBuilder
