@@ -78,7 +78,9 @@ la 8 y la 10 cambiaron (ver abajo) y el resto quedó aprobado tal como se implem
    misma migración) para que la API siga dando `delivery_address.address_id`. FK `RESTRICT`: las
    direcciones se retiran con `status = 0`, no se borran. Alternativa: publicar el id de la copia.
 3. **El pesaje no cambia lo cobrado, como hoy.** La línea pasa a la cantidad pesada y su precio por
-   unidad se recalcula (4 decimales) para que `line_total` siga siendo lo aceptado; la reserva se suelta
+   unidad se recalcula (4 decimales) para que `line_total` siga siendo lo aceptado (si ningún precio
+   cuadra, la cantidad se corre unas milésimas, hasta 10 g, como al pedir: antes el total se movía
+   centavos y un pedido ya cobrado con Bold o fiado no se podía entregar); la reserva se suelta
    y se aparta otra vez con el peso real. Por eso, en una línea pesada o pedida por valor, `unit_price`
    de la API es el precio efectivo (lo cobrado ÷ lo entregado), no el de la vitrina. Alternativa: que
    el total suba o baje con el peso (cambia lo que paga el vecino y choca con el pago ya cobrado en

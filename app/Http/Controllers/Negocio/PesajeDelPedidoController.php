@@ -112,13 +112,15 @@ class PesajeDelPedidoController extends Controller
         }
 
         // Lo apartado no deja tocar la línea: se suelta, se ajusta y se vuelve a apartar con el peso real.
-        $cantidad = round($pesado * $linea->factor(), 3);
         $importe = (float) $linea->getRawOriginal('line_total');
         $this->inventario->liberar($linea->id);
 
+        // Como al pedir: unas milésimas de cantidad dejan el importe exacto y lo cobrado sigue alcanzando.
+        [$precio, $cantidad] = PrecioDeLaLinea::pactado($importe, round($pesado * $linea->factor(), 3));
+
         $linea->forceFill([
             'quantity' => $cantidad,
-            'unit_price' => PrecioDeLaLinea::unitario($importe, $cantidad),
+            'unit_price' => $precio,
             'weighed_at' => now(),
             'weighed_by' => $usuarioId ?: null,
         ])->save();
@@ -133,6 +135,11 @@ class PesajeDelPedidoController extends Controller
 
         if ($subtotal === round((float) $pedido->subtotal, 2)) {
             return;
+        }
+
+        // Un cobro ya hecho no se rehace: entregar exige que lo pagado sea el total.
+        if (Payment::where('sale_id', $pedido->id)->where('status', 'succeeded')->exists()) {
+            abort(409, 'Ese peso no cuadra con lo que ya se cobró. Pésalo otra vez.');
         }
 
         $pedido->forceFill(['subtotal' => $subtotal])->save();
