@@ -73,7 +73,7 @@
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
 | AuthenticationTest.php | 4 | Auth/AuthenticationTest | cubierta | Portada a `tests/V3/Auth/AuthenticationTest.php`. Login web de Breeze. |
-| AutorizacionDeDatosTest.php | 6 | Conjuntos/ResidenciaTest (manda `consentimiento`) | sin cobertura | Ninguna prueba V3 rechaza un registro sin consentimiento ni revisa la constancia (hora del servidor, versión, IP). **pendiente** (legal) |
+| AutorizacionDeDatosTest.php | 6 | Identidad/AutorizacionDeDatosTest | cubierta | Sin la casilla (app vieja: «actualízala»), en false (mensaje en español), constancia con hora del servidor, versión e IP. |
 | CorreoDeVerificacionTest.php | 6 | Auth/CorreoDeVerificacionTest, Identidad/RegistroYVerificacionTest | cubierta | Portada a `tests/V3/Auth/CorreoDeVerificacionTest.php`. Marca, logo, emojis y enlace en texto. |
 | EmailVerificationTest.php | 3 | — | sin cobertura | Verificación de Breeze (`laravel-verify-email`), aún en `routes/auth.php`. En la V3 sus 3 pruebas salen saltadas: no se portó. **pendiente** (riesgo bajo; quizá retirar la ruta) |
 | LimiteDeAccesoTest.php | 1 | Auth/LimiteDeAccesoTest | cubierta | Portada a `tests/V3/Auth/LimiteDeAccesoTest.php`. El login limita a 10 por minuto. |
@@ -99,9 +99,9 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| CatalogoPublicoTest.php | 2 | Negocios/ListadosYFichaTest | parcial | Cubre el listado público. Falta: **no expone datos personales del propietario**. **pendiente** (privacidad) |
+| CatalogoPublicoTest.php | 2 | Negocios/ListadosYFichaTest, Seguridad/LoAjenoNoSeVeTest | cubierta | `top-businesses-free` no trae documento, nacimiento, contacto secundario, notas ni correo del propietario. |
 | CoberturaTest.php | 8 | Negocios/ListadosYFichaTest | parcial | Cubre el mapa con el tipo de negocio. Falta: ocultos, sin coordenadas, (0,0), conjuntos inactivos, sin campos de más. |
-| ConjuntoDeLaDireccionTest.php | 7 | Negocios/DireccionesTest, Conjuntos/ResidenciaTest, Ventas/PedidosConDireccionEnConjuntoTest | parcial | Cubre la torre y el apto en la lista y la residencia. Falta: «mi ubicación» hereda el conjunto, **una dirección a nombre de otro** y una torre que no existe. **pendiente** |
+| ConjuntoDeLaDireccionTest.php | 7 | Negocios/DireccionesTest, Conjuntos/ResidenciaTest, Ventas/PedidosConDireccionEnConjuntoTest, Seguridad/CadaQuienLoSuyoTest | parcial | Una dirección a nombre de otro (403) y la torre que el conjunto no tiene (422). Falta: «mi ubicación» hereda el conjunto. |
 | ConjuntosTest.php | 10 | Conjuntos/ResidenciaTest, Negocios/DireccionesTest | parcial | Cubre el panel que crea conjuntos y el registro con torre. La bandera del comprador se reemplaza por la membresía (ADR-008 §1). Falta: `complexes-free` con torres y rechazar cero torres. |
 | ListadoLigeroTest.php | 12 | Catalogo/CatalogoDeLaTiendaTest, Negocios/ListadosYFichaTest, Negocios/LaAfiliacionEsDeLaSesionTest | parcial | Cubre `light`, los precios de afiliado y los favoritos. Falta: favoritos con `light`, peso del listado ligero. |
 
@@ -155,9 +155,9 @@
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
 | BuscarAntesDeDarDeAltaTest.php | 11 | Negocios/PanelDelDuenoYDomiciliariosTest, Logistica/FlotaDeLaTiendaTest | parcial | Cubre vincular, desvincular sin pedidos y que otra tienda no desvincula. Falta: normalizar el teléfono, `ya_es_tuyo`, 404 en vez de 403, volver a vincular. |
-| ContratoDesdeLaAppTest.php | 16 | Logistica/DespachoBloqueadoTest (sin acuerdo no despacha) | sin cobertura | Leer, firmar y descargar el acuerdo (`domiciliaries/contrato`). Nadie firma el de otro, no se refirma, la suspensión tiene causa. **pendiente** (legal) |
+| ContratoDesdeLaAppTest.php | 16 | Logistica/DespachoBloqueadoTest, Logistica/AcuerdoDelDomiciliarioTest | cubierta | Leer antes de firmar, firmar con fecha y ciudad, no se refirma (409), sin aceptar, firma que no es imagen, sin documento (y escribirlo en el mismo paso), quien no es domiciliario 403, nadie firma el de otro, descargar firmado. El texto declara los 90 días de la ubicación y la suspensión con causa y plazo. |
 | EntreDespacharYEntregarTest.php | 20 | Logistica/CicloDeEntregaTest, Logistica/DevolverALaTiendaTest, Ventas/CicloDelPedidoTest | parcial | Cubre el PIN, el PIN equivocado, «Llegué», soltar, la novedad y recibir la devolución. Falta: el PIN no viaja en el JSON, se bloquea a los 5 fallos en la entrega, el vuelto se calcula en el servidor, motivos inventados, avisos a los domiciliarios del negocio. **pendiente** |
-| LaFotoDeQueSeEntregoTest.php | 8 | Logistica/CicloDeEntregaTest | parcial | Cubre subir la foto. Falta: **foto en la entrega de otro (404)**, no imagen, más de 4 MB, el comprador no sube. **pendiente** (seguridad) |
+| LaFotoDeQueSeEntregoTest.php | 8 | Logistica/CicloDeEntregaTest, Seguridad/LoAjenoNoSeVeTest | cubierta | Subir la foto ya estaba. `LoAjenoNoSeVeTest`: en la entrega de otro 404 (subir y ver), el comprador no sube, no imagen y más de 4 MB dan 422. |
 
 ## Facturas
 
@@ -205,7 +205,7 @@
 | CargaDeFarmaciaTest.php | 9 | — | sin cobertura | Columnas de droguería en la carga. **pendiente** |
 | CargaDesdePuntoDeVentaTest.php | 9 | — | sin cobertura | `.xls` viejo: eñe, código interno contra código de barras, existencias negativas. **pendiente** |
 | CatalogoDeProductosTest.php | 16 | Catalogo/ProductosDelDuenoTest, Catalogo/CatalogoDeLaTiendaTest | parcial | Cubre agregar, quitar, precios en lote, copiar sin precios, código de barras y 404. Falta: proponer un código, borrador externo, `barcode` nulo. |
-| ClientesDelNegocioTest.php | 9 | Negocios/AfiliacionesTest | parcial | Cubre buscar, afiliar y que no se toca otra tienda. Falta: **el buscador no vuelca el usuario entero**, un comprador no prueba teléfonos ajenos, desafiliar informa la deuda. **pendiente** (privacidad) |
+| ClientesDelNegocioTest.php | 9 | Negocios/AfiliacionesTest, Seguridad/CadaQuienLoSuyoTest | parcial | El buscador nuevo y la ruta vieja devuelven solo nombre, correo y teléfono (no la dirección); un comprador no prueba teléfonos ajenos (403). Falta (no estaba en los pendientes): desafiliar informa la deuda. |
 | CuantoTeQuedaTest.php | 8 | Finanzas/GastosDelNegocioTest | parcial | Cubre la cuenta del mes, los fijos por días, el valor del mes y quitar un fijo viejo. Falta: costos en lote, rango del calendario, periodo cerrado. |
 | DatosDelTipoDesdeElPanelTest.php | 6 | — | sin cobertura | Datos del tipo y variantes (`productos/{id}/variantes`). **pendiente** |
 | DescuentoPorPromocionTest.php | 14 | Finanzas/PromocionesYCuponesTest, Finanzas/PromocionAlPedirTest | cubierta | Porcentaje, «lleva 3 paga 2» y agotada en la primera. `PromocionAlPedirTest`: no se suman (gana la mejor), la de otro producto no toca este, **el descuento no pasa del subtotal** (era un fallo: cupón y promoción juntos rompían `ck_sales_amounts` y el cliente recibía el SQL en el 422), comisión sobre el subtotal descontado, descuento congelado. Cotizar contra la dirección de otro: lo cubre Cobertura (ver Seguridad). |
@@ -232,7 +232,7 @@
 | RendimientoDeDomiciliariosTest.php | 5 | Logistica/FlotaDeLaTiendaTest | parcial | Falta: otra tienda, «no se puede medir», el comprador no entra. |
 | TorreDeControlTest.php | 10 | Logistica/UbicacionYTorreTest | parcial | Cubre la flota, el efectivo, la posición con su edad y otra tienda. Falta: la posición de ayer no sale, canal propio de la torre. |
 | UnaSolaDefinicionDeVentaTest.php | 5 | Finanzas/ReportesDelPanelTest, Pagos/MostradorYAislamientoTest | parcial | Cubre que el reporte cuenta lo entregado y cobrado. Falta: que pedidos, ingresos, historial y «cuánto te queda» den el mismo número. |
-| VentasDeMisNegociosTest.php | 5 | — | sin cobertura | `negocio/mis-negocios/ventas`: **nunca trae el negocio de otro dueño**. **pendiente** (seguridad) |
+| VentasDeMisNegociosTest.php | 5 | Seguridad/LoAjenoNoSeVeTest | parcial | Nunca trae el negocio de otro dueño, ni con su `X-Negocio` (403); con el de su otra tienda junta los dos; un comprador no entra. Falta (no estaba en los pendientes): la suma igual a Ingresos y el periodo por fechas. |
 
 ## Negocios
 
@@ -248,7 +248,7 @@
 |---|---|---|---|---|
 | OperacionModulosTest.php | 17 | Finanzas/PanelOperacionTest, Comunicacion/SoporteTest, Finanzas/LiquidacionesYGirosTest | parcial | Cubre SST, PQRS y cortes. Falta: radicado consecutivo, plazo por prioridad, días de incapacidad, permisos por área de los módulos. |
 | PodarUbicacionesTest.php | 4 | Logistica/UbicacionYTorreTest | parcial | Cubre la poda de 90 días y la programación. Falta: constancia y modo en seco. El índice era de MySQL. |
-| SaludDeLasColasTest.php | 6 | — | sin cobertura | Aviso de trabajos viejos o fallidos. **pendiente** |
+| SaludDeLasColasTest.php | 6 | Resiliencia/SaludDeLasColasTest | cubierta | Cola al día sin aviso, trabajo viejo y fallido fallan la comprobación, correo a una dirección de verdad solo con `--avisar`, programado en el planificador. |
 
 ## Paginacion
 
@@ -294,9 +294,9 @@
 | PedidoBajoLlaveTest.php | 4 | Ventas/PedidoBajoLlaveTest | cubierta | El pedido se lee `FOR UPDATE` dentro de la transacción que lo escribe y la cierra; si dos domiciliarios lo toman, el segundo no se lo queda; entregar deja estado y cobro juntos. |
 | PedidoIdempotenteTest.php | 3 | Ventas/CicloDelPedidoTest, Pagos/BoldDespuesDelCommitTest, Finanzas/IdempotenciaEnDineroTest | cubierta | La misma clave con el mismo pedido; con otro carrito, 422 y no crea nada. |
 | PedidoSoloSiSePagaTest.php | 6 | Pagos/PasarelaBoldTest | parcial | Cubre escondido hasta cobrar y que aparece al cobrar. Falta: contra entrega visible, históricos, no anunciar dos veces. |
-| PedidosDelDomiciliarioTest.php | 11 | Ventas/CicloDelPedidoTest, Logistica/FlotaDeLaTiendaTest, Logistica/DomiciliarioDeLaSesionTest, Ventas/PedidosConDireccionEnConjuntoTest | parcial | Cubre por tomar, solo sus tiendas y el alcance por sesión. Falta: **por tomar sin datos del comprador**, no ve su comisión, no le ofrece «recoger en tienda». **pendiente** (privacidad) |
+| PedidosDelDomiciliarioTest.php | 11 | Ventas/CicloDelPedidoTest, Logistica/FlotaDeLaTiendaTest, Logistica/DomiciliarioDeLaSesionTest, Seguridad/LoAjenoNoSeVeTest | cubierta | Por tomar sin comprador ni dirección, el suyo con comprador, no le ofrece «recoger en tienda», la comisión no viaja con valor en ningún nivel (la forma congelada deja la clave en nulo). |
 | PlazoDeEntregaTest.php | 15 | — | sin cobertura | Plazo prometido por distancia y medición «a tiempo». **pendiente** |
-| PosicionDelDomiciliarioTest.php | 6 | Logistica/UbicacionYTorreTest, Logistica/DomiciliarioDeLaSesionTest | parcial | Cubre quién puede ver la posición. Falta: el comprador deja de verla al entregar, 403 a un desconocido. **pendiente** (privacidad) |
+| PosicionDelDomiciliarioTest.php | 6 | Logistica/UbicacionYTorreTest, Seguridad/CadaQuienLoSuyoTest | cubierta | Quién la ve y el 403 al desconocido ya estaban. `CadaQuienLoSuyoTest`: al entregar el comprador deja de verla, sin sesión 401. |
 | RutaDelPedidoTest.php | 15 | Logistica/CicloDeEntregaTest | parcial | Lee `rutas?order_id`. Falta: caché, 503 sin clave, fallo de Google no se guarda, OSRM, ruta de un pedido ajeno. **pendiente** |
 | TarifaPorDistanciaTest.php | 7 | Pedidos/TarifaPorDistanciaTest | cubierta | Portada a `tests/V3/Pedidos/TarifaPorDistanciaTest.php`. Escalones, la base sin coordenadas y el radio máximo desde ajustes. |
 | TopeDeEfectivoTest.php | 10 | Logistica/DespachoBloqueadoTest | parcial | Cubre el tope lleno. Falta: justo en el tope, ya pagado no cuenta, consignar libera, tope en cero, el tendero lo pone. |
@@ -361,13 +361,13 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| SolicitudesWebTest.php | 22 | Comunicacion/SoporteTest | parcial | Cubre que la solicitud llega y que el panel la abre y la atiende. Falta: sin consentimiento no se guarda, trampa anti-bots, plazo de eliminación, **adjunto en disco privado y descarga con permiso**, permisos por área. **pendiente** |
+| SolicitudesWebTest.php | 22 | Comunicacion/SoporteTest, Comunicacion/SolicitudesDeLaWebTest | parcial | Sin consentimiento no se guarda, la trampa anti-bots, adjunto en el disco privado con nombre al azar y ruta oculta, tipo de archivo, sin adjunto en otro formulario, descarga con permiso (Calidad sí, SST no) y 404 sin adjunto. Falta: plazo de la eliminación de cuenta y el radicado sin repetir. |
 
 ## Soporte
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| AyudaDesdeLaAppTest.php | 7 | Comunicacion/SoporteTest | parcial | Cubre radicar la PQRS de un pedido. Falta: **pedido ajeno**, sin sesión, cada quien ve solo sus casos, el tendero solo con pedidos de su tienda. **pendiente** |
+| AyudaDesdeLaAppTest.php | 7 | Comunicacion/SoporteTest, Seguridad/CadaQuienLoSuyoTest | cubierta | Pedido ajeno 403, sin sesión 401, tipo inválido 422, cada quien ve los suyos, el dueño relaciona un pedido de su tienda y no uno de otra. |
 
 ## Usuarios
 
@@ -445,19 +445,19 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 5. ~~Pedidos/CanalesEnVivoTest~~: cubierta por Ventas/QuienMueveElPedidoTest.
 6. ~~Conjunto/PorteriaTest~~: cubierta por Conjuntos/CodigosYTopesDeLaPorteriaTest.
 7. ~~Conjunto/SeguridadDelConjuntoTest y ClaveProvisionalTest~~: cubierta por Conjuntos/SeguridadDelPersonalTest.
-8. Negocio/VentasDeMisNegociosTest: ventas de otro dueño.
+8. ~~Negocio/VentasDeMisNegociosTest~~: cubierta por Seguridad/LoAjenoNoSeVeTest.
 9. ~~Conjunto/ReporteExcelDelConjuntoTest~~: fórmulas cubiertas por Conjuntos/ExcelDelConjuntoSinFormulasTest.
-10. Domiciliarios/LaFotoDeQueSeEntregoTest: foto en una entrega ajena.
-11. Privacidad: Conjunto/LibroDeLaPorteriaTest (enmascarar), Conjunto/PorteriaSinValoresTest, Cobertura/CatalogoPublicoTest, Negocio/ClientesDelNegocioTest, Pedidos/PedidosDelDomiciliarioTest, Pedidos/PosicionDelDomiciliarioTest.
-12. Soporte/AyudaDesdeLaAppTest y Cobertura/ConjuntoDeLaDireccionTest: pedido o dirección de otro.
+10. ~~Domiciliarios/LaFotoDeQueSeEntregoTest~~: cubierta por Seguridad/LoAjenoNoSeVeTest.
+11. ~~Privacidad~~: cubierta por Conjuntos/LibroSinDatosDeMasTest, Seguridad/LoAjenoNoSeVeTest y Seguridad/CadaQuienLoSuyoTest.
+12. ~~Soporte/AyudaDesdeLaAppTest y Cobertura/ConjuntoDeLaDireccionTest~~: cubierta por Seguridad/CadaQuienLoSuyoTest.
 13. ~~Areas/PanelViejoRetiradoTest~~: cubierta por Areas/GuardiasDelPanelTest.
-14. Auth/AutorizacionDeDatosTest y Solicitudes/SolicitudesWebTest: consentimiento y adjuntos privados (legal).
-15. Domiciliarios/ContratoDesdeLaAppTest: firma del acuerdo (legal).
+14. ~~Auth/AutorizacionDeDatosTest y Solicitudes/SolicitudesWebTest~~: cubierta por Identidad/AutorizacionDeDatosTest y Comunicacion/SolicitudesDeLaWebTest.
+15. ~~Domiciliarios/ContratoDesdeLaAppTest~~: cubierta por Logistica/AcuerdoDelDomiciliarioTest.
 
 ### 3. Pérdida de datos
 
 1. ~~Conjunto/BorrarConjuntoTest~~: cubierta por Conjuntos/BorrarConjuntoTest.
-2. Operacion/SaludDeLasColasTest: aviso de la cola caída.
+2. ~~Operacion/SaludDeLasColasTest~~: cubierta por Resiliencia/SaludDeLasColasTest.
 
 ### 4. Resto (funcional, riesgo medio o bajo)
 
