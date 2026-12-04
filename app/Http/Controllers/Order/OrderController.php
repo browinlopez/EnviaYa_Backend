@@ -35,6 +35,7 @@ use App\Services\PreordenDelChat;
 use App\Services\RecordatorioDeProgramados;
 use App\Services\ReglasDeDespacho;
 use App\Services\TarifaPorDistancia;
+use App\Support\ErrorParaElCliente;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -543,7 +544,7 @@ class OrderController extends Controller
             // Muchos cupones fallidos seguidos llegan como 429, igual que en la cotización.
             $estado = $e instanceof CuponQueNoAplica ? $e->estado : 422;
 
-            return response()->json(['message' => $e->getMessage()], $estado);
+            return response()->json(['message' => $this->porQueNoSeCreo($e)], $estado);
         } catch (\Exception $e) {
             $this->deshacer($abierta, $cobrando, $liberacion, $order ?? null, $e);
 
@@ -569,21 +570,26 @@ class OrderController extends Controller
                 'en' => $e->getFile().':'.$e->getLine(),
             ]);
 
-            // Errores de configuración del comercio en Bold → mensaje claro
-            $message = str_contains($e->getMessage(), 'MCFG_004')
-                || str_contains($e->getMessage(), 'Not Available')
-                ? 'Este método de pago no está disponible por el momento. Intenta con otro método.'
-                : 'Error al crear la orden';
-
-            return response()->json([
-                'message' => $message,
-                'error' => $e->getMessage(),
-            ], 422);
+            return response()->json(['message' => $this->porQueNoSeCreo($e, reportar: false)], 422);
         } catch (\Throwable $e) {
             $this->deshacer($abierta, $cobrando, $liberacion, $order ?? null, $e);
 
             throw $e;
         }
+    }
+
+    // Bold sin el medio se explica; lo demás puede traer SQL o el cuerpo crudo de la pasarela.
+    private function porQueNoSeCreo(\Throwable $e, bool $reportar = true): string
+    {
+        if (str_contains($e->getMessage(), 'MCFG_004') || str_contains($e->getMessage(), 'Not Available')) {
+            return 'Este método de pago no está disponible por el momento. Intenta con otro método.';
+        }
+
+        if (! $reportar) {
+            return 'Error al crear la orden';
+        }
+
+        return ErrorParaElCliente::mensaje($e, 'Error al crear la orden');
     }
 
     // Antes del commit basta el rollBack; durante el cobro el pedido ya existe y hay que soltarlo.

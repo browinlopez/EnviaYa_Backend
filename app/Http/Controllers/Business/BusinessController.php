@@ -45,10 +45,9 @@ class BusinessController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
 
-            return response()->json([
-                'message' => 'Error al crear el negocio',
-                'error' => $e->getMessage(),
-            ], 500);
+            report($e);
+
+            return response()->json(['message' => 'Error al crear el negocio'], 500);
         }
     }
 
@@ -94,10 +93,9 @@ class BusinessController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
 
-            return response()->json([
-                'message' => 'Error al actualizar el negocio',
-                'error' => $e->getMessage(),
-            ], 500);
+            report($e);
+
+            return response()->json(['message' => 'Error al actualizar el negocio'], 500);
         }
     }
 }

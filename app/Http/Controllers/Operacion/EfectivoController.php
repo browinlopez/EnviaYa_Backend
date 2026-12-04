@@ -13,6 +13,7 @@ use App\Models\Operacion\CashDeposit;
 use App\Models\Operacion\CashMovement;
 use App\Queries\EfectivoDeLaOperacion;
 use App\Services\CustodiaDeEfectivo;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -147,12 +148,17 @@ class EfectivoController extends Controller
 
         $usuarioId = (int) $request->user()->user_id;
 
+        // Con los dos roles, confirmar la propia consignación sería saldar su deuda con un clic.
+        if ((int) $deposito->domiciliary?->user_id === $usuarioId) {
+            return response()->json(['message' => 'No puedes resolver tus propias consignaciones.'], 403);
+        }
+
         try {
             $deposito = $datos['state'] === CashDeposit::CONFIRMADA
                 ? $this->custodia->confirmarDeposito($deposito, $usuarioId, $datos['notes'] ?? null)
                 : $this->custodia->rechazarDeposito($deposito, $usuarioId, $datos['notes'] ?? null);
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([

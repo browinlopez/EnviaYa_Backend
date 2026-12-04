@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Marketing\Coupon;
+use App\Models\Promotion;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -202,4 +203,25 @@ test('un código vacío se ignora y el pedido pasa normal', function () {
 
     expect(DB::table('orderssales')->count())->toBe(1);
     expect((float) DB::table('orderssales')->value('discount'))->toBe(0.0);
+});
+
+test('cupón y promoción juntos no pasan del subtotal y el pedido se crea', function () {
+    $e = escenarioPedido();
+    Coupon::create([
+        'code' => 'VEINTE', 'type' => 'fixed', 'value' => 20000,
+        'starts_at' => now()->subDay()->toDateString(), 'ends_at' => now()->addDay()->toDateString(),
+    ]);
+    Promotion::create([
+        'busines_id' => $e['businessId'], 'description' => 'Mitad de precio', 'state' => Promotion::ENVIADA,
+        'sent_at' => now(), 'start_date' => now(), 'tipo' => Promotion::PORCENTAJE, 'percentage_discount' => 0.5,
+    ])->products()->sync([$e['productId']]);
+
+    $this->postJson('/v1/orders/orders', cuerpoPedido($e, ['coupon_code' => 'VEINTE']))->assertSuccessful();
+
+    $orden = DB::table('orderssales')->latest('orderSales_id')->first();
+
+    // 20.000 del cupón + 15.000 de la promoción sobre 30.000: el descuento se queda en el subtotal.
+    expect((float) $orden->discount)->toBe(30000.0)
+        ->and((float) $orden->total)->toBe((float) $orden->domicilio)
+        ->and((float) DB::table('coupon_redemptions')->value('discount'))->toBeLessThanOrEqual(30000.0);
 });

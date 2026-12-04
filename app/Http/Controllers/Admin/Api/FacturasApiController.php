@@ -11,6 +11,7 @@ use App\Http\Resources\Comprobante\FacturaResource;
 use App\Models\Invoice\Invoice;
 use App\Models\Order\OrdersSales;
 use App\Services\FacturaService;
+use App\Support\ErrorParaElCliente;
 use App\Support\ListadoPaginado;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -349,7 +350,7 @@ class FacturasApiController extends Controller
         try {
             $f = $facturas->anular($f, $datos['motivo'], $request->user()->user_id ?? null);
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([

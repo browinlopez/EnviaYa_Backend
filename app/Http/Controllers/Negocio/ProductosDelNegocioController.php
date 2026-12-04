@@ -17,6 +17,7 @@ use App\Models\Product\ProductBusiness;
 use App\Models\Product\ProductGroup;
 use App\Services\CatalogoDeProductos;
 use App\Services\MediaService;
+use App\Support\ErrorParaElCliente;
 use App\Support\ProductTypeSchema;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\Request;
@@ -138,7 +139,7 @@ class ProductosDelNegocioController extends Controller
                 $request->user()->user_id,
             );
         } catch (\RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([
