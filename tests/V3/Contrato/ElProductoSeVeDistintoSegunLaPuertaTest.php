@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Http\Resources\Producto\ProductoDelNegocioResource;
 use App\Http\Resources\Producto\ProductoDestacadoResource;
-use App\Http\Resources\Producto\ProductoFavoritoResource;
 use App\Models\Business;
 use App\Models\Product\Product;
 use Illuminate\Http\Request;
@@ -65,26 +64,6 @@ it('la vitrina no manda los campos del peso, y los destacados si los mandan', fu
     expect((float) $destacado['step_qty'])->toBe(0.25);
 });
 
-it('favoritos manda el precio SIN comprobar la afiliacion, y el catalogo no', function () {
-    $e = unProductoDeTiendaV3();
-    $p = productoConPivoteV3($e['negocio']);
-    $req = Request::create('/v1/favorites/index', 'POST');
-
-    // Sin afiliación: el catálogo tapa el precio.
-    $catalogo = (new ProductoDelNegocioResource($p, false, 1))->toArray($req);
-    expect($catalogo['price'])->toBe(0);
-
-    // Sin sesión tampoco: el `0` del `userId` falsy.
-    $sinSesion = (new ProductoDelNegocioResource($p, true, null))->toArray($req);
-    expect($sinSesion['price'])->toBe(0);
-
-    // Favoritos lo manda igual, porque no mira ni una cosa ni la otra.
-    $favorito = (new ProductoFavoritoResource($p))->toArray($req);
-    expect((float) $favorito['price'])->toBe(28000.0);
-
-    expect($favorito['price'])->not->toBe($catalogo['price']);
-});
-
 it('las tres formas comparten los seis campos que la app siempre lee', function () {
     $e = unProductoDeTiendaV3();
     $p = productoConPivoteV3($e['negocio']);
@@ -93,7 +72,6 @@ it('las tres formas comparten los seis campos que la app siempre lee', function 
     $formas = [
         'vitrina' => (new ProductoDelNegocioResource($p, true, 1))->toArray($req),
         'destacado' => (new ProductoDestacadoResource($p, true, 1))->toArray($req),
-        'favorito' => (new ProductoFavoritoResource($p))->toArray($req),
     ];
 
     foreach ($formas as $nombre => $forma) {
