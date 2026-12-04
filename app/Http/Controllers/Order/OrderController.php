@@ -36,6 +36,7 @@ use App\Services\ReglasDeDespacho;
 use App\Services\TarifaPorDistancia;
 use App\Services\Ventas\CicloDeLaVenta;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -290,6 +291,12 @@ class OrderController extends Controller
             return response()->json([
                 'message' => 'No pudimos iniciar el cobro, así que no creamos el pedido. Inténtalo de nuevo o elige pago en efectivo.',
             ], 422);
+        } catch (QueryException $e) {
+            // Es un RuntimeException, pero su mensaje lleva el SQL y los datos: no va al cliente.
+            $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
+            report($e);
+
+            return response()->json(['message' => 'Error al crear la orden'], 422);
         } catch (\RuntimeException $e) {
             $this->deshacer($abierta, $cobrando, $liberacion, $pago ?? null, $e);
             // Muchos cupones fallidos seguidos llegan como 429, igual que en la cotización.

@@ -139,7 +139,7 @@
 
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
-| CreditoDeTiendaTest.php | 23 | Pagos/FiadoTest, Finanzas/LiquidacionesYGirosTest | parcial | Cubre el cupo, el rechazo al pasarse, el abono, cancelar y el aislamiento; también el corte en rojo que se arrastra y la tienda que deja de fiar. Falta: **sin afiliación no hay crédito**, **la suma de cupos no pasa el tope de la tienda**, el abono no pasa la deuda, el comprobante del abono, el domiciliario no debe lo fiado, el rojo se arrastra una sola vez, un corte pagado sigue vivo. **pendiente** (dinero) |
+| CreditoDeTiendaTest.php | 23 | Pagos/FiadoTest, Pagos/CupoDelFiadoTest, Finanzas/LiquidacionesYGirosTest | parcial | Cupo, rechazo al pasarse, abono (y abono por encima de la deuda, 422), cancelar, aislamiento, el rojo que se arrastra y la tienda que deja de fiar. `CupoDelFiadoTest`: sin afiliación no hay cupo ni compra a crédito, la suma de cupos no pasa el tope, sin tope no se fía, lo fiado y entregado no le deja deuda al domiciliario. Falta (no estaba entre los pendientes): el comprobante del abono y el corte pagado que sigue vivo. «Ya no aplica»: los literales de estados de v2. |
 
 ## Datos
 
@@ -164,7 +164,7 @@
 | Archivo retirado | Pruebas | Cubierta por (V3) | Estado | Nota |
 |---|---|---|---|---|
 | ComprobanteDelPedidoTest.php | 8 | Finanzas/FacturacionTest | parcial | Cubre comprador y tienda, el ajeno, lo no entregado y el PDF firmado. Falta: sin firma no abre y la firma caduca. |
-| ComprobantesTest.php | 22 | Finanzas/FacturacionTest | parcial | Cubre emitir al entregar, anular sin borrar, el lote, emitir pendientes y el comando. Falta: consecutivo sin huecos, el desglose cuadra con el total, el motivo es obligatorio, consulta no anula ni emite, área ajena, techo del lote, sin marca de la plataforma. **pendiente** (dinero) |
+| ComprobantesTest.php | 22 | Finanzas/FacturacionTest, Finanzas/ComprobantesTest | cubierta | Emitir al entregar, anular sin borrar, lote, pendientes y comando. `ComprobantesTest` (V3): consecutivo sin huecos con el año, el desglose cuadra con descuento, motivo obligatorio (también en lote) y techo de 50, consulta no anula ni emite, área sin el módulo no los ve, sin la marca de la plataforma, consultar no emite. |
 
 ## Inversionista
 
@@ -181,8 +181,8 @@
 | AdsPublicTest.php | 21 | Finanzas/MercadeoTest, Finanzas/PromocionesYCuponesTest | parcial | Cubre banners vigentes por sitio, conteos sin inflar, tope por dispositivo, destacados, validar igual y el tope por minuto. Falta: segmentar por municipio, prioridad, cupón porcentual con tope, el fijo nunca negativo, vencido, mínimo. |
 | CuponEnCotizacionTest.php (también en Devs) | 5 | Finanzas/PromocionesYCuponesTest | cubierta | Los cinco casos están portados (cotizar igual, motivos propios, descuento, freno y carrito sin freno). |
 | MarketingAdminTest.php | 15 | Finanzas/MercadeoTest, Finanzas/PromocionesYCuponesTest | parcial | Cubre armar anunciante, campaña y banner, destacar y la campaña push una vez. «No borrar si está citado» pasa a «retirar» (ADR-009 §34). Falta: 401 y 403, campaña con fechas al revés, métricas, código en mayúsculas y único, vista previa del segmento. |
-| OrderCouponTest.php | 9 | Finanzas/PromocionesYCuponesTest | parcial | Cubre el tope por persona, el mínimo y otra tienda. Falta: **el descuento no se toma del cliente**, el total cuadra, vencido con motivo, código vacío. **pendiente** (dinero) |
-| PromocionUsosTest.php | 10 | Finanzas/PromocionesYCuponesTest | parcial | Cubre gastar un uso, agotada y que cancelar lo devuelve. Falta: **dos pedidos por el último uso**, el reintento no gasta dos, cancelar dos veces, programada para mañana. **pendiente** (dinero) |
+| OrderCouponTest.php | 9 | Finanzas/PromocionesYCuponesTest, Seguridad/ElClienteNoPoneElPrecioTest, Ventas/DineroDelPedidoTest | cubierta | Tope por persona, mínimo y otra tienda. El descuento no se toma del cliente: `ElClienteNoPoneElPrecioTest`. El total cuadra: `DineroDelPedidoTest`. El inexistente y el vencido responden igual: `PromocionesYCuponesTest`. Código vacío: lo rechaza la validación. |
+| PromocionUsosTest.php | 10 | Finanzas/PromocionesYCuponesTest, Finanzas/PromocionAlPedirTest | cubierta | Gastar un uso, agotada, el último uso con la cotización vieja (422, lo cierra `guard_sale_discount` con la fila bloqueada) y cancelar lo devuelve. `PromocionAlPedirTest`: el reintento con la misma clave no gasta dos, cancelar dos veces devuelve uno, programada para mañana no rebaja. |
 
 ## Media
 
@@ -208,7 +208,7 @@
 | ClientesDelNegocioTest.php | 9 | Negocios/AfiliacionesTest | parcial | Cubre buscar, afiliar y que no se toca otra tienda. Falta: **el buscador no vuelca el usuario entero**, un comprador no prueba teléfonos ajenos, desafiliar informa la deuda. **pendiente** (privacidad) |
 | CuantoTeQuedaTest.php | 8 | Finanzas/GastosDelNegocioTest | parcial | Cubre la cuenta del mes, los fijos por días, el valor del mes y quitar un fijo viejo. Falta: costos en lote, rango del calendario, periodo cerrado. |
 | DatosDelTipoDesdeElPanelTest.php | 6 | — | sin cobertura | Datos del tipo y variantes (`productos/{id}/variantes`). **pendiente** |
-| DescuentoPorPromocionTest.php | 14 | Finanzas/PromocionesYCuponesTest | parcial | Cubre aplicar y agotada. Falta: «lleva 3 paga 2», no se suman, tope al subtotal, **comisión sobre el subtotal descontado**, descuento congelado, cotizar contra la dirección de otro. **pendiente** (dinero) |
+| DescuentoPorPromocionTest.php | 14 | Finanzas/PromocionesYCuponesTest, Finanzas/PromocionAlPedirTest | cubierta | Porcentaje, «lleva 3 paga 2» y agotada en la primera. `PromocionAlPedirTest`: no se suman (gana la mejor), la de otro producto no toca este, **el descuento no pasa del subtotal** (era un fallo: cupón y promoción juntos rompían `ck_sales_amounts` y el cliente recibía el SQL en el 422), comisión sobre el subtotal descontado, descuento congelado. Cotizar contra la dirección de otro: lo cubre Cobertura (ver Seguridad). |
 | DocumentosDelDomiciliarioTest.php | 5 | Logistica/FlotaDeLaTiendaTest, Logistica/DespachoBloqueadoTest | parcial | Cubre subir papeles. Falta: a quien no reparte para ti, SOAT sin fecha, archivo ajeno. |
 | DuenoConVariosLocalesTest.php | 3 | Negocios/PanelDelDuenoYDomiciliariosTest | parcial | Cubre elegir el local. Falta: el aviso de un pedido lleva su local. |
 | EfectivoEnMostradorTest.php | 9 | Logistica/CustodiaDeEfectivoTest, Logistica/FlotaDeLaTiendaTest, Finanzas/LiquidacionesYGirosTest | parcial | Cubre recibir, el reintento sin doble conteo, otra tienda y el descuento en el corte. Falta: plata cobrada para otra tienda, clave que no es UUID, dos entregas iguales de verdad. |
@@ -263,7 +263,7 @@
 | AvisoRepetidoDeBoldTest.php | 5 | Pagos/PasarelaBoldTest | parcial | Cubre que el aviso repetido no cobra dos veces. Falta: aviso sin id, índice único, no anunciar dos veces. |
 | ConsultaDelPagoTest.php | 4 | Pagos/ConsultaDelPagoTest, Pagos/PasarelaBoldTest | cubierta | Portada a `tests/V3/Pagos/ConsultaDelPagoTest.php`. La referencia es de un pago propio: la V3 da 404 a un pago ajeno antes de llamar a Bold. |
 | LlamadasABoldTest.php | 3 | Pagos/LlamadasABoldTest | cubierta | Portada a `tests/V3/Pagos/LlamadasABoldTest.php`. Las siete llamadas a Bold, su clave y el error crudo. |
-| BoldDespuesDelCommitTest.php (solo en Devs) | 4 | Pagos/BoldDespuesDelCommitTest | parcial | Portada. Falta: si Bold falla, **el cupón vuelve** (las existencias sí se comprueban). |
+| BoldDespuesDelCommitTest.php (solo en Devs) | 4 | Pagos/BoldDespuesDelCommitTest | parcial | Portada. «El cupón vuelve si Bold falla» está escrita y **en `skip`: es un fallo abierto**. La venta del cobro fallido queda `draft` con su fila en `sale_discounts`, y los usos (app y `guard_sale_discount`) solo descuentan lo cancelado. Arreglarlo pide decidir entre cancelar ese borrador (pasa a verse en los listados) o cambiar el conteo en el trigger y en cuatro consultas. |
 
 ## Panel
 
@@ -283,13 +283,13 @@
 | CoberturaDeEntregaTest.php | 6 | — | sin cobertura | Radio máximo al crear el pedido. **pendiente** |
 | CobroConPasarelaTest.php | 11 | Pagos/PasarelaBoldTest | parcial | Cubre PSE, QR, Bold que no abre, rechazado y sondeo. Falta: el pagador es el comprador del pedido, el sondeo no borra el QR, caducidad leída, pagar en línea al recoger. |
 | ConCuantoPagaTest.php | 10 | Ventas/CicloDelPedidoTest (`paga_con`) | parcial | Usa `paga_con` al entregar. Falta: guardarlo al pedir, cambio negativo, valores absurdos, crédito. |
-| CustodiaDeEfectivoTest.php | 11 | Logistica/CustodiaDeEfectivoTest | parcial | Cubre que el cobro sube y la consignación confirmada baja. Falta: consignación parcial, confirmar dos veces, rechazada, ajuste a mano. **pendiente** (dinero) |
+| CustodiaDeEfectivoTest.php | 11 | Logistica/CustodiaDeEfectivoTest, Logistica/ConsignacionesDelDomiciliarioTest | cubierta | El cobro sube y la consignación confirmada baja; la consignación parcial (5.000 de un total mayor), la rechazada y confirmar dos veces están en `CustodiaDeEfectivoTest`. «Ya no aplica»: el ajuste a mano de v2 (`CashMovement::AJUSTE` existe pero nadie lo escribe). |
 | DatosParaLaPasarelaTest.php | 4 | Pagos/DatosParaLaPasarelaTest | cubierta | Ciudad, departamento y país que se mandan a Bold, como texto, en el intento y en el cobro. El departamento sale de la dirección (municipio → departamento), como en v2; sin municipio va nulo. |
-| DineroDelPedidoTest.php | 8 | — | sin cobertura | **Comisión sobre la venta, no sobre el domicilio**, el cupón baja la comisión, subsidio del envío gratis, la comisión se congela. **pendiente** (dinero) |
-| EfectivoEndpointsTest.php | 12 | Logistica/CustodiaDeEfectivoTest | parcial | Cubre el saldo, declarar, confirmar y la lista del panel. Falta: el saldo sale de la sesión (no del parámetro), sin monto, **el domiciliario no confirma sus propios depósitos**, confirmar dos veces da 422. **pendiente** (dinero) |
-| ExistenciasYPrecioCeroTest.php | 8 | Ventas/CancelacionYExistenciasTest, Ventas/CicloDelPedidoTest, Catalogo/CatalogoDeLaTiendaTest | parcial | Cubre descontar, el saldo negativo, que cancelar suelta y el reintento. Falta: **un producto a $0 en el carrito no entra**. **pendiente** (dinero) |
+| DineroDelPedidoTest.php | 8 | Ventas/DineroDelPedidoTest | cubierta | Comisión sobre la venta y no sobre el domicilio, el cupón baja la comisión, envío gratis con subsidio y pago igual al domiciliario, recoger sin domicilio, la comisión se congela y la nueva aplica a pedidos nuevos. |
+| EfectivoEndpointsTest.php | 12 | Logistica/CustodiaDeEfectivoTest, Logistica/ConsignacionesDelDomiciliarioTest | cubierta | Saldo, declarar, confirmar, rechazar, confirmar dos veces (422) y la lista del panel. `ConsignacionesDelDomiciliarioTest`: el saldo sale de la sesión, sin monto, quien no es domiciliario, **el domiciliario no resuelve su propia consignación aunque también sea del equipo** (era un fallo: con los dos roles podía confirmarla), la nota de quien confirma. |
+| ExistenciasYPrecioCeroTest.php | 8 | Ventas/CancelacionYExistenciasTest, Ventas/CicloDelPedidoTest, Catalogo/CatalogoDeLaTiendaTest, Ventas/DineroDelPedidoTest | cubierta | Descontar, saldo negativo, cancelar suelta y el reintento. `DineroDelPedidoTest`: un producto a $0 en el carrito da 422 al pedir y al cotizar. |
 | LaHoraProgramadaEsLaDeAquiTest.php | 3 | Pedidos/LaHoraProgramadaEsLaDeAquiTest | cubierta | Portada a `tests/V3/Pedidos/LaHoraProgramadaEsLaDeAquiTest.php`. Hora programada en hora de Colombia. |
-| LiquidacionDiariaTest.php | 9 | Finanzas/LiquidacionesYGirosTest | parcial | Cubre los cortes de tienda y domiciliario, el comando y sin repetir. Falta: **el pago rechazado o en espera no entra al corte**, el cupón se resta antes de la comisión. **pendiente** (dinero) |
+| LiquidacionDiariaTest.php | 9 | Finanzas/LiquidacionesYGirosTest, Finanzas/CorteSoloConLoCobradoTest | cubierta | Cortes de tienda y domiciliario, comando, sin repetir. `CorteSoloConLoCobradoTest`: el pago en espera o rechazado y el QR sin pagar no entran; el QR cobrado entra al siguiente corte. El cupón que se resta antes de la comisión: Ventas/DineroDelPedidoTest. |
 | MediosQueSeCobranTest.php | 4 | Pagos/PasarelaBoldTest | cubierta | «Lista solo los medios que se cobran». |
 | PedidoBajoLlaveTest.php | 4 | — | sin cobertura | Bloqueo de fila al cambiar de estado (dos domiciliarios aceptan a la vez). Revisaba el SQL `for update`. **pendiente** (dinero y seguridad) |
 | PedidoIdempotenteTest.php | 3 | Ventas/CicloDelPedidoTest, Pagos/BoldDespuesDelCommitTest | parcial | Cubre la misma clave con el mismo pedido. Falta: **la misma clave con otro pedido se rechaza**. |
@@ -300,8 +300,8 @@
 | RutaDelPedidoTest.php | 15 | Logistica/CicloDeEntregaTest | parcial | Lee `rutas?order_id`. Falta: caché, 503 sin clave, fallo de Google no se guarda, OSRM, ruta de un pedido ajeno. **pendiente** |
 | TarifaPorDistanciaTest.php | 7 | Pedidos/TarifaPorDistanciaTest | cubierta | Portada a `tests/V3/Pedidos/TarifaPorDistanciaTest.php`. Escalones, la base sin coordenadas y el radio máximo desde ajustes. |
 | TopeDeEfectivoTest.php | 10 | Logistica/DespachoBloqueadoTest | parcial | Cubre el tope lleno. Falta: justo en el tope, ya pagado no cuenta, consignar libera, tope en cero, el tendero lo pone. |
-| VenderPorPesoTest.php | 24 | Catalogo/InventarioTest, Ventas/CancelacionYExistenciasTest, Finanzas/MasVendidosYPulsoTest | parcial | Cubre la libra en gramos y que el pesaje ajusta sin cambiar lo cobrado. Falta: venta por valor, app vieja 422, 200 kilos, nadie pesa el de otra tienda, cotización igual. **pendiente** (dinero) |
-| WebhookDeBoldTest.php | 12 | Pagos/PasarelaBoldTest, Pagos/FirmaDelAvisoDeBoldTest | parcial | Cubre la firma, producción sin llave, el modo pruebas, el aviso repetido y el aprobado que confirma. Falta: **`VOID_APPROVED` y `VOID_REJECTED`**, rechazado marca el pedido, aviso de un pago que no existe responde 200, todo aviso queda guardado. **pendiente** (dinero) |
+| VenderPorPesoTest.php | 24 | Catalogo/InventarioTest, Ventas/CancelacionYExistenciasTest, Finanzas/MasVendidosYPulsoTest, Ventas/VenderPorPesoTest | cubierta | Libra en gramos y el pesaje que no cambia lo cobrado. `VenderPorPesoTest` (V3): venta por valor (**cobraba un centavo de más**: «3.000 de queso» quedaba en 3.000,01; ahora se corre la cantidad una milésima para que cuadre, también en el mostrador), la tienda que no vende por valor, app vieja 422, 200 libras, peso disparatado, nadie pesa el de otra tienda, cotización igual. |
+| WebhookDeBoldTest.php | 12 | Pagos/PasarelaBoldTest, Pagos/FirmaDelAvisoDeBoldTest, Pagos/AvisosDeBoldTest | cubierta | Firma, producción sin llave, modo pruebas, repetido y aprobado en las dos primeras. `AvisosDeBoldTest`: `VOID_APPROVED` con y sin `VOIDED` en la consulta, `VOID_REJECTED` no quita el pago, el rechazado deja el pago fallido y suelta lo apartado, el aviso de un pago desconocido queda guardado con 200, todo aviso queda guardado. |
 
 ## Push
 
@@ -421,19 +421,19 @@ Los cuatro de seguridad solo de `Devs` (#38, #41, #44) quedan cubiertos por
 
 ### 1. Dinero
 
-1. Pedidos/WebhookDeBoldTest: `VOID_APPROVED` y `VOID_REJECTED`, rechazado, aviso de un pago desconocido.
-2. Pedidos/DineroDelPedidoTest: comisión sobre la venta y no sobre el domicilio; el cupón baja la comisión; subsidio.
+1. ~~Pedidos/WebhookDeBoldTest~~: cubierta por Pagos/AvisosDeBoldTest.
+2. ~~Pedidos/DineroDelPedidoTest~~: cubierta por Ventas/DineroDelPedidoTest.
 3. Negocio/IdempotenciaEnDineroTest: misma clave con otro cuerpo, 409 en curso, vencimiento, abono y gasto.
 4. Pedidos/PedidoBajoLlaveTest: bloqueo de fila; dos aceptan el mismo pedido.
-5. Credito/CreditoDeTiendaTest: crédito sin afiliación, suma de cupos sobre el tope, abono por encima de la deuda.
-6. Pedidos/LiquidacionDiariaTest: el pago rechazado o en espera no entra al corte.
-7. Pedidos/EfectivoEndpointsTest y CustodiaDeEfectivoTest: autoconfirmar el propio depósito, doble confirmación, parciales.
-8. Marketing/PromocionUsosTest y OrderCouponTest: carrera por el último uso, descuento mandado por el cliente.
-9. Negocio/DescuentoPorPromocionTest: comisión sobre el subtotal descontado, no sumar promociones.
-10. Pedidos/ExistenciasYPrecioCeroTest: un producto a $0 en el carrito.
-11. Facturas/ComprobantesTest: consecutivo sin huecos, desglose cuadra, motivo obligatorio.
-12. Pagos/BoldDespuesDelCommit (Devs): el cupón vuelve si Bold falla.
-13. Pedidos/VenderPorPesoTest: venta por valor y pesos absurdos.
+5. ~~Credito/CreditoDeTiendaTest~~: cubierta por Pagos/CupoDelFiadoTest (y FiadoTest).
+6. ~~Pedidos/LiquidacionDiariaTest~~: cubierta por Finanzas/CorteSoloConLoCobradoTest.
+7. ~~Pedidos/EfectivoEndpointsTest y CustodiaDeEfectivoTest~~: cubierta por Logistica/ConsignacionesDelDomiciliarioTest; arreglado que el domiciliario del equipo confirmara su propia consignación.
+8. ~~Marketing/PromocionUsosTest y OrderCouponTest~~: cubierta por Finanzas/PromocionAlPedirTest, PromocionesYCuponesTest y Seguridad/ElClienteNoPoneElPrecioTest.
+9. ~~Negocio/DescuentoPorPromocionTest~~: cubierta por Finanzas/PromocionAlPedirTest; arreglado el descuento que pasaba del subtotal.
+10. ~~Pedidos/ExistenciasYPrecioCeroTest~~: cubierta por Ventas/DineroDelPedidoTest.
+11. ~~Facturas/ComprobantesTest~~: cubierta por Finanzas/ComprobantesTest.
+12. Pagos/BoldDespuesDelCommit (Devs): el cupón vuelve si Bold falla. **Fallo abierto**, prueba escrita en `skip` (ver la fila).
+13. ~~Pedidos/VenderPorPesoTest~~: cubierta por Ventas/VenderPorPesoTest; arreglado el centavo de más en la venta por valor.
 14. ~~Pedidos/DatosParaLaPasarelaTest~~: cubierta por Pagos/DatosParaLaPasarelaTest; `province` vuelve a llevar el departamento.
 
 ### 2. Seguridad y privacidad
