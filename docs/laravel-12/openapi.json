@@ -7211,6 +7211,9 @@
                                     },
                                     "busines_id": {
                                         "type": "integer"
+                                    },
+                                    "address_id": {
+                                        "type": "integer"
                                     }
                                 },
                                 "required": [

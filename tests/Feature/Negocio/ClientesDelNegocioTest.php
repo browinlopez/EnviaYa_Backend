@@ -30,6 +30,8 @@ function compradorConTelefono(string $telefono): User
     DB::table('buyer')->insert([
         'user_id' => $u->user_id, 'qualification' => 0, 'state' => 1,
     ]);
+    // Afiliarlo pide que tenga una dirección guardada a la que llegue la tienda.
+    DB::table('user_address')->insert(['user_id' => $u->user_id, 'address' => 'Casa', 'state' => 1]);
 
     return $u;
 }

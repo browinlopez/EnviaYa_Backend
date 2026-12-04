@@ -6,8 +6,10 @@ namespace App\Http\Controllers\Negocio;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\BuscarClienteRequest;
+use App\Models\Business;
 use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
+use App\Services\AfiliacionPorUbicacion;
 use App\Services\CreditoDeTienda;
 use Illuminate\Http\Request;
 
@@ -31,7 +33,10 @@ use Illuminate\Http\Request;
  */
 class ClientesDelNegocioController extends Controller
 {
-    public function __construct(private readonly CreditoDeTienda $creditos) {}
+    public function __construct(
+        private readonly CreditoDeTienda $creditos,
+        private readonly AfiliacionPorUbicacion $ubicacion,
+    ) {}
 
     /**
      * Buscar un comprador por su teléfono, para afiliarlo.
@@ -85,10 +90,21 @@ class ClientesDelNegocioController extends Controller
             return response()->json(['message' => 'Esa cuenta no es la de un comprador.'], 404);
         }
 
-        BusinessUserAffiliation::firstOrCreate([
-            'busines_id' => $negocioId,
-            'user_id' => $userId,
-        ]);
+        $ya = BusinessUserAffiliation::where('busines_id', $negocioId)->where('user_id', $userId)->exists();
+
+        if (! $ya) {
+            $decision = $this->ubicacion->decidir($userId, Business::findOrFail($negocioId), null, false);
+
+            if (! isset($decision['address_id'])) {
+                return response()->json($decision, 422);
+            }
+
+            BusinessUserAffiliation::create([
+                'busines_id' => $negocioId,
+                'user_id' => $userId,
+                'address_id' => $decision['address_id'],
+            ]);
+        }
 
         return response()->json(['message' => 'Ya es cliente de tu negocio.'], 201);
     }

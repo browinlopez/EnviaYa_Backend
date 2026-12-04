@@ -17,6 +17,8 @@ function compradorParaAfiliar(): User
     Rol::firstOrCreate(['rol_id' => 1], ['name' => 'comprador', 'guard_name' => 'web']);
     $u = User::factory()->create(['rol' => 1]);
     DB::table('buyer')->insert(['user_id' => $u->user_id, 'qualification' => 0, 'state' => 1]);
+    // Desde 2026-12-04 afiliarse pide una dirección guardada; sin coordenadas todas llegan.
+    DB::table('user_address')->insert(['user_id' => $u->user_id, 'address' => 'Casa', 'state' => 1]);
 
     return $u;
 }

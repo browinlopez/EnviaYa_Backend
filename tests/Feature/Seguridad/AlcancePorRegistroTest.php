@@ -105,6 +105,7 @@ test('un comprador no puede cambiarle el nombre ni el NIT a una tienda ajena', f
 test('un comprador se puede afiliar y desafiliar a sí mismo desde la ficha', function () {
     $yo = unComprador();
     $tienda = unNegocioAjeno();
+    DB::table('user_address')->insert(['user_id' => $yo->user_id, 'address' => 'Casa', 'state' => 1]);
 
     Sanctum::actingAs($yo);
 
