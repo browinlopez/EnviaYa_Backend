@@ -16,6 +16,8 @@ use RuntimeException;
 
 class OperacionApiController extends Controller
 {
+    private const OTRO_PARTIO_DE_ESTE = 'Otro corte posterior partió de este. Anula primero el más reciente.';
+
     public function liquidaciones(FiltrarLiquidacionesRequest $request)
     {
         $q = Settlement::query()
@@ -87,7 +89,7 @@ class OperacionApiController extends Controller
         ], 201);
     }
 
-    public function updateLiquidacion(ActualizarLiquidacionRequest $request, $id)
+    public function updateLiquidacion(ActualizarLiquidacionRequest $request, $id, LiquidacionService $servicio)
     {
         $s = Settlement::findOr($id, fn () => abort(404, 'La liquidación no existe.'));
 
@@ -101,6 +103,10 @@ class OperacionApiController extends Controller
             return response()->json([
                 'message' => 'Una liquidación aprobada no vuelve a borrador. Anúlala y genera una nueva.',
             ], 422);
+        }
+
+        if ($nuevo === Settlement::ANULADA && $s->state !== Settlement::ANULADA && $servicio->otroPartioDe($s)) {
+            return response()->json(['message' => self::OTRO_PARTIO_DE_ESTE], 422);
         }
 
         if ($nuevo === Settlement::PAGADA && empty($datos['payment_reference'] ?? $s->payment_reference)) {
@@ -122,7 +128,7 @@ class OperacionApiController extends Controller
         return response()->json(['message' => 'Liquidación actualizada.']);
     }
 
-    public function deleteLiquidacion($id)
+    public function deleteLiquidacion($id, LiquidacionService $servicio)
     {
         $s = Settlement::findOr($id, fn () => abort(404, 'La liquidación no existe.'));
 
@@ -130,6 +136,10 @@ class OperacionApiController extends Controller
             return response()->json([
                 'message' => 'Solo se puede eliminar una liquidación en borrador. Si ya se aprobó, anúlala.',
             ], 422);
+        }
+
+        if ($servicio->otroPartioDe($s)) {
+            return response()->json(['message' => self::OTRO_PARTIO_DE_ESTE], 422);
         }
 
         $s->delete();
