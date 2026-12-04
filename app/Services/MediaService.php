@@ -551,7 +551,9 @@ class MediaService
             return 'El bucket configurado en R2_BUCKET no existe o el endpoint no corresponde a esa cuenta.';
         }
 
-        return 'No se pudo operar sobre el almacenamiento: '.Str::limit($m, 180);
+        report($e);
+
+        return 'No se pudo operar sobre el almacenamiento. El detalle quedó en el registro.';
     }
 
     // El nombre de las variables es para quien administra el servidor, no para quien sube el archivo.

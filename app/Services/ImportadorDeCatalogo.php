@@ -9,6 +9,7 @@ use App\Models\Product\CatalogUpload;
 use App\Models\Product\Category;
 use App\Models\Product\Product;
 use App\Models\Product\ProductAlias;
+use App\Support\ErrorParaElCliente;
 use App\Support\ProductTypeSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -65,7 +66,7 @@ class ImportadorDeCatalogo
         } catch (\Throwable $e) {
             $carga->update([
                 'estado' => 'fallida',
-                'resumen' => ['error' => 'No se pudo leer el archivo: '.$e->getMessage()],
+                'resumen' => ['error' => 'No se pudo leer el archivo. '.ErrorParaElCliente::mensaje($e, 'Revisa que sea una hoja de cálculo válida.')],
             ]);
         }
     }
@@ -127,7 +128,7 @@ class ImportadorDeCatalogo
                     return $this->resolverProducto($f, $categorias, $numero, $errores, $porDefecto, (int) $carga->busines_id);
                 });
             } catch (\Throwable $e) {
-                $errores[] = ['fila' => $numero, 'motivo' => $e->getMessage()];
+                $errores[] = ['fila' => $numero, 'motivo' => ErrorParaElCliente::mensaje($e, 'No se pudo guardar esta fila.')];
 
                 continue;
             }

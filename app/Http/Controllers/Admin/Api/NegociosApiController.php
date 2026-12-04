@@ -11,6 +11,7 @@ use App\Models\Order\OrdersSales;
 use App\Queries\NegociosDelPanel;
 use App\Services\BusinessMediaService;
 use App\Services\MediaService;
+use App\Support\ErrorParaElCliente;
 use App\Support\ImagenPrincipalEnLaFila;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -122,7 +123,7 @@ class NegociosApiController extends Controller
             // Solo lo que el servicio lanza a proposito, con mensaje
             // escrito para quien lo lee. Una averia del almacenamiento
             // no es un 422: sube, sale 500 y queda en Sentry.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         // El logo además queda apuntado en el registro: es el que consume la
@@ -165,7 +166,7 @@ class NegociosApiController extends Controller
             // Solo lo que el servicio lanza a proposito, con mensaje
             // escrito para quien lo lee. Una averia del almacenamiento
             // no es un 422: sube, sale 500 y queda en Sentry.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         // Si se borró justo el archivo que servía de logo, la referencia en la

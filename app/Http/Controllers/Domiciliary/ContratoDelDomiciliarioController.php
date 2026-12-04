@@ -9,6 +9,7 @@ use App\Http\Requests\Domiciliary\FirmarContratoRequest;
 use App\Http\Resources\Domiciliario\ContratoResource;
 use App\Services\ContratoService;
 use App\Services\MediaService;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -162,7 +163,7 @@ class ContratoDelDomiciliarioController extends Controller
              * el cliente se equivoco, y de 52 `catch (\Throwable)` que hay en
              * `app/`, catorce mandan `getMessage()` al cliente. Este es uno.
              */
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         if ($documentoNuevo) {

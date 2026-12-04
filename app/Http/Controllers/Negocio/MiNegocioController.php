@@ -12,6 +12,7 @@ use App\Http\Resources\Negocio\MiNegocioResource;
 use App\Models\Order\OrdersSales;
 use App\Queries\VentasDelNegocio;
 use App\Services\BusinessMediaService;
+use App\Support\ErrorParaElCliente;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -274,7 +275,7 @@ class MiNegocioController extends Controller
         } catch (RuntimeException $e) {
             // `BusinessMediaService` solo lanza `RuntimeException`, con texto
             // para el tendero. Una averia de R2 no es un logo mal puesto.
-            return response()->json(['message' => 'No se pudo guardar el logo. '.$e->getMessage()], 422);
+            return response()->json(['message' => 'No se pudo guardar el logo. '.ErrorParaElCliente::mensaje($e, 'Inténtalo de nuevo.')], 422);
         }
 
         DB::table('businesses')->where('id', $negocioId)->update(['logo' => $subido['url']]);

@@ -11,6 +11,7 @@ use App\Http\Requests\Admin\GenerarLiquidacionRequest;
 use App\Http\Requests\Admin\RegistrarGiroRequest;
 use App\Models\Operacion\Settlement;
 use App\Services\LiquidacionService;
+use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -72,7 +73,7 @@ class OperacionApiController extends Controller
                 $datos['type'], (int) $datos['target_id'], $datos['period_start'], $datos['period_end'], $request->user()?->getKey(),
             );
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([
@@ -101,7 +102,7 @@ class OperacionApiController extends Controller
                     'Una liquidación aprobada no vuelve a borrador. Anúlala y genera una nueva.'),
             };
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json(['message' => 'Liquidación actualizada.']);
@@ -138,7 +139,7 @@ class OperacionApiController extends Controller
                 $request->header('Idempotency-Key'),
             );
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         $fresco = $this->corte($id);
