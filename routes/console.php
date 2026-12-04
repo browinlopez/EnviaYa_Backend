@@ -141,6 +141,11 @@ Schedule::command('pedidos:recordar-programados')
     ->everyMinute()
     ->withoutOverlapping();
 
+// Un cobro en línea que nadie pagó suelta inventario, cupón y promociones a la hora.
+Schedule::command('pagos:vencer-cobros')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
 // A las 24 h una clave ya no protege a nadie: el reintento llega en minutos, no al otro día.
 Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
     ->dailyAt('04:30')
