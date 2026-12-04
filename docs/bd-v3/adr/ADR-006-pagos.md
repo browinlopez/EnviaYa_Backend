@@ -114,6 +114,15 @@ quedaron aprobadas tal como se implementaron; la 8 es **temporal hasta finanzas 
     (`DescuentoDeLaVenta::soloLasQueCuentan`: usos del cupón y de la promoción, el tope por persona y los
     canjes del tablero de mercadeo). Alternativa descartada: cancelar el borrador fallido (saldría en el
     historial del vecino).
+13. **Los totales van en pesos enteros** (revisión del 2026-12-04). VERIFIED: Bold cobra
+    `total_amount` entero y la captura compara al centavo; una línea pesada (12.990/kg × 0,375 kg =
+    4.871,25), un cupón de porcentaje o un `requested_value` con decimales dejaban el pedido escondido
+    en `draft` con el cobro hecho. Ahora se redondea al peso cada línea (`importeDeLinea`, también en
+    el mostrador), cada descuento (cupón y promoción) y la tarifa de domicilio, así que lo guardado,
+    lo cobrado y lo que muestra la app (que ya redondeaba al peso) son lo mismo. La línea pesada
+    cuadra su `line_total` moviendo el precio de 4 decimales y, si hace falta, la cantidad unas
+    milésimas (hasta 10 g en gramos). La consulta a Bold sin monto, con otro monto o con otra moneda
+    no captura: queda en `processing_error` para revisarla a mano.
 
 ## Validation and rollback/recovery
 

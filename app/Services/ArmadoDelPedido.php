@@ -111,7 +111,6 @@ class ArmadoDelPedido
     {
         $oferta = $surtido[(int) $p['product_id']];
         $factor = $oferta->factorDeLaUnidad();
-        $precio = (float) $precios[(int) $p['product_id']];
         $alPeso = UnidadDeVenta::esPeso($oferta->sale_unit);
 
         if ($alPeso) {
@@ -121,7 +120,7 @@ class ArmadoDelPedido
             );
         } else {
             $cantidad = (float) $p['amount'];
-            $unitario = round($precio / $factor, 4);
+            $unitario = PrecioDeLaLinea::unitario($this->economia->importeDeLinea($p, $precios, $surtido), $cantidad);
         }
 
         OrdersSalesDetail::create([
