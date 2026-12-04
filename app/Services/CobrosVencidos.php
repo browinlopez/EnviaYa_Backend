@@ -74,17 +74,9 @@ class CobrosVencidos
             return self::SIN_RESPUESTA;
         }
 
-        try {
-            $consulta = $this->bold->checkPayment((string) $intento->provider_reference);
-        } catch (FalloDeLaPasarela $e) {
-            if (! $e->noExiste()) {
-                Log::warning('Bold no contestó por un cobro vencido', ['sale_id' => $ventaId, 'codigo' => $e->codigo()]);
+        $consulta = $this->consultar($intento);
 
-                return self::SIN_RESPUESTA;
-            }
-
-            $consulta = ['status' => 'EXPIRED'];
-        } catch (ConnectionException) {
+        if ($consulta === null) {
             return self::SIN_RESPUESTA;
         }
 
@@ -95,6 +87,43 @@ class CobrosVencidos
         $this->vencer($ventaId, $intentoId);
 
         return self::VENCIDO;
+    }
+
+    // El reintento no vuelve a cobrar mientras un cobro cortado pueda haber salido.
+    public function antesDeReintentar(PaymentIntent $intento): string
+    {
+        $consulta = $this->consultar($intento);
+        $estado = strtoupper((string) ($consulta['status'] ?? ''));
+
+        // Lo que no es final no se toca: el siguiente reintento vuelve a preguntar.
+        if ($estado !== 'APPROVED' && ! in_array($estado, ConfirmacionDePago::FALLIDOS, true)) {
+            return self::SIN_RESPUESTA;
+        }
+
+        return match ($this->confirmacion->aplicar($intento, (array) $consulta)) {
+            ConfirmacionDePago::COBRADO => self::COBRADO,
+            ConfirmacionDePago::RECHAZADO => self::VENCIDO,
+            default => self::SIN_RESPUESTA,
+        };
+    }
+
+    // Null si Bold no contestó; la referencia que Bold no conoce es un cobro que nunca llegó.
+    /** @return array<string, mixed>|null */
+    private function consultar(PaymentIntent $intento): ?array
+    {
+        try {
+            return $this->bold->checkPayment((string) $intento->provider_reference);
+        } catch (FalloDeLaPasarela $e) {
+            if ($e->noExiste()) {
+                return ['status' => 'EXPIRED'];
+            }
+
+            Log::warning('Bold no contestó por un cobro', ['sale_id' => $intento->sale_id, 'codigo' => $e->codigo()]);
+        } catch (ConnectionException $e) {
+            Log::warning('Bold no contestó por un cobro', ['sale_id' => $intento->sale_id, 'error' => $e->getMessage()]);
+        }
+
+        return null;
     }
 
     // El rechazo ya quedó aplicado; lo que siga en curso o sin capturar se cierra igual.

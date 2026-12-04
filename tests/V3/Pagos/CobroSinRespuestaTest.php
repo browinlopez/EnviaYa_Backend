@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
@@ -126,4 +127,57 @@ it('un pedido de $0 con tarjeta nace como pedido normal, sin cobro en línea', f
         ->and($r->json('action'))->toBeNull();
     Sanctum::actingAs($e->dueno);
     $this->postJson('/v1/orders/business', ['business_id' => $e->negocio->id])->assertOk()->assertJsonCount(1, 'orders');
+});
+
+function cobrosMandadosABold(): int
+{
+    return Http::recorded(fn ($r) => $r->method() === 'POST' && parse_url($r->url(), PHP_URL_PATH) === '/v1/payment')->count();
+}
+
+it('reintentar tras un corte no cobra otra vez mientras Bold no diga qué pasó', function (string $estado) {
+    $e = Pedidos::armar();
+    $tarjeta = ['methods_id' => 2, 'payment_method' => ['token' => 'tok-prueba']];
+    Bold::$sinRespuesta = true;
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], $tarjeta)->assertStatus(503);
+
+    Bold::$sinRespuesta = false;
+    Bold::$estado = $estado;
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], $tarjeta)
+        ->assertStatus(503)->assertJsonPath('reason', 'cobro_sin_confirmar');
+
+    expect(cobrosMandadosABold())->toBe(1)
+        ->and(DB::table('sales')->where('business_id', $e->negocio->id)->count())->toBe(1);
+})->with(['Bold no contesta' => 'caida', 'sigue procesando' => 'PROCESSING']);
+
+it('si el cobro cortado sí salió, el reintento entrega ese pedido sin cobrar de nuevo', function () {
+    $e = Pedidos::armar();
+    $tarjeta = ['methods_id' => 2, 'payment_method' => ['token' => 'tok-prueba']];
+    Bold::$sinRespuesta = true;
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], $tarjeta)->assertStatus(503);
+    $venta = (int) DB::table('sales')->where('business_id', $e->negocio->id)->value('id');
+
+    Bold::$sinRespuesta = false;
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], $tarjeta)->assertCreated()
+        ->assertJsonPath('order.order_id', $venta)->assertJsonPath('action.status', 'approved');
+
+    expect(cobrosMandadosABold())->toBe(1)
+        ->and(DB::table('sales')->where('business_id', $e->negocio->id)->count())->toBe(1)
+        ->and(DB::table('sales')->where('id', $venta)->value('status'))->toBe('pending')
+        ->and(DB::table('payments')->where('sale_id', $venta)->value('status'))->toBe('succeeded');
+});
+
+it('si Bold rechazó el cobro cortado, el reintento cobra de nuevo', function () {
+    $e = Pedidos::armar();
+    $tarjeta = ['methods_id' => 2, 'payment_method' => ['token' => 'tok-prueba']];
+    Bold::$sinRespuesta = true;
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], $tarjeta)->assertStatus(503);
+    $venta = (int) DB::table('sales')->where('business_id', $e->negocio->id)->value('id');
+
+    Bold::$sinRespuesta = false;
+    Bold::$estado = 'REJECTED';
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], $tarjeta)->assertCreated();
+
+    expect(cobrosMandadosABold())->toBe(2)
+        ->and(DB::table('payments')->where('sale_id', $venta)->value('status'))->toBe('failed')
+        ->and((float) Surtido::saldo($e->arroz)->reserved)->toBe(2.0);
 });
