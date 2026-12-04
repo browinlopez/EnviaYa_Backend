@@ -52,7 +52,8 @@ Ninguno se deja para el día del corte. Si uno no está, el corte se aplaza.
 - [ ] **PostgreSQL 16 en producción** como servicio de Dokploy, en la misma red, con volumen y respaldo propio.
 - [ ] **Roles de la base**: `vecipaya_migrador` (dueño del esquema), `vecipaya_app` (runtime) y
       `vecipaya_respaldo` (solo lectura, para `pg_dump`), con claves nuevas y largas, guardadas en el gestor
-      de claves. Las crea `aprovisionar.sql` con el superusuario.
+      de claves. Las crea `aprovisionar.sql` con el superusuario, junto con `vecipaya_lector_auditoria`
+      (sin login; deja al runtime leer la vista de auditoría del panel) antes de migrar.
 - [ ] **Respaldo de MySQL verificado**: la copia de anoche restaurada en otro lado y contada.
 - [ ] **ADR-010 aprobado** (lo está desde el 2026-12-03) y este checklist leído por los cuatro roles.
 - [ ] **Versiones del panel, Aliados y la app** publicadas con lo que habla con la V3 (si alguna va detrás de
