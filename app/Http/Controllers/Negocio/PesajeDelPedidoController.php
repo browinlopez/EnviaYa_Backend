@@ -58,6 +58,7 @@ class PesajeDelPedidoController extends Controller
                  */
                 $pedido = OrdersSales::where('orderSales_id', (int) $request->input('order_id'))
                     ->where('busines_id', $businessId)
+                    ->confirmados()
                     ->lockForUpdate()
                     ->first();
 

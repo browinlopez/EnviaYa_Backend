@@ -27,7 +27,7 @@ class ListoParaRecogerController extends Controller
 {
     public function __invoke(Request $request, int $id): JsonResponse
     {
-        $pedido = OrdersSales::with('business', 'buyer')->find($id);
+        $pedido = OrdersSales::with('business', 'buyer')->confirmados()->find($id);
 
         if (! $pedido) {
             return response()->json(['message' => 'Pedido no encontrado.'], 404);
