@@ -13,7 +13,7 @@ class BusinessUserAffiliation extends Audit
 {
     protected $table = 'business_user_affiliations';
 
-    protected $fillable = ['user_id', 'busines_id'];
+    protected $fillable = ['user_id', 'busines_id', 'address_id'];
 
     public $timestamps = false;
 

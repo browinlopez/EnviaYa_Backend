@@ -26,6 +26,8 @@ class AfiliarClienteRequest extends FormRequest
         return [
             'user_id' => 'required|integer|exists:user,user_id',
             'busines_id' => 'required|integer|exists:business,busines_id',
+            // La dirección que la persona tiene elegida en la app; sin ella vale cualquiera que alcance.
+            'address_id' => 'sometimes|nullable|integer',
         ];
     }
 }
