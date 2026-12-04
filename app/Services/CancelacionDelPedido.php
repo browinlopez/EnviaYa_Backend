@@ -76,25 +76,21 @@ class CancelacionDelPedido
             : 'Cancelado por el comprador';
     }
 
+    // Quién cancela y desde qué estados lo dice quien llama; con candado se vuelve a comprobar.
     /**
-     * Cancela el pedido y deshace todo lo que hay que deshacer.
-     *
-     * Quién puede cancelar y desde qué estado lo decide quien llama: el
-     * comprador solo antes de que la tienda lo acepte, la tienda también
-     * mientras lo prepara. Acá se da por hecho que eso ya se comprobó, y lo
-     * único que se vuelve a mirar —con candado— es que no esté cancelado ya.
-     *
-     * @return array{ya_estaba: bool, motivo: string, devolucion: ?string, aviso: ?string}
+     * @param  list<int>  $desde  estados desde los que se puede cancelar; vacío, cualquiera
+     * @return array{ya_estaba: bool, cambio: bool, motivo: string, devolucion: ?string, aviso: ?string}
      */
     public function cancelar(
         OrdersSales $order,
         int $porQuien,
         string $origen,
         ?string $motivo = null,
+        array $desde = [],
     ): array {
         $motivo = trim((string) $motivo) ?: $this->motivoPorDefecto($origen);
 
-        $hecho = DB::transaction(function () use ($order, $porQuien, $motivo) {
+        $hecho = DB::transaction(function () use ($order, $porQuien, $motivo, $desde) {
             /*
              * CON CANDADO Y RELEYENDO, igual que al mover el estado.
              *
@@ -109,6 +105,11 @@ class CancelacionDelPedido
 
             if (! $fresco || (int) $fresco->state === OrdersSales::CANCELADO) {
                 return false;
+            }
+
+            // Lo leído antes del candado pudo cambiar: la tienda aceptó o despachó mientras tanto.
+            if ($desde !== [] && ! in_array((int) $fresco->state, $desde, true)) {
+                return 'cambio';
             }
 
             $fresco->state = OrdersSales::CANCELADO;
@@ -132,8 +133,8 @@ class CancelacionDelPedido
             return true;
         });
 
-        if (! $hecho) {
-            return ['ya_estaba' => true, 'motivo' => $motivo, 'devolucion' => null, 'aviso' => null];
+        if ($hecho !== true) {
+            return ['ya_estaba' => $hecho === false, 'cambio' => $hecho === 'cambio', 'motivo' => $motivo, 'devolucion' => null, 'aviso' => null];
         }
 
         $order->refresh();
@@ -154,7 +155,7 @@ class CancelacionDelPedido
             ]);
         }
 
-        return ['ya_estaba' => false, 'motivo' => $motivo, 'devolucion' => $devolucion, 'aviso' => $aviso];
+        return ['ya_estaba' => false, 'cambio' => false, 'motivo' => $motivo, 'devolucion' => $devolucion, 'aviso' => $aviso];
     }
 
     /**

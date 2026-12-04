@@ -319,13 +319,48 @@ class PreordenDelChat
         }
 
         // Se paga exactamente lo confirmado: ni más productos ni más cantidad.
-        $confirmadas = collect($t['items'] ?? [])->mapWithKeys(fn ($i) => [(int) $i['product_id'] => (int) ceil((float) $i['quantity'])]);
-        $pide = collect($productos)->mapWithKeys(fn ($p) => [(int) $p['product_id'] => (int) $p['amount']]);
-        if ($confirmadas->sortKeys()->all() !== $pide->sortKeys()->all()) {
+        if (! $this->esLoPactado(collect($t['items'] ?? []), collect($productos))) {
             return 'preorden_distinta';
         }
 
         return [$m, $t];
+    }
+
+    // Sumado por producto: repetir una línea no suma unidades ni peso al precio pactado.
+    /**
+     * @param  Collection<int, array<string, mixed>>  $pactado
+     * @param  Collection<int, array<string, mixed>>  $pide
+     */
+    private function esLoPactado(Collection $pactado, Collection $pide): bool
+    {
+        $pactado = $pactado->groupBy(fn ($i) => (int) $i['product_id']);
+        $pide = $pide->groupBy(fn ($p) => (int) $p['product_id']);
+
+        if ($pactado->keys()->sort()->values()->all() !== $pide->keys()->sort()->values()->all()) {
+            return false;
+        }
+
+        foreach ($pide as $id => $lineas) {
+            $items = $pactado[$id];
+
+            if ($lineas->sum(fn ($p) => (int) $p['amount']) !== $items->sum(fn ($i) => (int) ceil((float) $i['quantity']))) {
+                return false;
+            }
+
+            // Al peso se cobra lo pedido en plata o en peso, no las unidades: tampoco pasa de lo pactado.
+            $precio = (float) ($items->first()['price'] ?? 0);
+            $alPeso = $lineas->sum(fn ($p) => match (true) {
+                ($p['pedido_por'] ?? null) === 'valor' => (float) ($p['requested_value'] ?? 0),
+                isset($p['requested_qty']) => $precio * (float) $p['requested_qty'],
+                default => 0.0,
+            });
+
+            if ($alPeso > $items->sum(fn ($i) => self::importe($i)) + 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

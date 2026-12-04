@@ -298,3 +298,47 @@ test('una tarjeta de antes, sin fila, pasa a la tabla la primera vez que se cont
         ->and((int) $fila->buyer_user_id)->toBe((int) $e['user']->user_id)
         ->and($fila->eventos()->orderBy('id')->pluck('accion')->all())->toBe(['migrada', 'confirmada']);
 });
+
+test('no se paga dos veces la misma línea para llevarse el doble al precio pactado', function () {
+    $e = preordenDelCliente();
+    $id = mandarPreorden($e, $e['tarjeta'], $e['user'], $e['tendero'])->json('data.message_id');
+    confirmarComoNegocio($e, $id);
+    $linea = ['product_id' => $e['productId'], 'amount' => 3];
+
+    Sanctum::actingAs($e['user']);
+    $this->postJson('/v1/orders/cotizar', cuerpoPedido($e, [
+        'busines_id' => $e['businessId'], 'preorder_message_id' => $id, 'products' => [$linea, $linea],
+    ]))->assertStatus(422)->assertJsonValidationErrors('products.1.product_id');
+    $this->postJson('/v1/orders/orders', cuerpoPedido($e, ['preorder_message_id' => $id, 'products' => [$linea, $linea]]))
+        ->assertStatus(422)->assertJsonValidationErrors('products.1.product_id');
+    expect(DB::table('orderssales')->count())->toBe(0);
+
+    $this->postJson('/v1/orders/orders', cuerpoPedido($e, ['preorder_message_id' => $id, 'products' => [$linea]]))
+        ->assertSuccessful();
+});
+
+test('lo que va al peso no se paga por más peso o más plata que lo pactado', function (array $pide, int $estado) {
+    $e = preordenDelCliente();
+    $queso = DB::table('products')->insertGetId(['name' => 'Queso', 'state' => 1], 'products_id');
+    DB::table('products_business')->insert([
+        'busines_id' => $e['businessId'], 'products_id' => $queso, 'price' => 12000, 'amount' => 0,
+        'sale_unit' => 'kg', 'stock_weight' => 10, 'por_valor' => 1,
+    ]);
+    $e['tarjeta']['items'] = [[
+        'product_id' => $queso, 'name' => 'Queso', 'quantity' => 1, 'price' => 12000,
+        'pedido_por' => 'cantidad', 'requested_qty' => 0.5,
+    ]];
+    $e['tarjeta']['total'] = 6000;
+    $id = mandarPreorden($e, $e['tarjeta'], $e['user'], $e['tendero'])->json('data.message_id');
+    confirmarComoNegocio($e, $id)->assertOk();
+
+    Sanctum::actingAs($e['user']);
+    $this->postJson('/v1/orders/orders', cuerpoPedido($e, [
+        'preorder_message_id' => $id, 'products' => [['product_id' => $queso, 'amount' => 1] + $pide],
+    ]))->assertStatus($estado);
+})->with([
+    'lo pactado' => [['pedido_por' => 'cantidad', 'requested_qty' => 0.5], 201],
+    'más peso' => [['pedido_por' => 'cantidad', 'requested_qty' => 5], 409],
+    'más peso sin decir cómo' => [['requested_qty' => 5], 409],
+    'más plata' => [['pedido_por' => 'valor', 'requested_value' => 60000], 409],
+]);
