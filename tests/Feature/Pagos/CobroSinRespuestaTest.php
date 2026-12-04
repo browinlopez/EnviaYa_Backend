@@ -1,0 +1,146 @@
+<?php
+
+use App\Models\Area;
+use App\Models\Order\OrdersSales;
+use App\Models\Rol;
+use App\Models\User;
+use Illuminate\Http\Client\Request as PeticionHttp;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
+
+// Un corte con Bold no es un rechazo: el cobro pudo salir y solo Bold sabe si salió.
+
+/** @return array<string, mixed> */
+function tiendaConTarjeta(): array
+{
+    config(['services.bold.base_url' => 'https://api.bold.test', 'services.bold.api_key' => 'clave-de-prueba',
+        'services.bold.webhook_secret' => 'secreto-de-prueba']);
+    Rol::firstOrCreate(['rol_id' => 1], ['name' => 'comprador', 'guard_name' => 'web']);
+    $comprador = User::factory()->create(['rol' => 1]);
+    DB::table('buyer')->insert(['user_id' => $comprador->user_id, 'qualification' => 0, 'belongs_to_complex' => 0, 'state' => 1]);
+    $tipo = DB::table('category_business')->insertGetId(['name' => 'Tienda'], 'id');
+    $negocio = DB::table('business')->insertGetId([
+        'name' => 'Tienda', 'qualification' => 0, 'state' => 1, 'type' => $tipo, 'latitude' => 11.0, 'longitude' => -74.8,
+    ], 'busines_id');
+    $producto = DB::table('products')->insertGetId(['name' => 'Arroz', 'state' => 1], 'products_id');
+    DB::table('products_business')->insert(['busines_id' => $negocio, 'products_id' => $producto, 'price' => 3000, 'amount' => 10]);
+    $direccion = DB::table('user_address')->insertGetId([
+        'user_id' => $comprador->user_id, 'address' => 'Calle 1', 'latitude' => 11.001, 'longitude' => -74.801, 'state' => 1,
+    ], 'address_id');
+    DB::table('payment_methods')->insertOrIgnore([['methods_id' => 2, 'name' => 'Tarjeta', 'state' => 1]]);
+
+    return compact('comprador', 'negocio', 'producto', 'direccion');
+}
+
+/** Bold abre el intento; el cobro contesta `$cobro` y la consulta posterior `$consulta`. */
+function boldConCobro(mixed &$cobro, array &$consulta): void
+{
+    Http::fake(function (PeticionHttp $p) use (&$cobro, &$consulta) {
+        if ($p->method() === 'GET') {
+            return Http::response(...$consulta);
+        }
+
+        return str_ends_with($p->url(), '/v1/payment-intent')
+            ? Http::response(['payload' => ['status' => 'ACTIVE']], 201)
+            : $cobro;
+    });
+}
+
+function pagarConTarjeta(array $t)
+{
+    Sanctum::actingAs($t['comprador']);
+
+    return test()->postJson('/v1/orders/orders', [
+        'user_id' => $t['comprador']->user_id, 'busines_id' => $t['negocio'], 'address_id' => $t['direccion'],
+        'products' => [['product_id' => $t['producto'], 'amount' => 2]], 'methods_id' => 2,
+        'payment_method' => ['type' => 'CARD'],
+    ]);
+}
+
+function arrozSinApartar(array $t): int
+{
+    return (int) DB::table('products_business')->where('products_id', $t['producto'])->value('amount');
+}
+
+function avisoTardioDeBold(string $tipo, string $transaccion, string $id)
+{
+    $cuerpo = json_encode(['id' => $id, 'type' => $tipo, 'subject' => $transaccion, 'data' => []]);
+
+    return test()->call('POST', '/v1/webhooks/bold', [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_BOLD_SIGNATURE' => hash_hmac('sha256', base64_encode($cuerpo), 'secreto-de-prueba'),
+    ], $cuerpo);
+}
+
+/** @return array<string, mixed>|null la fila del pedido en el panel de pagos */
+function filaEnElPanel(int $pedido, string $filtro = ''): ?array
+{
+    Rol::firstOrCreate(['rol_id' => 4], ['name' => 'admin', 'guard_name' => 'web']);
+    Sanctum::actingAs(User::factory()->create([
+        'rol' => 4, 'area_id' => Area::where('code', 'sistema')->firstOrFail()->id, 'access_level' => 'gestor',
+    ]));
+
+    return collect(test()->getJson('/v1/admin/payments'.$filtro)->assertOk()->json('data'))
+        ->firstWhere('orderSales_id', $pedido);
+}
+
+test('si el cobro se corta por tiempo, el pedido queda esperando y lo resuelve Bold', function (mixed $corte) {
+    $t = tiendaConTarjeta();
+    $consulta = [['payload' => ['status' => 'PROCESSING']]];
+    boldConCobro($corte, $consulta);
+
+    pagarConTarjeta($t)->assertStatus(503)->assertJsonPath('reason', 'cobro_sin_confirmar');
+
+    $pedido = OrdersSales::latest('orderSales_id')->firstOrFail();
+    expect($pedido->payment_state)->toBe(OrdersSales::ESPERANDO_PAGO)
+        ->and(arrozSinApartar($t))->toBe(8)
+        ->and(OrdersSales::confirmados()->count())->toBe(0);
+
+    // Bold sí había cobrado: el barrido lo confirma y el pedido aparece.
+    $this->travel(61)->minutes();
+    $consulta = [['payload' => ['status' => 'APPROVED', 'transaction_id' => 'TX-1']]];
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+    expect($pedido->refresh()->payment_state)->toBe('paid')->and(arrozSinApartar($t))->toBe(8);
+})->with([
+    'sin conexión' => [fn () => Http::failedConnection('cURL error 28: timed out')],
+    'puerta de enlace caída' => [fn () => Http::response(['errors' => ['timeout']], 504)],
+]);
+
+test('si Bold contesta que no, el pedido se suelta como siempre', function () {
+    $t = tiendaConTarjeta();
+    $cobro = Http::response(['errors' => [['code' => 'X']]], 500);
+    $consulta = [['payload' => ['status' => 'PROCESSING']]];
+    boldConCobro($cobro, $consulta);
+
+    pagarConTarjeta($t)->assertStatus(422);
+
+    expect(OrdersSales::latest('orderSales_id')->value('payment_state'))->toBe(OrdersSales::PAGO_RECHAZADO)
+        ->and(arrozSinApartar($t))->toBe(10);
+});
+
+test('lo que Bold cobra después de soltar el pedido no lo revive y sale marcado en el panel', function () {
+    $t = tiendaConTarjeta();
+    $cobro = Http::response(['payload' => ['transaction_id' => 'TX-1', 'status' => 'PROCESSING']], 201);
+    $consulta = [['payload' => ['status' => 'PROCESSING']]];
+    boldConCobro($cobro, $consulta);
+    pagarConTarjeta($t)->assertCreated();
+    $pedido = OrdersSales::latest('orderSales_id')->firstOrFail();
+
+    $this->travel(61)->minutes();
+    $consulta = [['payload' => ['status' => 'EXPIRED']]];
+    $this->artisan('pagos:vencer-cobros')->assertSuccessful();
+    expect($pedido->refresh()->payment_state)->toBe(OrdersSales::PAGO_RECHAZADO);
+    expect(filaEnElPanel($pedido->orderSales_id))->toMatchArray(['cobro_sin_capturar' => false]);
+
+    avisoTardioDeBold('SALE_APPROVED', 'TX-1', 'notif-tarde')->assertOk();
+
+    expect($pedido->refresh()->payment_state)->toBe(OrdersSales::PAGO_RECHAZADO)
+        ->and(OrdersSales::confirmados()->count())->toBe(0)
+        ->and(arrozSinApartar($t))->toBe(10);
+    $fila = filaEnElPanel($pedido->orderSales_id);
+    expect($fila['cobro_sin_capturar'])->toBeTrue()
+        ->and($fila['cobro_sin_capturar_motivo'])->toContain('después de soltar');
+    expect(collect(test()->getJson('/v1/admin/payments?status_group=sin_capturar')->assertOk()->json('data'))
+        ->pluck('orderSales_id')->all())->toBe([$pedido->orderSales_id]);
+});

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
+use App\Services\ConfirmacionDePago;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -15,6 +17,10 @@ class PagosApiController extends Controller
 {
     /** Cobros que no entraron. Se cuentan aparte de los pendientes. */
     private const PAGO_FALLIDO = ['rejected', 'failed', 'cancelled'];
+
+    // Aprobado sobre un pedido que ya no espera ese cobro: `ConfirmacionDePago::sinCapturar`.
+    private const SIN_CAPTURAR = "p.payment_status = 1 AND (o.payment_state = '".OrdersSales::PAGO_RECHAZADO
+        ."' OR (o.payment_state = '".OrdersSales::ESPERANDO_PAGO."' AND o.state = ".OrdersSales::CANCELADO.'))';
 
     /** Valor de `payments.provider` para el cobro contra entrega. */
     private const EFECTIVO = 'cash';
@@ -41,11 +47,17 @@ class PagosApiController extends Controller
                 // aprobado sobre un pedido que todavía va en camino no es
                 // lo mismo que uno ya entregado.
                 'o.state as order_state', 'o.delivery_date',
-            ]);
+            ])
+            // Bold cobró un pedido ya soltado o cancelado: no se revive, la plata se devuelve a mano.
+            ->selectRaw('(CASE WHEN NOT ('.self::SIN_CAPTURAR.') THEN NULL WHEN o.state = '.OrdersSales::CANCELADO
+                .' THEN ? ELSE ? END) as cobro_sin_capturar_motivo', [
+                    ConfirmacionDePago::MARCA_SIN_CAPTURAR.' (el pedido estaba cancelado)',
+                    ConfirmacionDePago::MARCA_SIN_CAPTURAR.' (llegó después de soltar el pedido)',
+                ]);
 
         $this->filtrarPagos($q, $request);
 
-        return response()->json(ListadoPaginado::responder(
+        $r = ListadoPaginado::responder(
             $request,
             $q,
             buscables: ['bu.name', 'b.name', 'p.provider_payment_id', 'p.orderSales_id'],
@@ -58,7 +70,14 @@ class PagosApiController extends Controller
             ],
             ordenPorDefecto: 'payments_id',
             resumen: fn ($filtrada) => $this->resumenDePagos($filtrada),
-        ));
+        );
+        $r['data'] = collect($r['data'])->map(function ($fila) {
+            $fila->cobro_sin_capturar = $fila->cobro_sin_capturar_motivo !== null;
+
+            return $fila;
+        });
+
+        return response()->json($r);
     }
 
     private function filtrarPagos($q, Request $request): void
@@ -86,6 +105,7 @@ class PagosApiController extends Controller
             'aprobados' => $q->whereIn('p.status', Payment::COBRADOS),
             'pendientes' => $q->where('p.status', 'like', 'pending%'),
             'fallidos' => $q->whereIn('p.status', self::PAGO_FALLIDO),
+            'sin_capturar' => $q->whereRaw(self::SIN_CAPTURAR),
             default => null,
         };
     }

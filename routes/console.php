@@ -146,6 +146,11 @@ Schedule::command('pagos:vencer-cobros')
     ->everyFiveMinutes()
     ->withoutOverlapping();
 
+// El reembolso de tarjeta que Bold revisa se cierra cuando Bold lo aprueba o lo rechaza.
+Schedule::command('pagos:consultar-devoluciones')
+    ->everyThirtyMinutes()
+    ->withoutOverlapping();
+
 // A las 24 h una clave ya no protege a nadie: el reintento llega en minutos, no al otro día.
 Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
     ->dailyAt('04:30')

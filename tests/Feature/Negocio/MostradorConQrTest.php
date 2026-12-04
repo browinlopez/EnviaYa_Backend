@@ -127,6 +127,16 @@ it('si Bold falla, no queda venta a medias ni inventario descontado', function (
         ->and((int) DB::table('products_business')->where('products_id', $e['pony'])->value('amount'))->toBe(10);
 });
 
+it('si Bold se corta por tiempo, el QR no da 500 ni deja la venta abierta', function () {
+    $e = tiendaParaQr();
+    Http::fake(['*' => Http::failedConnection('cURL error 28: timed out')]);
+
+    cobrarConQr($e)->assertStatus(422);
+
+    expect(DB::table('ventas_mostrador')->where('estado_pago', 'esperando')->count())->toBe(0)
+        ->and((int) DB::table('products_business')->where('products_id', $e['pony'])->value('amount'))->toBe(10);
+});
+
 it('la liquidación le paga a la tienda lo cobrado con QR, menos la pasarela, aunque no haya pedidos', function () {
     $e = tiendaParaQr();
     boldDeMentira('APPROVED');

@@ -37,6 +37,7 @@ use App\Services\ReglasDeDespacho;
 use App\Services\TarifaPorDistancia;
 use App\Support\ErrorParaElCliente;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -534,6 +535,10 @@ class OrderController extends Controller
                 ] : null,
             ], 201);
         } catch (\RuntimeException $e) {
+            if ($cobrando && LiberacionDelCobroFallido::sinRespuesta($e)) {
+                return $this->cobroSinConfirmar($order, $e);
+            }
+
             $this->deshacer($abierta, $cobrando, $liberacion, $order ?? null, $e);
 
             /*
@@ -547,6 +552,10 @@ class OrderController extends Controller
 
             return response()->json(['message' => $this->porQueNoSeCreo($e)], $estado);
         } catch (\Exception $e) {
+            if ($cobrando && isset($order) && LiberacionDelCobroFallido::sinRespuesta($e)) {
+                return $this->cobroSinConfirmar($order, $e);
+            }
+
             $this->deshacer($abierta, $cobrando, $liberacion, $order ?? null, $e);
 
             /*
@@ -577,6 +586,20 @@ class OrderController extends Controller
 
             throw $e;
         }
+    }
+
+    // Sigue escondido esperando el cobro: si Bold cobró, el aviso o `pagos:vencer-cobros` lo confirman.
+    private function cobroSinConfirmar(OrdersSales $order, \Throwable $e): JsonResponse
+    {
+        Log::warning('Bold no contestó al cobrar: el pedido queda esperando el pago', [
+            'order_id' => $order->orderSales_id, 'error' => $e->getMessage(),
+        ]);
+
+        return response()->json([
+            'message' => 'No pudimos confirmar el pago con el banco. Si te lo descontaron, tu pedido aparece solo '
+                .'en unos minutos; si no, inténtalo de nuevo en un rato.',
+            'reason' => 'cobro_sin_confirmar',
+        ], 503);
     }
 
     // Bold sin el medio se explica; lo demás puede traer SQL o el cuerpo crudo de la pasarela.

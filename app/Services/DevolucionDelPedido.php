@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -145,6 +148,51 @@ class DevolucionDelPedido
 
             return 'pendiente';
         }
+    }
+
+    /** @return int cuántos reembolsos en curso se consultaron */
+    public function consultarSolicitadas(): int
+    {
+        $enCurso = Payment::where('refund_status', 'solicitada')->orderBy('payments_id')->limit(100)->get();
+
+        foreach ($enCurso as $pago) {
+            $this->consultar($pago);
+        }
+
+        return $enCurso->count();
+    }
+
+    // Bold revisa el reembolso: se le pregunta y se cierra cuando contesta; sin respuesta, sigue igual.
+    public function consultar(Payment $pago): Payment
+    {
+        try {
+            $estado = strtoupper((string) ($this->bold->estadoDeDevolucion((string) $pago->provider_payment_id)['status'] ?? ''));
+        } catch (FalloDeLaPasarela|ConnectionException $e) {
+            Log::warning('Bold no contestó por un reembolso', ['payment_id' => $pago->payments_id, 'error' => $e->getMessage()]);
+
+            return $pago;
+        }
+
+        // Rechazado por Bold, la plata sigue aquí: queda para devolverla a mano, como QR y PSE.
+        $nuevo = match ($estado) {
+            'APPROVED' => ['refund_status' => 'devuelta', 'refunded_at' => now()],
+            'REJECTED', 'FAILED' => ['refund_status' => 'manual'],
+            default => null,
+        };
+
+        if ($nuevo === null) {
+            return $pago;
+        }
+
+        return DB::transaction(function () use ($pago, $nuevo) {
+            $fila = Payment::whereKey($pago->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($fila->refund_status === 'solicitada') {
+                $fila->forceFill($nuevo)->save();
+            }
+
+            return $fila;
+        });
     }
 
     /** El mismo día del cobro y antes de las 9 p. m. */
