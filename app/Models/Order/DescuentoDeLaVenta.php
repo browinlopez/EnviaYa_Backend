@@ -58,4 +58,10 @@ class DescuentoDeLaVenta extends Model
                         ->orWhere(fn (Consulta $v) => $v->where('pu.status', 'pending')->where('pu.created_at', '>', $desde)))
             )));
     }
+
+    // ADR-009 hecho 40: el anunciante gana a la tienda; un cupón sin dueño lo paga la plataforma.
+    public static function quienPagaElCupon(?int $anunciante, ?int $negocio): string
+    {
+        return $anunciante ? 'advertiser' : ($negocio ? 'business' : 'platform');
+    }
 }

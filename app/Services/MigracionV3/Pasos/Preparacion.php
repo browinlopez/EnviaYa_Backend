@@ -12,6 +12,10 @@ final class Preparacion implements Paso
 {
     public const CUPO_DE_PASO = 9999999999.99;
 
+    public const DESDE_SIEMPRE = '2000-01-01';
+
+    public const HASTA_SIEMPRE = '2999-12-31';
+
     public function nombre(): string
     {
         return 'preparacion';
@@ -33,6 +37,22 @@ final class Preparacion implements Paso
         $n += $c->insertar('promotion_products', array_map(fn ($pp) => [
             'id' => $pp['id'], 'promotion_id' => $pp['promotion_id'], 'product_id' => $pp['products_id'],
         ], $c->filas('promotion_products')));
+
+        $n += $c->insertar('advertisers', array_map(fn ($a) => [
+            'id' => $a['id'], 'name' => $a['name'], 'business_id' => $a['business_id'], 'contact_name' => $a['contact_name'],
+            'contact_email' => $a['contact_email'], 'contact_phone' => $a['contact_phone'], 'tax_id' => $a['tax_id'],
+            'notes' => $a['notes'], 'status' => $a['state'],
+            'created_at' => $c->fecha($a['created_at']) ?? $c->momento(), 'updated_at' => $c->fecha($a['updated_at']) ?? $c->momento(),
+        ], $c->filas('advertisers')));
+
+        // Como la promoción: vigente y sin tope mientras se cargan sus canjes; `Cierre` lo repone.
+        $n += $c->insertar('coupons', array_map(fn ($k) => [
+            'id' => $k['id'], 'code' => $k['code'], 'description' => $k['description'], 'type' => $k['type'], 'value' => $k['value'],
+            'max_discount' => $k['max_discount'], 'min_order' => $k['min_order'], 'max_uses' => null, 'max_uses_per_user' => null,
+            'business_id' => $k['business_id'], 'category_id' => $k['category_id'], 'advertiser_id' => $k['advertiser_id'],
+            'starts_at' => self::DESDE_SIEMPRE, 'ends_at' => self::HASTA_SIEMPRE, 'status' => 1,
+            'created_at' => $c->fecha($k['created_at']) ?? $c->momento(), 'updated_at' => $c->fecha($k['updated_at']) ?? $c->momento(),
+        ], $c->filas('coupons')));
 
         // El cupo de hoy puede ser menor que la deuda que hubo; se carga abierto y se restaura al final.
         $n += $c->insertar('store_credits', array_map(fn ($s) => [

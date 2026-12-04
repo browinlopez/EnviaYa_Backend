@@ -169,7 +169,7 @@ class ArmadoDelPedido
         $cupon = $cifras['cupon'];
         if ($cupon !== null && (float) $cifras['descuentoCupon'] > 0) {
             $filas[] = ['type' => 'coupon', 'coupon_id' => $cupon->id, 'amount' => (float) $cifras['descuentoCupon'],
-                'funding_source' => $cupon->advertiser_id ? 'advertiser' : ($cupon->business_id ? 'business' : 'platform'),
+                'funding_source' => DescuentoDeLaVenta::quienPagaElCupon($cupon->advertiser_id, $cupon->business_id),
                 'advertiser_id' => $cupon->advertiser_id ?: null, 'texto' => null];
         }
 

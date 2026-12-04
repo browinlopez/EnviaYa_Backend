@@ -21,6 +21,11 @@ final class Cierre implements Paso
             'max_uses' => $p['max_usos'], 'status' => $p['state'],
         ], $c->filas('promotions')));
 
+        $n += $c->actualizar('coupons', array_map(fn ($k) => [
+            'id' => $k['id'], 'starts_at' => $k['starts_at'], 'ends_at' => $k['ends_at'], 'max_uses' => $k['max_uses'],
+            'max_uses_per_user' => $k['max_uses_per_user'], 'status' => $k['state'],
+        ], $c->filas('coupons')));
+
         // El lote nació sin fecha para que la historia vendiera de él; ahora vence cuando dice MySQL.
         $n += $c->actualizar('inventory_batches', array_values(array_map(fn ($pb) => [
             'business_product_id' => $pb['busines_products_id'], 'expiration_date' => $pb['expiration_date'],

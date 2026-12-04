@@ -59,6 +59,14 @@
 10. **La migración se niega a seguir** si el origen trae filas en una tabla que esta versión no pasa (cupones,
     devoluciones, compras, etc., hoy vacías), si una línea no tiene oferta en su tienda, si hay descuento sin
     promoción o si un subtotal no cuadra con sus líneas. Mejor parar que inventar.
+    - **Corregido el 2026-12-04:** el descuento entero del pedido se apuntaba como una promoción de la tienda;
+      el pedido con solo cupón paraba la migración y el de cupón y promoción quedaba pagado entero por la
+      tienda. Ahora cada canje (`coupon_redemptions`) es una fila `coupon` con su monto y quien lo paga
+      (ADR-009 hecho 40), y la promoción (`orders_promotions`) se queda con el resto. Para si los cupones pasan
+      del descuento o si sobra descuento sin promoción. Sin canje pero con `orderssales.coupon_id` (y sin
+      promoción), el descuento entero es de ese cupón. Con varias promociones el resto va a la primera
+      (MySQL no guardó el monto de cada una). Cupones y anunciantes ya se migran: el cupón entra vigente y
+      sin tope y `cierre` le devuelve fechas, estado y topes.
 11. Los permisos de área de MySQL mandan; los 3 módulos que solo trae la semilla V3 se conservan.
 
 ## Consequences and risks

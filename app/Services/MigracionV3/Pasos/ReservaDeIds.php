@@ -23,6 +23,7 @@ final class ReservaDeIds implements Paso
         'products' => ['products', 'products_id'], 'product_aliases' => ['product_aliases', 'alias_id'],
         'catalog_uploads' => ['catalog_uploads', 'catalog_upload_id'], 'business_products' => ['products_business', 'busines_products_id'],
         'promotions' => ['promotions', 'promotion_id'], 'promotion_products' => ['promotion_products', 'id'],
+        'advertisers' => ['advertisers', 'id'], 'coupons' => ['coupons', 'id'],
         'store_credits' => ['store_credits', 'id'], 'payments' => ['payments', 'payments_id'],
         'payment_intents' => ['payment_intents', 'id'], 'store_credit_movements' => ['store_credit_movements', 'id'],
         'cash_movements' => ['cash_movements', 'id'], 'cash_deposits' => ['cash_deposits', 'id'],
