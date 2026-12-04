@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Http\Resources\Producto\ProductoDelNegocioResource;
 use App\Http\Resources\Producto\ProductoDestacadoResource;
-use App\Http\Resources\Producto\ProductoFavoritoResource;
 use App\Models\Business;
 use App\Models\Rol;
 use App\Models\User;
@@ -64,17 +63,25 @@ it('las tres formas del catalogo tapan el precio sin afiliacion', function () {
         ->toBe(4800.0);
 });
 
-it('favoritos manda el precio igual, sin comprobar afiliacion', function () {
+function favoritosDe(array $e): array
+{
+    DB::table('business_user_favorites')->insert(['user_id' => $e['user']->user_id, 'busines_id' => $e['negocio']]);
+
+    return test()->postJson('/v1/favorites/index', ['user_id' => $e['user']->user_id])
+        ->assertOk()->json('favorites.0.products.0');
+}
+
+it('favoritos tapa el precio a quien no esta afiliado, como el catalogo', function () {
     $e = productoDeUnaTiendaAjena();
-    $req = Request::create('/v1/favorites/index', 'POST');
-    $p = $e['producto'];
 
-    // Sigue abierto a propósito: lo fija para que el día que se cierre se vea aquí.
-    $favorito = (new ProductoFavoritoResource($p))->toArray($req);
-    $tapado = (new ProductoDelNegocioResource($p, false, $e['user']->user_id))->toArray($req)['price'];
+    expect(favoritosDe($e)['price'])->toBe(0);
+});
 
-    expect((float) $favorito['price'])->toBe(4800.0)
-        ->and((float) $favorito['price'])->not->toBe((float) $tapado);
+it('favoritos le muestra el precio al afiliado de esa tienda', function () {
+    $e = productoDeUnaTiendaAjena();
+    DB::table('business_user_affiliations')->insert(['user_id' => $e['user']->user_id, 'busines_id' => $e['negocio']]);
+
+    expect((float) favoritosDe($e)['price'])->toBe(4800.0);
 });
 
 it('los mas vendidos de una tienda ajena contestan 403 sin datos', function () {
