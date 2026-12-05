@@ -84,6 +84,31 @@ it('la app pregunta por su plataforma y le contestan de la suya', function () {
         ->and($r->json('version.minimum_ios'))->toBe('2.5.1');
 });
 
+it('publica la última versión de cada tienda para invitar a actualizar', function () {
+    Ajustes::guardar(['app.version_tienda_android' => '1.0.13', 'app.version_tienda_ios' => '1.0.14'], null);
+
+    $this->getJson('/v1/app/config?platform=android')->assertOk()->assertJsonPath('version.latest', '1.0.13');
+    $this->getJson('/v1/app/config?platform=ios')->assertOk()->assertJsonPath('version.latest', '1.0.14');
+
+    $r = $this->getJson('/v1/app/config')->assertOk();
+    expect($r->json('version.latest'))->toBeNull()
+        ->and($r->json('version.latest_android'))->toBe('1.0.13')
+        ->and($r->json('version.latest_ios'))->toBe('1.0.14');
+});
+
+it('sin nada en el panel, la última versión sale del .env', function () {
+    config(['services.version_tienda.android' => '1.0.20']);
+    Ajustes::olvidar();
+
+    $this->getJson('/v1/app/config')->assertOk()->assertJsonPath('version.latest_android', '1.0.20');
+});
+
+it('rechaza una última versión que no es una versión', function () {
+    Sanctum::actingAs(Personas::con(4));
+
+    $this->putJson('/v1/admin/settings', ['app' => ['version_tienda_android' => 'v1.0.13']])->assertStatus(422);
+});
+
 it('rechaza una versión mínima que no es una versión', function () {
     Sanctum::actingAs(Personas::con(4));
 
