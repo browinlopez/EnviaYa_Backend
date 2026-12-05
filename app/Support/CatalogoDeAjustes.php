@@ -244,6 +244,24 @@ class CatalogoDeAjustes
                 'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
             ],
 
+            'app.version_tienda_android' => [
+                'grupo' => 'app',
+                'etiqueta' => 'Última versión en Play Store',
+                'tipo' => 'version',
+                'ayuda' => 'Quien tenga una anterior verá una invitación a actualizar que puede dejar para después. Ponla cuando la tienda ya la muestre a todos. Vacío = no se avisa.',
+                'defecto' => (string) config('services.version_tienda.android', ''),
+                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
+            ],
+
+            'app.version_tienda_ios' => [
+                'grupo' => 'app',
+                'etiqueta' => 'Última versión en App Store',
+                'tipo' => 'version',
+                'ayuda' => 'Igual que la de Play Store, aparte porque Apple aprueba en otros tiempos.',
+                'defecto' => (string) config('services.version_tienda.ios', ''),
+                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
+            ],
+
             'app.mensaje_actualizacion' => [
                 'grupo' => 'app',
                 'etiqueta' => 'Mensaje al exigir actualización',
