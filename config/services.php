@@ -198,6 +198,12 @@ return [
 
     'domiciliary_share' => env('DOMICILIARY_SHARE', 0.25),
 
+    // La última versión aprobada en cada tienda; la app ofrece actualizar a quien tenga una anterior.
+    'version_tienda' => [
+        'android' => (string) env('VERSION_TIENDA_ANDROID', ''),
+        'ios' => (string) env('VERSION_TIENDA_IOS', ''),
+    ],
+
     /*
      * Datos de la empresa que firma el acuerdo de vinculación con los
      * domiciliarios. Van en configuración y no en el código del documento
