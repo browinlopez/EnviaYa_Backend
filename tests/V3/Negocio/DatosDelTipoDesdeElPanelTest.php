@@ -59,7 +59,7 @@ it('a lo que venden otros negocios no se le cambian los datos del tipo ni la fot
     Sanctum::actingAs($dueno);
 
     $this->putJson("/v1/negocio/productos/{$producto->id}", ['allergens' => 'Azúcar'])->assertStatus(422);
-    $this->postJson("/v1/negocio/productos/{$producto->id}/foto")->assertStatus(422);
+    $this->postJson("/v1/negocio/productos/{$producto->id}/foto")->assertNotFound();
 
     expect(DB::table('restaurant_products')->where('product_id', $producto->id)->exists())->toBeFalse();
 });

@@ -875,7 +875,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('productos/cargas/{id}', [CargaDeCatalogoController::class, 'ver']);
 
         Route::put('productos/{id}', [ProductosDelNegocioController::class, 'update']);
-        Route::post('productos/{id}/foto', [ProductosDelNegocioController::class, 'subirFoto']);
+        // Sin ruta de foto: las fotos de los productos las pone el equipo desde el panel.
         Route::post('productos/{id}/variantes', [ProductosDelNegocioController::class, 'crearVariante']);
         Route::delete('productos/{id}', [ProductosDelNegocioController::class, 'quitar']);
 
