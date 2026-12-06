@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\IdempotencyKey;
+use App\Support\Alertas\Latido;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -90,7 +91,8 @@ Schedule::command('colas:comprobar --avisar')
 Schedule::command('liquidaciones:diarias')
     ->dailyAt('03:00')
     ->timezone('America/Bogota')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('liquidaciones:diarias'));
 
 /*
 | Poda de la auditoria.
@@ -151,20 +153,28 @@ Schedule::command('avisos:podar')
 */
 Schedule::command('pedidos:recordar-programados')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('pedidos:recordar-programados'));
 
 // ADR-006 hecho 14: el cobro en línea que nadie pagó en una hora se captura o suelta lo apartado.
 Schedule::command('pagos:vencer-cobros')
     ->everyFiveMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('pagos:vencer-cobros'));
 
 // ADR-006 hecho 6: el reembolso que Bold está revisando se cierra cuando Bold lo aprueba o rechaza.
 Schedule::command('pagos:consultar-devoluciones')
     ->everyThirtyMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('pagos:consultar-devoluciones'));
 
 // A las 24 h una clave ya no protege a nadie: el reintento llega en minutos, no al otro día.
 Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
     ->dailyAt('04:30')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
+
+// Avisa por correo al equipo (ALERTAS_CORREO) de errores, colas, Bold, respaldos y tareas paradas.
+Schedule::command('alertas:revisar')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10);

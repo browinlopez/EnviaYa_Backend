@@ -16,6 +16,7 @@ beforeEach(function () {
     config()->set('services.contrato.nit', '901234567-8');
     config()->set('services.contrato.representante', 'Quien Firma Perez');
     config()->set('services.contrato.representante_cc', '1234567890');
+    config()->set('alertas.correo', ['ops@vecipaya.test']);
 });
 
 function alguienQueFirma(): object
@@ -236,4 +237,10 @@ it('ningun modelo construye URLs mirando el disco local del contenedor', functio
     }
 
     expect(mirasAlDiscoDelContenedor(app_path('Models')))->toBe([]);
+});
+
+it('avisa cuando ALERTAS_CORREO está vacía y las alertas no le llegarían a nadie', function () {
+    config()->set('alertas.correo', []);
+
+    $this->artisan('configuracion:comprobar')->expectsOutputToContain('ALERTAS_CORREO');
 });

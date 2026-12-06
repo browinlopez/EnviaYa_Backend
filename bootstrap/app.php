@@ -4,6 +4,7 @@ use App\Http\Middleware\AppEnMantenimiento;
 use App\Http\Middleware\AuditApiRequest;
 use App\Http\Middleware\CeladorEnTurno;
 use App\Http\Middleware\ClaveProvisional;
+use App\Http\Middleware\ContarErroresDelServidor;
 use App\Http\Middleware\CuentaHabilitada;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureBusinessOwner;
@@ -63,6 +64,9 @@ return Application::configure(basePath: dirname(__DIR__))
          * Se apaga con `MEDIR_PETICIONES=false`, sin desplegar.
          */
         $middleware->append(MedidaDeLaPeticion::class);
+
+        // Cuenta las respuestas 5xx para la alerta de errores de `alertas:revisar`.
+        $middleware->append(ContarErroresDelServidor::class);
 
         /*
          * Modo mantenimiento de la app móvil, encendido desde el panel.
