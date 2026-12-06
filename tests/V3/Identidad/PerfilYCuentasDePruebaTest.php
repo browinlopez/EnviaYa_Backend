@@ -35,6 +35,17 @@ it('las cuentas de prueba salen una por rol, con la clave del entorno, y repetir
     }
 });
 
+it('la cuenta del negocio se llama como lo que es: dueño de negocio, no tendero', function () {
+    config(['database.v3_clave_de_prueba' => 'una-clave-de-prueba-larga']);
+
+    $this->artisan('v3:cuentas-de-prueba')->assertSuccessful();
+
+    expect(User::where('email', 'negocio@vecipaya.test')->value('name'))->toBe('Dueño Prueba');
+    foreach (array_keys(CuentasDePruebaV3::CUENTAS) as $email) {
+        expect(User::where('email', $email)->value('name'))->not->toContain('Tendero');
+    }
+});
+
 it('sin clave en el entorno las cuentas de prueba no se crean', function () {
     config(['database.v3_clave_de_prueba' => null]);
 

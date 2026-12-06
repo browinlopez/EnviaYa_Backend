@@ -52,7 +52,7 @@ class CuentasDePruebaV3 extends Command
     /** @var array<string, array{0: string, 1: int}> correo => [nombre, rol de la app] */
     public const CUENTAS = [
         'comprador@vecipaya.test' => ['Vecina Prueba', 1],
-        'negocio@vecipaya.test' => ['Tendero Prueba', 2],
+        'negocio@vecipaya.test' => ['Dueño Prueba', 2],
         'domiciliario@vecipaya.test' => ['Domiciliario Prueba', 3],
         'admin@vecipaya.test' => ['Administradora Prueba', 4],
         'dueno-conjunto@vecipaya.test' => ['Administrador Conjunto Prueba', 5],
