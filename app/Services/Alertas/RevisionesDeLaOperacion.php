@@ -23,6 +23,8 @@ class RevisionesDeLaOperacion
             'colas' => fn () => $this->colas(),
             'bold' => fn () => $this->bold(),
             'respaldo-diario' => fn () => $this->respaldoDiario(),
+            'respaldo-horario' => fn () => $this->respaldoHorario(),
+            'prueba-de-restauracion' => fn () => $this->pruebaDeRestauracion(),
         ];
 
         foreach (array_keys((array) config('alertas.barridos')) as $comando) {
@@ -133,6 +135,49 @@ class RevisionesDeLaOperacion
             "La última copia diaria correcta tiene más de {$horas} horas.",
             'Que el planificador esté corriendo (schedule:run) y el registro de `backup:run`. '
             .'Se puede repetir a mano con `php artisan backup:run`.',
+        );
+    }
+
+    public function respaldoHorario(): ?Hallazgo
+    {
+        $minutos = (int) config('respaldos.horario.alerta_minutos');
+        $fallo = Latido::ultimoFallo('respaldo-horario');
+        $ultimo = Latido::ultimo('respaldo-horario');
+
+        if ($fallo !== null && ($ultimo === null || $fallo['cuando']->gte($ultimo))) {
+            return new Hallazgo(
+                'falló la copia horaria de la base',
+                'La copia horaria falló el '.$fallo['cuando']->timezone('America/Bogota')->format('Y-m-d H:i')
+                .' (hora de Colombia): '.mb_substr($fallo['motivo'], 0, 300).'
+Sin ella se puede perder más de una hora.',
+                'El registro de Laravel; el acceso al bucket de respaldos; repetirla a mano con `php artisan respaldos:horario`.',
+            );
+        }
+
+        if (Latido::desde('respaldo-horario')->gt(now()->subMinutes($minutos))) {
+            return null;
+        }
+
+        return new Hallazgo(
+            'no hay copia horaria reciente de la base',
+            "La última copia horaria correcta tiene más de {$minutos} minutos: hoy se perdería más de una hora.",
+            'Que el planificador esté corriendo (schedule:run); `php artisan respaldos:horario` a mano.',
+        );
+    }
+
+    public function pruebaDeRestauracion(): ?Hallazgo
+    {
+        $dias = (int) config('respaldos.prueba.alerta_dias');
+
+        if (Latido::desde('prueba-de-restauracion')->gt(now()->subDays($dias))) {
+            return null;
+        }
+
+        return new Hallazgo(
+            'la prueba mensual de restauración no ha salido bien',
+            "Hace más de {$dias} días que ninguna copia se restaura bien en la prueba automática.",
+            'El último correo «Prueba de restauración»; correrla a mano con `php artisan respaldos:probar-restauracion` '
+            .'y seguir docs/RESTAURAR-LA-BASE.md.',
         );
     }
 
