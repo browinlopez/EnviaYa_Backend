@@ -81,7 +81,7 @@ class AffiliationController extends Controller
 
         $decision = $this->decidirAfiliacion($request, null);
 
-        if (! isset($decision['address_id'])) {
+        if (isset($decision['reason'])) {
             return response()->json($decision, 422);
         }
 
@@ -192,7 +192,7 @@ class AffiliationController extends Controller
             $request->filled('address_id') ? (int) $request->address_id : null,
         );
 
-        if (! isset($decision['address_id'])) {
+        if (isset($decision['reason'])) {
             return response()->json($decision, 422);
         }
 

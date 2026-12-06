@@ -95,7 +95,7 @@ class ClientesDelNegocioController extends Controller
         if (! $ya) {
             $decision = $this->ubicacion->decidir($userId, Business::findOrFail($negocioId), null, false);
 
-            if (! isset($decision['address_id'])) {
+            if (isset($decision['reason'])) {
                 return response()->json($decision, 422);
             }
 

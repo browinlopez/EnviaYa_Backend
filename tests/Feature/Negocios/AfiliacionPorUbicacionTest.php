@@ -112,13 +112,70 @@ test('las afiliaciones de antes se respetan aunque rompan la regla, y lejos no o
     expect(DB::table('business_user_affiliations')->where('user_id', $yo->user_id)->count())->toBe(5);
 });
 
-test('sin dirección guardada no hay desde dónde afiliarse; una borrada tampoco cuenta', function () {
+test('sin dirección guardada se afilia igual y el tope de tres cuenta en todas partes', function () {
     [$yo, [$casa]] = compradorUbicado(CASA);
     DB::table('user_address')->where('address_id', $casa)->update(['state' => 0]);
     Sanctum::actingAs($yo);
 
-    afiliarmeDesde($yo, tiendaEn(CASA))->assertStatus(422)->assertJsonPath('reason', 'sin_direccion');
-    afiliarmeDesde($yo, tiendaEn(CASA), $casa)->assertStatus(422)->assertJsonPath('reason', 'sin_direccion');
+    afiliarmeDesde($yo, tiendaEn(CASA))->assertStatus(201)->assertJsonPath('affiliation.address_id', null);
+    afiliarmeDesde($yo, tiendaEn(TRABAJO))->assertStatus(201);
+    afiliarmeDesde($yo, tiendaEn(DONDE_MAMA))->assertStatus(201);
+
+    afiliarmeDesde($yo, tiendaEn(TRABAJO))
+        ->assertStatus(422)
+        ->assertJsonPath('reason', 'tope_por_tipo')
+        ->assertJsonPath('limite', 3)
+        ->assertJsonPath('message', 'Ya tienes 3 tiendas afiliadas.');
+
+    afiliarmeDesde($yo, tiendaEn(CASA, 3))->assertStatus(201);
+});
+
+test('al guardar una dirección vuelve la regla de los tres alrededor', function () {
+    [$yo, [$casa]] = compradorUbicado(CASA);
+    DB::table('user_address')->where('address_id', $casa)->update(['state' => 0]);
+    Sanctum::actingAs($yo);
+
+    foreach (range(1, 3) as $_) {
+        afiliarmeDesde($yo, tiendaEn(TRABAJO))->assertStatus(201);
+    }
+
+    DB::table('user_address')->where('address_id', $casa)->update(['state' => 1]);
+
+    afiliarmeDesde($yo, tiendaEn(CASA))->assertStatus(201)->assertJsonPath('affiliation.address_id', $casa);
+    afiliarmeDesde($yo, tiendaEn(TRABAJO))->assertStatus(422)->assertJsonPath('reason', 'fuera_de_cobertura');
+});
+
+test('con direcciones guardadas, una que no es suya o está borrada no sirve', function () {
+    [$yo, [$casa, $trabajo]] = compradorUbicado(CASA, TRABAJO);
+    DB::table('user_address')->where('address_id', $trabajo)->update(['state' => 0]);
+    Sanctum::actingAs($yo);
+
+    afiliarmeDesde($yo, tiendaEn(TRABAJO), $trabajo)
+        ->assertStatus(422)
+        ->assertJsonPath('reason', 'sin_direccion')
+        ->assertJsonPath('message', 'Esa dirección ya no está guardada. Elige otra y vuelve a intentarlo.');
+    afiliarmeDesde($yo, tiendaEn(CASA), $casa)->assertStatus(201);
+});
+
+test('el dueño de negocio afilia por teléfono a un cliente sin dirección, con tope global', function () {
+    $t = tenderoConCatalogo();
+    DB::table('business')->where('busines_id', $t['mio'])->update(['type' => 1]);
+    [$sinCasa] = compradorUbicado();
+    Sanctum::actingAs($t['user']);
+
+    $this->postJson("/v1/negocio/clientes/{$sinCasa->user_id}")->assertStatus(201);
+    expect(DB::table('business_user_affiliations')->where('user_id', $sinCasa->user_id)->value('address_id'))
+        ->toBeNull();
+
+    [$lleno] = compradorUbicado();
+    foreach (range(1, 3) as $_) {
+        DB::table('business_user_affiliations')->insert(['user_id' => $lleno->user_id, 'busines_id' => tiendaEn(TRABAJO)]);
+    }
+
+    $this->postJson("/v1/negocio/clientes/{$lleno->user_id}")
+        ->assertStatus(422)
+        ->assertJsonPath('reason', 'tope_por_tipo')
+        ->assertJsonPath('message', 'Este cliente ya tiene 3 tiendas afiliadas.');
 });
 
 test('el dueño de negocio afilia solo si su negocio llega a alguna dirección del cliente', function () {
