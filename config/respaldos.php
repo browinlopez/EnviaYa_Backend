@@ -23,14 +23,21 @@ return [
         'alerta_dias' => 40,
 
         // Deben existir en la copia restaurada; las de dinero además no pueden tener más filas que la viva.
-        'tablas' => ['migrations', 'user', 'business', 'orderssales', 'orderssales_detail', 'payments', 'settlements'],
-        'dinero' => ['orderssales', 'payments', 'settlements'],
+        'tablas' => env('DB_CONNECTION') === 'pgsql_v3'
+            ? ['app.migrations', 'app.users', 'app.businesses', 'app.sales', 'app.sale_items', 'app.payments',
+                'app.settlements', 'app.payouts', 'audit.audits']
+            : ['migrations', 'user', 'business', 'orderssales', 'orderssales_detail', 'payments', 'settlements'],
+        'dinero' => env('DB_CONNECTION') === 'pgsql_v3'
+            ? ['app.sales', 'app.payments', 'app.settlements', 'app.payouts']
+            : ['orderssales', 'payments', 'settlements'],
 
         // [hija, columna, madre, columna]: el volcado carga sin revisar llaves, así que se revisa después.
-        'huerfanos' => [
-            ['orderssales_detail', 'orderSales_id', 'orderssales', 'orderSales_id'],
-            ['payments', 'orderSales_id', 'orderssales', 'orderSales_id'],
-        ],
+        'huerfanos' => env('DB_CONNECTION') === 'pgsql_v3'
+            ? [['app.sale_items', 'sale_id', 'app.sales', 'id'], ['app.payments', 'sale_id', 'app.sales', 'id']]
+            : [
+                ['orderssales_detail', 'orderSales_id', 'orderssales', 'orderSales_id'],
+                ['payments', 'orderSales_id', 'orderssales', 'orderSales_id'],
+            ],
     ],
 
 ];

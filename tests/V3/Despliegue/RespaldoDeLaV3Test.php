@@ -30,5 +30,11 @@ it('la copia de la V3 es un pg_dump de los esquemas de la app con el rol de resp
     expect($dumper)->toBeInstanceOf(PostgreSql::class)
         ->and($dumper->getDumpCommand('copia.sql'))->toContain('pg_dump')
         ->toContain('--schema=app --schema=audit')
+        ->toContain('--format=custom')
         ->toContain('vecipaya_respaldo');
+});
+
+it('el volcado de la V3 lleva la extensión de pg_restore y el de MySQL sigue en .sql', function () {
+    expect(configDeCopiasCon('pgsql_v3')['backup']['database_dump_file_extension'])->toBe('dump')
+        ->and(configDeCopiasCon('mysql')['backup']['database_dump_file_extension'])->toBe('');
 });

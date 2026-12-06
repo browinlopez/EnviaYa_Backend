@@ -1,6 +1,7 @@
 -- Crea los roles y una base V3; lo corre el superusuario y se puede repetir sin romper nada.
 -- Uso: psql -X -v ON_ERROR_STOP=1 -v base=… -v migrador=… -v migrador_clave=… -v runtime=… -v runtime_clave=… -f aprovisionar.sql
 -- Opcional: -v respaldo=… -v respaldo_clave=… crea el rol de solo lectura del respaldo nocturno.
+-- Opcional: -v restauracion=… -v restauracion_clave=… crea el rol de la prueba mensual de restauración.
 -- El dueño (migrador) aplica las migraciones; la app (runtime) solo usa lo que le conceden.
 SET client_min_messages = warning;
 SELECT format('CREATE ROLE %I LOGIN', :'migrador')
@@ -28,6 +29,13 @@ SELECT format('CREATE ROLE %I LOGIN', :'respaldo')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'respaldo') \gexec
 SELECT format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'respaldo', :'respaldo_clave') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'base', :'respaldo') \gexec
+\endif
+
+\if :{?restauracion}
+-- Crea y borra solo sus bases desechables; restaura sin dueños ni permisos y no entra a la base viva.
+SELECT format('CREATE ROLE %I LOGIN', :'restauracion')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'restauracion') \gexec
+SELECT format('ALTER ROLE %I LOGIN NOSUPERUSER CREATEDB NOCREATEROLE PASSWORD %L', :'restauracion', :'restauracion_clave') \gexec
 \endif
 
 \connect :base

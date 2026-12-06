@@ -85,17 +85,22 @@ it('una copia sin volcado de la base no pasa la prueba', function () {
     expect(correosDeRespaldos())->toBe([]);
 });
 
-function copiaRestaurada(): Connection
+// La copia es SQLite con las mismas tablas de dinero que la V3 viva; `$ventas` filas en `sales`.
+function copiaRestaurada(int $ventas): Connection
 {
     config(['database.connections.copia_prueba' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
     DB::purge('copia_prueba');
-    Schema::connection('copia_prueba')->create('orderssales', fn (Blueprint $t) => $t->increments('orderSales_id'));
+    Schema::connection('copia_prueba')->create('sales', fn (Blueprint $t) => $t->increments('id'));
     Schema::connection('copia_prueba')->create('payments', function (Blueprint $t) {
         $t->increments('id');
-        $t->unsignedInteger('orderSales_id')->nullable();
+        $t->unsignedInteger('sale_id')->nullable();
     });
-    config(['respaldos.prueba.tablas' => ['orderssales', 'payments'], 'respaldos.prueba.dinero' => ['orderssales'],
-        'respaldos.prueba.huerfanos' => [['payments', 'orderSales_id', 'orderssales', 'orderSales_id']]]);
+    config(['respaldos.prueba.tablas' => ['sales', 'payments'], 'respaldos.prueba.dinero' => ['sales'],
+        'respaldos.prueba.huerfanos' => [['payments', 'sale_id', 'sales', 'id']]]);
+
+    for ($i = 1; $i <= $ventas; $i++) {
+        DB::connection('copia_prueba')->table('sales')->insert(['id' => $i]);
+    }
 
     return DB::connection('copia_prueba');
 }
@@ -108,18 +113,18 @@ function fallosDeLaRevision(Connection $copia): array
 }
 
 it('una copia sana pasa la revisión', function () {
-    expect(fallosDeLaRevision(copiaRestaurada()))->toBe([]);
+    expect(fallosDeLaRevision(copiaRestaurada(DB::table('sales')->count())))->toBe([]);
 });
 
 it('la revisión ve una tabla que falta, dinero que no cuadra y líneas huérfanas', function () {
-    $copia = copiaRestaurada();
-    config(['respaldos.prueba.tablas' => ['orderssales', 'payments', 'settlements']]);
-    $copia->table('orderssales')->insert(['orderSales_id' => 1]);
-    $copia->table('payments')->insert(['orderSales_id' => 99]);
+    $vivas = DB::table('sales')->count();
+    $copia = copiaRestaurada($vivas + 1);
+    config(['respaldos.prueba.tablas' => ['sales', 'payments', 'settlements']]);
+    $copia->table('payments')->insert(['sale_id' => 99999]);
 
     $fallos = implode(' | ', fallosDeLaRevision($copia));
 
     expect($fallos)->toContain('Falta la tabla settlements')
-        ->toContain('orderssales: 1 filas en la copia y 0 en la viva')
-        ->toContain('payments tiene 1 filas que apuntan a un orderssales');
+        ->toContain('sales: '.($vivas + 1).' filas en la copia y '.$vivas.' en la viva')
+        ->toContain('payments tiene 1 filas que apuntan a un sales');
 });

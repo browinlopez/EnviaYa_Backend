@@ -45,6 +45,13 @@ Ninguno se deja para el día del corte. Si uno no está, el corte se aplaza.
       `pgsql_v3_respaldo`: `pg_dump --schema=app --schema=audit` con el rol de solo lectura
       `vecipaya_respaldo`, que crea `aprovisionar.sql` si se le pasa `-v respaldo=… -v respaldo_clave=…`.
 - [ ] **Probar `backup:run` contra la V3 del servidor de prueba** y restaurar esa copia en otro lado.
+- [ ] **RPO ≤ 1 h y RTO ≤ 2 h** (decisión del dueño del 2026-12-05): en el servidor de prueba, `respaldos:horario`
+      sube la copia horaria a `<APP_NAME>-horario/` (formato propio de `pg_dump`) y
+      `respaldos:probar-restauracion` la restaura en una base desechable, la revisa, la borra y manda «bien» a
+      `ALERTAS_CORREO`. El rol `vecipaya_restauracion` (`CREATEDB`, sin más) lo crea `aprovisionar.sql` con
+      `-v restauracion=… -v restauracion_clave=…`; sus claves van en `RESTAURACION_DB_USERNAME`/`_PASSWORD`.
+      Ensayar una vez [`docs/RESTAURAR-LA-BASE.md`](../RESTAURAR-LA-BASE.md) sección V3 y anotar cuánto tardó.
+- [ ] **`ALERTAS_CORREO`** puesto y `php artisan alertas:revisar` en «bien» contra la V3 del servidor de prueba.
 - [x] **El `down` sobrevive al redespliegue** (#65): `APP_MAINTENANCE_DRIVER=cache` con
       `APP_MAINTENANCE_STORE=mantenimiento` lo guarda en `storage/app/mantenimiento`, que es el volumen
       `storage_data`. Lo comparten los cuatro contenedores: en mantenimiento el worker tampoco procesa. `/up`
@@ -183,6 +190,7 @@ regresa solo). **Pasada la hora** no se vuelve: se corrige hacia adelante.
 
 - [ ] Borrar la MySQL desechable y la copia de la sesión del operador.
 - [ ] Dejar MySQL de producción en solo lectura una semana; luego archivarla.
-- [ ] Primer respaldo nocturno de la V3 verificado (restaurado en otro lado).
+- [ ] Primer respaldo nocturno de la V3 verificado (restaurado en otro lado) y la primera copia horaria
+      probada con `php artisan respaldos:probar-restauracion`.
 - [ ] Archivar y borrar el esquema `migracion` con otra migración.
 - [ ] Quitar `DB_ORIGEN_*` de cualquier entorno, y `DB_V3_MIGRATOR_*` de todo lo que no sea la API.
