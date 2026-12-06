@@ -38,7 +38,8 @@ it('la ficha de la tienda trae su surtido: precio al afiliado, libra como libra,
         ->and($productos[0]['promocion'])->toBeNull()
         ->and(collect($productos)->pluck('product_id'))->not->toContain((int) $sinPrecio->product_id);
 
-    // Sin afiliación el precio sigue saliendo en cero, como antes.
+    // La afiliación es de quien tiene la sesión: sin ella el precio sigue saliendo en cero.
+    Sanctum::actingAs(Personas::con(1));
     $this->postJson('/v1/businesses/show', ['busines_id' => $negocio->id])->assertOk()
         ->assertJsonPath('products.0.price', '0.00');
 });
