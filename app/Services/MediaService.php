@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Support\ExtensionSegura;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -186,10 +187,7 @@ class MediaService
         ?int $usuarioId = null,
     ): array {
         if (! $this->configurado()) {
-            throw new RuntimeException(
-                'El almacenamiento R2 no está configurado. Falta R2_ACCESS_KEY_ID, '.
-                'R2_SECRET_ACCESS_KEY o R2_ENDPOINT en el archivo .env del servidor.'
-            );
+            throw $this->sinAlmacenamiento();
         }
 
         if (! in_array($tipo, self::TIPOS, true)) {
@@ -304,10 +302,7 @@ class MediaService
         ?int $usuarioId = null,
     ): array {
         if (! $this->configurado()) {
-            throw new RuntimeException(
-                'El almacenamiento R2 no está configurado. Falta R2_ACCESS_KEY_ID, '.
-                'R2_SECRET_ACCESS_KEY o R2_ENDPOINT en el archivo .env del servidor.'
-            );
+            throw $this->sinAlmacenamiento();
         }
 
         if (! in_array($tipo, self::TIPOS, true)) {
@@ -559,5 +554,14 @@ class MediaService
         report($e);
 
         return 'No se pudo operar sobre el almacenamiento. El detalle quedó en el registro.';
+    }
+
+    // El nombre de las variables es para quien administra el servidor, no para quien sube el archivo.
+    private function sinAlmacenamiento(): RuntimeException
+    {
+        Log::error('El almacenamiento R2 no está configurado: falta R2_ACCESS_KEY_ID, '
+            .'R2_SECRET_ACCESS_KEY o R2_ENDPOINT en el .env del servidor.');
+
+        return new RuntimeException('No pudimos guardar el archivo. Intenta de nuevo más tarde.');
     }
 }
