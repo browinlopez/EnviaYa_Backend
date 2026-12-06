@@ -19,7 +19,7 @@
 - **Authorization model:** en el backend; la base protege relaciones y privilegios del runtime. RLS: no, porque ningún cliente entra directo a la base
 - **Environments:** local y CI efímero; staging y producción pendientes
 - **Production data sensitivity:** personal (nombres, teléfonos, direcciones, ubicación de domiciliarios, pagos)
-- **Compliance / retention:** Ley 1581 de 2012 (Colombia); retención por tabla — NEEDS_EVIDENCE
+- **Compliance / retention:** Ley 1581 de 2012 (Colombia). Auditoría: dos años (`audit.prune_audits`, ADR-009 hecho 12, decidido el 2026-12-05); el dinero no se poda nunca; resto por tabla — NEEDS_EVIDENCE
 - **Expected workload:** NEEDS_EVIDENCE (medir con la app sobre la V3)
 - **Critical transactions and queries:** Q01–Q21 de la guía de arquitectura; flujos de pedido, pago y despacho
 - **Backup method:** local sin backup (solo datos sintéticos); producción NEEDS_EVIDENCE

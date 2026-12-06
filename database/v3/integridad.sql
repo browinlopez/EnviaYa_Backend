@@ -337,6 +337,34 @@ FROM audit.audits_panel p, LATERAL (SELECT concat(p.old_values::text, ' ', p.new
 WHERE p.auditable_type = 'App\Models\User' AND p.auditable_id = 9001;
 RESET ROLE;
 
+-- ADR-009 hecho 12: la auditoría se conserva dos años y solo se poda con audit.prune_audits.
+INSERT INTO audit.audits (event, auditable_type, auditable_id, created_at, updated_at) VALUES
+    ('updated', 'Poda\Vieja', 9101, now() - interval '25 months', now() - interval '25 months'),
+    ('updated', 'Poda\Reciente', 9102, now() - interval '23 months', now() - interval '23 months');
+DO $t$ BEGIN
+    PERFORM set_config('vecipaya.poda_auditoria', 'on', true);
+    PERFORM pg_temp.rechaza('ni con la marca de poda se borra auditoría de menos de dos años',
+        $$DELETE FROM audit.audits WHERE auditable_type = 'Poda\Reciente'$$);
+    PERFORM pg_temp.rechaza('ni con la marca de poda se cambia la auditoría',
+        $$UPDATE audit.audits SET event = event WHERE auditable_type = 'Poda\Vieja'$$);
+    PERFORM set_config('vecipaya.poda_auditoria', 'off', true);
+END $t$;
+SELECT format('SET LOCAL ROLE %I', :'runtime') \gexec
+DO $t$ BEGIN
+    PERFORM set_config('vecipaya.poda_auditoria', 'on', true);
+    PERFORM pg_temp.rechaza('la app borra auditoría vieja sin pasar por la función',
+        $$DELETE FROM audit.audits WHERE auditable_type = 'Poda\Vieja'$$);
+    PERFORM set_config('vecipaya.poda_auditoria', 'off', true);
+    PERFORM pg_temp.rechaza('la poda no acepta tandas fuera de rango', $$SELECT audit.prune_audits(0)$$);
+    PERFORM pg_temp.acepta('la app poda la auditoría con audit.prune_audits', $$SELECT audit.prune_audits(1000)$$);
+END $t$;
+RESET ROLE;
+INSERT INTO resultado
+SELECT 'la poda borra lo de más de dos años y deja lo reciente',
+       NOT EXISTS (SELECT 1 FROM audit.audits WHERE auditable_type = 'Poda\Vieja')
+       AND EXISTS (SELECT 1 FROM audit.audits WHERE auditable_type = 'Poda\Reciente'),
+       'vieja borrada, reciente intacta';
+
 -- ADR-006 hecho 12: el borrador que espera a Bold aparta el cupón; si el cobro falla, lo suelta.
 INSERT INTO coupons (id, code, value, max_uses, starts_at, ends_at)
 VALUES (9001, 'INTEGRIDAD', 10, 1, CURRENT_DATE - 1, CURRENT_DATE + 1);

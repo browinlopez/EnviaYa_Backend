@@ -95,8 +95,14 @@
     código borra en ellas: entre otras `courier_documents` (el panel SST borra un documento), las reseñas
     (moderación), los gastos (hecho 25) y lo de mercadeo que nada cita (hecho 34). Alternativa: retirar en
     vez de borrar también ahí y quitar el permiso.
-12. **La poda de la auditoría no hace nada en la V3**: `audit.audits` es inmutable y el rol no la lee. La
-    retención la debe decidir quien administre la base (partición por fecha). `torre:simular --limpiar`
+12. **La auditoría se conserva dos años** (aprobado por el dueño el 2026-12-05). `audit.audits` sigue
+    inmutable para todos salvo la poda: `audit.prune_audits(batch_size)`, `SECURITY DEFINER` del migrador,
+    borra en tandas solo filas de más de dos años (plazo fijo en la función y en el trigger
+    `trg_audits_immutable`, que ahora usa `audit.guard_audits()`); el runtime solo tiene `EXECUTE` sobre
+    ella y sigue sin `DELETE`. `auditoria:podar` (día 1 de cada mes, 04:00) la llama hasta que no queda
+    nada; en MySQL sigue borrando a los 24 meses. El dinero (ventas, pagos, cortes, giros, caja) nunca se
+    poda. [MR-20261205_024](../migraciones/MR-20261205_024-poda-de-la-auditoria-a-dos-anos.md).
+    Alternativa: partición mensual con `DROP` de la vieja si el volumen lo pide. `torre:simular --limpiar`
     (solo local) borra con el migrador.
 
 **Panel**
@@ -117,7 +123,7 @@
       `old_values`/`new_values`. El permiso va al rol sin login `vecipaya_lector_auditoria` (lo crea
       `aprovisionar.sql` y se lo da al runtime). El runtime sigue sin leer, cambiar, borrar ni vaciar
       `audit.audits`; `unavailable: true` queda solo si falta ese permiso.
-    - **La retención de la auditoría sigue pendiente** (hecho 12): el plazo lo decide el dueño.
+    - **La retención de la auditoría es de dos años** (hecho 12, decidido el 2026-12-05).
 16. **Borrar la cuenta anonimiza** (requisito de Apple, misma respuesta): nombre «Cuenta eliminada», correo
     `eliminada-<id>@vecipaya.invalid`, sin teléfono, clave ni 2FA, `status = 0`, `deleted_at`; retira sus
     direcciones (cierra la residencia), desactiva perfiles, membresías y celador, y borra tokens y
