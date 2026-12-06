@@ -11,11 +11,11 @@ use Throwable;
 class RevisionDeLaCopia
 {
     /** @return list<array{0: bool, 1: string}> */
-    public function revisar(Connection $restaurada, Connection $viva, string $driver): array
+    public function revisar(Connection $restaurada, Connection $viva): array
     {
         $salida = [];
-        $enLaCopia = $this->tablas($restaurada, $driver);
-        $salida[] = [$enLaCopia > 0, "Tablas: {$enLaCopia} en la copia, {$this->tablas($viva, $driver)} en la base viva."];
+        $enLaCopia = $this->tablas($restaurada);
+        $salida[] = [$enLaCopia > 0, "Tablas: {$enLaCopia} en la copia, {$this->tablas($viva)} en la base viva."];
 
         foreach ((array) config('respaldos.prueba.tablas') as $tabla) {
             try {
@@ -53,9 +53,9 @@ class RevisionDeLaCopia
         return $salida;
     }
 
-    private function tablas(Connection $c, string $driver): int
+    private function tablas(Connection $c): int
     {
-        return (int) $c->scalar(match ($driver) {
+        return (int) $c->scalar(match ($c->getDriverName()) {
             'pgsql' => "select count(*) from pg_tables where schemaname in ('app', 'audit')",
             'sqlite' => "select count(*) from sqlite_master where type = 'table'",
             default => 'select count(*) from information_schema.tables where table_schema = database()',
