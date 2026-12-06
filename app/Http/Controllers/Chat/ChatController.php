@@ -426,7 +426,8 @@ class ChatController extends Controller
             ->with([
                 'participants.user',
                 'negocio:id,name',
-                'messages' => fn ($q) => $q->latest('created_at')->limit(1),
+                // La relación ordena por id: sin reorder() salía el primer mensaje del chat.
+                'messages' => fn ($q) => $q->reorder()->latest('created_at')->orderByDesc('id')->limit(1),
             ])
             ->get()
             // Los chats con actividad reciente van primero; los que no tienen
