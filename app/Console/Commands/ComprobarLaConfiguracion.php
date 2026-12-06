@@ -144,6 +144,15 @@ class ComprobarLaConfiguracion extends Command
                 : $remitente,
         );
 
+        $alertas = (array) config('alertas.correo');
+
+        // Sin destino las alertas de `alertas:revisar` solo quedan en el registro, que nadie lee.
+        $this->fila(
+            'ALERTAS_CORREO',
+            $alertas !== [],
+            $alertas === [] ? 'VACÍA — las alertas de la operación no le llegan a nadie' : implode(', ', $alertas),
+        );
+
         if ($delEsqueleto) {
             $this->detalle(
                 'Con este remitente TODO el correo de la plataforma sale de un dominio '
