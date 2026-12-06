@@ -220,8 +220,8 @@ return [
             'sslmode' => env('DB_V3_SSLMODE', 'prefer'),
             'dump' => array_filter([
                 'dump_binary_path' => env('DB_V3_DUMP_BINARY_PATH'),
-                // `migracion` es transitorio y el rol de respaldo no lo ve.
-                'add_extra_option' => '--schema=app --schema=audit',
+                // `migracion` es transitorio y el rol de respaldo no lo ve; formato propio para pg_restore.
+                'add_extra_option' => '--schema=app --schema=audit --format=custom',
                 'timeout' => 60 * 10,
             ]),
         ],

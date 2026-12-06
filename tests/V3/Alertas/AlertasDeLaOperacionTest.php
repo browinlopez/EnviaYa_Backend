@@ -24,6 +24,8 @@ function asuntosDeAlertas(): array
 function todoAlDia(): void
 {
     Latido::marcar('respaldo-diario');
+    Latido::marcar('respaldo-horario');
+    Latido::marcar('prueba-de-restauracion');
 
     foreach (array_keys(config('alertas.barridos')) as $comando) {
         Latido::marcar($comando);

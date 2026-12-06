@@ -141,7 +141,8 @@ return [
          * If not specified, the file extension will be .archive for MongoDB and .sql for all other databases
          * The file extension should be specified without a leading .
          */
-        'database_dump_file_extension' => '',
+        // El volcado de la V3 va en formato propio de pg_dump: se restaura con pg_restore, no con psql.
+        'database_dump_file_extension' => env('DB_CONNECTION') === 'pgsql_v3' ? 'dump' : '',
 
         'destination' => [
             /*

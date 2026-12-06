@@ -22,9 +22,9 @@
 - **Compliance / retention:** Ley 1581 de 2012 (Colombia). Auditoría: dos años (`audit.prune_audits`, ADR-009 hecho 12, decidido el 2026-12-05); el dinero no se poda nunca; resto por tabla — NEEDS_EVIDENCE
 - **Expected workload:** NEEDS_EVIDENCE (medir con la app sobre la V3)
 - **Critical transactions and queries:** Q01–Q21 de la guía de arquitectura; flujos de pedido, pago y despacho
-- **Backup method:** local sin backup (solo datos sintéticos); producción NEEDS_EVIDENCE
-- **RPO target:** NEEDS_EVIDENCE
-- **RTO target:** NEEDS_EVIDENCE
+- **Backup method:** `pg_dump --format=custom` de `app` y `audit` con `vecipaya_respaldo` (solo lectura): copia diaria completa a las 02:30 y copia horaria solo de la base (`respaldos:horario`, se guardan 48 h), cifradas, al bucket de respaldos de R2 (fuera del servidor). Prueba automática de restauración cada mes (`respaldos:probar-restauracion`). Local: sin backup (datos sintéticos)
+- **RPO target:** ≤ 1 hora (decidido por el dueño el 2026-12-05)
+- **RTO target:** ≤ 2 horas (decidido por el dueño el 2026-12-05); paso a paso en [`docs/RESTAURAR-LA-BASE.md`](../RESTAURAR-LA-BASE.md)
 - **Availability constraints:** la app publicada no puede romperse: la API no cambia al pasar cada módulo
 - **SQL formatting and linting:** sin herramienta; revisión en el PR
 - **Owners of decisions / ADR path:** `docs/bd-v3/adr/`
