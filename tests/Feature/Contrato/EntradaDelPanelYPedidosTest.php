@@ -169,20 +169,27 @@ test('una posicion con ids que no existen se rechaza', function () {
     // existe es una fila que nadie va a poder leer nunca.
     tiendaParaContrato();
 
+    // El domiciliario sale de la sesión: uno ajeno se corta antes de validar.
     $this->postJson('/v1/orders/geolocation', [
         'domiciliary_id' => 999999,
         'orderSales_id' => 999999,
         'latitude' => 10.98,
         'longitude' => -74.79,
+    ])->assertForbidden();
+
+    $this->postJson('/v1/orders/geolocation', [
+        'orderSales_id' => 999999,
+        'latitude' => 10.98,
+        'longitude' => -74.79,
     ])->assertStatus(422)
-        ->assertJsonValidationErrors(['domiciliary_id', 'orderSales_id']);
+        ->assertJsonValidationErrors(['orderSales_id']);
 });
 
 test('una latitud que no es un numero se rechaza', function () {
     tiendaParaContrato();
 
     $this->postJson('/v1/orders/geolocation', [
-        'domiciliary_id' => 1, 'orderSales_id' => 1,
+        'orderSales_id' => 1,
         'latitude' => 'por ahi', 'longitude' => -74.79,
     ])->assertStatus(422)->assertJsonValidationErrors(['latitude']);
 });

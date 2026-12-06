@@ -7418,7 +7418,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,ajeno,user_id"
                 ],
                 "security": [
                     {
@@ -7475,7 +7476,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,ajeno,user_id"
                 ],
                 "security": [
                     {
@@ -7529,7 +7531,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
                     {
@@ -7542,6 +7545,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -7611,7 +7617,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
                     {
@@ -7624,6 +7631,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -7665,7 +7675,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,invitado,user_id"
                 ],
                 "security": [
                     {
@@ -7693,7 +7704,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,invitado,user_id"
                 ],
                 "security": [
                     {
@@ -7829,7 +7841,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,invitado,user_id"
                 ],
                 "security": [
                     {
@@ -7857,7 +7870,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
                     {
@@ -7870,6 +7884,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -8183,7 +8200,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -8236,7 +8254,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -8354,7 +8373,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -10253,7 +10273,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:ficha,rechazar,domiciliary_id"
                 ],
                 "security": [
                     {
@@ -10303,7 +10324,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
                     {
@@ -10316,6 +10338,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     }
                 }
             }
@@ -10705,7 +10730,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,ajeno,user_id"
                 ],
                 "security": [
                     {
@@ -10774,7 +10800,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -10824,7 +10851,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -14737,7 +14765,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -14750,6 +14779,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -14795,7 +14827,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -15187,6 +15220,9 @@
                     "401": {
                         "description": "Sin token, o token invalido."
                     },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
                     "422": {
                         "description": "Validacion fallida."
                     }
@@ -15271,7 +15307,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:ficha,rechazar,domiciliary_id"
                 ],
                 "security": [
                     {
@@ -15365,7 +15402,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "idempotente"
+                    "idempotente",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -15705,7 +15743,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -16323,7 +16362,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -16336,6 +16376,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -16355,7 +16398,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -16368,6 +16412,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -16405,7 +16452,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,ajeno,business_id"
                 ],
                 "security": [
                     {
@@ -16418,6 +16466,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     }
                 }
             }
@@ -16433,7 +16484,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -16446,6 +16498,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -16771,7 +16826,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -17230,6 +17286,7 @@
                 "summary": "App\\Http\\Controllers\\Business\\ConsultaDeNegociosController@indexByQualification",
                 "x-middleware": [
                     "api",
+                    "sesion:cuenta,invitado,user_id",
                     "throttle:300,1"
                 ],
                 "security": [],
@@ -17251,7 +17308,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -17301,7 +17359,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -17388,7 +17447,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {

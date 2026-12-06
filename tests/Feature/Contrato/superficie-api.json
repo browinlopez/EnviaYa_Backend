@@ -1929,7 +1929,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,ajeno,user_id"
         ]
     },
     {
@@ -1940,7 +1941,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,ajeno,user_id"
         ]
     },
     {
@@ -1951,7 +1953,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,busines_id"
         ]
     },
     {
@@ -1974,7 +1977,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,busines_id"
         ]
     },
     {
@@ -1985,7 +1989,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,invitado,user_id"
         ]
     },
     {
@@ -1996,7 +2001,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,invitado,user_id"
         ]
     },
     {
@@ -2019,7 +2025,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,invitado,user_id"
         ]
     },
     {
@@ -2030,7 +2037,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,busines_id"
         ]
     },
     {
@@ -2106,7 +2114,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -2117,7 +2126,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -2139,7 +2149,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -2692,7 +2703,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:ficha,rechazar,domiciliary_id"
         ]
     },
     {
@@ -2703,7 +2715,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,busines_id"
         ]
     },
     {
@@ -2802,7 +2815,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,ajeno,user_id"
         ]
     },
     {
@@ -2813,7 +2827,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -2824,7 +2839,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -3821,7 +3837,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,business_id"
         ]
     },
     {
@@ -3832,7 +3849,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,business_id"
         ]
     },
     {
@@ -3854,7 +3872,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:ficha,rechazar,domiciliary_id"
         ]
     },
     {
@@ -3877,7 +3896,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "idempotente"
+            "idempotente",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -3899,7 +3919,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -3999,7 +4020,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,business_id"
         ]
     },
     {
@@ -4010,7 +4032,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,business_id"
         ]
     },
     {
@@ -4021,7 +4044,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,ajeno,business_id"
         ]
     },
     {
@@ -4032,7 +4056,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:negocio,rechazar,business_id"
         ]
     },
     {
@@ -4112,7 +4137,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -4166,6 +4192,7 @@
         "nombre": null,
         "middleware": [
             "api",
+            "sesion:cuenta,invitado,user_id",
             "throttle:300,1"
         ]
     },
@@ -4177,7 +4204,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -4188,7 +4216,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
@@ -4199,7 +4228,8 @@
             "api",
             "audit.api",
             "auth:sanctum",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "sesion:cuenta,rechazar,user_id"
         ]
     },
     {
