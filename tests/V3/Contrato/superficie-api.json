@@ -2162,6 +2162,17 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/complexes/{id}/towers",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/comprobantes/{id}/pdf",
         "nombre": "comprobantes.pdf",
         "middleware": [
