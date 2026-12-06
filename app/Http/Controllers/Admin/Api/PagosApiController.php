@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
+use App\Services\CobroSinPedido;
 use App\Services\ConfirmacionDePago;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
@@ -18,9 +19,8 @@ class PagosApiController extends Controller
     /** Cobros que no entraron. Se cuentan aparte de los pendientes. */
     private const PAGO_FALLIDO = ['rejected', 'failed', 'cancelled'];
 
-    // Aprobado sobre un pedido que ya no espera ese cobro: `ConfirmacionDePago::sinCapturar`.
-    private const SIN_CAPTURAR = "p.payment_status = 1 AND (o.payment_state = '".OrdersSales::PAGO_RECHAZADO
-        ."' OR (o.payment_state = '".OrdersSales::ESPERANDO_PAGO."' AND o.state = ".OrdersSales::CANCELADO.'))';
+    // Lo que falta resolver desde «Cobros sin pedido»; lo resuelto sale en `sin_capturar_resueltos`.
+    private const SIN_CAPTURAR = '('.CobroSinPedido::SIN_CAPTURAR.') AND p.captura_resolucion IS NULL';
 
     /** Valor de `payments.provider` para el cobro contra entrega. */
     private const EFECTIVO = 'cash';
@@ -37,6 +37,7 @@ class PagosApiController extends Controller
             // conciliar y para pagarle a cada uno.
             ->leftJoin('business as b', 'b.busines_id', '=', 'o.busines_id')
             ->leftJoin('payment_methods as pm', 'pm.methods_id', '=', 'p.methods_id')
+            ->leftJoin('user as rp', 'rp.user_id', '=', 'p.captura_resuelta_por')
             ->select([
                 'p.payments_id', 'p.orderSales_id', 'p.provider', 'p.provider_payment_id',
                 'p.amount', 'p.subtotal', 'p.total', 'p.domicilio', 'p.domiciliary_fee',
@@ -47,6 +48,9 @@ class PagosApiController extends Controller
                 // aprobado sobre un pedido que todavía va en camino no es
                 // lo mismo que uno ya entregado.
                 'o.state as order_state', 'o.delivery_date',
+                'p.methods_id', 'p.refund_status',
+                // Quién, cuándo y cómo se resolvió el cobro sin pedido: la auditoría que ve el panel.
+                'p.captura_resolucion', 'p.captura_nota', 'p.captura_resuelta_at', 'rp.name as captura_resuelta_por',
             ])
             // Bold cobró un pedido ya soltado o cancelado: no se revive, la plata se devuelve a mano.
             ->selectRaw('(CASE WHEN NOT ('.self::SIN_CAPTURAR.') THEN NULL WHEN o.state = '.OrdersSales::CANCELADO
@@ -106,6 +110,7 @@ class PagosApiController extends Controller
             'pendientes' => $q->where('p.status', 'like', 'pending%'),
             'fallidos' => $q->whereIn('p.status', self::PAGO_FALLIDO),
             'sin_capturar' => $q->whereRaw(self::SIN_CAPTURAR),
+            'sin_capturar_resueltos' => $q->whereNotNull('p.captura_resolucion'),
             default => null,
         };
     }

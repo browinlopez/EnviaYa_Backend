@@ -210,6 +210,9 @@ it('las rutas que mueven dinero llevan el middleware', function () {
         ->sort()->values()->all();
 
     expect($conClave)->toBe([
+        'POST v1/admin/payments/{id}/sin-capturar/asignar',
+        'POST v1/admin/payments/{id}/sin-capturar/descartar',
+        'POST v1/admin/payments/{id}/sin-capturar/devolver',
         'POST v1/negocio/creditos/{userId}/abonos',
         'POST v1/negocio/efectivo/{id}/entregas',
         'POST v1/negocio/gastos',

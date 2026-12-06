@@ -44,6 +44,13 @@ class Payment extends Audit
     // Pendiente en el panel: se guardó antes de llamar a Bold y Bold no alcanzó a contestar.
     public const SIN_RESPUESTA = 'pending_sin_respuesta';
 
+    // Cómo se cerró un cobro que Bold hizo sin pedido que lo esperara (`captura_resolucion`).
+    public const CAPTURA_DEVUELTA = 'devuelto';
+
+    public const CAPTURA_ASIGNADA = 'asignado';
+
+    public const CAPTURA_DESCARTADA = 'descartado';
+
     protected $fillable = [
         'orderSales_id',
         'methods_id',
@@ -82,6 +89,7 @@ class Payment extends Audit
            que salia como texto crudo: cualquier cuenta con ella habia que
            hacerla a mano, y es el reloj que ve quien esta pagando. */
         'qr_expires_at' => 'datetime',
+        'captura_resuelta_at' => 'datetime',
     ];
 
     /** @return BelongsTo<OrdersSales, $this> */

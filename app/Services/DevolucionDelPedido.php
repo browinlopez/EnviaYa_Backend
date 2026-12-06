@@ -66,6 +66,12 @@ class DevolucionDelPedido
             return null;
         }
 
+        return $this->devolverPago($order, $pago, $motivo);
+    }
+
+    // Un cobro concreto: el panel devuelve así el que Bold hizo sin pedido que lo esperara.
+    public function devolverPago(OrdersSales $order, Payment $pago, string $motivo): string
+    {
         // Ya se devolvió antes. Volver a pedirlo sería devolver dos veces.
         if (in_array($pago->refund_status, ['anulada', 'devuelta', 'solicitada'], true)) {
             return $pago->refund_status;

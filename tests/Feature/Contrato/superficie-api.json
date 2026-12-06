@@ -1116,6 +1116,48 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/{id}/sin-capturar/asignar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/{id}/sin-capturar/descartar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/{id}/sin-capturar/devolver",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/pqrs",
         "nombre": null,
