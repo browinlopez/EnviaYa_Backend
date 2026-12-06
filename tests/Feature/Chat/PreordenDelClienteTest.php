@@ -2,8 +2,10 @@
 
 use App\Jobs\EnviarAvisoPush;
 use App\Models\Chat\Preorden;
+use App\Models\Order\OrdersSales;
 use App\Models\Rol;
 use App\Models\User;
+use App\Services\CobroContraEntrega;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -342,3 +344,32 @@ test('lo que va al peso no se paga por más peso o más plata que lo pactado', f
     'más peso sin decir cómo' => [['requested_qty' => 5], 409],
     'más plata' => [['pedido_por' => 'valor', 'requested_value' => 60000], 409],
 ]);
+
+test('en efectivo la tarjeta no dice cobrado hasta que se cobra en la puerta', function () {
+    $e = preordenDelCliente();
+    $id = mandarPreorden($e, $e['tarjeta'], $e['user'], $e['tendero'])->json('data.message_id');
+    confirmarComoNegocio($e, $id)->assertOk();
+    $chat = (int) DB::table('messages')->where('message_id', $id)->value('chat_id');
+
+    $leer = function () use ($e, $chat): array {
+        Sanctum::actingAs($e['user']);
+        $mensajes = test()->postJson('/v1/chats/messages', ['chat_id' => $chat])->assertOk()->json('messages');
+        $lista = test()->postJson('/v1/chats/user-chats', ['user_id' => $e['user']->user_id])->assertOk()->json('0.last_message');
+
+        return [json_decode((string) $mensajes[0]['content'], true), json_decode((string) $lista, true)];
+    };
+    expect($leer()[0])->not->toHaveKey('cobrado');
+
+    $this->postJson('/v1/orders/orders', cuerpoPedido($e, ['preorder_message_id' => $id]))->assertSuccessful();
+    $pedido = OrdersSales::latest('orderSales_id')->firstOrFail();
+
+    [$hecho, $enLaLista] = $leer();
+    expect($hecho)->toMatchArray(['status' => 'paid', 'order_id' => $pedido->orderSales_id, 'cobrado' => false])
+        ->and($enLaLista['cobrado'])->toBeFalse()
+        ->and(json_decode(DB::table('messages')->where('message_id', $id)->value('content'), true))->not->toHaveKey('cobrado');
+
+    app(CobroContraEntrega::class)->registrar($pedido);
+
+    [$cobrado, $enLaLista] = $leer();
+    expect($cobrado['cobrado'])->toBeTrue()->and($enLaLista['cobrado'])->toBeTrue();
+});
