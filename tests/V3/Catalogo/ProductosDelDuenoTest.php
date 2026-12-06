@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Models\Product\Product;
 use App\Models\Product\ProductBusiness;
 use App\Services\CatalogoDeProductos;
 use App\Services\Negocios\DuenosDelNegocio;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
@@ -148,4 +150,18 @@ it('precios en lote cambian precio y saldo juntos; copiar trae el surtido de otr
         ->and((float) Surtido::saldo($oferta)->on_hand)->toBe(8.0)
         ->and(ProductBusiness::find($oferta->id)->price)->toBe('1100.00')
         ->and(ProductBusiness::where('business_id', $negocio->id)->where('price', 0)->count())->toBe(1);
+});
+
+it('el dueño no cambia la foto de un producto, ni siquiera uno que solo vende su negocio', function () {
+    [$dueno] = Tiendas::conDueno();
+    Sanctum::actingAs($dueno);
+    $id = $this->postJson('/v1/negocio/productos/propio', ['name' => 'Arepa de la casa V3', 'price' => 2000])
+        ->assertCreated()->json('data.products_id');
+    $antes = Product::find($id)->image;
+
+    $this->post("/v1/negocio/productos/{$id}/foto", [
+        'file' => UploadedFile::fake()->image('arepa.jpg'),
+    ], ['Accept' => 'application/json'])->assertNotFound();
+
+    expect(Product::find($id)->image)->toBe($antes);
 });

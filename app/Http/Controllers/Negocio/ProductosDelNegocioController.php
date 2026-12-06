@@ -10,7 +10,6 @@ use App\Http\Requests\Negocio\AgregarProductoRequest;
 use App\Http\Requests\Negocio\CopiarSurtidoRequest;
 use App\Http\Requests\Negocio\CrearVarianteRequest;
 use App\Http\Requests\Negocio\PreciosEnLoteRequest;
-use App\Http\Requests\Negocio\SubirFotoDeProductoRequest;
 use App\Http\Resources\Producto\ProductoDeLaTiendaResource;
 use App\Models\Product\Product;
 use App\Models\Product\ProductBusiness;
@@ -20,7 +19,6 @@ use App\Services\Inventario\CantidadInvalida;
 use App\Services\Inventario\InventarioV3;
 use App\Services\Inventario\SinExistencias;
 use App\Services\Inventario\UnidadQueNoCambia;
-use App\Services\MediaService;
 use App\Support\ProductTypeSchema;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
@@ -99,34 +97,6 @@ class ProductosDelNegocioController extends Controller
             ->values();
 
         return response()->json(['data' => $productos]);
-    }
-
-    // La foto de lo compartido es de todas; que sea suyo y solo suyo lo comprueba el FormRequest.
-    public function subirFoto(SubirFotoDeProductoRequest $request, int $id, MediaService $medios): JsonResponse
-    {
-        if (! $medios->configurado()) {
-            return response()->json([
-                'message' => 'El almacenamiento de archivos no está configurado en el servidor.',
-            ], 503);
-        }
-
-        try {
-            $archivo = $medios->subir(
-                'productos',
-                $id,
-                Product::whereKey($id)->value('name'),
-                $request->file('file'),
-                'logo',
-                $request->user()->user_id,
-            );
-        } catch (\RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
-        }
-
-        return response()->json([
-            'message' => 'Foto actualizada.',
-            'image' => $archivo['url'] ?? null,
-        ]);
     }
 
     // Otra presentación de algo que solo vende este negocio; lo compartido lo agrupa el equipo.
