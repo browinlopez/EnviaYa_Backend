@@ -51,6 +51,17 @@ Schedule::command('backup:run')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// RPO de una hora: solo la base, a otra carpeta del mismo bucket, y se guardan 48 horas.
+Schedule::command('respaldos:horario')
+    ->hourlyAt(15)
+    ->withoutOverlapping(50);
+
+// Una vez al mes se restaura la última copia en una base desechable y se manda el resultado.
+Schedule::command('respaldos:probar-restauracion')
+    ->monthlyOn(2, '05:00')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping(180);
+
 Schedule::command('backup:monitor')
     ->dailyAt('08:00')
     ->timezone('America/Bogota');
