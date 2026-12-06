@@ -218,6 +218,31 @@
       de la V3 anteriores a este cambio conservan la suya.
     - Antes un cupón de la plataforma de 50 % le bajaba a la mitad la comisión a la tienda que cobraba todo.
 
+### El cuadre diario con Bold (decisión del dueño del 2026-12-05)
+
+42. **Cada madrugada se cuadra el día anterior contra Bold** (`pagos:cuadrar-bold`, 05:15 hora de Bogotá).
+    Aprobado por el dueño el 2026-12-05; cambia el hecho 39 solo para `reconciliations`: la contabilidad
+    (`ledger_*`) sigue apagada hasta que un contador apruebe el plan de cuentas.
+    - **Fuente:** nuestro cliente de Bold no tiene una lista de transacciones del día (solo consulta por
+      referencia, anulación y reembolso). Se toman nuestros intentos de Bold abiertos ese día y las
+      devoluciones con referencia de Bold de ese día, y se le pregunta a Bold por cada uno
+      (`checkPayment` y `estadoDeDevolucion`). Lo que Bold cobró con una referencia que no es nuestra no se
+      puede ver así; si Bold abre una lista, se cambia la fuente sin tocar las tablas.
+    - Una fila por día en `reconciliations` (`provider = bold`, único por periodo) y un renglón por cobro o
+      devolución en `reconciliation_items` con su clase (`kind`): `matched`, `missing_in_provider` (aquí
+      cobrado y Bold no), `missing_in_ours` (Bold cobró y aquí no), `amount_mismatch` y `provider_error`
+      (Bold no contestó: queda `unmatched`, no se da por cuadrado). Repetirlo actualiza los renglones y
+      conserva lo resuelto.
+    - Lo que Bold cobró y aquí quedó cerrado se marca como cobro sin capturar (ADR-006 hecho 17) y sale en
+      «Cobros sin pedido»; resolverlo ahí resuelve también el renglón. El resto se marca revisado con una
+      nota obligatoria (quién y cuándo en `resolved_by`/`resolved_at`).
+    - El día queda `closed` sin diferencias por revisar y `review` con alguna. Si queda alguna, se manda
+      un correo a `ALERTAS_CORREO` (`config/alertas.php`, el mismo de las alertas del equipo; varios separados por
+      coma; sin él, al buzón de los avisos de la copia).
+    - Panel: «Cuadre con Bold» (solo con la V3), `GET /v1/admin/payments/cuadres` y `/{id}`; resolver y
+      volver a cuadrar un día piden `pagos` con nivel gestor.
+    - Migración 000027 ([MR-20261205_027](../migraciones/MR-20261205_027-cobro-sin-pedido-y-cuadre-con-bold.md)).
+
 ## Validation and rollback/recovery
 
 - Pruebas Pest sobre `vecipaya_v3_test`:

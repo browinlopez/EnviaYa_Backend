@@ -176,20 +176,26 @@ class ConfirmacionDePago
             'motivo' => $porque,
         ]);
 
-        // El barrido y el sondeo no pasan por el aviso: la marca queda en la base, no solo en el log.
+        self::marcarSinCapturar((int) $pago->payment_intent_id, $consulta, $porque);
+
+        return self::SIN_COBRO;
+    }
+
+    // El barrido, el sondeo y el cuadre no pasan por el aviso: la marca queda en la base.
+    /** @param array<string, mixed> $consulta */
+    public static function marcarSinCapturar(int $intentoId, array $consulta, string $porque): void
+    {
         DB::table('payment_events')->insertOrIgnore([
             'provider' => PagoEnLinea::PROVEEDOR,
-            'notification_id' => 'sin-captura:'.$pago->payment_intent_id,
+            'notification_id' => 'sin-captura:'.$intentoId,
             'event_type' => 'UNMATCHED_CAPTURE',
-            'reference_id' => (string) PaymentIntent::whereKey($pago->payment_intent_id)->value('provider_reference'),
+            'reference_id' => (string) PaymentIntent::whereKey($intentoId)->value('provider_reference'),
             'payload' => json_encode($consulta),
             'received_at' => now(),
             'processed_at' => now(),
             'processing_error' => self::MARCA_SIN_CAPTURAR.' ('.$porque.')',
-            'payment_intent_id' => $pago->payment_intent_id,
+            'payment_intent_id' => $intentoId,
         ]);
-
-        return self::SIN_COBRO;
     }
 
     // La respuesta del alta trae el QR y el enlace: una consulta posterior no los borra.

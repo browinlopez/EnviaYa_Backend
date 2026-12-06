@@ -168,6 +168,12 @@ Schedule::command('pagos:consultar-devoluciones')
     ->withoutOverlapping()
     ->after(fn () => Latido::marcar('pagos:consultar-devoluciones'));
 
+// ADR-009 hecho 42: el día anterior contra Bold, de madrugada, cuando ya no entran cobros de ayer.
+Schedule::command('pagos:cuadrar-bold')
+    ->dailyAt('05:15')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
 // A las 24 h una clave ya no protege a nadie: el reintento llega en minutos, no al otro día.
 Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
     ->dailyAt('04:30')

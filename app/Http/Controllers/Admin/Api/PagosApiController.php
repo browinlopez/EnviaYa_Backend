@@ -37,7 +37,8 @@ class PagosApiController extends Controller
         $pagos = DB::table('payments as p')
             ->join('sales as s', 's.id', '=', 'p.sale_id')
             // El borrador no es un pedido (ADR-006 hecho 3), salvo que Bold cobrara y haya que devolverlo.
-            ->where(fn ($w) => $w->where('s.status', '!=', 'draft')->orWhereExists(self::sinCapturar()))
+            ->where(fn ($w) => $w->where('s.status', '!=', 'draft')->orWhereExists(self::marca()))
+            ->leftJoin('unmatched_capture_resolutions as ucr', 'ucr.payment_intent_id', '=', 'p.payment_intent_id')
             ->leftJoin('payment_refunds as pr', fn ($j) => $j->on('pr.payment_id', '=', 'p.id')
                 ->whereRaw('pr.id = (SELECT MAX(r2.id) FROM payment_refunds r2 WHERE r2.payment_id = p.id)'))
             ->select([
@@ -47,8 +48,13 @@ class PagosApiController extends Controller
                 'pr.id as refund_id', 'pr.status as refund_v3', 'pr.provider_refund_id',
                 // El buscador compara texto: el número del pedido se busca como texto.
                 DB::raw('p.sale_id::text as pedido_texto'),
+                'ucr.note as captura_nota', 'ucr.resolved_at as captura_resuelta_at', 'ucr.resolved_by as captura_resuelto_por_id',
             ])
-            ->selectSub(self::sinCapturar(), 'sin_capturar')
+            ->selectRaw("(CASE ucr.action WHEN 'refund' THEN 'devuelto' WHEN 'assign' THEN 'asignado'"
+                ." WHEN 'dismiss' THEN 'descartado' END) as captura_resolucion")
+            // Lo resuelto en «Cobros sin pedido» deja de estar pendiente; la marca sigue en el evento.
+            ->selectSub(self::marca()->whereNotExists(fn ($r) => $r->from('unmatched_capture_resolutions as r')
+                ->whereColumn('r.payment_intent_id', 'p.payment_intent_id')), 'sin_capturar')
             ->selectRaw("{$proveedor} as provider")
             ->selectRaw("(CASE WHEN p.status = 'succeeded' THEN 1 ELSE 0 END) as payment_status")
             ->selectRaw('('.self::ESTADO_SQL.') as status')
@@ -60,6 +66,7 @@ class PagosApiController extends Controller
             // El negocio del pedido: para conciliar y pagarle a cada uno hace falta saber de qué tienda es.
             ->leftJoin('businesses as b', 'b.id', '=', 'p.business_id')
             ->leftJoin('payment_methods as pm', 'pm.id', '=', 'p.payment_method_id')
+            ->leftJoin('users as rp', 'rp.id', '=', 'p.captura_resuelto_por_id')
             ->leftJoinSub(PedidosComoAntes::consulta(), 'o', 'o.orderSales_id', '=', 'p.orderSales_id')
             ->select([
                 'p.payments_id', 'p.orderSales_id', 'p.provider', 'p.provider_payment_id',
@@ -70,7 +77,9 @@ class PagosApiController extends Controller
                 // Un pago aprobado de un pedido en camino no es lo mismo que uno entregado.
                 'o.state as order_state', 'o.delivery_date',
                 // La última devolución, para reintentarla o darla por hecha desde el panel.
-                'p.refund_id',
+                'p.refund_id', 'p.payment_method_id as methods_id',
+                // Quién, cuándo y cómo se resolvió el cobro sin pedido: la auditoría que ve el panel.
+                'p.captura_resolucion', 'p.captura_nota', 'p.captura_resuelta_at', 'rp.name as captura_resuelta_por',
             ])
             // Cobrado por Bold sin casar con el pedido (tarde, cancelado u otro monto): devolver a mano.
             ->selectRaw('(p.sin_capturar IS NOT NULL) as cobro_sin_capturar')
@@ -95,8 +104,8 @@ class PagosApiController extends Controller
         ));
     }
 
-    // La marca que deja `ConfirmacionDePago::cobroTardio` o el aviso de Bold, por intento.
-    private static function sinCapturar(): Builder
+    // La marca que deja `ConfirmacionDePago::marcarSinCapturar` o el aviso de Bold, por intento.
+    private static function marca(): Builder
     {
         return DB::table('payment_events as e')->select('e.processing_error')
             ->whereColumn('e.payment_intent_id', 'p.payment_intent_id')
@@ -141,6 +150,7 @@ class PagosApiController extends Controller
             'pendientes' => $q->where('p.status', 'pending'),
             'fallidos' => $q->whereIn('p.status', ['rejected', 'cancelled']),
             'sin_capturar' => $q->whereNotNull('p.sin_capturar'),
+            'sin_capturar_resueltos' => $q->whereNotNull('p.captura_resolucion'),
             default => null,
         };
     }
