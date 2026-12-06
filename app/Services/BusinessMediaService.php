@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Support\ExtensionSegura;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -67,10 +68,7 @@ class BusinessMediaService
     public function subir(object $negocio, UploadedFile $archivo, string $tipo = 'galeria'): array
     {
         if (! $this->configurado()) {
-            throw new RuntimeException(
-                'El almacenamiento R2 no está configurado. Falta R2_ACCESS_KEY_ID, '.
-                'R2_SECRET_ACCESS_KEY o R2_ENDPOINT en el archivo .env del servidor.'
-            );
+            throw $this->sinAlmacenamiento();
         }
 
         if ($archivo->getSize() > self::MAX_BYTES) {
@@ -162,5 +160,14 @@ class BusinessMediaService
     public function tienePublico(): bool
     {
         return (bool) config('filesystems.disks.'.self::DISCO.'.url');
+    }
+
+    // El nombre de las variables es para quien administra el servidor, no para quien sube el archivo.
+    private function sinAlmacenamiento(): RuntimeException
+    {
+        Log::error('El almacenamiento R2 no está configurado: falta R2_ACCESS_KEY_ID, '
+            .'R2_SECRET_ACCESS_KEY o R2_ENDPOINT en el .env del servidor.');
+
+        return new RuntimeException('No pudimos guardar el archivo. Intenta de nuevo más tarde.');
     }
 }
