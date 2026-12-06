@@ -31,6 +31,7 @@ beforeEach(function () {
     config()->set('services.contrato.nit', '901234567-8');
     config()->set('services.contrato.representante', 'Quien Firma Perez');
     config()->set('services.contrato.representante_cc', '1234567890');
+    config()->set('alertas.correo', ['ops@vecipaya.test']);
 });
 
 /** Un domiciliario de mentira: `comoTexto()` solo lee nombre y documento. */
@@ -386,4 +387,10 @@ it('ningun modelo construye URLs mirando el disco local del contenedor', functio
 afterEach(function () {
     // El comando no toca la base, pero la factura de prueba sí.
     DB::table('invoices')->delete();
+});
+
+it('avisa cuando ALERTAS_CORREO está vacía y las alertas no le llegarían a nadie', function () {
+    config()->set('alertas.correo', []);
+
+    $this->artisan('configuracion:comprobar')->expectsOutputToContain('ALERTAS_CORREO');
 });
