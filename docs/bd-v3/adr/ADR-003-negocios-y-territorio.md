@@ -79,7 +79,8 @@ se puede afiliar o no». Reemplaza el «tres por tipo en cualquier parte» de la
   `operacion.radio_maximo_km`; en 0 no hay límite; sin coordenadas se deja pasar).
 - **Desde qué dirección.** Si la app manda `address_id` (la dirección elegida) se usa solo esa. Si no,
   vale cualquier dirección guardada activa a la que llegue la tienda, la más cercana con cupo primero.
-  Sin direcciones guardadas no se puede afiliar.
+  Sin direcciones guardadas, ver «Afiliación sin dirección guardada» abajo. Un `address_id` que no es
+  una dirección activa de la persona responde `sin_direccion` («Esa dirección ya no está guardada…»).
 - **Tres por tipo alrededor de cada dirección.** Para la dirección D se cuentan las afiliaciones del
   mismo tipo cuya tienda llega a D, se hayan hecho desde donde se hayan hecho. Una tienda que cubre dos
   direcciones cercanas cuenta en las dos, así que no se duplican cupos; Casa y Trabajo lejos dan tres
@@ -91,6 +92,18 @@ se puede afiliar o no». Reemplaza el «tres por tipo en cualquier parte» de la
 - `business_customers.address_id` guarda la dirección desde la que se hizo (nula en las de antes),
   [MR-20261204_020](../migraciones/MR-20261204_020-la-afiliacion-recuerda-desde-donde.md). El 422 trae
   `reason` (`fuera_de_cobertura`, `tope_por_tipo`, `sin_direccion`) y un `message` en palabras sencillas.
+
+### Afiliación sin dirección guardada (decisión del dueño, aprobada el 2026-12-05)
+
+Sirve sobre todo al cliente que el dueño de negocio afilia por teléfono y que todavía no tiene dirección.
+
+- **Se permite afiliar sin dirección guardada activa.** La afiliación queda con `address_id` nulo.
+- **Mientras no tenga dirección, el tope de tres por tipo es global:** cuentan todas sus afiliaciones de
+  ese tipo, estén donde estén. Pasado el tope, `422` con `reason: tope_por_tipo` y
+  «Ya tienes 3 tiendas afiliadas.» / «Este cliente ya tiene 3 tiendas afiliadas.».
+- **Al guardar una dirección vuelve la regla por ubicación** de arriba; las afiliaciones hechas sin
+  dirección se respetan y solo ocupan cupo donde la tienda llega.
+- Ya no se responde «Para afiliarte, primero guarda la dirección…» en ningún caso.
 
 ## Validation and rollback/recovery
 

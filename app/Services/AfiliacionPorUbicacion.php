@@ -31,19 +31,25 @@ class AfiliacionPorUbicacion
     public function __construct(private readonly TarifaPorDistancia $distancias) {}
 
     /**
-     * @return array{address_id: int}|array{reason: string, message: string, limite?: int, tipo?: int}
+     * @return array{address_id: int|null}|array{reason: string, message: string, limite?: int, tipo?: int}
      */
     public function decidir(int $userId, Business $negocio, ?int $addressId, bool $esElMismo): array
     {
-        $direcciones = UserAddress::where('user_id', $userId)
-            ->where('status', 1)
+        $guardadas = UserAddress::where('user_id', $userId)->where('status', 1);
+
+        // Decisión del dueño (2026-12-05): sin dirección se afilia igual y el tope de tres es global.
+        if (! $guardadas->exists()) {
+            return $this->sinDireccion($userId, $negocio, $esElMismo);
+        }
+
+        $direcciones = $guardadas
             ->when($addressId !== null, fn ($q) => $q->whereKey($addressId))
             ->get(['id', 'latitude', 'longitude']);
 
         if ($direcciones->isEmpty()) {
             return $this->rechazo(self::SIN_DIRECCION, $esElMismo
-                ? 'Para afiliarte, primero guarda la dirección donde recibes tus pedidos.'
-                : 'Este cliente no tiene una dirección guardada, por eso no se puede afiliar.');
+                ? 'Esa dirección ya no está guardada. Elige otra y vuelve a intentarlo.'
+                : 'Esa dirección del cliente ya no está guardada.');
         }
 
         $tipo = (int) $negocio->type;
@@ -76,6 +82,27 @@ class AfiliacionPorUbicacion
         return $this->rechazo(self::TOPE_POR_TIPO, $esElMismo
             ? 'Ya tienes '.self::POR_TIPO." {$plural} {$afiliadas} cerca de esta dirección."
             : 'Este cliente ya tiene '.self::POR_TIPO." {$plural} {$afiliadas} cerca de su dirección.")
+            + ['limite' => self::POR_TIPO, 'tipo' => $tipo];
+    }
+
+    /** @return array{address_id: null}|array{reason: string, message: string, limite: int, tipo: int} */
+    private function sinDireccion(int $userId, Business $negocio, bool $esElMismo): array
+    {
+        $tipo = (int) $negocio->type;
+        [, $plural, $afiliadas] = self::PALABRAS[$tipo] ?? ['Este negocio', 'negocios', 'afiliados'];
+
+        $todas = BusinessUserAffiliation::where('user_id', $userId)
+            ->where('business_id', '<>', $negocio->getKey())
+            ->whereHas('business', fn ($q) => $q->where('business_category_id', $tipo))
+            ->count();
+
+        if ($todas < self::POR_TIPO) {
+            return ['address_id' => null];
+        }
+
+        return $this->rechazo(self::TOPE_POR_TIPO, $esElMismo
+            ? 'Ya tienes '.self::POR_TIPO." {$plural} {$afiliadas}."
+            : 'Este cliente ya tiene '.self::POR_TIPO." {$plural} {$afiliadas}.")
             + ['limite' => self::POR_TIPO, 'tipo' => $tipo];
     }
 
