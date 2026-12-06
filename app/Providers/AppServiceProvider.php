@@ -15,6 +15,7 @@ use App\Services\Push\PushEnRegistro;
 use App\Services\Push\PushFirebase;
 use App\Services\Push\PushSegunPlataforma;
 use App\Services\Push\TransportePush;
+use App\Support\Alertas\Latido;
 use App\Support\ContadorDeConsultas;
 use App\Support\DestinoDelRespaldo;
 use App\Support\PresupuestoDeConsultas;
@@ -26,7 +27,10 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Spatie\Backup\Events\BackupHasFailed;
+use Spatie\Backup\Events\BackupWasSuccessful;
 use Spatie\Backup\Events\DumpingDatabase;
+use Spatie\Backup\Events\UnhealthyBackupWasFound;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -219,5 +223,14 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(DumpingDatabase::class, function (): void {
             DestinoDelRespaldo::comprobar();
         });
+
+        // `alertas:revisar` avisa al equipo con lo que la copia diaria deja anotado aquí.
+        Event::listen(BackupWasSuccessful::class, fn () => Latido::marcar('respaldo-diario'));
+        Event::listen(BackupHasFailed::class, fn (BackupHasFailed $e) => Latido::fallo(
+            'respaldo-diario', $e->exception->getMessage(),
+        ));
+        Event::listen(UnhealthyBackupWasFound::class, fn () => Latido::fallo(
+            'respaldo-diario', 'backup:monitor encontró la última copia vieja, vacía o demasiado grande.',
+        ));
     }
 }
