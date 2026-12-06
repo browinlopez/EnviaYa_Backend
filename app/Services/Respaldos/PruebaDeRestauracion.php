@@ -38,7 +38,7 @@ class PruebaDeRestauracion
             $base->crear();
             $base->importar($volcado);
             $this->anotar(sprintf('Descargada y restaurada en la base desechable %s en %d s.', $base->nombre, microtime(true) - $inicio));
-            foreach ((new RevisionDeLaCopia)->revisar($base->conexion(), DB::connection(), $base->driver()) as [$bien, $linea]) {
+            foreach ((new RevisionDeLaCopia)->revisar($base->conexion(), DB::connection()) as [$bien, $linea]) {
                 $bien ? $this->anotar($linea) : $this->fallar($linea);
             }
         } catch (Throwable $e) {

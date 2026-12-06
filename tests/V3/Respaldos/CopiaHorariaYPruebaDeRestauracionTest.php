@@ -102,7 +102,7 @@ function copiaRestaurada(): Connection
 
 function fallosDeLaRevision(Connection $copia): array
 {
-    $r = (new RevisionDeLaCopia)->revisar($copia, DB::connection(), 'sqlite');
+    $r = (new RevisionDeLaCopia)->revisar($copia, DB::connection());
 
     return array_values(array_map(fn ($f) => $f[1], array_filter($r, fn ($f) => ! $f[0])));
 }
