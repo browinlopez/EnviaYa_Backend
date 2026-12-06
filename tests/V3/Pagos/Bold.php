@@ -19,6 +19,10 @@ final class Bold
 
     public static ?float $monto = null;
 
+    // Lo que dice Bold de una referencia en particular (`status` y `monto`), por encima de lo general.
+    /** @var array<string, array{status?: string, monto?: float}> */
+    public static array $porReferencia = [];
+
     // Como Bold de verdad: la consulta devuelve lo que se mandó a cobrar, no lo que guardó la base.
     /** @var array<string, array<string, mixed>> */
     public static array $cobrado = [];
@@ -41,6 +45,7 @@ final class Bold
     {
         self::$estado = 'APPROVED';
         self::$monto = null;
+        self::$porReferencia = [];
         self::$cobrado = [];
         self::$moneda = 'COP';
         self::$sinMonto = false;
@@ -95,16 +100,18 @@ final class Bold
 
     private static function estado(string $referencia): mixed
     {
-        if (self::$estado === 'caida') {
+        $estado = self::$porReferencia[$referencia]['status'] ?? self::$estado;
+
+        if ($estado === 'caida') {
             return Http::response(['errors' => ['caída']], 500);
         }
 
-        $monto = self::$monto ?? self::$cobrado[$referencia]['total_amount']
+        $monto = self::$porReferencia[$referencia]['monto'] ?? self::$monto ?? self::$cobrado[$referencia]['total_amount']
             ?? (float) DB::table('payment_intents')->where('provider_reference', $referencia)->value('amount');
         $importe = array_filter(['total_amount' => $monto, 'currency' => self::$moneda], fn ($v) => $v !== null);
 
         return Http::response(['payload' => array_filter([
-            'status' => self::$estado,
+            'status' => $estado,
             'transaction_id' => 'TX-'.$referencia,
             'amount' => self::$sinMonto ? null : $importe,
         ], fn ($v) => $v !== null)]);

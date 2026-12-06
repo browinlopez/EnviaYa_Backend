@@ -160,6 +160,24 @@ quedaron aprobadas tal como se implementaron; la 8 es **temporal hasta finanzas 
     de $0 en Bold y `payments.amount > 0`). Ahora nace `pending`, sin intento ni pago, como el efectivo
     de $0, y suena en la tienda. Alternativa descartada: rechazar el medio en línea (obliga al vecino a
     cambiarlo por algo que no va a pagar).
+17. **El cobro sin capturar se resuelve desde el panel** (decisión del dueño del 2026-12-05). «Cobros sin
+    pedido» lista lo del hecho 15 que falta resolver y ofrece tres salidas, cada una con quién, cuándo y
+    nota en `unmatched_capture_resolutions` (una por intento, inmutable; migración 000027,
+    [MR-20261205_027](../migraciones/MR-20261205_027-cobro-sin-pedido-y-cuadre-con-bold.md)):
+    - **Devolver:** solo tarjeta, por Bold (anula el mismo día antes de las 9 p. m.; si no, pide el
+      reembolso). No usa `payment_refunds`: ese pago no quedó cobrado y `guard_payment_refund` exige un pago
+      `succeeded`. Si Bold no contesta, sigue pendiente. QR y PSE se devuelven desde el panel de Bold y se
+      descartan con la nota.
+    - **Asignar:** solo a un pedido en `draft` del mismo comprador y la misma tienda, por el mismo monto y
+      moneda, sin otro pago pendiente ni cobrado. Se aparta otra vez el inventario (sin existencias no se
+      asigna) y se crean intento, transacción y pago nuevos ya cobrados (referencia `…-asignado`, con
+      `payload.asignado_de`): lo del cobro vencido es historia y los triggers no dejan reabrirlo. La venta
+      pasa a `pending` y suena en la tienda.
+    - **Descartar:** sin mover plata, con nota obligatoria (p. ej. «devuelto por fuera»).
+    El mismo botón dos veces devuelve lo de la primera vez; otro botón sobre lo ya resuelto responde 409.
+    `GET /v1/admin/payments` trae `captura_resolucion`, `captura_nota`, `captura_resuelta_at` y
+    `captura_resuelta_por`; `status_group=sin_capturar_resueltos` lista lo resuelto. Las tres rutas
+    (`POST /v1/admin/payments/{id}/sin-capturar/{devolver|asignar|descartar}`) piden `pagos` con nivel gestor.
 
 ## Validation and rollback/recovery
 

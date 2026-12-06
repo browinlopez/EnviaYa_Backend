@@ -1116,6 +1116,58 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/payments/cuadres",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/cuadres/correr",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/cuadres/renglones/{id}/resolver",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/payments/cuadres/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/admin/payments/refunds/{id}/hecha",
         "nombre": null,
@@ -1132,6 +1184,48 @@
     {
         "verbo": "POST",
         "uri": "v1/admin/payments/refunds/{id}/reintentar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/{id}/sin-capturar/asignar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/{id}/sin-capturar/descartar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payments/{id}/sin-capturar/devolver",
         "nombre": null,
         "middleware": [
             "admin",
