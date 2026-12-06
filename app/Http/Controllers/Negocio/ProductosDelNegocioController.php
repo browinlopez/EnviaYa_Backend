@@ -10,14 +10,11 @@ use App\Http\Requests\Negocio\AgregarProductoRequest;
 use App\Http\Requests\Negocio\CopiarSurtidoRequest;
 use App\Http\Requests\Negocio\CrearVarianteRequest;
 use App\Http\Requests\Negocio\PreciosEnLoteRequest;
-use App\Http\Requests\Negocio\SubirFotoDeProductoRequest;
 use App\Http\Resources\Producto\ProductoDeLaTiendaResource;
 use App\Models\Product\Product;
 use App\Models\Product\ProductBusiness;
 use App\Models\Product\ProductGroup;
 use App\Services\CatalogoDeProductos;
-use App\Services\MediaService;
-use App\Support\ErrorParaElCliente;
 use App\Support\ProductTypeSchema;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\Request;
@@ -109,43 +106,6 @@ class ProductosDelNegocioController extends Controller
             ->values();
 
         return response()->json(['data' => $productos]);
-    }
-
-    /**
-     * La foto de un producto que solo vende este negocio.
-     *
-     * Un restaurante tiene su carta propia: sus platos no los vende nadie
-     * más y la foto la pone él. Lo del catálogo compartido no se toca desde
-     * una tienda —la foto de la Coca-Cola es la de todas—, así que ahí se
-     * responde lo mismo que al nombre.
-     */
-    public function subirFoto(SubirFotoDeProductoRequest $request, int $id, MediaService $medios)
-    {
-        // Que sea del negocio y que nadie más lo venda lo comprueba el
-        // FormRequest, antes de mirar el archivo y con las mismas respuestas.
-        if (! $medios->configurado()) {
-            return response()->json([
-                'message' => 'El almacenamiento de archivos no está configurado en el servidor.',
-            ], 503);
-        }
-
-        try {
-            $archivo = $medios->subir(
-                'productos',
-                $id,
-                Product::where('products_id', $id)->value('name'),
-                $request->file('file'),
-                'logo',
-                $request->user()->user_id,
-            );
-        } catch (\RuntimeException $e) {
-            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
-        }
-
-        return response()->json([
-            'message' => 'Foto actualizada.',
-            'image' => $archivo['url'] ?? null,
-        ]);
     }
 
     /**
