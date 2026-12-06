@@ -72,6 +72,28 @@ class PreordenDelChat
         return $precio * (float) ($i['quantity'] ?? 0);
     }
 
+    // En la tarjeta `quantity` cuenta toques; al peso se guardan el peso pedido y la plata pactada.
+    /**
+     * @param  array<string, mixed>  $i
+     * @return array{quantity: float, unit_price: float, requested_by_unit: string|null, agreed_amount: float|null}
+     */
+    public static function lineaPactada(array $i): array
+    {
+        $precio = max(0, round((float) ($i['price'] ?? 0), 2));
+        $como = $i['pedido_por'] ?? null;
+
+        if ($como !== 'valor' && ($como !== 'cantidad' || ! isset($i['requested_qty']))) {
+            $toques = (float) ($i['quantity'] ?? 0);
+
+            return ['quantity' => $toques > 0 ? $toques : 1.0, 'unit_price' => $precio, 'requested_by_unit' => null, 'agreed_amount' => null];
+        }
+
+        $importe = max(0.0, round(self::importe($i), 2));
+        $peso = $como === 'valor' ? ($precio > 0 ? $importe / $precio : 0) : (float) $i['requested_qty'];
+
+        return ['quantity' => max(0.001, round($peso, 3)), 'unit_price' => $precio, 'requested_by_unit' => $como, 'agreed_amount' => $importe];
+    }
+
     // La fila de la preorden; una tarjeta sin fila se pasa a las tablas la primera vez que se usa.
     public function fila(Message $m, bool $bloquear = false): ?Preorden
     {
@@ -137,15 +159,14 @@ class PreordenDelChat
                 'preorder_id' => $fila->id,
                 'product_id' => in_array($id, $existen, true) ? $id : null,
                 'product_name' => (string) ($i['name'] ?? 'Producto'),
-                'quantity' => (float) ($i['quantity'] ?? 0) > 0 ? (float) $i['quantity'] : 1,
-                'unit_price' => max(0, round((float) ($i['price'] ?? 0), 2)),
+                ...self::lineaPactada($i),
             ]);
         }
 
         $fila->unsetRelation('lineas');
     }
 
-    // Los datos de la tarjeta (nombre, foto, cómo se pidió) con la cantidad y el precio de la tabla.
+    // La tarjeta (nombre, foto, cómo se pidió) con el precio de la tabla; al peso conserva sus toques.
     /**
      * @param  array<string, mixed>  $t
      * @return list<array<string, mixed>>
@@ -157,7 +178,13 @@ class PreordenDelChat
         return array_values(array_map(function (array $i, int $n) use ($lineas) {
             $linea = $lineas[$n] ?? null;
 
-            return $linea === null ? $i : [...$i, 'quantity' => self::numero($linea->quantity), 'price' => self::numero($linea->unit_price)];
+            if ($linea === null) {
+                return $i;
+            }
+
+            return $linea->requested_by_unit === null
+                ? [...$i, 'quantity' => self::numero($linea->quantity), 'price' => self::numero($linea->unit_price)]
+                : [...$i, 'price' => self::numero($linea->unit_price)];
         }, array_values($t['items'] ?? []), array_keys(array_values($t['items'] ?? []))));
     }
 
@@ -373,19 +400,40 @@ class PreordenDelChat
             return 'preorden_sin_confirmar';
         }
 
-        if (! $this->esLoPactado(collect($t['items']), collect($productos))) {
+        if (! $this->esLoPactado(collect($t['items']), collect($productos), $this->pactadoPorProducto($fila, $t))) {
             return 'preorden_distinta';
         }
 
         return [$m, $t];
     }
 
+    // Lo que vale cada producto según `preorder_items`: al peso, la plata pactada y no precio × toques.
+    /**
+     * @param  array<string, mixed>  $t
+     * @return array<int, float>
+     */
+    private function pactadoPorProducto(Preorden $fila, array $t): array
+    {
+        $lineas = $fila->lineas->values();
+        $importes = [];
+
+        foreach (array_values($t['items'] ?? []) as $n => $i) {
+            $id = (int) ($i['product_id'] ?? 0);
+            $alPeso = isset($lineas[$n]) && $lineas[$n]->requested_by_unit !== null;
+            // Una fila de antes de guardar el peso no lo tiene: ahí manda la tarjeta, como antes.
+            $importes[$id] = ($importes[$id] ?? 0.0) + ($alPeso ? $lineas[$n]->importe() : self::importe($i));
+        }
+
+        return $importes;
+    }
+
     // Sumado por producto: repetir una línea no suma unidades ni peso al precio pactado.
     /**
      * @param  Collection<int, array<string, mixed>>  $pactado
      * @param  Collection<int, array<string, mixed>>  $pide
+     * @param  array<int, float>  $importes
      */
-    private function esLoPactado(Collection $pactado, Collection $pide): bool
+    private function esLoPactado(Collection $pactado, Collection $pide, array $importes): bool
     {
         $pactado = $pactado->groupBy(fn ($i) => (int) $i['product_id']);
         $pide = $pide->groupBy(fn ($p) => (int) $p['product_id']);
@@ -409,7 +457,7 @@ class PreordenDelChat
                 default => 0.0,
             });
 
-            if ($alPeso > $items->sum(fn ($i) => self::importe($i)) + 1) {
+            if ($alPeso > ($importes[$id] ?? 0.0) + 1) {
                 return false;
             }
         }

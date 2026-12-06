@@ -68,6 +68,7 @@ final class Comunicacion implements Paso
                 $lineas[] = [
                     'preorder_id' => $p['id'], 'product_id' => isset($productos[$l['product_id']]) ? $l['product_id'] : null,
                     'product_name' => $l['name'], 'quantity' => $l['quantity'], 'unit_price' => $l['price'],
+                    'requested_by_unit' => $l['requested_by_unit'], 'agreed_amount' => $l['agreed_amount'],
                 ];
             }
         }

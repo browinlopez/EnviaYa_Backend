@@ -56,7 +56,7 @@ class Preorden extends Model
 
     public function total(): float
     {
-        return round((float) $this->lineas->sum(fn (LineaDePreorden $l) => (float) $l->quantity * (float) $l->unit_price), 2);
+        return round((float) $this->lineas->sum(fn (LineaDePreorden $l) => $l->importe()), 2);
     }
 
     /** @return HasMany<LineaDePreorden, $this> */
