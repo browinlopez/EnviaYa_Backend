@@ -54,17 +54,17 @@ test('pedir los mensajes tiene DOS entradas, no una', function () {
         ->assertStatus(422)
         ->assertJsonValidationErrors(['chat_id']);
 
+    // La persona propia ya no hace falta: sale de la sesión (`sesion:cuenta`).
     $this->postJson('/v1/chats/messages', [])
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['user_id', 'recipient_id']);
+        ->assertJsonValidationErrors(['recipient_id'])
+        ->assertJsonMissingValidationErrors(['user_id']);
 });
 
-test('listar los chats de alguien exige ese alguien', function () {
+test('listar los chats sin decir de quién trae los de la sesión', function () {
     alguienConSesion();
 
-    $this->postJson('/v1/chats/user-chats', [])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors(['user_id']);
+    $this->postJson('/v1/chats/user-chats', [])->assertOk();
 });
 
 test('marcar un mensaje exige el mensaje y un contenido en arreglo', function () {
@@ -139,15 +139,21 @@ test('pero el correo de OTRA cuenta si choca', function () {
 test('afiliar y marcar favorito exigen persona y negocio que existan', function () {
     alguienConSesion();
 
-    foreach (['/v1/businesses/affiliations/toggleBusinesses', '/v1/favorites/toggle'] as $ruta) {
-        $this->postJson($ruta, [])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['user_id', 'busines_id']);
+    $this->postJson('/v1/businesses/affiliations/toggleBusinesses', [])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['user_id', 'busines_id']);
+    $this->postJson('/v1/favorites/toggle', [])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['busines_id']);
 
-        $this->postJson($ruta, ['user_id' => 999999, 'busines_id' => 999999])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['user_id', 'busines_id']);
-    }
+    // Un número que no es el suyo se corta antes de validar: no es su negocio ni su cuenta.
+    $this->postJson('/v1/businesses/affiliations/toggleBusinesses', ['user_id' => 999999, 'busines_id' => 999999])
+        ->assertForbidden();
+    $this->postJson('/v1/favorites/toggle', ['user_id' => 999999, 'busines_id' => 999999])
+        ->assertForbidden();
+    $this->postJson('/v1/favorites/toggle', ['busines_id' => 999999])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['busines_id']);
 });
 
 /* ------------------------------------------------------------------ */
@@ -190,9 +196,11 @@ test('una contrasena de menos de ocho caracteres no pasa', function () {
 test('los mas vendidos y el esquema exigen un negocio que exista', function () {
     alguienConSesion(2);
 
-    $this->postJson('/v1/product/topProductsBusiness', ['business_id' => 999999])
+    // Sin negocio propio no hay qué completar desde la sesión: falta el campo.
+    $this->postJson('/v1/product/topProductsBusiness', [])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['business_id']);
+    $this->postJson('/v1/product/topProductsBusiness', ['business_id' => 999999])->assertForbidden();
 
     $this->getJson('/v1/product/schema?business_id=999999')
         ->assertStatus(422)
@@ -202,12 +210,14 @@ test('los mas vendidos y el esquema exigen un negocio que exista', function () {
 test('el tope de los mas vendidos no se puede pedir sin limite', function () {
     // Sin tope, un `limit=100000` recorre el catálogo entero para pintar una
     // lista que nadie lee.
-    alguienConSesion(2);
+    $yo = alguienConSesion(2);
 
     $tipo = DB::table('category_business')->insertGetId(['name' => 'Tienda'], 'id');
     $negocio = DB::table('business')->insertGetId([
         'name' => 'Tienda', 'qualification' => 0, 'state' => 1, 'type' => $tipo,
     ], 'busines_id');
+    $dueno = DB::table('owner')->insertGetId(['user_id' => $yo->user_id, 'state' => 1], 'owner_id');
+    DB::table('owner_busines')->insert(['owner_id' => $dueno, 'busines_id' => $negocio, 'state' => 1]);
 
     $this->postJson('/v1/product/topProductsBusiness', [
         'business_id' => $negocio, 'limit' => 100000,
