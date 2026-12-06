@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\Api\BannersApiController;
 use App\Http\Controllers\Admin\Api\CampanasApiController;
 use App\Http\Controllers\Admin\Api\CategoriasApiController;
 use App\Http\Controllers\Admin\Api\ChatsApiController;
+use App\Http\Controllers\Admin\Api\CobrosSinPedidoApiController;
 use App\Http\Controllers\Admin\Api\ConjuntosApiController;
 use App\Http\Controllers\Admin\Api\CuponesApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
@@ -1215,6 +1216,13 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('domiciliaries/{id}/contrato', [DomiciliariosApiController::class, 'signContract'])->middleware('modulo:domiciliarios,gestionar');
 
         Route::get('payments', [PagosApiController::class, 'payments'])->middleware('modulo:pagos');
+        // Cobros que Bold hizo sin pedido que los esperara: mueven plata, así que piden `gestionar`.
+        Route::post('payments/{id}/sin-capturar/devolver', [CobrosSinPedidoApiController::class, 'devolver'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
+        Route::post('payments/{id}/sin-capturar/asignar', [CobrosSinPedidoApiController::class, 'asignar'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
+        Route::post('payments/{id}/sin-capturar/descartar', [CobrosSinPedidoApiController::class, 'descartar'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
 
         Route::get('reviews', [ResenasApiController::class, 'reviews'])->middleware('modulo:resenas');
         Route::delete('reviews', [ResenasApiController::class, 'deleteReview'])->middleware('modulo:resenas,gestionar');
