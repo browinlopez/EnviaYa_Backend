@@ -38,7 +38,7 @@ pruebas de integridad.
 | `schema_full.sql` | El esquema V3 entregado, con los tres ajustes de [CAMBIOS](../../docs/bd-v3/CAMBIOS-AL-ESQUEMA.md). Lo aplica la migración `database/migrations_v3/…_crear_esquema_v3.php`. |
 | `aprovisionar.sql` | Roles (migrador, runtime, lector de auditoría y, opcional, respaldo) y base; lo corre el superusuario. |
 | `semilla_referencia.sql` | Países, departamentos, municipios, medios y formas de pago, documentos, alias de dirección y tipos de negocio. Sin datos personales. |
-| `integridad.sql` | 81 casos: lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
+| `integridad.sql` | 87 casos: lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
 
 ## Tres conexiones y un rol sin login
 
@@ -49,7 +49,8 @@ pruebas de integridad.
   privilegios por defecto para lo que creen las migraciones del migrador; se puede repetir. En local,
   `v3-local.ps1` lo crea si el `.env` trae `DB_V3_BACKUP_PASSWORD`.
 - `pgsql_v3` (`vecipaya_app`): con el que entra la app. No escribe saldos de inventario,
-  historial de estados, precios históricos, catálogo de roles ni borra auditoría. La auditoría la lee
+  historial de estados, precios históricos, catálogo de roles ni borra auditoría (solo poda la de más de dos años con
+  `audit.prune_audits`, [MR-20261205_024](../../docs/bd-v3/migraciones/MR-20261205_024-poda-de-la-auditoria-a-dos-anos.md)). La auditoría la lee
   solo por la vista `audit.audits_panel`, sin valores sensibles, porque es miembro de
   `vecipaya_lector_auditoria` (sin login; lo crea `aprovisionar.sql`,
   [MR-20261203_019](../../docs/bd-v3/migraciones/MR-20261203_019-auditoria-de-solo-lectura-para-el-panel.md)). Solo borra en

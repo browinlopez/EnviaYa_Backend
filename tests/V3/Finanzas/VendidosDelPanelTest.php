@@ -18,7 +18,3 @@ it('el panel de productos vuelve a contar lo vendido de cada producto', function
     expect((int) $filas->firstWhere('products_id', $e->arroz->product_id)['sold'])->toBe(3)
         ->and((int) $filas->firstWhere('products_id', $e->queso->product_id)['sold'])->toBe(0);
 });
-
-it('la poda de la auditoría no intenta borrar en la V3, donde es inmutable', function () {
-    $this->artisan('auditoria:podar')->expectsOutputToContain('es inmutable')->assertSuccessful();
-});
