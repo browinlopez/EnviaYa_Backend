@@ -8197,6 +8197,44 @@
                 }
             }
         },
+        "/v1/complexes/{id}/towers": {
+            "get": {
+                "operationId": "get_v1_complexes_id_towers",
+                "tags": [
+                    "complexes"
+                ],
+                "summary": "App\\Http\\Controllers\\Buyer\\ResidentialComplexController@towers",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/v1/comprobantes/{id}/pdf": {
             "get": {
                 "operationId": "comprobantes.pdf",
