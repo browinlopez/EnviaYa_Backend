@@ -4,6 +4,7 @@ use App\Models\Area;
 use App\Models\Rol;
 use App\Models\User;
 use App\Services\CuentaDelNegocio;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -251,4 +252,18 @@ it('el precio que el tendero cambió en el mostrador manda en esa venta, y solo 
 
     // El precio del producto no se toca.
     expect((float) DB::table('products_business')->where('products_id', $e['pony'])->value('price'))->toBe(2500.0);
+});
+
+it('el dueño no cambia la foto de su producto propio: la pone el equipo desde el panel', function () {
+    mostradorConQuesoYPony();
+
+    $id = $this->postJson('/v1/negocio/productos/propio', ['name' => 'Arepa de la casa', 'price' => 2000])
+        ->assertCreated()->json('data.products_id');
+    $antes = DB::table('products')->where('products_id', $id)->value('image');
+
+    $this->post("/v1/negocio/productos/{$id}/foto", [
+        'file' => UploadedFile::fake()->image('arepa.jpg'),
+    ], ['Accept' => 'application/json'])->assertNotFound();
+
+    expect(DB::table('products')->where('products_id', $id)->value('image'))->toBe($antes);
 });

@@ -3628,18 +3628,6 @@
     },
     {
         "verbo": "POST",
-        "uri": "v1/negocio/productos/{id}/foto",
-        "nombre": null,
-        "middleware": [
-            "api",
-            "audit.api",
-            "auth:sanctum",
-            "cuenta.habilitada",
-            "negocio"
-        ]
-    },
-    {
-        "verbo": "POST",
         "uri": "v1/negocio/productos/{id}/variantes",
         "nombre": null,
         "middleware": [

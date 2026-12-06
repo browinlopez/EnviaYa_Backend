@@ -7,13 +7,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 
-/**
- * Un restaurante lleva su carta completa desde el panel.
- *
- * Los platos de un restaurante no los vende nadie más: sus alérgenos, sus
- * minutos de preparación y su foto los pone él. Lo del catálogo compartido
- * (lo que venden varias tiendas) sigue sin tocarse desde una sola.
- */
+// Sus platos son solo suyos: el dueño pone alérgenos y minutos; la foto la pone el equipo.
 function restauranteDelPanel(string $nombre = 'Sabor Costeño'): array
 {
     Rol::firstOrCreate(['rol_id' => 2], ['name' => 'tendero', 'guard_name' => 'web']);
@@ -86,9 +80,9 @@ test('lo que venden otros negocios no se le cambian los datos del tipo', functio
 
     expect(DB::table('restaurant_products')->where('products_id', $id)->exists())->toBeFalse();
 
-    // Ni la foto.
+    // Ni la foto: esa ya no la cambia ningún dueño de negocio.
     $this->postJson("/v1/negocio/productos/{$id}/foto", [], ['X-Negocio' => $r['negocio']])
-        ->assertStatus(422);
+        ->assertNotFound();
 });
 
 test('un dato con la forma equivocada se rechaza junto a su campo', function () {
