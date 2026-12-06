@@ -183,7 +183,7 @@ aprobados por el dueño el 2026-12-02.
 | `sale_unit`, `pedido_por` | `sale_unit` (V3) + oferta `display_unit`, `requested_by_unit` | |
 | `ventas_mostrador` (+`_lineas`) | `sales` canal `pos`, `fulfillment_type = immediate`, `cash_register_session_id` | caja `principal` y turno diario automáticos (ADR-005 §2) |
 | `preorders.status` (`pending`/`confirmed`/`paid`/`cancelled`) | `preorders.status` + `confirmed_at` + `sale_id` | `confirmed` en la V3 = ya es venta |
-| `preorders.items`, `total`, `ajustada`, `de`, `order_id` | `preorder_items`, calculado, `is_adjusted`, `origin`, `sale_id` | |
+| `preorders.items`, `total`, `ajustada`, `de`, `order_id` | `preorder_items`, calculado, `is_adjusted`, `origin`, `sale_id` | al peso: peso pedido, `requested_by_unit` y `agreed_amount` (ADR-005 hecho 5) |
 | `preorder_events.accion`, `antes`, `despues` | `action`, `before_data`, `after_data` | |
 | `chats.chat_id`, `busines_id`; `messages.message_id`; `chat_participants.participant_id` | `id`, `business_id`; `id`; `id` | `role_id` apunta a `roles`: el modelo lo traduce al número de rol de la app |
 | `notifications.notification_id`, `tipo`, `datos`, `read`, `date`, `state` | `id`, `type`, `data`, `is_read`, `notified_at`, `status` | lo justo para los avisos del pedido |

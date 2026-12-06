@@ -87,7 +87,15 @@ it('traduce preórdenes, porcentajes y los pedidos guardados en la entrada', fun
         ->and(T::porcentaje('0.15'))->toBe(15.0)
         ->and(T::pedidosDeLaEntrada('[{"orderSales_id": 7}, {"orderSales_id": 7}, {"x": 1}]'))->toBe([7])
         ->and(T::lineasDeLaPreorden('[{"product_id": 2, "name": "Pan", "quantity": 0, "price": 1000.555}]'))
-        ->toBe([['product_id' => 2, 'name' => 'Pan', 'quantity' => 1.0, 'price' => 1000.56]]);
+        ->toBe([['product_id' => 2, 'name' => 'Pan', 'quantity' => 1.0, 'price' => 1000.56, 'requested_by_unit' => null, 'agreed_amount' => null]])
+        ->and(T::lineasDeLaPreorden([
+            ['product_id' => 3, 'name' => 'Queso', 'quantity' => 1, 'price' => 9000, 'pedido_por' => 'cantidad', 'requested_qty' => 1.5],
+            ['product_id' => 4, 'name' => 'Carne', 'quantity' => 1, 'price' => 12400, 'pedido_por' => 'valor', 'requested_value' => 15200],
+        ]))
+        ->toBe([
+            ['product_id' => 3, 'name' => 'Queso', 'quantity' => 1.5, 'price' => 9000.0, 'requested_by_unit' => 'cantidad', 'agreed_amount' => 13500.0],
+            ['product_id' => 4, 'name' => 'Carne', 'quantity' => 1.226, 'price' => 12400.0, 'requested_by_unit' => 'valor', 'agreed_amount' => 15200.0],
+        ]);
 });
 
 it('pasa la confirmación de la residencia y, si dos direcciones discrepan, gana la más estricta', function () {

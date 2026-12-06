@@ -94,6 +94,15 @@ la 8 y la 10 cambiaron (ver abajo) y el resto quedó aprobado tal como se implem
    guardar foto, nombre de la tienda ni `pedido_por`, así que **el mensaje conserva la tarjeta** y las
    tablas mandan en estado, cantidades, precios y total (se copian a la tarjeta en cada cambio).
    `preorder_items` va en la unidad de la tarjeta (libras, no gramos) con 2 decimales.
+   **Corregido el 2026-12-05** (migración 000025,
+   [MR-20261205_023](../migraciones/MR-20261205_023-la-preorden-al-peso-guarda-lo-pactado.md)): en una
+   línea al peso o por valor el `quantity` de la tarjeta cuenta toques, no peso, y se guardaba como
+   cantidad (12.400 en la tabla por 15.200 pactados). Ahora la línea guarda el peso pedido en la unidad
+   de la tarjeta (por valor, valor ÷ precio, a milésimas), `requested_by_unit` (`cantidad` o `valor`) y
+   `agreed_amount`, la plata pactada, que manda en `v_preorder_totals`, en el total de la fila, en los
+   eventos y al pagar (el pago no pasa de lo pactado por producto). La tarjeta sale igual: en esas
+   líneas conserva sus toques y su `requested_qty` o `requested_value`. La migración de datos arma las
+   líneas con la misma regla.
 6. **Entregar escribe lo mínimo de logística y de efectivo** que exige la V3: asignación
    (`delivery_assignments`) y eventos `assigned`, `picked_up`, `arrived`, `delivered`; el pago pasa a
    `succeeded`, y si es efectivo a domicilio, su recaudo en `cash_movements` (`collection`). Sin eso

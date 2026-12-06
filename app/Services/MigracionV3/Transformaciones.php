@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\MigracionV3;
 
+use App\Services\PreordenDelChat;
 use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
 use Carbon\CarbonImmutable;
@@ -229,17 +230,24 @@ final class Transformaciones
         return $fraccion === null ? null : round((float) $fraccion * 100, 2);
     }
 
-    /** @return list<array{product_id: int|null, name: string, quantity: float, price: float}> */
+    // Al peso o por valor se guarda lo pactado y no los toques de la tarjeta, como en el chat.
+    /** @return list<array{product_id: int|null, name: string, quantity: float, price: float, requested_by_unit: string|null, agreed_amount: float|null}> */
     public static function lineasDeLaPreorden(mixed $json): array
     {
         $items = is_string($json) ? json_decode($json, true) : $json;
 
-        return array_values(array_map(fn ($i) => [
-            'product_id' => isset($i['product_id']) ? (int) $i['product_id'] : null,
-            'name' => (string) ($i['name'] ?? 'Producto'),
-            'quantity' => (float) ($i['quantity'] ?? 0) > 0 ? (float) $i['quantity'] : 1.0,
-            'price' => max(0, round((float) ($i['price'] ?? 0), 2)),
-        ], is_array($items) ? $items : []));
+        return array_values(array_map(function ($i) {
+            $pactada = PreordenDelChat::lineaPactada(is_array($i) ? $i : []);
+
+            return [
+                'product_id' => isset($i['product_id']) ? (int) $i['product_id'] : null,
+                'name' => (string) ($i['name'] ?? 'Producto'),
+                'quantity' => $pactada['quantity'],
+                'price' => $pactada['unit_price'],
+                'requested_by_unit' => $pactada['requested_by_unit'],
+                'agreed_amount' => $pactada['agreed_amount'],
+            ];
+        }, is_array($items) ? $items : []));
     }
 
     /** @return array{status: string, sale: bool, confirmada: bool} la preorden de antes en la V3 (ADR-005 hecho 5) */
