@@ -327,6 +327,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
        sin banco elegido no hay cobro que abrir. */
     Route::get('/pse/bancos', [BancosPseController::class, 'index']);
 
+    // Cualquier cuenta con sesión: la app lo pide al guardar una dirección dentro de un conjunto.
+    Route::get('/complexes/{id}/towers', [ResidentialComplexController::class, 'towers'])->whereNumber('id');
+
     /* El trazo de la ruta. Pasa por aqui para que la clave de Google no
        viaje dentro de la app, donde cualquiera la saca. */
     Route::middleware('throttle:60,1')->get('/rutas', RutaDelPedidoController::class);
