@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Chat;
 
+use App\Support\CobroDeLaTarjeta;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
@@ -42,6 +43,8 @@ class MensajeResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        return Arr::only($this->resource->toArray(), self::CAMPOS);
+        $campos = Arr::only($this->resource->toArray(), self::CAMPOS);
+
+        return [...$campos, 'content' => CobroDeLaTarjeta::contenido($campos['content'] ?? null)];
     }
 }
