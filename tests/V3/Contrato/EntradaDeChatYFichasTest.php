@@ -3,7 +3,6 @@
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
-use Tests\V3\Negocios\Tiendas;
 
 // Se fija la ENTRADA de cada endpoint: obligatorios, ids que no existen y la forma del error.
 function sesionDeEntradaDelChat(int $rol = 1): User
@@ -30,17 +29,17 @@ test('pedir los mensajes tiene DOS entradas, no una', function () {
         ->assertStatus(422)
         ->assertJsonValidationErrors(['chat_id']);
 
+    // La persona propia ya no hace falta: sale de la sesión (`sesion:cuenta`).
     $this->postJson('/v1/chats/messages', [])
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['user_id', 'recipient_id']);
+        ->assertJsonValidationErrors(['recipient_id'])
+        ->assertJsonMissingValidationErrors(['user_id']);
 });
 
-test('listar los chats de alguien exige ese alguien', function () {
+test('listar los chats sin decir de quién trae los de la sesión', function () {
     sesionDeEntradaDelChat();
 
-    $this->postJson('/v1/chats/user-chats', [])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors(['user_id']);
+    $this->postJson('/v1/chats/user-chats', [])->assertOk();
 });
 
 // `array` y no `string`: lo que se manda es el estado del mensaje, no su texto.
@@ -52,12 +51,17 @@ test('marcar un mensaje exige el mensaje y un contenido en arreglo', function ()
         ->assertJsonValidationErrors(['message_id', 'content']);
 });
 
+// El negocio sale de la sesión: sin uno propio falta el campo, con uno ajeno es 403.
 test('listar los domiciliarios de un negocio exige el negocio', function () {
-    sesionDeEntradaDelChat(2);
+    sesionDeEntradaDelChat(1);
 
     $this->getJson('/v1/domiciliaries/listDomiciliariesByBusiness')
         ->assertStatus(422)
         ->assertJsonValidationErrors(['busines_id']);
+
+    sesionDeEntradaDelChat(2);
+    $this->getJson('/v1/domiciliaries/listDomiciliariesByBusiness')->assertOk();
+    $this->getJson('/v1/domiciliaries/listDomiciliariesByBusiness?busines_id=999999')->assertForbidden();
 });
 
 test('ver un domiciliario exige uno que exista', function () {
@@ -96,15 +100,21 @@ test('pero el correo de OTRA cuenta si choca', function () {
 test('afiliar y marcar favorito exigen persona y negocio que existan', function () {
     sesionDeEntradaDelChat();
 
-    foreach (['/v1/businesses/affiliations/toggleBusinesses', '/v1/favorites/toggle'] as $ruta) {
-        $this->postJson($ruta, [])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['user_id', 'busines_id']);
+    $this->postJson('/v1/businesses/affiliations/toggleBusinesses', [])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['user_id', 'busines_id']);
+    $this->postJson('/v1/favorites/toggle', [])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['busines_id']);
 
-        $this->postJson($ruta, ['user_id' => 999999, 'busines_id' => 999999])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['user_id', 'busines_id']);
-    }
+    // Un número que no es el suyo se corta antes de validar: no es su negocio ni su cuenta.
+    $this->postJson('/v1/businesses/affiliations/toggleBusinesses', ['user_id' => 999999, 'busines_id' => 999999])
+        ->assertForbidden();
+    $this->postJson('/v1/favorites/toggle', ['user_id' => 999999, 'busines_id' => 999999])
+        ->assertForbidden();
+    $this->postJson('/v1/favorites/toggle', ['busines_id' => 999999])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['busines_id']);
 });
 
 test('cambiar la contrasena exige la actual y una nueva confirmada', function () {
@@ -138,9 +148,8 @@ test('una contrasena de menos de ocho caracteres no pasa', function () {
 test('los mas vendidos y el esquema exigen un negocio que exista', function () {
     sesionDeEntradaDelChat(2);
 
-    $this->postJson('/v1/product/topProductsBusiness', ['business_id' => 999999])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors(['business_id']);
+    // Un negocio que no es suyo se corta antes de validar.
+    $this->postJson('/v1/product/topProductsBusiness', ['business_id' => 999999])->assertForbidden();
 
     $this->getJson('/v1/product/schema?business_id=999999')
         ->assertStatus(422)
@@ -151,9 +160,6 @@ test('los mas vendidos y el esquema exigen un negocio que exista', function () {
 test('el tope de los mas vendidos no se puede pedir sin limite', function () {
     sesionDeEntradaDelChat(2);
 
-    $negocio = Tiendas::crear();
-
-    $this->postJson('/v1/product/topProductsBusiness', [
-        'business_id' => $negocio->id, 'limit' => 100000,
-    ])->assertStatus(422)->assertJsonValidationErrors(['limit']);
+    $this->postJson('/v1/product/topProductsBusiness', ['limit' => 100000])
+        ->assertStatus(422)->assertJsonValidationErrors(['limit']);
 });

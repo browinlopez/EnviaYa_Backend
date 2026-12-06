@@ -13,6 +13,7 @@ use App\Http\Middleware\EnsureInvestor;
 use App\Http\Middleware\EnsureMediaAccess;
 use App\Http\Middleware\EnsureModuleAccess;
 use App\Http\Middleware\IdempotenciaDelDinero;
+use App\Http\Middleware\IdentidadDeLaSesion;
 use App\Http\Middleware\MedidaDeLaPeticion;
 use App\Http\Middleware\SetContentLengthForDevServer;
 use App\Http\Middleware\SoloParaCambiarPorSesion;
@@ -122,6 +123,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'categorias' => EnsureCategoryAccess::class,
             // Va detrás de `negocio`: la huella del intento incluye la tienda activa.
             'idempotente' => IdempotenciaDelDinero::class,
+            // La cuenta, la ficha o el negocio de quien pide salen de la sesión, no del cuerpo.
+            'sesion' => IdentidadDeLaSesion::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
