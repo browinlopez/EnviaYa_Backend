@@ -44,6 +44,27 @@ it('el vecino le escribe a la tienda: un chat, dos participantes, la lista con n
         ->and($evento->broadcastWith()['message_id'])->toBeInt();
 });
 
+it('la lista de chats muestra el último mensaje y ordena por él, no por el primero', function () {
+    [$dueno] = Tiendas::conDueno();
+    [$otroDueno] = Tiendas::conDueno();
+    $vecino = Personas::con(1);
+    Sanctum::actingAs($vecino);
+    $escribir = fn ($a, string $texto) => (int) $this->postJson('/v1/chats/send-message', [
+        'user_id' => $vecino->getKey(), 'recipient_id' => $a->getKey(), 'content' => $texto,
+    ])->assertCreated()->json('chat_id');
+
+    $viejo = $escribir($dueno, 'Primero');
+    $nuevo = $escribir($otroDueno, 'Del medio');
+    $escribir($dueno, 'Último');
+    // El primero del chat viejo, más temprano: con el orden de la relación ganaba él.
+    DB::table('messages')->where('chat_id', $viejo)->where('content', 'Primero')->update(['created_at' => now()->subHour()]);
+    DB::table('messages')->where('chat_id', $nuevo)->update(['created_at' => now()->subMinutes(30)]);
+
+    $this->postJson('/v1/chats/user-chats', ['user_id' => $vecino->getKey()])->assertOk()
+        ->assertJsonPath('0.chat_id', $viejo)->assertJsonPath('0.last_message', 'Último')
+        ->assertJsonPath('1.chat_id', $nuevo)->assertJsonPath('1.last_message', 'Del medio');
+});
+
 it('quien no está en la conversación no la lee ni escribe en nombre de otro', function () {
     [$dueno] = Tiendas::conDueno();
     $vecino = Personas::con(1);
