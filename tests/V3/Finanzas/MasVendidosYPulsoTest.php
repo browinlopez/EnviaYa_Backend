@@ -30,7 +30,7 @@ it('lo más vendido cuenta lo entregado de la tienda de la sesión, sin el mostr
         ->and($r->json('productos'))->toEqual([[
             'product_id' => $e->arroz->product_id, 'nombre' => DB::table('products')->where('id', $e->arroz->product_id)->value('name'),
             'imagen' => DB::table('products')->where('id', $e->arroz->product_id)->value('image'),
-            'precio' => 3500.0, 'unidades' => 2.0, 'facturado' => 7000.0, 'pedidos' => 1,
+            'precio' => 3500.0, 'unidades' => 2.0, 'facturado' => 7000.0, 'pedidos' => 1, 'sale_unit' => 'unidad',
         ]]);
 
     // Otra tienda con su dueño no ve nada de la primera.
@@ -55,7 +55,7 @@ it('lo pesado por libra vuelve a libras y su precio de hoy también', function (
     $fila = $this->getJson('/v1/negocio/mas-vendidos')->assertOk()->json('productos.0');
 
     expect($fila)->toMatchArray(['product_id' => $e->queso->product_id, 'precio' => 9000.0, 'unidades' => 1.6,
-        'facturado' => 13500.0, 'pedidos' => 1]);
+        'facturado' => 13500.0, 'pedidos' => 1, 'sale_unit' => 'libra']);
 });
 
 it('el pulso del conjunto lee los pedidos de sus residentes sobre la V3', function () {
