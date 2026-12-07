@@ -321,8 +321,9 @@ class ComprobarLaConfiguracion extends Command
             $this->detalle(
                 'Redis no contesta. La plataforma SIGUE EN PIE —`AlmacenTolerante` lee '
                 .'de la base en su lugar— pero cada peticion paga el intento fallido y '
-                .'todo va mas lento. Lo que si se rompe mientras tanto: los codigos de '
-                .'acceso al conjunto, que viven en la cache. Dijo: '.$porque,
+                .'todo va mas lento. Ya nada deja de funcionar: lo ultimo que guardaba '
+                .'ESTADO en la cache eran los codigos de la porteria, y estan en tabla. '
+                .'Dijo: '.$porque,
             );
         }
 

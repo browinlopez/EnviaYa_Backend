@@ -70,6 +70,20 @@ class HorarioDelNegocioController extends Controller
         return response()->json(['message' => 'Ese día vuelve a seguir tu horario de siempre.'] + $estado);
     }
 
+    /* El comprador no ve el interruptor del tendero: con eso ya decide a qué hora pedir. */
+    public function verDelComprador(int $id): JsonResponse
+    {
+        $negocio = Business::query()->findOrFail($id);
+
+        return response()->json([
+            'configurado' => $this->horario->tieneHorario($id),
+            'zona' => $negocio->timezone,
+            'semana' => $this->horario->semana($id),
+            'excepciones' => $this->horario->excepciones($id),
+            'abre_de_nuevo' => $this->horario->abreDespuesDe($negocio)?->toIso8601String(),
+        ]);
+    }
+
     // La misma forma en las cuatro rutas para repintar sin volver a pedir.
     /** @return array<string, mixed> */
     private function estado(Business $negocio): array

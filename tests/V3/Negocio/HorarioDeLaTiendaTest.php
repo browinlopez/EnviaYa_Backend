@@ -87,6 +87,44 @@ it('el accesor de PHP y el SQL dicen lo mismo en las 48 medias horas del día', 
     expect($discrepancias)->toBe([]);
 });
 
+it('el comprador lee el horario de la tienda para que le ofrezcan horas que sí atiende', function () {
+    $negocio = Tiendas::crear();
+    horarioDeLunesASabado($negocio, '08:00', '18:00');
+    Sanctum::actingAs(Personas::con(1));
+
+    $r = test()->getJson('/v1/businesses/'.$negocio->getKey().'/horario')->assertOk();
+
+    expect($r->json('configurado'))->toBeTrue()
+        ->and($r->json('semana.'.MIERCOLES.'.0.abre'))->toBe('08:00')
+        ->and($r->json('semana.'.MIERCOLES.'.0.cierra'))->toBe('18:00')
+        ->and($r->json('zona'))->toBe($negocio->timezone);
+});
+
+it('al comprador no se le cuenta el interruptor del tendero, que es asunto de la tienda', function () {
+    $negocio = Tiendas::crear();
+    horarioDeLunesASabado($negocio);
+    Sanctum::actingAs(Personas::con(1));
+
+    $cuerpo = test()->getJson('/v1/businesses/'.$negocio->getKey().'/horario')->assertOk()->json();
+
+    expect($cuerpo)->not->toHaveKeys(['interruptor_encendido', 'abierto_por_horario', 'recibiendo_ahora']);
+});
+
+it('sin horario puesto lo dice, y la app ofrece su ventana de siempre', function () {
+    $negocio = Tiendas::crear();
+    Sanctum::actingAs(Personas::con(1));
+
+    $r = test()->getJson('/v1/businesses/'.$negocio->getKey().'/horario')->assertOk();
+
+    expect($r->json('configurado'))->toBeFalse();
+});
+
+it('un negocio que no existe da 404 y no un horario vacio', function () {
+    Sanctum::actingAs(Personas::con(1));
+
+    test()->getJson('/v1/businesses/99999999/horario')->assertNotFound();
+});
+
 it('guardar la semana y volver a leerla devuelve lo mismo que se escribió', function () {
     [$dueno] = Tiendas::conDueno();
     Sanctum::actingAs($dueno);
