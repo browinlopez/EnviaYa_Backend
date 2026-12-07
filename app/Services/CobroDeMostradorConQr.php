@@ -29,7 +29,10 @@ class CobroDeMostradorConQr
 {
     public const PREFIJO = 'MOS-';
 
-    public function __construct(private readonly BoldService $bold) {}
+    public function __construct(
+        private readonly BoldService $bold,
+        private readonly RedencionDePromociones $promociones,
+    ) {}
 
     public static function esDeMostrador(?string $referencia): bool
     {
@@ -182,6 +185,9 @@ class CobroDeMostradorConQr
                 ->update(['estado_pago' => $estado, 'updated_at' => now()]) === 1;
 
             if ($cambio) {
+                // La promoción que no se cobró vuelve a su cupo.
+                $this->promociones->devolverDelMostrador((int) $venta->venta_id);
+
                 foreach ($venta->lineas()->get() as $l) {
                     $q = DB::table('products_business')
                         ->where('busines_id', $venta->busines_id)
