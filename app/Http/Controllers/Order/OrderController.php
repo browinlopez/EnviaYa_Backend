@@ -209,6 +209,7 @@ class OrderController extends Controller
 
         try {
             $preorden = null;
+            $aMano = [];
 
             if ($request->filled('preorder_message_id')) {
                 $preorden = app(PreordenDelChat::class)->paraPagar(
@@ -224,6 +225,7 @@ class OrderController extends Controller
                     return PreordenDelChat::respuestaQueNoSePaga($preorden, (int) $request->input('preorder_message_id'));
                 }
 
+                $aMano = PreordenDelChat::preciosAMano($prices, $preorden[1]);
                 $prices = PreordenDelChat::conPreciosPactados($prices, $preorden[1]);
             }
 
@@ -239,6 +241,7 @@ class OrderController extends Controller
                 $address?->latitude !== null ? (float) $address->latitude : null,
                 $address?->longitude !== null ? (float) $address->longitude : null,
                 $surtido,
+                $aMano,
             );
 
             $esperado = $request->input('expected_total');

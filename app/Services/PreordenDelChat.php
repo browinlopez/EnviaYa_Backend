@@ -219,8 +219,12 @@ class PreordenDelChat
             return round((float) DB::table('sales')->where('id', $f->sale_id)->value('discount'), 2);
         }
 
+        $deLista = DB::table('business_products')->where('business_id', $f->business_id)
+            ->whereIn('product_id', array_map(fn (array $i) => (int) ($i['product_id'] ?? 0), $items))->pluck('price', 'product_id');
+        $aMano = self::preciosAMano($deLista, ['items' => $items]);
+        $conPromocion = array_filter($items, fn (array $i) => ! in_array((int) ($i['product_id'] ?? 0), $aMano, true));
         $lineas = array_map(fn (array $i) => ['product_id' => (int) ($i['product_id'] ?? 0),
-            'amount' => (int) ($i['quantity'] ?? 0), 'pedido_por' => $i['pedido_por'] ?? null], $items);
+            'amount' => (int) ($i['quantity'] ?? 0), 'pedido_por' => $i['pedido_por'] ?? null], array_values($conPromocion));
         $precios = collect($items)->mapWithKeys(fn (array $i) => [(int) ($i['product_id'] ?? 0) => (float) ($i['price'] ?? 0)]);
 
         return round(min($subtotal, (float) $this->promociones->paraElCarrito((int) $f->business_id, $lineas, $precios)['descuento']), 2);
@@ -485,6 +489,28 @@ class PreordenDelChat
         }
 
         return true;
+    }
+
+    // Como en el mostrador: el precio distinto al de lista lo puso el dueño y no lleva promoción.
+    /**
+     * @param  Collection<int, mixed>  $deLista  producto => precio de lista
+     * @param  array<string, mixed>  $t
+     * @return list<int>
+     */
+    public static function preciosAMano(Collection $deLista, array $t): array
+    {
+        $ids = [];
+
+        foreach ($t['items'] ?? [] as $i) {
+            $id = (int) ($i['product_id'] ?? 0);
+            $precio = round((float) ($i['price'] ?? 0), 2);
+
+            if ($precio > 0 && $deLista->has($id) && $precio !== round((float) $deLista[$id], 2)) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     // El precio pactado sale de `preorder_items` (ADR-005 §4), no del catálogo de hoy.
