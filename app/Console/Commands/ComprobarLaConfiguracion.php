@@ -329,6 +329,24 @@ class ComprobarLaConfiguracion extends Command
             );
         }
 
+        /* El cliente que falta no se nota hasta que `CACHE_STORE=redis` tumba la API. */
+        if ($almacen === 'redis') {
+            $cliente = (string) config('database.redis.client');
+            $hay = $cliente === 'predis'
+                ? class_exists('Predis\\Client')
+                : extension_loaded('redis');
+
+            $this->fila(
+                "REDIS_CLIENT={$cliente}",
+                $hay,
+                match (true) {
+                    $hay => 'disponible',
+                    $cliente === 'predis' => 'predis/predis NO instalado — composer install',
+                    default => 'la extension `redis` NO esta en esta imagen — usa REDIS_CLIENT=predis',
+                },
+            );
+        }
+
         if ($almacen === 'redis' && ! $vivo) {
             $this->detalle(
                 'Redis no contesta. La plataforma SIGUE EN PIE —`AlmacenTolerante` lee '
