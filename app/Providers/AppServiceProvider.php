@@ -76,14 +76,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        /*
-         * REDIS CAIDO NO PUEDE SER LA PLATAFORMA CAIDA.
-         *
-         * Se SOBREESCRIBE el driver `redis` de Laravel en vez de inventar uno
-         * nuevo, a proposito: asi `CACHE_STORE=redis` del .env no cambia, y
-         * nadie tiene que acordarse de pedir el almacen tolerante. El porque
-         * de todo esto esta en `AlmacenTolerante`.
-         */
+        /* Se sobreescribe el driver `redis`: asi nadie tiene que acordarse de pedir la envoltura. */
         Cache::extend('redis', function ($app, array $config) {
             $real = new RedisStore(
                 $app['redis'],

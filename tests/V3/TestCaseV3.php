@@ -21,16 +21,7 @@ abstract class TestCaseV3 extends TestCase
     {
         parent::setUp();
 
-        /*
-         * CADA PRUEBA ARRANCA CON LA CACHE VACIA.
-         *
-         * El almacen de pruebas es `array` (phpunit.v3.xml), que vive en el
-         * proceso y NO se deshace con la transaccion. Sin esto, una prueba
-         * que cachea el horario de un negocio se lo presta a la siguiente,
-         * cuyas filas ya se deshicieron: la segunda leeria un horario que en
-         * su base no existe, y pasaria o fallaria segun el orden de los
-         * ficheros. Es la clase de fallo que no deja ningun error.
-         */
+        /* El almacen `array` vive en el proceso y no se deshace con la transaccion: se presta datos. */
         Cache::flush();
 
         // Ninguna prueba sale a la red: Bold, OSRM o Google se simulan con `Http::fake` en cada una.

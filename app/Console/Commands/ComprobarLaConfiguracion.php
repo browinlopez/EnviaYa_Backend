@@ -288,13 +288,7 @@ class ComprobarLaConfiguracion extends Command
         }
     }
 
-    /**
-     * LA CACHE PUEDE MENTIR Y PUEDE TUMBAR LA PLATAFORMA, Y NINGUNA DE LAS DOS
-     * COSAS DA ERROR.
-     *
-     * Las tres filas de aqui salieron de medir, no de leer codigo. Cada una
-     * tapa un fallo que en produccion no se habria visto hasta que doliera.
-     */
+    /* Las tres filas salieron de medir, no de leer: ninguno de los fallos daba error. */
     private function laCache(): void
     {
         $this->titulo('Cache');
@@ -304,13 +298,7 @@ class ComprobarLaConfiguracion extends Command
         $porque = '';
 
         try {
-            /*
-             * CONTRA LA CONEXION CRUDA, no contra la cache. Esto empezo
-             * preguntandole a `Cache::store('redis')` y, en cuanto se puso
-             * `AlmacenTolerante`, el comprobador se quedo CIEGO: la envoltura
-             * se traga el fallo y decia «responde» con Redis apagado. Un
-             * detector que pasa en verde estando ciego es peor que no tenerlo.
-             */
+            /* Contra la conexion cruda: via `Cache::` la envoltura se traga el fallo y decia «responde». */
             if ($almacen === 'redis') {
                 Redis::connection('cache')->ping();
             }
@@ -338,15 +326,7 @@ class ComprobarLaConfiguracion extends Command
             );
         }
 
-        /*
-         * Que la base siga en el prefijo. De `config()` y NO de `env()`: el
-         * entrypoint corre `config:cache` al arrancar y desde ahi `env()`
-         * devuelve null en todo el contenedor, asi que con `env()` esta fila
-         * daba FALTA en produccion teniendo el prefijo bien puesto.
-         *
-         * Medido en el ensayo del corte: dos bases V3 contra un Redis, y la
-         * que tenia tres franjas de horario contestaba las cinco de la otra.
-         */
+        /* De `config()` y no `env()`: tras `config:cache` esta fila daba FALTA teniendolo bien. */
         $porDefecto = (string) config('database.default');
         $base = (string) (config('database.connections.pgsql_v3.database')
             ?: config("database.connections.{$porDefecto}.database", 'base'));
@@ -363,11 +343,7 @@ class ComprobarLaConfiguracion extends Command
             return;
         }
 
-        /*
-         * Que la envoltura este puesta. Es lo que separa «mas lento» de «la
-         * plataforma caida», y se desactiva sin querer con solo tocar el
-         * registro del driver en `AppServiceProvider`.
-         */
+        /* Separa «mas lento» de «plataforma caida», y se desactiva con solo tocar el registro. */
         $envuelto = Cache::store('redis')->getStore() instanceof AlmacenTolerante;
 
         $this->fila(

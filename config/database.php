@@ -300,19 +300,7 @@ return [
 
         'default' => [
             'url' => env('REDIS_URL'),
-            /*
-             * FALLAR RAPIDO CUANDO REDIS NO ESTA. Va en la CONEXION y no en
-             * `options`: predis lee `timeout` de los parametros, y puesto en
-             * las opciones no hace nada —comprobado, seguia costando 2 s—.
-             *
-             * Medido con Redis apagado: la primera operacion costaba 2.080 ms
-             * (reintentos con backoff) y las siguientes 0, porque
-             * `AlmacenTolerante` ya habia degradado. Pero bajo PHP-FPM cada
-             * peticion es un proceso NUEVO, asi que esos dos segundos los
-             * paga CADA UNA: la plataforma queda en pie arrastrandose, que es
-             * la forma de caerse que mas tarda en diagnosticarse. Con esto,
-             * 265 ms.
-             */
+            /* En la CONEXION y no en `options`: predis lo ignora ahi. Degradar costaba 2 s por peticion. */
             'timeout' => (float) env('REDIS_TIMEOUT', 0.2),
             'read_write_timeout' => (float) env('REDIS_RW_TIMEOUT', 1.0),
             'host' => env('REDIS_HOST', '127.0.0.1'),
@@ -328,19 +316,7 @@ return [
 
         'cache' => [
             'url' => env('REDIS_URL'),
-            /*
-             * FALLAR RAPIDO CUANDO REDIS NO ESTA. Va en la CONEXION y no en
-             * `options`: predis lee `timeout` de los parametros, y puesto en
-             * las opciones no hace nada —comprobado, seguia costando 2 s—.
-             *
-             * Medido con Redis apagado: la primera operacion costaba 2.080 ms
-             * (reintentos con backoff) y las siguientes 0, porque
-             * `AlmacenTolerante` ya habia degradado. Pero bajo PHP-FPM cada
-             * peticion es un proceso NUEVO, asi que esos dos segundos los
-             * paga CADA UNA: la plataforma queda en pie arrastrandose, que es
-             * la forma de caerse que mas tarda en diagnosticarse. Con esto,
-             * 265 ms.
-             */
+            /* Igual que arriba: sin esto cada peticion con Redis caido paga el intento completo. */
             'timeout' => (float) env('REDIS_TIMEOUT', 0.2),
             'read_write_timeout' => (float) env('REDIS_RW_TIMEOUT', 1.0),
             'host' => env('REDIS_HOST', '127.0.0.1'),

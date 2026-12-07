@@ -9,16 +9,7 @@ use Illuminate\Cache\Repository;
 use Illuminate\Contracts\Cache\Store;
 use Illuminate\Support\Str;
 
-/*
- * EL DIA QUE `CACHE_STORE` PASO DE `file` A `redis`.
- *
- * Ese cambio de una linea del .env convirtio una dependencia blanda en dura
- * sin que lo dijera ningun codigo: el almacen de ficheros NO lanza cuando
- * falla, y el de Redis SI. Medido antes de arreglarlo: con Redis apagado,
- * `GET /v1/complexes-free` devolvia 500 — y no por esa ruta, sino por
- * `AppEnMantenimiento`, que va en el grupo `api` completo y lee los ajustes
- * de la cache. Redis caido era la plataforma caida.
- */
+/* Pasar `CACHE_STORE` de `file` a `redis` hizo dura una dependencia blanda: Redis solo lanza. */
 
 /** Un almacen que siempre falla, como un Redis apagado. */
 final class AlmacenQueSiempreFalla implements Store
@@ -209,14 +200,7 @@ it('escribir en una cache caida no lanza', function () {
     expect($cache->forget('nunca-existio'))->toBeFalse();
 });
 
-/*
- * LA PARTE MENOS OBVIA Y LA QUE MAS IMPORTA.
- *
- * Sin el almacen de emergencia, cada una de las dieciseis llamadas a la cache
- * de una peticion reintentaria la conexion con su backoff. Medido contra Redis
- * apagado de verdad: 2.080 ms la primera y 0 las demas. La plataforma quedaria
- * en pie arrastrandose, que es la forma de caerse que mas tarda en verse.
- */
+/* Sin esto, las dieciseis llamadas de una peticion reintentarian: 2.080 ms medidos. */
 it('tras el primer fallo no se vuelve a intentar durante la espera', function () {
     [$cache, $roto] = cacheRota();
 
@@ -228,15 +212,7 @@ it('tras el primer fallo no se vuelve a intentar durante la espera', function ()
     expect($roto->intentos)->toBe(1);
 });
 
-/*
- * ESTO SALIO CORRIENDO LA IMAGEN DE PRODUCCION, NO LEYENDO CODIGO.
- *
- * Con Octane el proceso vive entre peticiones, asi que el almacen de
- * emergencia —pensado para una peticion— duraba lo que durara el worker.
- * Medido contra el contenedor: Redis apagado, tres peticiones en 200; Redis
- * encendido otra vez, seis peticiones mas, y CERO llaves escritas. La API en
- * pie y sin cache, en silencio, hasta reiniciar los contenedores.
- */
+/* Medido en la imagen real: Redis volvia y seguian cero llaves hasta reiniciar los contenedores. */
 it('pasada la espera vuelve a probar Redis en vez de quedarse degradado', function () {
     [$cache, $roto] = cacheRota();
 
@@ -278,14 +254,7 @@ it('cuando Redis vuelve, la cache vuelve a ser la de verdad', function () {
     CarbonImmutable::setTestNow();
 });
 
-/*
- * Lo que se guarda al degradar NO SALE DE LA PETICION, y es la mitad que hay
- * que entender: dentro de ella hay coherencia —dos `remember` de la misma
- * llave no calculan dos veces—, pero nada se persiste. Por eso una caida de
- * Redis rompe a quien guarda ESTADO en la cache y no cache:
- * `AccesoAlConjunto` emitiria un codigo de acceso que luego no valida. Eso no
- * lo arregla esta envoltura; se arregla moviendolo a una tabla.
- */
+/* No sale de la peticion: rompe a quien guarda ESTADO en la cache, no cache. */
 it('lo escrito al degradar vale dentro de la peticion y no sale de ella', function () {
     [$cache] = cacheRota();
     $veces = 0;
@@ -325,17 +294,7 @@ it('los cerrojos siguen existiendo tras envolver el almacen', function () {
     expect($cerrojo->get())->toBeTrue();
 });
 
-/*
- * SALIO EN EL ENSAYO DEL CORTE, NO LEYENDO CODIGO.
- *
- * Con dos bases V3 contra el mismo Redis, el negocio 1 tenia TRES franjas de
- * horario en su base y la API contestaba CINCO: las del negocio 1 de la OTRA
- * base. La llave era `horario:franjas:1` y no decia de donde venia.
- *
- * Con una sola base no se nota, y por eso hay que fijarlo: se nota el dia del
- * corte, cuando la MySQL vieja y la V3 conviven, y en cualquier entorno de
- * prueba que comparta el Redis.
- */
+/* Medido en el ensayo: tres franjas en su base y la API contestaba las cinco de la otra. */
 it('el prefijo de la cache lleva la base, para que dos bases no se mientan', function () {
     $prefijo = (string) config('cache.prefix');
     $base = (string) (env('DB_V3_DATABASE') ?: env('DB_DATABASE', 'base'));

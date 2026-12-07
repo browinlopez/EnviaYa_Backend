@@ -11,72 +11,18 @@ use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Store;
 use Throwable;
 
-/**
- * UNA CACHE CAIDA NO PUEDE TUMBAR LA PLATAFORMA.
- *
- * El dia que `CACHE_STORE` paso de `file` a `redis` se cambio, sin que lo
- * dijera ninguna linea de codigo, una dependencia blanda por una dura: el
- * almacen de ficheros NO lanza cuando falla, y el de Redis SI. Medido: con
- * Redis apagado, `GET /v1/complexes-free` devolvia **HTTP 500**, y no por esa
- * ruta — por `AppEnMantenimiento`, que va en el grupo `api` COMPLETO y lee
- * `Ajustes::valor()`, que es un `Cache::rememberForever`. O sea: Redis caido
- * era la plataforma entera caida, los 139 compradores incluidos.
- *
- * Envolver cada llamada era la otra opcion, y es la mala: son dieciseis sitios
- * en ocho servicios, y el diecisiete que alguien escriba el mes que viene no
- * lo estaria. Esto se pone UNA vez, sobre el almacen, y protege todo lo que
- * use `Cache::` sin que nadie tenga que acordarse.
- *
- * LO QUE HACE AL FALLAR, y por que:
- *
- *  - Al primer fallo, la peticion pasa a un almacen EN MEMORIA y sigue con el
- *    hasta el final. De ahi sale todo lo demas:
- *  - La primera LECTURA de cada llave devuelve «no esta», asi que
- *    `Cache::remember` recalcula: lento, pero correcto y diciendo la verdad.
- *  - Las ESCRITURAS contestan que si, porque de verdad escriben — en memoria.
- *    Dentro de la peticion eso da coherencia: dos `remember` de la misma
- *    llave devuelven lo mismo en vez de calcularlo dos veces. Al terminar la
- *    peticion se pierde, que es lo correcto para una cache y lo MALO para
- *    quien guarde estado (ver el final de esta cabecera).
- *  - Y no se reintenta: sin esto, cada una de las dieciseis llamadas de una
- *    peticion volveria a esperar la conexion con su backoff. Medido contra un
- *    Redis apagado: 2.080 ms la primera y 0 ms las demas. La plataforma
- *    quedaria en pie arrastrandose, que es la forma de caerse que mas tarda
- *    en diagnosticarse. Por eso tambien se bajo `timeout` a 0,2 s en
- *    `config/database.php`: degradar tiene que ser RAPIDO, no solo posible.
- *    Con las dos cosas, 2.080 ms pasaron a 265.
- *  - Se anota UNA vez por peticion, no una por llamada, para que una caida de
- *    Redis no inunde el log justo cuando hay que leerlo.
- *
- * Lo que esto NO arregla, dicho para que nadie lea de mas: las cosas que
- * guardan ESTADO en la cache y no cache. `AccesoAlConjunto` guarda el codigo
- * de acceso del domiciliario con cinco minutos de vida; con Redis caido ese
- * codigo se emite y no valida. Eso no lo salva ninguna envoltura: hay que
- * moverlo a una tabla el dia que importe.
- */
+/* Redis caido devolvia 500 en TODA la API: `AppEnMantenimiento` lee los ajustes de la cache. */
 final class AlmacenTolerante implements LockProvider, Store
 {
-    /*
-     * CUANTO SE AGUANTA DEGRADADO ANTES DE VOLVER A PROBAR REDIS.
-     *
-     * Esto NO estaba, y se vio corriendo la imagen de produccion de verdad:
-     * con Octane el proceso vive entre peticiones, asi que el almacen de
-     * emergencia —pensado para durar una peticion— duraba lo que durara el
-     * worker. Medido: Redis apagado, tres peticiones (200 correctamente),
-     * Redis encendido otra vez, seis peticiones mas... y CERO llaves escritas.
-     * La API seguia en pie y sin cache ninguna, en silencio, hasta que alguien
-     * reiniciara los contenedores. Un reinicio de Redis se llevaba por delante
-     * todo el rendimiento que da Redis, sin un solo error que lo dijera.
-     *
-     * Diez segundos: suficiente para que una caida no cueste un reintento por
-     * peticion, y corto para que volver no dependa de nadie.
-     */
+    /* Con Octane el proceso vive entre peticiones: sin esto, un Redis que vuelve no se usaba. */
     private const REINTENTAR_TRAS = 10;
 
+    /* Al primer fallo la peticion sigue en memoria: lee «no esta» y recalcula, lento pero cierto. */
     private ?ArrayStore $deEmergencia = null;
 
     private ?int $degradadoDesde = null;
 
+    /* Se anota una vez por peticion: una caida de Redis no debe inundar el log al leerlo. */
     private bool $yaAnotado = false;
 
     public function __construct(private readonly Store $real) {}
@@ -165,18 +111,7 @@ final class AlmacenTolerante implements LockProvider, Store
         return $this->real->getPrefix();
     }
 
-    /*
-     * Los cerrojos. Hoy no los usa nadie, pero el almacen de Redis los ofrece
-     * y envolverlo sin ellos los quitaria: `Cache::lock()` empezaria a dar
-     * «no soporta cerrojos atomicos» el dia que alguien los necesite, y el
-     * error no apuntaria para aca.
-     *
-     * Con Redis caido, el cerrojo de memoria SIEMPRE se concede. Es lo honesto
-     * que se puede hacer —no hay con que coordinar— y es lo mismo que pasaba
-     * con el almacen de ficheros, pero quien escriba un cerrojo tiene que
-     * saberlo: no sirve para proteger dinero. Para eso esta
-     * `IdempotenciaDelDinero`, que usa una TABLA.
-     */
+    /* Con Redis caido el cerrojo de memoria SIEMPRE se concede: no sirve para proteger dinero. */
     public function lock($name, $seconds = 0, $owner = null): Lock
     {
         return $this->tolerando(function (Store $s) use ($name, $seconds, $owner) {
