@@ -9,6 +9,7 @@ use App\Services\MigracionV3\HistoriaDeVentas;
 use App\Services\MigracionV3\Transformaciones;
 use App\Services\Ventas\CajaAutomatica;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use RuntimeException;
 
 // ADR-005 §2: caja `principal` y un turno por día con ventas; un turno abierto por caja a la vez.
@@ -22,6 +23,9 @@ final class Mostrador implements Paso
 
     private int $desfaseDeLineas;
 
+    /** @var Collection<int|string, Collection<int, array<string, mixed>>> venta => promociones con ahorro */
+    private Collection $promociones;
+
     public function nombre(): string
     {
         return 'mostrador';
@@ -33,6 +37,8 @@ final class Mostrador implements Paso
         $this->historia = new HistoriaDeVentas($c);
         $this->desfase = $this->historia->desfaseDelMostrador();
         $this->desfaseDeLineas = $this->historia->desfaseDeLineasDelMostrador();
+        $this->promociones = collect($c->filas('ventas_mostrador_promociones'))->filter(fn ($p) => (float) $p['ahorro'] > 0)
+            ->sortBy('id')->groupBy('venta_id');
         $hoy = $c->ahora->setTimezone($c->zonaDelOrigen)->toDateString();
         $porDia = [];
 
@@ -80,10 +86,11 @@ final class Mostrador implements Paso
             $planes[$id] = [...Transformaciones::planDelMostrador((string) $v['estado_pago'], ! $cerrar), 'hora' => $hora, 'v' => $v];
             $c->insertar('sales', [[
                 'id' => $id, 'business_id' => $negocio, 'created_by' => $v['user_id'], 'channel' => 'pos',
-                'fulfillment_type' => 'immediate', 'status' => 'pending', 'currency' => 'COP', 'subtotal' => $v['total'],
+                'fulfillment_type' => 'immediate', 'status' => 'pending', 'currency' => 'COP',
+                'subtotal' => round((float) $v['total'] + self::descuento($v), 2), 'discount' => self::descuento($v),
                 'cash_register_session_id' => $turno, 'created_at' => $hora, 'updated_at' => $hora,
             ]]);
-            $n += 1 + $this->lineas($id, $v);
+            $n += 1 + $this->lineas($id, $v) + $this->descuentos($id, $negocio, $v, $hora);
         }
 
         $vendidas = array_keys(array_filter($planes, fn ($p) => $p['venta'] === 'completed'));
@@ -131,12 +138,52 @@ final class Mostrador implements Paso
         }
 
         $total = round(array_sum(array_column($lineas, 'line_total')), 2);
-        if ($total !== round((float) $v['total'], 2)) {
+        if ($total !== round((float) $v['total'] + self::descuento($v), 2)) {
             $this->c->hallazgo('ventas_mostrador', $v['venta_id'], 'total_distinto_de_lineas', 'el subtotal V3 es la suma de las líneas');
             $this->c->db()->table('sales')->where('id', $ventaId)->update(['subtotal' => $total]);
         }
 
         return $this->c->insertar('sale_items', $filas);
+    }
+
+    // En MySQL `total` ya viene rebajado; una copia anterior al 2026-12-06 no tiene la columna.
+    /** @param array<string, mixed> $v */
+    private static function descuento(array $v): float
+    {
+        return round((float) ($v['descuento'] ?? 0), 2);
+    }
+
+    // ADR-009 hecho 40: la promoción del mostrador la paga la tienda, ligada a su promoción.
+    /** @param array<string, mixed> $v */
+    private function descuentos(int $ventaId, int $negocio, array $v, string $hora): int
+    {
+        $descuento = self::descuento($v);
+        $promos = ($this->promociones[$v['venta_id']] ?? collect())->values();
+        if ($descuento <= 0) {
+            if ($promos->isNotEmpty()) {
+                $this->c->hallazgo('ventas_mostrador', $v['venta_id'], 'promocion_sin_descuento', 'la venta no dice descuento: no deja fila');
+            }
+
+            return 0;
+        }
+        if ($promos->isEmpty()) {
+            throw new RuntimeException("La venta de mostrador {$v['venta_id']} tiene {$descuento} de descuento sin promoción que lo explique.");
+        }
+
+        $filas = $promos->map(fn ($p) => [
+            'sale_id' => $ventaId, 'business_id' => $negocio, 'promotion_id' => $p['promotion_id'], 'type' => 'promotion',
+            'amount' => round((float) $p['ahorro'], 2), 'funding_source' => 'business', 'created_at' => $hora,
+        ])->all();
+        $resto = round($descuento - array_sum(array_column($filas, 'amount')), 2);
+        if ($resto != 0) {
+            $this->c->hallazgo('ventas_mostrador', $v['venta_id'], 'ahorro_distinto_del_descuento', 'la primera promoción cuadra la diferencia');
+            $filas[0]['amount'] = round($filas[0]['amount'] + $resto, 2);
+            if ($filas[0]['amount'] <= 0) {
+                throw new RuntimeException("Las promociones de la venta de mostrador {$v['venta_id']} ahorran más que su descuento ({$descuento}).");
+            }
+        }
+
+        return $this->c->insertar('sale_discounts', $filas);
     }
 
     /** @param array<int, array<string, mixed>> $planes */
