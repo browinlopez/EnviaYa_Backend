@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Ventas\Pedidos;
 
 // Decisión del dueño (2026-12-06): la promoción rebaja la app, la preorden del chat y el mostrador.
@@ -134,4 +135,64 @@ it('la lista de pedidos del dueño trae el descuento, para enseñar lo que de ve
     Sanctum::actingAs($e->dueno);
     $pedido = collect($this->getJson('/v1/negocio/pedidos')->assertOk()->json('orders'))->firstWhere('order_id', $id);
     expect((float) $pedido['discount'])->toBe(1400.0)->and((float) $pedido['subtotal'])->toBe(7000.0);
+});
+
+// El vecino manda la tarjeta y el dueño la confirma con `$ajustes` (producto => precio a mano).
+function preordenAjustada(Pedidos $e, array $items, array $ajustes): int
+{
+    $tarjeta = ['type' => 'preorder', 'preorder_id' => 1733100000004, 'de' => 'cliente', 'status' => 'pending',
+        'business' => ['business_id' => $e->negocio->id, 'name' => $e->negocio->name, 'logo' => null], 'items' => $items];
+    Sanctum::actingAs($e->vecino);
+    $mensaje = (int) test()->postJson('/v1/chats/send-message', [
+        'user_id' => $e->vecino->getKey(), 'recipient_id' => $e->dueno->getKey(),
+        'busines_id' => $e->negocio->id, 'content' => json_encode($tarjeta),
+    ])->assertCreated()->json('data.message_id');
+
+    Sanctum::actingAs($e->dueno);
+    $ajustados = array_map(fn ($i) => [...$i, 'price' => $ajustes[$i['product_id']] ?? $i['price']], $items);
+    test()->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje,
+        'content' => [...$tarjeta, 'status' => 'confirmed', 'items' => $ajustados]])->assertOk();
+
+    return $mensaje;
+}
+
+it('en la preorden la línea con precio a mano no lleva promoción y la que no se tocó sí', function () {
+    $e = Pedidos::armar();
+    $pan = Surtido::oferta($e->negocio, 2000, 10);
+    $id = promoDelArroz($e, ['productos' => [$e->arroz->product_id, $pan->product_id]]);
+    $mensaje = preordenAjustada($e, [
+        ['product_id' => $e->arroz->product_id, 'name' => 'Arroz', 'quantity' => 2, 'price' => 3500],
+        ['product_id' => $pan->product_id, 'name' => 'Pan', 'quantity' => 2, 'price' => 2000],
+    ], [$e->arroz->product_id => 3000]);
+    $leer = fn () => json_decode((string) DB::table('messages')->where('id', $mensaje)->value('content'), true);
+
+    expect($leer())->toMatchArray(['status' => 'confirmed', 'subtotal' => 10000, 'descuento' => 800, 'total' => 9200]);
+
+    $venta = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2), Pedidos::unidades($pan->product_id, 2)], [
+        'preorder_message_id' => $mensaje, 'pickup' => true, 'address_id' => null, 'expected_total' => 9200,
+    ])->assertCreated()->json('order.order_id');
+
+    expect(DB::table('sale_discounts')->where('sale_id', $venta)->first(['promotion_id', 'amount']))
+        ->toEqual((object) ['promotion_id' => $id, 'amount' => '800.00'])
+        ->and((float) DB::table('sales')->where('id', $venta)->value('total'))->toBe(9200.0)
+        ->and($leer())->toMatchArray(['status' => 'paid', 'descuento' => 800, 'total' => 9200]);
+});
+
+it('la preorden con el precio a mano no gasta el tope de usos de la promoción', function () {
+    $e = Pedidos::armar();
+    promoDelArroz($e, ['max_usos' => 1]);
+    $mensaje = preordenAjustada($e, [['product_id' => $e->arroz->product_id, 'name' => 'Arroz', 'quantity' => 1, 'price' => 3500]],
+        [$e->arroz->product_id => 3000]);
+
+    expect(json_decode((string) DB::table('messages')->where('id', $mensaje)->value('content'), true))
+        ->toMatchArray(['total' => 3000])->not->toHaveKey('descuento');
+    $venta = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], [
+        'preorder_message_id' => $mensaje, 'pickup' => true, 'address_id' => null, 'expected_total' => 3000,
+    ])->assertCreated()->json('order.order_id');
+    expect(DB::table('sale_discounts')->where('sale_id', $venta)->count())->toBe(0);
+
+    Sanctum::actingAs($e->dueno);
+    $this->getJson('/v1/negocio/promociones')->assertOk()->assertJsonPath('promociones.0.usos', 0);
+    $otra = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
+    expect((float) DB::table('sales')->where('id', $otra)->value('discount'))->toBe(700.0);
 });
