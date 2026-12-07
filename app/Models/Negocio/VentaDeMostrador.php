@@ -21,6 +21,7 @@ class VentaDeMostrador extends Model
         'busines_id',
         'user_id',
         'total',
+        'descuento',
         'forma_de_pago',
         'cash_tendered',
         'change_given',
@@ -36,6 +37,7 @@ class VentaDeMostrador extends Model
 
     protected $casts = [
         'total' => 'decimal:2',
+        'descuento' => 'decimal:2',
         'cash_tendered' => 'decimal:2',
         'change_given' => 'decimal:2',
         'vendida_at' => 'datetime',

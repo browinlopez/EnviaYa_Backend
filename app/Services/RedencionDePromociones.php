@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\DescuentoAgotado;
 use App\Models\Order\OrdersSales;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 /**
  * DEJAR CONSTANCIA DE QUÉ PROMOCIÓN REBAJÓ QUÉ PEDIDO, Y CONTAR SUS USOS.
@@ -85,18 +86,48 @@ class RedencionDePromociones
              * Es el mismo patrón, y por el mismo motivo, que
              * `CouponService::canjear()`.
              */
-            $consumido = DB::table('promotions')
-                ->where('promotion_id', $promocionId)
-                ->whereRaw('(max_usos IS NULL OR usos < max_usos)')
-                ->increment('usos');
+            $this->gastarUno($promocionId, $aplicada);
+        }
+    }
 
-            if (! $consumido) {
-                $nombre = trim((string) ($aplicada['texto'] ?? ''));
+    // El mostrador gasta el uso como el pedido; la constancia va en `ventas_mostrador_promociones`.
+    /** @param  array<int, array<string, mixed>>  $aplicadas */
+    public function canjearEnMostrador(int $ventaId, array $aplicadas): void
+    {
+        foreach ($aplicadas as $aplicada) {
+            $promocionId = (int) ($aplicada['promotion_id'] ?? 0);
 
-                throw new RuntimeException($nombre !== ''
-                    ? "La promoción «{$nombre}» se acaba de agotar. Vuelve al carrito para ver el precio sin ella."
-                    : 'Una de las promociones de tu pedido se acaba de agotar. Vuelve al carrito para ver el precio sin ella.');
+            if ($promocionId <= 0) {
+                continue;
             }
+
+            $esNueva = DB::table('ventas_mostrador_promociones')->insertOrIgnore([
+                'venta_id' => $ventaId,
+                'promotion_id' => $promocionId,
+                'ahorro' => round((float) ($aplicada['ahorro'] ?? 0), 2),
+                'state' => self::APLICADA,
+            ]);
+
+            if ($esNueva) {
+                $this->gastarUno($promocionId, $aplicada);
+            }
+        }
+    }
+
+    /** @param  array<string, mixed>  $aplicada */
+    private function gastarUno(int $promocionId, array $aplicada): void
+    {
+        $consumido = DB::table('promotions')
+            ->where('promotion_id', $promocionId)
+            ->whereRaw('(max_usos IS NULL OR usos < max_usos)')
+            ->increment('usos');
+
+        if (! $consumido) {
+            $nombre = trim((string) ($aplicada['texto'] ?? ''));
+
+            throw new DescuentoAgotado($nombre !== ''
+                ? "La promoción «{$nombre}» se acaba de agotar. Vuelve al carrito para ver el precio sin ella."
+                : 'Una de las promociones de tu pedido se acaba de agotar. Vuelve al carrito para ver el precio sin ella.');
         }
     }
 
@@ -113,10 +144,21 @@ class RedencionDePromociones
      */
     public function devolver(OrdersSales $order): void
     {
-        $filas = DB::table('orders_promotions')
+        $this->devolverFilas(DB::table('orders_promotions')
             ->where('orderSales_id', (int) $order->orderSales_id)
-            ->where('state', self::APLICADA);
+            ->where('state', self::APLICADA));
+    }
 
+    // El QR del mostrador que no se pagó devuelve el uso, igual que el pedido cancelado.
+    public function devolverDelMostrador(int $ventaId): void
+    {
+        $this->devolverFilas(DB::table('ventas_mostrador_promociones')
+            ->where('venta_id', $ventaId)
+            ->where('state', self::APLICADA));
+    }
+
+    private function devolverFilas(Builder $filas): void
+    {
         $ids = (clone $filas)->pluck('promotion_id');
 
         if ($ids->isEmpty()) {

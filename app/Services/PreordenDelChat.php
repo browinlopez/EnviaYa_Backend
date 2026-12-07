@@ -13,6 +13,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 // La preorden vive en su tabla; la tarjeta del chat es la copia que la app pinta.
 class PreordenDelChat
@@ -25,7 +26,10 @@ class PreordenDelChat
 
     public const PAGADA = 'paid';
 
-    public function __construct(private readonly NegocioDelUsuario $negocios) {}
+    public function __construct(
+        private readonly NegocioDelUsuario $negocios,
+        private readonly DescuentoPorPromocion $promociones,
+    ) {}
 
     /** @return array<string, mixed>|null */
     public static function tarjeta(?string $contenido): ?array
@@ -116,16 +120,35 @@ class PreordenDelChat
     /** @param  array<string, mixed>  $t */
     private function copiarALaTarjeta(Message $m, Preorden $f, array $t): void
     {
+        $subtotal = (float) $f->total;
+        $descuento = $this->descuentoDe($f, $subtotal);
+        unset($t['subtotal'], $t['descuento']);
         $m->content = json_encode([
             ...$t,
             'preorden_id' => $f->id,
             'status' => $f->status,
             'items' => $f->items,
-            'total' => (float) $f->total,
+            ...($descuento > 0 ? ['subtotal' => $subtotal, 'descuento' => $descuento] : []),
+            'total' => round($subtotal - $descuento, 2),
             'ajustada' => $f->ajustada,
             ...($f->order_id ? ['order_id' => $f->order_id] : []),
         ]);
         $m->save();
+    }
+
+    // Decisión del dueño (2026-12-06): la tarjeta enseña la promoción que el pedido cobrará al pagarla.
+    private function descuentoDe(Preorden $f, float $subtotal): float
+    {
+        if ($f->order_id !== null) {
+            return round((float) DB::table('orderssales')->where('orderSales_id', $f->order_id)->value('discount'), 2);
+        }
+
+        $items = array_values((array) $f->items);
+        $lineas = array_map(fn (array $i) => ['product_id' => (int) ($i['product_id'] ?? 0),
+            'amount' => (int) ($i['quantity'] ?? 0), 'pedido_por' => $i['pedido_por'] ?? null], $items);
+        $precios = collect($items)->mapWithKeys(fn (array $i) => [(int) ($i['product_id'] ?? 0) => (float) ($i['price'] ?? 0)]);
+
+        return round(min($subtotal, (float) $this->promociones->paraElCarrito((int) $f->busines_id, $lineas, $precios)['descuento']), 2);
     }
 
     /**

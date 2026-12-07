@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Negocio;
 
+use App\Exceptions\DescuentoAgotado;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\RegistrarVentaDeMostradorRequest;
 use App\Http\Requests\Negocio\VentasDelDiaRequest;
@@ -11,10 +12,13 @@ use App\Models\Negocio\LineaDeVentaDeMostrador;
 use App\Models\Negocio\VentaDeMostrador;
 use App\Models\Product\ProductBusiness;
 use App\Services\CobroDeMostradorConQr;
+use App\Services\DescuentoPorPromocion;
+use App\Services\RedencionDePromociones;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -31,6 +35,13 @@ use Illuminate\Support\Facades\Log;
  */
 class VentaDeMostradorController extends Controller
 {
+    private const PROMO_AGOTADA = 'Una promoción se acaba de agotar. Anota la venta otra vez para cobrarla sin ella.';
+
+    public function __construct(
+        private readonly DescuentoPorPromocion $promociones,
+        private readonly RedencionDePromociones $redencion,
+    ) {}
+
     private function negocio(Request $request): int
     {
         return (int) $request->attributes->get('busines_id');
@@ -42,7 +53,113 @@ class VentaDeMostradorController extends Controller
         $datos = $request->validated();
 
         $negocio = $this->negocio($request);
-        $ids = collect($datos['lineas'])->pluck('products_id')->unique()->all();
+        $armada = $this->armar($negocio, $datos['lineas']);
+
+        if ($armada instanceof JsonResponse) {
+            return $armada;
+        }
+
+        [$lineas, $cifras] = $armada;
+        $total = $cifras['total'];
+        $forma = $datos['forma_de_pago'] ?? 'efectivo';
+        $recibido = isset($datos['cash_tendered']) ? (float) $datos['cash_tendered'] : null;
+
+        if ($forma === 'efectivo' && $recibido !== null && $recibido > 0 && $recibido < $total) {
+            return response()->json([
+                'message' => 'Con eso no alcanza: la venta es de $'.number_format($total, 0, ',', '.').'.',
+            ], 422);
+        }
+
+        $venta = DB::transaction(function () use ($negocio, $request, $lineas, $cifras, $total, $forma, $recibido) {
+            $venta = VentaDeMostrador::create([
+                'busines_id' => $negocio,
+                'user_id' => $request->user()?->user_id,
+                'total' => $total,
+                'descuento' => $cifras['descuento'],
+                'forma_de_pago' => $forma,
+                // El QR nace esperando: solo cuenta cuando Bold confirma.
+                'estado_pago' => $forma === 'qr' ? 'esperando' : 'pagada',
+                'cash_tendered' => $forma === 'efectivo' && $recibido ? $recibido : null,
+                'change_given' => $forma === 'efectivo' && $recibido ? round($recibido - $total, 2) : null,
+                'vendida_at' => now(),
+            ]);
+
+            foreach ($lineas as $l) {
+                LineaDeVentaDeMostrador::create(['venta_id' => $venta->venta_id] + $l);
+
+                /*
+                 * El inventario se mueve igual que con un pedido, y como en
+                 * los pedidos puede quedar en negativo: la tienda vende lo que
+                 * tiene en la mano aunque la app diga cero.
+                 */
+                $q = DB::table('products_business')
+                    ->where('busines_id', $negocio)
+                    ->where('products_id', $l['products_id']);
+
+                UnidadDeVenta::esPeso($l['sale_unit'])
+                    ? $q->decrement('stock_weight', $l['cantidad'])
+                    : $q->decrement('amount', (int) $l['cantidad']);
+            }
+
+            $this->canjear((int) $venta->venta_id, $cifras['promociones']);
+
+            return $venta;
+        });
+
+        /*
+         * CON QR, SE PIDE EL CÓDIGO A BOLD. Si la pasarela falla, la venta se
+         * deshace --inventario incluido-- y se dice: el vecino sigue ahí y el
+         * tendero tiene que poder cobrarle de otra forma.
+         */
+        if ($forma === 'qr') {
+            $cobro = app(CobroDeMostradorConQr::class);
+            try {
+                $venta = $cobro->cobrar($venta);
+            } catch (\Throwable $e) {
+                Log::warning('No se pudo generar el QR del mostrador', [
+                    'venta' => $venta->venta_id,
+                    'error' => $e->getMessage(),
+                ]);
+                $cobro->rechazar($venta, 'cancelada');
+
+                return response()->json([
+                    'message' => 'No pudimos generar el código QR. Cobra en efectivo o inténtalo otra vez.',
+                ], 422);
+            }
+        }
+
+        return response()->json([
+            'message' => $forma === 'qr' ? 'Muéstrale el código al cliente' : 'Venta registrada',
+            'data' => $this->forma($venta->load('lineas')),
+        ], 201);
+    }
+
+    // Lo que costará la venta antes de anotarla: la pantalla enseña el mismo descuento que se cobra.
+    public function cotizar(RegistrarVentaDeMostradorRequest $request): JsonResponse
+    {
+        $armada = $this->armar($this->negocio($request), $request->validated()['lineas']);
+
+        if ($armada instanceof JsonResponse) {
+            return $armada;
+        }
+
+        $cifras = $armada[1];
+
+        return response()->json(['data' => [
+            'subtotal' => $cifras['subtotal'],
+            'descuento' => $cifras['descuento'],
+            'total' => $cifras['total'],
+            'promociones' => $cifras['promociones'],
+        ]]);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $pedidas
+     * @return array{0: list<array<string, mixed>>, 1: array<string, mixed>}|JsonResponse
+     */
+    private function armar(int $negocio, array $pedidas): array|JsonResponse
+    {
+        $ids = collect($pedidas)->pluck('products_id')->unique()->all();
 
         $surtido = ProductBusiness::where('busines_id', $negocio)
             ->whereIn('products_id', $ids)
@@ -59,7 +176,7 @@ class VentaDeMostradorController extends Controller
         }
 
         $lineas = [];
-        foreach ($datos['lineas'] as $l) {
+        foreach ($pedidas as $l) {
             $pb = $surtido[$l['products_id']];
             $unidad = $pb->sale_unit ?: UnidadDeVenta::UNIDAD;
             $precio = isset($l['price']) ? (float) $l['price'] : (float) $pb->price;
@@ -98,75 +215,34 @@ class VentaDeMostradorController extends Controller
             $lineas[] = $this->linea($pb, $nombre, $unidad, 'cantidad', $cantidad, $precio, $precio * $cantidad);
         }
 
-        $total = round(array_sum(array_column($lineas, 'line_total')), 2);
-        $forma = $datos['forma_de_pago'] ?? 'efectivo';
-        $recibido = isset($datos['cash_tendered']) ? (float) $datos['cash_tendered'] : null;
+        $subtotal = round(array_sum(array_column($lineas, 'line_total')), 2);
 
-        if ($forma === 'efectivo' && $recibido !== null && $recibido > 0 && $recibido < $total) {
-            return response()->json([
-                'message' => 'Con eso no alcanza: la venta es de $'.number_format($total, 0, ',', '.').'.',
-            ], 422);
-        }
+        return [$lineas, $this->cifras($negocio, $pedidas, $surtido, $subtotal)];
+    }
 
-        $venta = DB::transaction(function () use ($negocio, $request, $lineas, $total, $forma, $recibido) {
-            $venta = VentaDeMostrador::create([
-                'busines_id' => $negocio,
-                'user_id' => $request->user()?->user_id,
-                'total' => $total,
-                'forma_de_pago' => $forma,
-                // El QR nace esperando: solo cuenta cuando Bold confirma.
-                'estado_pago' => $forma === 'qr' ? 'esperando' : 'pagada',
-                'cash_tendered' => $forma === 'efectivo' && $recibido ? $recibido : null,
-                'change_given' => $forma === 'efectivo' && $recibido ? round($recibido - $total, 2) : null,
-                'vendida_at' => now(),
-            ]);
+    // Decisión del dueño (2026-12-06): la promoción también rebaja el mostrador, con el mismo motor.
+    /**
+     * @param  list<array<string, mixed>>  $pedidas
+     * @param  Collection<int, ProductBusiness>  $surtido
+     * @return array<string, mixed>
+     */
+    private function cifras(int $negocio, array $pedidas, Collection $surtido, float $subtotal): array
+    {
+        // El precio que el dueño cambió a mano ya es su rebaja: la promoción no se suma encima.
+        $conPrecioDeLista = array_filter($pedidas, fn (array $l) => ! isset($l['price'])
+            || (float) $l['price'] === (float) $surtido[$l['products_id']]->price);
+        $lineas = array_map(fn (array $l) => ['product_id' => (int) $l['products_id'], 'amount' => (int) ($l['amount'] ?? 1),
+            'pedido_por' => UnidadDeVenta::esPeso($surtido[$l['products_id']]->sale_unit ?: UnidadDeVenta::UNIDAD) ? 'peso' : null],
+            array_values($conPrecioDeLista));
+        $promo = $this->promociones->paraElCarrito($negocio, $lineas, $surtido->map(fn (ProductBusiness $p) => $p->price));
+        $descuento = round(min($subtotal, (float) $promo['descuento']), 2);
 
-            foreach ($lineas as $l) {
-                LineaDeVentaDeMostrador::create(['venta_id' => $venta->venta_id] + $l);
-
-                /*
-                 * El inventario se mueve igual que con un pedido, y como en
-                 * los pedidos puede quedar en negativo: la tienda vende lo que
-                 * tiene en la mano aunque la app diga cero.
-                 */
-                $q = DB::table('products_business')
-                    ->where('busines_id', $negocio)
-                    ->where('products_id', $l['products_id']);
-
-                UnidadDeVenta::esPeso($l['sale_unit'])
-                    ? $q->decrement('stock_weight', $l['cantidad'])
-                    : $q->decrement('amount', (int) $l['cantidad']);
-            }
-
-            return $venta;
-        });
-
-        /*
-         * CON QR, SE PIDE EL CÓDIGO A BOLD. Si la pasarela falla, la venta se
-         * deshace --inventario incluido-- y se dice: el vecino sigue ahí y el
-         * tendero tiene que poder cobrarle de otra forma.
-         */
-        if ($forma === 'qr') {
-            $cobro = app(CobroDeMostradorConQr::class);
-            try {
-                $venta = $cobro->cobrar($venta);
-            } catch (\Throwable $e) {
-                Log::warning('No se pudo generar el QR del mostrador', [
-                    'venta' => $venta->venta_id,
-                    'error' => $e->getMessage(),
-                ]);
-                $cobro->rechazar($venta, 'cancelada');
-
-                return response()->json([
-                    'message' => 'No pudimos generar el código QR. Cobra en efectivo o inténtalo otra vez.',
-                ], 422);
-            }
-        }
-
-        return response()->json([
-            'message' => $forma === 'qr' ? 'Muéstrale el código al cliente' : 'Venta registrada',
-            'data' => $this->forma($venta->load('lineas')),
-        ], 201);
+        return [
+            'subtotal' => $subtotal,
+            'descuento' => $descuento,
+            'total' => round($subtotal - $descuento, 2),
+            'promociones' => $promo['aplicadas'],
+        ];
     }
 
     /**
@@ -223,6 +299,17 @@ class VentaDeMostradorController extends Controller
         ]);
     }
 
+    // Quien llega tarde al último uso recibe un 422 y no se anota nada: se vuelve a cobrar sin ella.
+    /** @param  list<array<string, mixed>>  $aplicadas */
+    private function canjear(int $ventaId, array $aplicadas): void
+    {
+        try {
+            $this->redencion->canjearEnMostrador($ventaId, $aplicadas);
+        } catch (DescuentoAgotado) {
+            throw new DescuentoAgotado(self::PROMO_AGOTADA);
+        }
+    }
+
     /** @return array<string, mixed> */
     private function linea(ProductBusiness $pb, string $nombre, string $unidad, ?string $por, float $cantidad, float $precio, float $total): array
     {
@@ -243,6 +330,8 @@ class VentaDeMostradorController extends Controller
     {
         return [
             'venta_id' => (int) $v->venta_id,
+            'subtotal' => round((float) $v->total + (float) $v->descuento, 2),
+            'descuento' => (float) $v->descuento,
             'total' => (float) $v->total,
             'forma_de_pago' => $v->forma_de_pago,
             'estado_pago' => $v->estado_pago ?? 'pagada',
