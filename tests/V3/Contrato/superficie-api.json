@@ -3925,6 +3925,18 @@
     },
     {
         "verbo": "POST",
+        "uri": "v1/negocio/ventas-mostrador/cotizar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
         "uri": "v1/negocio/ventas-mostrador/{id}/cancelar",
         "nombre": null,
         "middleware": [

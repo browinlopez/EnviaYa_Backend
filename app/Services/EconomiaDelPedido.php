@@ -361,7 +361,7 @@ class EconomiaDelPedido
         ];
     }
 
-    // Mismo reparto que `ArmadoDelPedido::guardarDescuentos`: el cupón primero, la promoción al tope.
+    // Mismo reparto que `DescuentosDeLaVenta::guardar`: el cupón primero, la promoción al tope.
     private function descuentoDeLaTienda(?Coupon $cupon, float $descuentoCupon, float $descuento): float
     {
         $delCupon = round(min($descuentoCupon, $descuento), 2);

@@ -27,7 +27,10 @@ class PreordenDelChat
 
     public const PAGADA = 'paid';
 
-    public function __construct(private readonly NegocioDelUsuario $negocios) {}
+    public function __construct(
+        private readonly NegocioDelUsuario $negocios,
+        private readonly DescuentoPorPromocion $promociones,
+    ) {}
 
     /** @return array<string, mixed>|null */
     public static function tarjeta(?string $contenido): ?array
@@ -192,16 +195,35 @@ class PreordenDelChat
     private function copiarALaTarjeta(Message $m, Preorden $f, array $t): void
     {
         $items = $this->itemsDe($f, $t);
+        $subtotal = self::total($items);
+        $descuento = $this->descuentoDe($f, $items, $subtotal);
+        unset($t['subtotal'], $t['descuento']);
         $m->content = (string) json_encode([
             ...$t,
             'preorden_id' => $f->id,
             'status' => $f->estado(),
             'items' => $items,
-            'total' => self::total($items),
+            ...($descuento > 0 ? ['subtotal' => $subtotal, 'descuento' => $descuento] : []),
+            'total' => round($subtotal - $descuento, 2),
             'ajustada' => $f->is_adjusted,
             ...($f->sale_id ? ['order_id' => $f->sale_id] : []),
         ]);
         $m->save();
+    }
+
+    // Decisión del dueño (2026-12-06): la tarjeta enseña la promoción que el pedido cobrará al pagarla.
+    /** @param  list<array<string, mixed>>  $items */
+    private function descuentoDe(Preorden $f, array $items, float $subtotal): float
+    {
+        if ($f->sale_id !== null) {
+            return round((float) DB::table('sales')->where('id', $f->sale_id)->value('discount'), 2);
+        }
+
+        $lineas = array_map(fn (array $i) => ['product_id' => (int) ($i['product_id'] ?? 0),
+            'amount' => (int) ($i['quantity'] ?? 0), 'pedido_por' => $i['pedido_por'] ?? null], $items);
+        $precios = collect($items)->mapWithKeys(fn (array $i) => [(int) ($i['product_id'] ?? 0) => (float) ($i['price'] ?? 0)]);
+
+        return round(min($subtotal, (float) $this->promociones->paraElCarrito((int) $f->business_id, $lineas, $precios)['descuento']), 2);
     }
 
     /**

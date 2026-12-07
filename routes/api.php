@@ -856,6 +856,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::post('ventas-mostrador', [VentaDeMostradorController::class, 'registrar'])->middleware('idempotente');
         Route::get('ventas-mostrador', [VentaDeMostradorController::class, 'delDia']);
+        // La pantalla enseña el descuento de la promoción antes de anotar la venta.
+        Route::post('ventas-mostrador/cotizar', [VentaDeMostradorController::class, 'cotizar']);
         // El QR Bre-B: cómo va el pago y cancelarlo si el vecino no pagó.
         Route::get('ventas-mostrador/{id}/pago', [VentaDeMostradorController::class, 'pago'])->whereNumber('id');
         Route::post('ventas-mostrador/{id}/cancelar', [VentaDeMostradorController::class, 'cancelar'])->whereNumber('id')->middleware('idempotente');

@@ -243,6 +243,15 @@
       volver a cuadrar un día piden `pagos` con nivel gestor.
     - Migración 000027 ([MR-20261205_027](../migraciones/MR-20261205_027-cobro-sin-pedido-y-cuadre-con-bold.md)).
 
+### La promoción en todos los canales (decisión del dueño del 2026-12-06)
+
+43. **2026-12-06: la promoción de la tienda rebaja donde la tienda venda:** el pedido de la app (ya lo hacía),
+    la preorden del chat y la venta de mostrador (app y panel). La paga solo la tienda (hecho 40). Mismo motor
+    (`DescuentoPorPromocion`: vigencia, tope de usos, no se acumulan) y mismas filas en `sale_discounts`
+    (`DescuentosDeLaVenta`); el mostrador la anota en `sales.discount` y su total, pago y caja salen rebajados.
+    El precio cambiado a mano en el mostrador ya es la rebaja: la promoción no se suma encima. La tarjeta de la
+    preorden lleva `subtotal`, `descuento` y `total` rebajado; al pagarla la cobra el pedido como siempre.
+
 ## Validation and rollback/recovery
 
 - Pruebas Pest sobre `vecipaya_v3_test`:

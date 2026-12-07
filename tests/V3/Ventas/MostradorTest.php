@@ -35,7 +35,7 @@ it('la venta de mostrador abre la caja automática una vez por día, descuenta e
         ->and($r->json('data.forma_de_pago'))->toBe('efectivo')
         ->and($r->json('data.change_given'))->toEqual(8500)
         ->and(array_keys($r->json('data')))->toBe([
-            'venta_id', 'total', 'forma_de_pago', 'estado_pago', 'qr_payload', 'qr_expira_at', 'cash_tendered',
+            'venta_id', 'subtotal', 'descuento', 'total', 'forma_de_pago', 'estado_pago', 'qr_payload', 'qr_expira_at', 'cash_tendered',
             'change_given', 'vendida_at', 'lineas',
         ])
         ->and($r->json('data.lineas.1'))->toMatchArray(['sale_unit' => 'libra', 'pedido_por' => 'cantidad', 'cantidad' => 0.5]);
