@@ -57,6 +57,23 @@ it('el resumen cuenta creadas, pagadas, canceladas y cuánto ajustan los negocio
     expect((int) $fila['preorders_count'])->toBe(3);
 });
 
+it('lo pagado es lo cobrado: resta la promoción que rebajó la venta de la preorden', function () {
+    $e = Pedidos::armar();
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/negocio/promociones', [
+        'texto' => '20% en el arroz', 'productos' => [$e->arroz->product_id], 'tipo' => 'porcentaje', 'porcentaje' => 20, 'hasta' => 'semana',
+    ])->assertCreated();
+    $venta = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)])->assertCreated()->json('order.order_id');
+    expect((float) DB::table('sales')->where('id', $venta)->value('discount'))->toBe(1400.0);
+    $chat = (int) DB::table('chats')->insertGetId(['type' => 'private', 'business_id' => $e->negocio->id]);
+    preordenParaElResumen($chat, $e->negocio->id, $e->vecino->getKey(), 'confirmed', 7000, 7000, venta: $venta);
+    Sanctum::actingAs(Personas::con(4, ['area' => 'calidad']));
+
+    $this->getJson('/v1/admin/preordenes/resumen?days=30')->assertOk()
+        ->assertJsonPath('monto_pagado', 5600)
+        ->assertJsonPath('negocios.0.monto_pagado', 5600);
+});
+
 it('solo acepta los periodos del panel', function () {
     Sanctum::actingAs(Personas::con(4, ['area' => 'calidad']));
 
