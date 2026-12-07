@@ -17,6 +17,7 @@ use App\Http\Resources\Promocion\PromocionDeLaFichaResource;
 use App\Models\Business;
 use App\Models\Promotion;
 use App\Models\User;
+use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\PlazoPorDistancia;
 use App\Services\TarifaPorDistancia;
 use App\Support\ProductTypeSchema;
@@ -130,6 +131,8 @@ class ConsultaDeNegociosController extends Controller
              * «no encontrado». La ficha lleva el dato y lo dice.
              */
             ->recibiendo()
+            // Trae el horario resuelto en la consulta, para no preguntarlo una vez por tienda.
+            ->conAbierto()
             ->when(count($affiliatedIds) > 0, function ($q) use ($affiliatedIds) {
                 // CASE en vez del FIELD() de MySQL; enteros de la base, así que van pegados sin riesgo.
                 $casos = collect(array_values($affiliatedIds))
@@ -311,6 +314,8 @@ class ConsultaDeNegociosController extends Controller
              * «no encontrado». La ficha lleva el dato y lo dice.
              */
             ->recibiendo()
+            // Trae el horario resuelto en la consulta, para no preguntarlo una vez por tienda.
+            ->conAbierto()
             ->orderByDesc('qualification')
             ->get();
 
@@ -457,12 +462,11 @@ class ConsultaDeNegociosController extends Controller
             'logo' => $business->logo ?? 'https://example.com/default-logo.png',
             'type' => $business->type,
             'state' => (bool) $business->state,
-            /*
-             * ACÁ ES DONDE IMPORTA. La ficha sí se sirve en pausa, y con esto
-             * la app puede decir «no está recibiendo pedidos ahora» y apagar
-             * el carrito, en vez de dejar pedir para fallar al final.
-             */
-            'accepting_orders' => (bool) $business->accepting_orders,
+            // Estado efectivo (pausa y horario), el mismo con el que el servidor acepta el pedido.
+            'accepting_orders' => (bool) $business->recibiendo_ahora,
+            // Para decir «Cerrado · abre mañana 7:00 a. m.»; nula si está abierta o no se sabe cuándo.
+            'abre_de_nuevo' => $business->recibiendo_ahora ? null
+                : app(HorarioDelNegocio::class)->proximaApertura($business)?->toIso8601String(),
             'municipality' => $business->municipality ? [
                 'id' => $business->municipality->id,
                 'name' => $business->municipality->name,

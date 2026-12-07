@@ -107,6 +107,8 @@ class FavoriteController extends Controller
         $favorites = BusinessUserFavorite::where('user_id', $userId)
             ->whereHas('business', fn ($q) => $q->where('is_active', true))
             ->with(array_filter([
+                // Horario resuelto en la consulta: sin esto serían dos consultas por favorito.
+                'business' => fn ($q) => $q->conAbierto(),
                 'business.owners',
                 'business.municipality',
                 // Ni siquiera se traen de la base si no van a viajar.

@@ -10,7 +10,7 @@ use Tests\V3\Negocios\Tiendas;
 const CLAVES_DEL_LISTADO = [
     'business_id', 'latitude', 'longitude', 'distance_km', 'delivery_fee', 'delivery_time_minutes', 'in_range',
     'name', 'phone', 'address', 'qualification', 'razon_social', 'NIT', 'logo', 'state', 'accepting_orders',
-    'type', 'municipality', 'owner_count', 'owners', 'products', 'reviews', 'is_affiliated',
+    'abre_de_nuevo', 'type', 'municipality', 'owner_count', 'owners', 'products', 'reviews', 'is_affiliated',
 ];
 
 it('los negocios cercanos salen del más cerca al más lejos, sin inactivos ni en pausa', function () {
@@ -83,8 +83,8 @@ it('la ficha de la tienda trae sus datos legales, sus dueños y la marca de afil
 
     expect(array_keys($r->json()))->toEqualCanonicalizing([
         'business_id', 'name', 'phone', 'address', 'qualification', 'razon_social', 'NIT', 'logo', 'type', 'state',
-        'accepting_orders', 'municipality', 'owner_count', 'owners', 'is_affiliated', 'products', 'promociones',
-        'reviews',
+        'accepting_orders', 'abre_de_nuevo', 'municipality', 'owner_count', 'owners', 'is_affiliated', 'products',
+        'promociones', 'reviews',
     ]);
 
     $negocio->update(['state' => false]);

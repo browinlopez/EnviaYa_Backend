@@ -26,7 +26,8 @@ it('marcar y desmarcar un favorito, y la lista con la forma de siempre', functio
         ->and(array_keys($lista[0]))->toEqualCanonicalizing([
             'favorite_id', 'business_id', 'latitude', 'longitude', 'distance_km', 'delivery_fee', 'in_range', 'name',
             'description', 'phone', 'address', 'qualification', 'razon_social', 'NIT', 'logo', 'state',
-            'accepting_orders', 'type', 'municipality', 'owner_count', 'owners', 'products', 'reviews',
+            'accepting_orders', 'abre_de_nuevo', 'type', 'municipality', 'owner_count', 'owners', 'products',
+            'reviews',
         ]);
 
     $marcar($negocio)->assertOk()->assertJsonPath('message', 'Eliminado de favoritos');

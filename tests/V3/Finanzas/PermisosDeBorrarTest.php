@@ -31,10 +31,22 @@ it('el rol de la app sí borra donde el código borra', function (string $tabla)
 })->with(['notifications', 'courier_location_history', 'business_user_favorites', 'personal_access_tokens',
     'idempotency_keys', 'settlement_items', 'business_expenses', 'media_files']);
 
-it('la lista de la migración es exactamente lo que el rol puede borrar', function () {
-    $migracion = require base_path('database/migrations_v3/2026_12_03_000018_borrar_solo_donde_la_app_borra.php');
+// Cada módulo que borra declara CON_BORRADO en su migración; aquí se suman todas.
+it('las migraciones declaran exactamente lo que el rol puede borrar', function () {
+    $declarado = collect(glob(base_path('database/migrations_v3/*.php')))
+        ->flatMap(function (string $archivo) {
+            $migracion = require $archivo;
+
+            return defined($migracion::class.'::CON_BORRADO') ? $migracion::CON_BORRADO : [];
+        });
+
     $puede = collect(DB::select("SELECT table_name FROM information_schema.role_table_grants
         WHERE table_schema = 'app' AND privilege_type = 'DELETE' AND grantee = current_user"))->pluck('table_name');
 
-    expect($puede->sort()->values()->all())->toBe(collect($migracion::CON_BORRADO)->sort()->values()->all());
+    expect($puede->unique()->sort()->values()->all())->toBe($declarado->unique()->sort()->values()->all());
 });
+
+// Y que el horario sea de las que se pueden borrar, que es de lo que depende guardarlo.
+it('el horario del negocio se puede reescribir', function (string $tabla) {
+    expect(borrarComoLaApp($tabla))->toBeNull();
+})->with(['business_hour_intervals', 'business_hour_exceptions']);

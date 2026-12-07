@@ -6,6 +6,8 @@ namespace App\Models;
 
 use App\Models\Audit\Audit;
 use App\Models\Business\CategoryBusiness;
+use App\Models\Business\ExcepcionDelHorario;
+use App\Models\Business\FranjaDelHorario;
 use App\Models\Business\VinculoDelDomiciliario;
 use App\Models\Business\VinculoDelDueno;
 use App\Models\Concerns\NombresDeAntes;
@@ -16,6 +18,7 @@ use App\Models\Product\OfertaEnLaTienda;
 use App\Models\Product\Product;
 use App\Models\Product\ProductBusiness;
 use App\Models\Reviews\BusinessReview;
+use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\Negocios\OrganizacionDelNegocio;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -27,6 +30,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $accepting_until
  * @property Carbon|null $accepting_changed_at
  * @property bool $recibiendo_ahora
+ * @property-read bool $interruptor_encendido
+ * @property-read bool $abierto_por_horario
  * @property int $id
  * @property string $name
  * @property string|null $phone
@@ -164,6 +169,12 @@ class Business extends Audit
      */
     public function getRecibiendoAhoraAttribute(): bool
     {
+        return $this->interruptor_encendido && $this->abierto_por_horario;
+    }
+
+    // Solo la pausa del mostrador: se arregla distinto que el horario y el panel dice cuál fue.
+    public function getInterruptorEncendidoAttribute(): bool
+    {
         if ($this->accepting_orders) {
             return true;
         }
@@ -171,12 +182,18 @@ class Business extends Audit
         return $this->accepting_until !== null && $this->accepting_until->isPast();
     }
 
-    /**
-     * Lo mismo, en SQL, para los listados: o está encendida, o su pausa ya
-     * venció. Tiene que decir exactamente lo que dice el accessor de arriba —
-     * dos definiciones de «abierta» acaban enseñando en la lista una tienda
-     * que luego rechaza el pedido.
-     */
+    // Si `scopeConAbierto` ya lo trajo de la base llega como argumento y no se consulta nada.
+    public function getAbiertoPorHorarioAttribute(mixed $deLaConsulta = null): bool
+    {
+        if ($deLaConsulta !== null) {
+            // Según el driver llega `t`/`f`, y `(bool) 'f'` es verdadero.
+            return ! in_array($deLaConsulta, [false, 0, '0', 'f', 'false'], true);
+        }
+
+        return app(HorarioDelNegocio::class)->abiertoAhora($this);
+    }
+
+    // Lo mismo que `recibiendoAhora` en SQL; HorarioDeLaTiendaTest compara las dos respuestas.
     public function scopeRecibiendo($query)
     {
         return $query->where(function ($q) {
@@ -185,7 +202,31 @@ class Business extends Audit
                     $q2->whereNotNull('accepting_until')
                         ->where('accepting_until', '<=', now());
                 });
-        });
+        })->whereRaw(...HorarioDelNegocio::sqlDeAbierto());
+    }
+
+    // Sin `tabla.*` el selectRaw reemplazaría el `select *` y el negocio saldría sin columnas.
+    public function scopeConAbierto($query)
+    {
+        [$sql, $ataduras] = HorarioDelNegocio::sqlDeAbierto();
+
+        if (empty($query->getQuery()->columns)) {
+            $query->addSelect($query->getModel()->getTable().'.*');
+        }
+
+        return $query->selectRaw($sql.' as abierto_por_horario', $ataduras);
+    }
+
+    /** @return HasMany<FranjaDelHorario, $this> */
+    public function franjasDelHorario(): HasMany
+    {
+        return $this->hasMany(FranjaDelHorario::class, 'business_id');
+    }
+
+    /** @return HasMany<ExcepcionDelHorario, $this> */
+    public function excepcionesDelHorario(): HasMany
+    {
+        return $this->hasMany(ExcepcionDelHorario::class, 'business_id');
     }
 
     /** @return BelongsToMany<Owner, $this, VinculoDelDueno> */

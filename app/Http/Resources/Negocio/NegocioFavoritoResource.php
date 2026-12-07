@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Negocio;
 
 use App\Models\Business;
+use App\Services\Negocios\HorarioDelNegocio;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -102,7 +103,10 @@ class NegocioFavoritoResource extends JsonResource
              * en `Business::accepting_orders`: una cadena «0» es VERDADERA en
              * JavaScript.
              */
-            'accepting_orders' => (bool) $b->accepting_orders,
+            // Estado efectivo (pausa y horario), no la columna: así no se arma un carrito que fallará.
+            'accepting_orders' => (bool) $b->recibiendo_ahora,
+            'abre_de_nuevo' => $b->recibiendo_ahora ? null
+                : app(HorarioDelNegocio::class)->proximaApertura($b)?->toIso8601String(),
             'type' => $b->type,
             'municipality' => $b->municipality ? [
                 'id' => $b->municipality->id,

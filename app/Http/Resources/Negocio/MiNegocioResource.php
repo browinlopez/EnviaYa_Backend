@@ -62,9 +62,11 @@ class MiNegocioResource extends JsonResource
              * cabecera. `Business::recibiendoAhora` es quien lo decide.
              */
             'accepting_orders' => (bool) $b->recibiendo_ahora,
-            // Hasta cuando dura la pausa, para escribir «Pausada hasta las
-            // 3:00 p. m.». Nula cuando no tiene hora o cuando ya paso.
-            'accepting_until' => $b->recibiendo_ahora
+            // Los dos motivos de «cerrada» por separado: la pausa y el horario se arreglan distinto.
+            'interruptor_encendido' => (bool) $b->interruptor_encendido,
+            'abierto_por_horario' => (bool) $b->abierto_por_horario,
+            // Fin de la pausa, «Pausada hasta las 3:00 p. m.»; nula sin pausa, aunque cierre el horario.
+            'accepting_until' => $b->interruptor_encendido
                 ? null
                 : $b->accepting_until?->toIso8601String(),
             // Desde cuando esta asi, para poder avisar «llevas cuatro horas

@@ -29,6 +29,7 @@ use App\Services\CobrosVencidos;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
 use App\Services\LiberacionDelCobroFallido;
+use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\PagoEnLinea;
 use App\Services\PinDeEntrega;
 use App\Services\PlazoPorDistancia;
@@ -131,8 +132,13 @@ class OrderController extends Controller
         }
 
         if (! $business->recibiendo_ahora) {
+            // `reason` y `abre_de_nuevo` dejan a la app explicar cuándo puede volver a pedir.
             return response()->json([
-                'message' => 'El negocio dejó de recibir pedidos por ahora. Intenta más tarde o escoge otra.',
+                'message' => $business->interruptor_encendido
+                    ? 'La tienda está cerrada por ahora. Puedes pedir cuando abra o escoger otra.'
+                    : 'El negocio dejó de recibir pedidos por ahora. Intenta más tarde o escoge otra.',
+                'reason' => 'negocio_cerrado',
+                'abre_de_nuevo' => app(HorarioDelNegocio::class)->proximaApertura($business)?->toIso8601String(),
             ], 422);
         }
 
