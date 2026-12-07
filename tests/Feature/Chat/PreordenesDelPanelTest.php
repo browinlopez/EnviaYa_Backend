@@ -60,6 +60,22 @@ test('el resumen cuenta creadas, pagadas, canceladas y cuánto ajustan los negoc
     expect((int) $fila['preorders_count'])->toBe(3);
 });
 
+test('lo pagado es lo cobrado: resta la promoción que rebajó el pedido de la preorden', function () {
+    $negocio = DB::table('business')->insertGetId(['name' => 'Tienda', 'qualification' => 0, 'state' => 1], 'busines_id');
+    $chat = DB::table('chats')->insertGetId(['type' => 'private', 'busines_id' => $negocio], 'chat_id');
+    $pedido = (int) DB::table('orderssales')->insertGetId([
+        'busines_id' => $negocio, 'subtotal' => 7000, 'discount' => 1400, 'total' => 5600, 'currency' => 'COP',
+        'sale_date' => now(), 'state' => 1, 'payment_state' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+    ], 'orderSales_id');
+    preordenEnTabla($chat, $negocio, 'paid', 7000, 7000)->update(['order_id' => $pedido]);
+
+    panelDeCalidad();
+
+    $this->getJson('/v1/admin/preordenes/resumen?days=30')->assertOk()
+        ->assertJsonPath('monto_pagado', 5600)
+        ->assertJsonPath('negocios.0.monto_pagado', 5600);
+});
+
 test('solo acepta los periodos del panel', function () {
     panelDeCalidad();
 
