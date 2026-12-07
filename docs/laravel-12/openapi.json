@@ -15195,6 +15195,74 @@
                 "x-form-request": "App\\Http\\Requests\\Negocio\\RegistrarVentaDeMostradorRequest"
             }
         },
+        "/v1/negocio/ventas-mostrador/cotizar": {
+            "post": {
+                "operationId": "post_v1_negocio_ventas_mostrador_cotizar",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\VentaDeMostradorController@cotizar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "lineas": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "forma_de_pago": {
+                                        "type": "string",
+                                        "enum": [
+                                            "efectivo",
+                                            "transferencia",
+                                            "qr"
+                                        ]
+                                    },
+                                    "cash_tendered": {
+                                        "type": "number"
+                                    }
+                                },
+                                "required": [
+                                    "lineas"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\RegistrarVentaDeMostradorRequest"
+            }
+        },
         "/v1/negocio/ventas-mostrador/{id}/cancelar": {
             "post": {
                 "operationId": "post_v1_negocio_ventas_mostrador_id_cancelar",
@@ -15649,6 +15717,9 @@
                                                                 }
                                                             }
                                                         }
+                                                    },
+                                                    "discount": {
+                                                        "type": "string"
                                                     },
                                                     "dispatched_at": {
                                                         "type": "string",

@@ -104,6 +104,7 @@
             "orders[].details[].qty_requested": "null",
             "orders[].details[].sale_unit": "string",
             "orders[].details[].unit_price": "string",
+            "orders[].discount": "string",
             "orders[].dispatched_at": "null",
             "orders[].domiciliary.available": "int",
             "orders[].domiciliary.domiciliary_id": "int",

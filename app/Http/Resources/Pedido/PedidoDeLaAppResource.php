@@ -199,6 +199,8 @@ class PedidoDeLaAppResource extends JsonResource
             // Desglose, para que cada rol sepa qué parte le corresponde:
             // el negocio cobra el subtotal y el domiciliario el domicilio.
             'subtotal' => $order->subtotal,
+            // La tarjeta del dueño resta la promoción: sin esto enseñaba el precio de antes del descuento.
+            'discount' => $order->discount,
             'domicilio' => $order->domicilio,
             /*
                      * LO QUE GANA EL DOMICILIARIO NO VA EN SU PROPIA PANTALLA.
