@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Models\Area;
 use App\Models\Business;
+use App\Models\Conjunto\ComplexTower;
+use App\Models\Conjunto\ComplexUnit;
 use App\Models\Domiciliary;
 use App\Models\Owner\Owner;
 use App\Models\Product\Category;
@@ -31,6 +33,13 @@ class CuentasDePruebaV3 extends Command
     private const LONGITUD = -74.0817500;
 
     public const CONJUNTO = 'Conjunto Prueba';
+
+    // Torres y apartamentos reales: sin ellos la app no ofrece qué elegir al guardar la dirección.
+    /** @var list<array{0: string, 1: list<string>}> */
+    public const TORRES = [
+        ['1', ['101', '102', '201', '202']],
+        ['2', ['301', '302', '401', '402']],
+    ];
 
     // Códigos 200… (uso interno de tienda): no chocan con ningún producto real del catálogo.
     /** @var list<array{0: string, 1: string, 2: string, 3: string, 4: int, 5: int, 6: int|null}> */
@@ -181,6 +190,18 @@ class CuentasDePruebaV3 extends Command
     {
         $id = DB::table('residential_complexes')->where('name', self::CONJUNTO)->value('id');
 
-        return (int) ($id ?? DB::table('residential_complexes')->insertGetId(['name' => self::CONJUNTO]));
+        $id = (int) ($id ?? DB::table('residential_complexes')->insertGetId(['name' => self::CONJUNTO]));
+
+        foreach (self::TORRES as [$codigo, $unidades]) {
+            $torre = ComplexTower::firstOrCreate(
+                ['complex_id' => $id, 'code' => $codigo],
+                ['name' => 'Torre '.$codigo],
+            );
+            foreach ($unidades as $unidad) {
+                ComplexUnit::firstOrCreate(['complex_id' => $id, 'tower_id' => $torre->id, 'unit_code' => $unidad]);
+            }
+        }
+
+        return $id;
     }
 }
