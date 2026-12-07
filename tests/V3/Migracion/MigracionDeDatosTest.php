@@ -252,3 +252,43 @@ it('se niega a seguir si los cupones y la promoción no cuadran con el descuento
     'resto sin promoción' => ['500.00', [[1, '300.00']], null, 'sin promoción ni cupón'],
     'descuento sin origen' => ['500.00', [], null, 'sin promoción ni cupón'],
 ]);
+
+// Venta de mostrador 1 (líneas por 4.500) con promoción: `$ahorros` son [promoción, ahorro].
+function conPromocionEnElMostrador(string $descuento, array $ahorros): array
+{
+    $tablas = conDescuento('0.00', [], null);
+    $tablas['ventas_mostrador'][0]['descuento'] = $descuento;
+    $tablas['ventas_mostrador'][0]['total'] = number_format(4500 - (float) $descuento, 2, '.', '');
+    $tablas['ventas_mostrador_promociones'] = array_map(fn ($a) => ['id' => $a[0], 'venta_id' => 1, 'promotion_id' => $a[0],
+        'ahorro' => $a[1], 'state' => 1], $ahorros);
+
+    return $tablas;
+}
+
+it('la promoción del mostrador pasa como descuento de la tienda y la validación cuadra', function () {
+    $c = migrarInventada(conPromocionEnElMostrador('450.00', [[1, '450.00']]));
+    $db = $c->db();
+
+    expect($db->table('sales')->where('id', 5)->first(['subtotal', 'discount', 'total']))
+        ->toEqual((object) ['subtotal' => '4500.00', 'discount' => '450.00', 'total' => '4050.00'])
+        ->and($db->table('sale_discounts')->where('sale_id', 5)->first(['type', 'promotion_id', 'amount', 'funding_source']))
+        ->toEqual((object) ['type' => 'promotion', 'promotion_id' => 1, 'amount' => '450.00', 'funding_source' => 'business'])
+        ->and($db->table('payments')->where('sale_id', 5)->value('amount'))->toBe('4050.00')
+        ->and($db->table('migracion.findings')->where('entity', 'ventas_mostrador')->count())->toBe(0);
+    $informe = (new Validacion($c))->informe();
+    expect(end($informe))->toBe('Diferencias sin explicar: 0');
+});
+
+it('una copia sin la columna `descuento` deja el mostrador sin descuento y sin hallazgos', function () {
+    $db = migrarInventada(mysqlInventada())->db();
+
+    expect($db->table('sales')->where('id', 5)->first(['subtotal', 'discount']))
+        ->toEqual((object) ['subtotal' => '4500.00', 'discount' => '0.00'])
+        ->and($db->table('sale_discounts')->where('sale_id', 5)->count())->toBe(0)
+        ->and($db->table('migracion.findings')->where('kind', 'total_distinto_de_lineas')->count())->toBe(0);
+});
+
+it('se niega a seguir si el descuento del mostrador no tiene promoción', function () {
+    expect(fn () => migrarInventada(conPromocionEnElMostrador('450.00', [])))
+        ->toThrow(RuntimeException::class, 'sin promoción que lo explique');
+});

@@ -220,9 +220,12 @@ final class Validacion
             $sinCanje = $deCupones == 0 && ($o['coupon_id'] ?? null) !== null && ! isset($promos[$o['orderSales_id']]);
             $esperado[$sinCanje ? $fuente($o['coupon_id']) : 'business'] += (float) $o['discount'] - $deCupones;
         }
+        // La promoción del mostrador la paga la tienda; sin la columna (copia vieja) suma cero.
+        $mostrador = (float) $this->origen('ventas_mostrador')->sum(fn ($v) => (float) ($v['descuento'] ?? 0));
+        $esperado['business'] += $mostrador;
 
         $v3 = collect($this->c->db()->select('SELECT funding_source AS f, sum(amount) AS t FROM app.sale_discounts GROUP BY 1'))->pluck('t', 'f');
-        $this->fila('descuentos: total', round((float) $this->origen('orderssales')->sum('discount'), 2), $this->v3('SELECT sum(amount) v FROM app.sale_discounts'));
+        $this->fila('descuentos: total', round((float) $this->origen('orderssales')->sum('discount') + $mostrador, 2), $this->v3('SELECT sum(amount) v FROM app.sale_discounts'));
         foreach ($esperado as $quien => $monto) {
             $this->fila("descuentos que paga: {$quien}", round($monto, 2), round((float) ($v3[$quien] ?? 0), 2));
         }

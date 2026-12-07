@@ -44,7 +44,7 @@ aprobar están en [ADR-010](adr/ADR-010-migracion-de-datos.md); el mapeo tabla a
 | 7 | `apertura` | Saldo inicial del kardex (ADR-010 §4) |
 | 8 | `preparacion` | Anunciantes; promociones, cupones, cupos de fiado y vínculos abiertos para la carga (ADR-010 §2) |
 | 9 | `pedidos` | Cada pedido recorre su ciclo: líneas, dirección, entrega, descuentos (cupón y promoción aparte), pago, reserva, asignación, entrega o cancelación |
-| 10 | `mostrador` | Por día y tienda: turno, ventas, descuento sin reserva, pago, caja y cierre sin arqueo |
+| 10 | `mostrador` | Por día y tienda: turno, ventas, inventario sin reserva, promoción (`descuento` y `ventas_mostrador_promociones` → `sales.discount` y `sale_discounts`, la paga la tienda; una copia sin esas columnas pasa sin descuento), pago, caja y cierre sin arqueo |
 | 11 | `fiado` | Abonos en orden y cupo real |
 | 12 | `cortes` | Corte en borrador con renglones (y QR), aprobado y giro si estaba pagado |
 | 13 | `logistica` | GPS, reseñas, incidentes, depósitos y sus apuntes |
@@ -79,7 +79,7 @@ comando rechaza dentro del repositorio):
 
 - filas por entidad, MySQL contra V3 (con la retención descontada);
 - pedidos por estado 1–6 calculado (`OrdersSales::ESTADO_SQL`) y su total;
-- descuentos: el total y lo que paga cada uno (tienda, plataforma, anunciante; ADR-009 hecho 40);
+- descuentos: el total (pedidos y mostrador) y lo que paga cada uno (tienda, plataforma, anunciante; ADR-009 hecho 40);
 - dinero: total por negocio × mes × canal, cobrado, comisiones, devoluciones, saldos del fiado por cuenta,
   efectivo por domiciliario, cortes y giros, comprobantes, gastos;
 - inventario: vendible por oferta contra `amount`/`stock_weight` (sin las de lote vencido, que la V3 no vende);
