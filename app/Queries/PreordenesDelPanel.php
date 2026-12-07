@@ -22,6 +22,7 @@ class PreordenesDelPanel
         $creadas = $filas->count();
         $pagadas = $filas->filter(fn (Preorden $f) => $f->estado() === PreordenDelChat::PAGADA);
         $ajustadas = $filas->where('is_adjusted', true);
+        $cobrado = $this->cobrado($filas);
 
         return [
             'days' => $dias,
@@ -34,11 +35,25 @@ class PreordenesDelPanel
             'del_cliente' => $filas->where('origin', 'cliente')->count(),
             'del_negocio' => $filas->where('origin', 'negocio')->count(),
             'conversion' => $creadas > 0 ? round($pagadas->count() / $creadas, 4) : 0,
-            'monto_pagado' => round((float) $pagadas->sum(fn (Preorden $f) => $f->total()), 2),
+            'monto_pagado' => round((float) $pagadas->sum(fn (Preorden $f) => $cobrado[$f->id]), 2),
             ...$this->cuantoSeAjusta($ajustadas->mapWithKeys(fn (Preorden $f) => [$f->id => $f->total()])->all()),
-            'negocios' => $this->porNegocio($filas),
+            'negocios' => $this->porNegocio($filas, $cobrado),
             'recientes' => $this->recientes($filas),
         ];
+    }
+
+    // Lo cobrado es lo pactado menos la promoción que rebajó su venta (ADR-009 hecho 40).
+    /**
+     * @param  Collection<int, Preorden>  $filas
+     * @return array<int, float> preorden => cobrado
+     */
+    private function cobrado(Collection $filas): array
+    {
+        $descuentos = DB::table('sales')->whereIn('id', $filas->pluck('sale_id')->filter())->pluck('discount', 'id');
+
+        return $filas->mapWithKeys(fn (Preorden $f) => [
+            $f->id => round(max(0.0, $f->total() - (float) ($descuentos[$f->sale_id] ?? 0)), 2),
+        ])->all();
     }
 
     /**
@@ -68,9 +83,10 @@ class PreordenesDelPanel
 
     /**
      * @param  Collection<int, Preorden>  $filas
+     * @param  array<int, float>  $cobrado
      * @return array<int, array<string, mixed>>
      */
-    private function porNegocio($filas): array
+    private function porNegocio($filas, array $cobrado): array
     {
         $nombres = DB::table('businesses')->whereIn('id', $filas->pluck('business_id')->filter())->pluck('name', 'id');
 
@@ -82,7 +98,7 @@ class PreordenesDelPanel
                 'pagadas' => $del->where('status', 'confirmed')->count(),
                 'canceladas' => $del->where('status', 'cancelled')->count(),
                 'ajustadas' => $del->where('is_adjusted', true)->count(),
-                'monto_pagado' => round((float) $del->where('status', 'confirmed')->sum(fn (Preorden $f) => $f->total()), 2),
+                'monto_pagado' => round((float) $del->where('status', 'confirmed')->sum(fn (Preorden $f) => $cobrado[$f->id]), 2),
             ])
             ->sortByDesc('creadas')
             ->take(10)
