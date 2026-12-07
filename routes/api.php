@@ -84,6 +84,7 @@ use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
 use App\Http\Controllers\Negocio\FichaDelDomiciliarioController;
 use App\Http\Controllers\Negocio\HistorialDePedidosController;
+use App\Http\Controllers\Negocio\HorarioDelNegocioController;
 use App\Http\Controllers\Negocio\MasVendidosController;
 use App\Http\Controllers\Negocio\MiNegocioController;
 use App\Http\Controllers\Negocio\PesajeDelPedidoController;
@@ -758,6 +759,13 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::put('me/recibiendo', [MiNegocioController::class, 'recibiendo']);
         Route::post('me/logo', [MiNegocioController::class, 'logo']);
+
+        // El horario: la costumbre de la semana; arriba está la pausa de ahora. Excepciones de a un día.
+        Route::get('horario', [HorarioDelNegocioController::class, 'ver']);
+        Route::put('horario', [HorarioDelNegocioController::class, 'guardar']);
+        Route::put('horario/excepciones', [HorarioDelNegocioController::class, 'ponerExcepcion']);
+        Route::delete('horario/excepciones/{fecha}', [HorarioDelNegocioController::class, 'quitarExcepcion'])
+            ->where('fecha', '\d{4}-\d{2}-\d{2}');
 
         /* El efectivo que los domiciliarios le entregan a la tienda en el
            mostrador. Ver EfectivoDeLaTiendaController. */
