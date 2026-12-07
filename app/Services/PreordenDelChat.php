@@ -144,8 +144,12 @@ class PreordenDelChat
         }
 
         $items = array_values((array) $f->items);
+        $deLista = DB::table('products_business')->where('busines_id', $f->busines_id)
+            ->whereIn('products_id', array_map(fn (array $i) => (int) ($i['product_id'] ?? 0), $items))->pluck('price', 'products_id');
+        $aMano = self::preciosAMano($deLista, ['items' => $items]);
+        $conPromocion = array_filter($items, fn (array $i) => ! in_array((int) ($i['product_id'] ?? 0), $aMano, true));
         $lineas = array_map(fn (array $i) => ['product_id' => (int) ($i['product_id'] ?? 0),
-            'amount' => (int) ($i['quantity'] ?? 0), 'pedido_por' => $i['pedido_por'] ?? null], $items);
+            'amount' => (int) ($i['quantity'] ?? 0), 'pedido_por' => $i['pedido_por'] ?? null], array_values($conPromocion));
         $precios = collect($items)->mapWithKeys(fn (array $i) => [(int) ($i['product_id'] ?? 0) => (float) ($i['price'] ?? 0)]);
 
         return round(min($subtotal, (float) $this->promociones->paraElCarrito((int) $f->busines_id, $lineas, $precios)['descuento']), 2);
@@ -384,6 +388,26 @@ class PreordenDelChat
         }
 
         return true;
+    }
+
+    // Como en el mostrador: el precio distinto al de lista lo puso el dueño y no lleva promoción.
+    /**
+     * @param  Collection<int|string, mixed>  $deLista  producto => precio de lista
+     * @param  array<string, mixed>  $t
+     * @return list<int>
+     */
+    public static function preciosAMano(Collection $deLista, array $t): array
+    {
+        $ids = [];
+        foreach ($t['items'] ?? [] as $i) {
+            $id = (int) ($i['product_id'] ?? 0);
+            $precio = round((float) ($i['price'] ?? 0), 2);
+            if ($precio > 0 && $deLista->has($id) && $precio !== round((float) $deLista[$id], 2)) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**

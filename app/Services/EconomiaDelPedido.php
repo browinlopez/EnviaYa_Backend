@@ -228,6 +228,8 @@ class EconomiaDelPedido
          * comportaba —por unidades— y ninguna llamada antigua se rompe.
          */
         $surtido = null,
+        // Productos de la preorden con el precio cambiado a mano: ese precio ya es la rebaja.
+        array $sinPromocion = [],
     ): array {
         $subtotal = collect($lineas)
             ->sum(fn ($p) => $this->importeDeLinea($p, $precios, $surtido));
@@ -295,7 +297,8 @@ class EconomiaDelPedido
          * la compra, y con él un total negativo que el negocio acabaría
          * pagando de su bolsillo.
          */
-        $promo = $this->promociones->paraElCarrito($negocioId, $lineas, $precios);
+        $conPromocion = collect($lineas)->reject(fn ($p) => in_array((int) ($p['product_id'] ?? 0), $sinPromocion, true))->values();
+        $promo = $this->promociones->paraElCarrito($negocioId, $conPromocion, $precios);
 
         $descuento = min($subtotal, $descuentoCupon + $promo['descuento']);
 

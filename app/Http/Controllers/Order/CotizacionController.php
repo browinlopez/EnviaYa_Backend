@@ -99,6 +99,7 @@ class CotizacionController extends Controller
         );
 
         // El carrito de una preorden cotiza lo confirmado, o le dice que vuelva al chat.
+        $aMano = [];
         if ($request->filled('preorder_message_id')) {
             $preorden = DB::transaction(fn () => app(PreordenDelChat::class)->paraPagar(
                 (int) $request->input('preorder_message_id'),
@@ -109,6 +110,7 @@ class CotizacionController extends Controller
             if (is_string($preorden)) {
                 return PreordenDelChat::respuestaQueNoSePaga($preorden, (int) $request->input('preorder_message_id'));
             }
+            $aMano = PreordenDelChat::preciosAMano($precios, $preorden[1]);
             $precios = PreordenDelChat::conPreciosPactados($precios, $preorden[1]);
         }
 
@@ -175,6 +177,7 @@ class CotizacionController extends Controller
                 $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
                 $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
                 $surtido,
+                $aMano,
             );
         } catch (CuponQueNoAplica $e) {
             // Responde como al pedir; antes caía en un 500 y el carrito no sabía por qué.
