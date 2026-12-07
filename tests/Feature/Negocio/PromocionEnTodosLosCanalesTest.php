@@ -151,3 +151,72 @@ it('la lista de pedidos del dueño trae el descuento', function () {
     $orden = collect($this->getJson('/v1/negocio/pedidos')->assertOk()->json('orders'))->firstWhere('order_id', $pedido);
     expect((float) $orden['discount'])->toBe(1400.0);
 });
+
+// El vecino manda la tarjeta y el dueño la confirma con `$ajustes` (producto => precio a mano).
+function preordenAjustada(array $e, array $items, array $ajustes): int
+{
+    Rol::firstOrCreate(['rol_id' => 2], ['name' => 'tendero', 'guard_name' => 'web']);
+    $tendero = User::factory()->create(['rol' => 2]);
+    $ownerId = DB::table('owner')->insertGetId(['user_id' => $tendero->user_id, 'state' => 1], 'owner_id');
+    DB::table('owner_busines')->insert(['owner_id' => $ownerId, 'busines_id' => $e['businessId'], 'state' => 1]);
+    $tarjeta = ['type' => 'preorder', 'preorder_id' => 1795538813260, 'de' => 'cliente', 'status' => 'pending', 'items' => $items];
+
+    Sanctum::actingAs($e['user']);
+    $id = (int) test()->postJson('/v1/chats/send-message', [
+        'user_id' => $e['user']->user_id, 'recipient_id' => $tendero->user_id,
+        'busines_id' => $e['businessId'], 'content' => json_encode($tarjeta),
+    ])->assertCreated()->json('data.message_id');
+
+    Sanctum::actingAs($tendero);
+    $ajustados = array_map(fn ($i) => [...$i, 'price' => $ajustes[$i['product_id']] ?? $i['price']], $items);
+    test()->postJson('/v1/chats/updateMessage', ['message_id' => $id,
+        'content' => [...$tarjeta, 'status' => 'confirmed', 'items' => $ajustados]])->assertOk();
+    Sanctum::actingAs($e['user']);
+
+    return $id;
+}
+
+it('en la preorden la línea con precio a mano no lleva promoción y la que no se tocó sí', function () {
+    Queue::fake();
+    $e = escenarioPedido();
+    $pan = DB::table('products')->insertGetId(['name' => 'Pan', 'state' => 1], 'products_id');
+    DB::table('products_business')->insert(['busines_id' => $e['businessId'], 'products_id' => $pan, 'price' => 2000, 'amount' => 100]);
+    $promo = promoDelArroz($e['businessId'], $e['productId']);
+    $promo->products()->sync([$e['productId'], $pan]);
+    $id = preordenAjustada($e, [
+        ['product_id' => $e['productId'], 'name' => 'Arroz', 'quantity' => 2, 'price' => 10000],
+        ['product_id' => $pan, 'name' => 'Pan', 'quantity' => 2, 'price' => 2000],
+    ], [$e['productId'] => 9000]);
+    $leer = fn () => json_decode((string) DB::table('messages')->where('message_id', $id)->value('content'), true);
+
+    expect($leer())->toMatchArray(['status' => 'confirmed', 'subtotal' => 22000, 'descuento' => 800, 'total' => 21200]);
+
+    $this->postJson('/v1/orders/orders', cuerpoPedido($e, [
+        'preorder_message_id' => $id,
+        'products' => [['product_id' => $e['productId'], 'amount' => 2], ['product_id' => $pan, 'amount' => 2]],
+    ]))->assertSuccessful();
+
+    $pedido = DB::table('orderssales')->latest('orderSales_id')->first();
+    expect((float) $pedido->discount)->toBe(800.0)
+        ->and($leer())->toMatchArray(['status' => 'paid', 'descuento' => 800]);
+});
+
+it('la preorden con el precio a mano no gasta el tope de usos de la promoción', function () {
+    Queue::fake();
+    $e = escenarioPedido();
+    $promo = promoDelArroz($e['businessId'], $e['productId'], ['max_usos' => 1]);
+    $id = preordenAjustada($e, [['product_id' => $e['productId'], 'name' => 'Arroz', 'quantity' => 1, 'price' => 10000]],
+        [$e['productId'] => 9000]);
+
+    expect(json_decode((string) DB::table('messages')->where('message_id', $id)->value('content'), true))
+        ->toMatchArray(['total' => 9000])->not->toHaveKey('descuento');
+    $this->postJson('/v1/orders/orders', cuerpoPedido($e, [
+        'preorder_message_id' => $id, 'products' => [['product_id' => $e['productId'], 'amount' => 1]],
+    ]))->assertSuccessful();
+    expect((float) DB::table('orderssales')->latest('orderSales_id')->value('discount'))->toBe(0.0)
+        ->and((int) $promo->fresh()->usos)->toBe(0);
+
+    $this->postJson('/v1/orders/orders', cuerpoPedido($e, ['products' => [['product_id' => $e['productId'], 'amount' => 1]]]))
+        ->assertSuccessful();
+    expect((float) DB::table('orderssales')->latest('orderSales_id')->value('discount'))->toBe(2000.0);
+});
