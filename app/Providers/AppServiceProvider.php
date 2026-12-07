@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Cache\AlmacenTolerante;
 use App\Models\Conjunto\ComplexStaff;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
@@ -20,8 +21,10 @@ use App\Support\ContadorDeConsultas;
 use App\Support\DestinoDelRespaldo;
 use App\Support\PresupuestoDeConsultas;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Cache\RedisStore;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -73,6 +76,24 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        /*
+         * REDIS CAIDO NO PUEDE SER LA PLATAFORMA CAIDA.
+         *
+         * Se SOBREESCRIBE el driver `redis` de Laravel en vez de inventar uno
+         * nuevo, a proposito: asi `CACHE_STORE=redis` del .env no cambia, y
+         * nadie tiene que acordarse de pedir el almacen tolerante. El porque
+         * de todo esto esta en `AlmacenTolerante`.
+         */
+        Cache::extend('redis', function ($app, array $config) {
+            $real = new RedisStore(
+                $app['redis'],
+                (string) ($config['prefix'] ?? $app['config']['cache.prefix']),
+                (string) ($config['connection'] ?? 'default'),
+            );
+
+            return Cache::repository(new AlmacenTolerante($real), $config);
+        });
+
         // Avisa en el canal `rendimiento` cuando una peticion pasa del
         // presupuesto de tiempo en base de datos. El porque, en la clase.
         PresupuestoDeConsultas::vigilar((float) config('database.presupuesto_ms'));

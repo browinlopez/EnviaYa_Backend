@@ -109,6 +109,26 @@ return [
     |
     */
 
-    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
+    /*
+     * LA BASE VA EN EL PREFIJO, Y NO ES COSMETICO.
+     *
+     * Medido en el ensayo del corte: dos bases V3 distintas —la de desarrollo
+     * y la del ensayo— contra el mismo Redis. El negocio 1 tenia TRES franjas
+     * de horario en la base del ensayo, y la API contestaba CINCO: las del
+     * negocio 1 de la otra base. La llave era `horario:franjas:1`, sin nada
+     * que dijera de que base salio.
+     *
+     * Con una sola base en produccion esto no se nota, y por eso es peligroso:
+     * se nota el dia del corte, cuando la MySQL vieja y la V3 nueva conviven
+     * un rato, y en cualquier entorno de prueba que comparta el Redis. El
+     * horario de una tienda saldria del entorno equivocado.
+     *
+     * Se arregla aqui y no en cada llave: igual que `AlmacenTolerante`, una
+     * vez y para todas las caches, para que a la siguiente no se le pueda
+     * olvidar. `CACHE_PREFIX` sigue mandando si alguien lo pone a mano.
+     */
+    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel'))
+        .'-'.Str::slug((string) (env('DB_V3_DATABASE') ?: env('DB_DATABASE', 'base')))
+        .'-cache-'),
 
 ];

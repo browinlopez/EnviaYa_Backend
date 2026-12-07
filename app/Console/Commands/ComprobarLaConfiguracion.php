@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Cache\AlmacenTolerante;
 use App\Support\DatosDelEmisor;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * LO QUE ESTÁ MAL CONFIGURADO Y NO DA NINGÚN ERROR.
@@ -58,6 +63,7 @@ class ComprobarLaConfiguracion extends Command
         $this->lasFotos();
         $this->losRespaldos();
         $this->elCobro();
+        $this->laCache();
 
         $this->newLine();
 
@@ -280,6 +286,114 @@ class ComprobarLaConfiguracion extends Command
                 .'pagado sin pagarlo. Corre `php artisan bold:comprobar`.',
             );
         }
+    }
+
+    /**
+     * LA CACHE PUEDE MENTIR Y PUEDE TUMBAR LA PLATAFORMA, Y NINGUNA DE LAS DOS
+     * COSAS DA ERROR.
+     *
+     * Las tres filas de aqui salieron de medir, no de leer codigo. Cada una
+     * tapa un fallo que en produccion no se habria visto hasta que doliera.
+     */
+    private function laCache(): void
+    {
+        $this->titulo('Cache');
+
+        $almacen = (string) config('cache.default');
+        $vivo = true;
+        $porque = '';
+
+        try {
+            /*
+             * CONTRA LA CONEXION CRUDA, no contra la cache. Esto empezo
+             * preguntandole a `Cache::store('redis')` y, en cuanto se puso
+             * `AlmacenTolerante`, el comprobador se quedo CIEGO: la envoltura
+             * se traga el fallo y decia «responde» con Redis apagado. Un
+             * detector que pasa en verde estando ciego es peor que no tenerlo.
+             */
+            if ($almacen === 'redis') {
+                Redis::connection('cache')->ping();
+            }
+        } catch (Throwable $e) {
+            $vivo = false;
+            $porque = $e->getMessage();
+        }
+
+        $this->fila(
+            "CACHE_STORE={$almacen}",
+            $almacen !== 'file' && $vivo,
+            match (true) {
+                $almacen === 'file' => 'ficheros — cada contenedor con su copia; `forget` solo limpia la suya',
+                ! $vivo => 'NO responde',
+                default => 'responde en '.(string) config('database.redis.cache.host'),
+            },
+        );
+
+        if ($almacen === 'redis' && ! $vivo) {
+            $this->detalle(
+                'Redis no contesta. La plataforma SIGUE EN PIE —`AlmacenTolerante` lee '
+                .'de la base en su lugar— pero cada peticion paga el intento fallido y '
+                .'todo va mas lento. Lo que si se rompe mientras tanto: los codigos de '
+                .'acceso al conjunto, que viven en la cache. Dijo: '.$porque,
+            );
+        }
+
+        /*
+         * Que la base siga en el prefijo. De `config()` y NO de `env()`: el
+         * entrypoint corre `config:cache` al arrancar y desde ahi `env()`
+         * devuelve null en todo el contenedor, asi que con `env()` esta fila
+         * daba FALTA en produccion teniendo el prefijo bien puesto.
+         *
+         * Medido en el ensayo del corte: dos bases V3 contra un Redis, y la
+         * que tenia tres franjas de horario contestaba las cinco de la otra.
+         */
+        $porDefecto = (string) config('database.default');
+        $base = (string) (config('database.connections.pgsql_v3.database')
+            ?: config("database.connections.{$porDefecto}.database", 'base'));
+        $prefijo = (string) config('cache.prefix');
+        $llevaLaBase = $base !== '' && str_contains($prefijo, Str::slug($base));
+
+        $this->fila(
+            'el prefijo lleva la base',
+            $llevaLaBase,
+            $llevaLaBase ? $prefijo : "{$prefijo} — SIN la base: dos entornos con un Redis se mienten",
+        );
+
+        if ($almacen !== 'redis') {
+            return;
+        }
+
+        /*
+         * Que la envoltura este puesta. Es lo que separa «mas lento» de «la
+         * plataforma caida», y se desactiva sin querer con solo tocar el
+         * registro del driver en `AppServiceProvider`.
+         */
+        $envuelto = Cache::store('redis')->getStore() instanceof AlmacenTolerante;
+
+        $this->fila(
+            'tolerancia a Redis caido',
+            $envuelto,
+            $envuelto ? 'puesta' : 'SIN PONER — un Redis caido devuelve 500 en toda la API',
+        );
+
+        if (! $envuelto) {
+            $this->detalle(
+                'Medido: sin la envoltura y con Redis apagado, GET /v1/complexes-free '
+                .'devolvia 500. No por esa ruta: por `AppEnMantenimiento`, que va en el '
+                .'grupo `api` completo y lee los ajustes de la cache. Revisa el '
+                .'`Cache::extend` de AppServiceProvider.',
+            );
+        }
+
+        $prefijoRedis = (string) config('database.redis.options.prefix');
+
+        $this->fila(
+            'REDIS_PREFIX',
+            $prefijoRedis !== '' && ! str_starts_with($prefijoRedis, 'laravel'),
+            $prefijoRedis === ''
+                ? 'VACIO — se comparten llaves con cualquier otro proyecto del mismo Redis'
+                : $prefijoRedis,
+        );
     }
 
     /* ================================================================== */
