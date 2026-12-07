@@ -74,6 +74,8 @@ class MasVendidosController extends Controller
                 DB::raw('SUM(COALESCE(d.qty_final, d.amount)) as unidades'),
                 DB::raw('SUM(COALESCE(d.qty_final, d.amount) * d.unit_price) as facturado'),
                 DB::raw('COUNT(DISTINCT o.orderSales_id) as pedidos'),
+                // La unidad de las líneas, la misma en que se sumó `unidades`.
+                DB::raw('MAX(d.sale_unit) as sale_unit'),
             ]);
 
         return response()->json([
@@ -88,6 +90,7 @@ class MasVendidosController extends Controller
                 'unidades' => round((float) $f->unidades, 2),
                 'facturado' => round((float) $f->facturado, 2),
                 'pedidos' => (int) $f->pedidos,
+                'sale_unit' => $f->sale_unit ?: 'unidad',
             ])->values(),
         ]);
     }

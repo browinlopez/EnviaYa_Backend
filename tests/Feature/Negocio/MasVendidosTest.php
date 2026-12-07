@@ -36,7 +36,26 @@ test('ordena por unidades, cuenta solo lo entregado y no mezcla tiendas', functi
         ->and($p[0]['unidades'])->toBe(5)
         ->and($p[0]['facturado'])->toBe(20000)
         ->and($p[0]['pedidos'])->toBe(2)
-        ->and($p[1]['unidades'])->toBe(4);
+        ->and($p[1]['unidades'])->toBe(4)
+        ->and($p[0]['sale_unit'])->toBe('unidad');
+});
+
+test('lo pesado dice en qué unidad se vendió, para que la app no muestre «2.1 vendidos»', function () {
+    $t = tenderoConCatalogo();
+    Sanctum::actingAs($t['user']);
+    $queso = productoDeCatalogo('Queso campesino', '7704', $t['categoria'])->products_id;
+
+    $id = DB::table('orderssales')->insertGetId([
+        'busines_id' => $t['mio'], 'state' => 4, 'total' => 21000, 'sale_date' => now()->subDay(),
+    ], 'orderSales_id');
+    DB::table('orderssales_detail')->insert([
+        'orderSales_id' => $id, 'product_id' => $queso, 'amount' => 1, 'qty_final' => 2.1,
+        'unit_price' => 10000, 'sale_unit' => 'kg',
+    ]);
+
+    $p = $this->getJson('/v1/negocio/mas-vendidos?dias=30')->assertOk()->json('productos.0');
+
+    expect($p['unidades'])->toBe(2.1)->and($p['sale_unit'])->toBe('kg');
 });
 
 /*
