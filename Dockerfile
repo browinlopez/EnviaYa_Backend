@@ -96,7 +96,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
       > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client-16 \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -142,6 +142,11 @@ RUN set -eux; \
     pecl channel-update pecl.php.net; \
     MAKEFLAGS="-j$(nproc)" pecl install swoole; \
     docker-php-ext-enable swoole; \
+    # `REDIS_CLIENT` por defecto es phpredis y la imagen no lo traia: con
+    # CACHE_STORE=redis la API caia con «Class 'Redis' not found».
+    # Y phpredis es justo lo que dice .env.example. Bajo Swoole supera a predis.
+    MAKEFLAGS="-j$(nproc)" pecl install redis; \
+    docker-php-ext-enable redis; \
     apt-mark auto '.*' > /dev/null; \
     [ -z "$marcadas" ] || apt-mark manual $marcadas; \
     ldd "$(php -r 'echo ini_get("extension_dir");')"/*.so \

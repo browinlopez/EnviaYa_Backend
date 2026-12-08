@@ -567,6 +567,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // contrato y verificacion, no un formulario abierto a cualquiera.
         Route::post('store', [BusinessController::class, 'store'])->middleware('admin');
         Route::post('show', [ConsultaDeNegociosController::class, 'show'])->middleware('sesion:cuenta,invitado,user_id');
+        // Para ofrecer horas de entrega que la tienda sí atiende, no una ventana fija.
+        Route::get('{id}/horario', [HorarioDelNegocioController::class, 'verDelComprador'])
+            ->whereNumber('id')->middleware('sesion:cuenta,invitado,user_id');
         Route::put('update', [BusinessController::class, 'update'])->middleware('sesion:negocio,rechazar,busines_id');
         Route::prefix('affiliations')->group(function () {
             Route::post('/AfiliationUser', [AffiliationController::class, 'AfiliationUser'])->middleware('sesion:cuenta,ajeno,user_id');

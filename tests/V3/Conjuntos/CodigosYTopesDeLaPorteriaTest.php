@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Conjunto\ComplexStaff;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Conjuntos\Conjunto;
@@ -30,6 +31,41 @@ function verificar(array $datos)
 {
     return test()->postJson('/v1/conjunto/porteria/verificar', $datos);
 }
+
+it('el código vive en la base y no en la caché: vaciarla no deja a nadie en la puerta', function () {
+    $c = Conjunto::armar();
+    $codigo = codigoDe(domiQueLlevaAlConjunto($c));
+
+    // Vivió en caché, y con Redis caído se emitía y no validaba.
+    Cache::flush();
+    $c->enTurno();
+
+    verificar(['code' => $codigo])->assertOk()->assertJsonPath('allowed', true);
+});
+
+it('una fila caducada olvidada no abre nada: la validez sale de expires_at', function () {
+    $c = Conjunto::armar();
+    $e = domiQueLlevaAlConjunto($c);
+    $codigo = codigoDe($e);
+
+    // La objeción contra la tabla era esta; se responde calculando, no limpiando.
+    DB::table('complex_access_codes')->where('code', $codigo)
+        ->update(['expires_at' => now()->subDay()]);
+    $c->enTurno();
+
+    verificar(['code' => $codigo])->assertNotFound()->assertJsonPath('allowed', false);
+});
+
+it('dos celadores con el mismo código anotan una sola entrada', function () {
+    $c = Conjunto::armar();
+    $codigo = codigoDe(domiQueLlevaAlConjunto($c));
+    $c->enTurno();
+
+    verificar(['code' => $codigo])->assertOk();
+    verificar(['code' => $codigo])->assertNotFound();
+
+    expect(DB::table('complex_entries')->where('complex_id', $c->id)->count())->toBe(1);
+});
 
 it('un código vencido no sirve', function () {
     $c = Conjunto::armar();

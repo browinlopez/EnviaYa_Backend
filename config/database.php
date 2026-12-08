@@ -300,6 +300,9 @@ return [
 
         'default' => [
             'url' => env('REDIS_URL'),
+            /* En la CONEXION y no en `options`: predis lo ignora ahi. Degradar costaba 2 s por peticion. */
+            'timeout' => (float) env('REDIS_TIMEOUT', 0.2),
+            'read_write_timeout' => (float) env('REDIS_RW_TIMEOUT', 1.0),
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
@@ -313,6 +316,9 @@ return [
 
         'cache' => [
             'url' => env('REDIS_URL'),
+            /* Igual que arriba: sin esto cada peticion con Redis caido paga el intento completo. */
+            'timeout' => (float) env('REDIS_TIMEOUT', 0.2),
+            'read_write_timeout' => (float) env('REDIS_RW_TIMEOUT', 1.0),
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),

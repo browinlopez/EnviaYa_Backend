@@ -2137,6 +2137,18 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/businesses/{id}/horario",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "sesion:cuenta,invitado,user_id"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/categories-business/index",
         "nombre": null,
         "middleware": [

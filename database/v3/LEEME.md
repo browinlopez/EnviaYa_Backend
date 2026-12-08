@@ -67,7 +67,7 @@ ni editar una migración ya aplicada.
 
 ## En el contenedor
 
-La imagen trae `pdo_pgsql` y el cliente de PostgreSQL 16 (`pg_dump`, `psql`). Con
+La imagen trae `pdo_pgsql` y el cliente de PostgreSQL 18 (`pg_dump`, `psql`): el 16 se niega contra un servidor 18 —«aborting because of server version mismatch»— y el 18 sirve contra los dos. Con
 `DB_CONNECTION=pgsql_v3`, `docker/entrypoint.sh` espera a la V3 con el rol de runtime y la API migra solo
 `database/migrations_v3` con `pgsql_v3_migrador`, y solo si tiene `DB_V3_MIGRATOR_PASSWORD`; nunca corre las
 migraciones de MySQL ni migra con el runtime. Variables: las `DB_V3_*` del runtime, `DB_V3_BACKUP_USERNAME`,

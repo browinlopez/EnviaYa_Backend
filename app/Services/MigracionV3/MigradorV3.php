@@ -19,6 +19,7 @@ final class MigradorV3
             new Pasos\Identidad,
             new Pasos\Negocios,
             new Pasos\Catalogo,
+            new Pasos\Modulos,
             new Pasos\Apertura,
             new Pasos\Preparacion,
             new Pasos\Pedidos,

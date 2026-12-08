@@ -108,6 +108,30 @@ function mysqlInventada(): array
         'settlement_items' => [['id' => 1, 'settlement_id' => 1, 'order_id' => 1, 'gross' => '3000.00', 'delivery_fee' => '0.00',
             'discount' => '0.00', 'credit' => '0.00', 'net' => '3000.00']],
         'sessions' => [['id' => 'x']],
+        // Los atributos por tipo. Dos casos a proposito: una ficha sin producto y otra repetida.
+        'pharmacy_products' => [
+            ['pharmacy_product_id' => 1, 'products_id' => 1, 'active_ingredient' => 'Acetaminofen',
+                'dosage' => '500 mg', 'presentation' => 'Caja', 'expiration_date' => '2027-06-30'],
+            ['pharmacy_product_id' => 2, 'products_id' => 2, 'active_ingredient' => 'Ibuprofeno',
+                'dosage' => '400 mg', 'presentation' => 'Blister', 'expiration_date' => null],
+            ['pharmacy_product_id' => 3, 'products_id' => 2, 'active_ingredient' => 'Repetido',
+                'dosage' => null, 'presentation' => null, 'expiration_date' => null],
+            ['pharmacy_product_id' => 4, 'products_id' => 99, 'active_ingredient' => 'Huerfano',
+                'dosage' => null, 'presentation' => null, 'expiration_date' => null],
+        ],
+        'grocery_products' => [
+            ['grocery_product_id' => 1, 'products_id' => 3, 'brand' => 'Alpina', 'size' => '1 L',
+                'expiration_date' => '2027-01-15'],
+        ],
+        'restaurant_products' => [
+            ['restaurant_product_id' => 1, 'products_id' => 1, 'food_type' => 'Italiana', 'portion_size' => 'Grande',
+                'is_vegan' => 0, 'is_gluten_free' => 1, 'allergens' => 'lactosa', 'created_at' => $t, 'updated_at' => $t],
+        ],
+        'car_parts_products' => [
+            ['car_part_product_id' => 1, 'products_id' => 2, 'brand' => 'Toyota', 'model' => 'Corolla',
+                'year' => '2015', 'oem_code' => 'OEM-1', 'compatibility' => 'Corolla 2013-2018',
+                'created_at' => $t, 'updated_at' => $t],
+        ],
     ];
 }
 
@@ -182,6 +206,51 @@ it('repetirla no duplica nada: cada paso terminado se salta', function () {
     $saltados = collect((new MigradorV3)->correr($c, null, fn () => null))->where('saltado', true)->count();
 
     expect($saltados)->toBe(count(MigradorV3::pasos()))->and($c->db()->table('sales')->count())->toBe($antes);
+});
+
+it('pasa los atributos de los cuatro tipos de negocio, con la clave que cambia de nombre', function () {
+    $db = migrarInventada(mysqlInventada())->db();
+
+    expect($db->table('pharmacy_products')->where('product_id', 1)->value('active_ingredient'))->toBe('Acetaminofen')
+        ->and($db->table('grocery_products')->where('product_id', 3)->value('size'))->toBe('1 L')
+        ->and($db->table('restaurant_products')->where('product_id', 1)->value('is_gluten_free'))->toBeTrue()
+        ->and($db->table('car_parts_products')->where('product_id', 2)->value('oem_code'))->toBe('OEM-1');
+});
+
+it('conserva el id de la ficha, que en MySQL se llama <tipo>_product_id', function () {
+    $db = migrarInventada(mysqlInventada())->db();
+
+    expect($db->table('pharmacy_products')->where('id', 1)->value('product_id'))->toBe(1);
+});
+
+it('deja nulo lo que la V3 anadio y MySQL no tiene, sin inventarselo', function () {
+    $db = migrarInventada(mysqlInventada())->db();
+    $ficha = $db->table('pharmacy_products')->where('product_id', 1)->first();
+
+    // `content` e `invima_registration` son de la V3; `requires_prescription` tiene default.
+    expect($ficha->content)->toBeNull()
+        ->and($ficha->invima_registration)->toBeNull()
+        ->and($ficha->requires_prescription)->toBeFalse();
+});
+
+it('la ficha de un producto que no entro se queda fuera y se anota', function () {
+    $c = migrarInventada(mysqlInventada());
+
+    expect($c->db()->table('pharmacy_products')->where('product_id', 99)->exists())->toBeFalse()
+        ->and($c->db()->table('migracion.findings')->where('entity', 'pharmacy_products')
+            ->where('kind', 'sin_producto')->exists())->toBeTrue();
+});
+
+it('de dos fichas del mismo producto entra la primera, porque en la V3 es unica', function () {
+    $c = migrarInventada(mysqlInventada());
+
+    expect($c->db()->table('pharmacy_products')->where('product_id', 2)->value('active_ingredient'))->toBe('Ibuprofeno')
+        ->and($c->db()->table('pharmacy_products')->where('product_id', 2)->count())->toBe(1)
+        ->and($c->db()->table('migracion.findings')->where('kind', 'producto_repetido')->exists())->toBeTrue();
+});
+
+it('ya no se niega a correr porque esas tablas traigan datos: el 4-dic dejaron de estar vacias', function () {
+    expect(fn () => migrarInventada(mysqlInventada()))->not->toThrow(RuntimeException::class);
 });
 
 it('se niega a seguir si el origen trae filas que esta versión no migra', function () {
