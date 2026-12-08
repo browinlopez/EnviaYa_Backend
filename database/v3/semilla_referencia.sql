@@ -1239,12 +1239,18 @@ INSERT INTO address_aliases (id, name) VALUES
     (1, 'Casa'), (2, 'Trabajo'), (3, 'Otros'), (4, 'Familia'), (5, 'Pareja')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO business_categories (id, name, description) VALUES
-    (1, 'Tienda', 'Tienda de barrio negocio popular para toda la gente'),
-    (2, 'Farmacia', 'Farmacias de barrio'),
-    (3, 'Restaurante', 'Restaurantes de comida rápida y del día a día'),
-    (4, 'Tienda de repuesto', 'Tienda especializada en repuestos y accesorios')
-ON CONFLICT (id) DO NOTHING;
+-- `image` pinta el chip de la portada del comprador: sin ella la fila sale EN BLANCO.
+-- Salio corriendo la app, no leyendo: la semilla nunca llevo las imagenes que MySQL si tiene.
+INSERT INTO business_categories (id, name, description, image) VALUES
+    (1, 'Tienda', 'Tienda de barrio negocio popular para toda la gente',
+     'https://cdn.pixabay.com/photo/2019/03/13/11/07/supermarket-4052658_1280.jpg'),
+    (2, 'Farmacia', 'Farmacias de barrio',
+     'https://cdn.pixabay.com/photo/2023/09/20/07/37/doctor-8264060_1280.jpg'),
+    (3, 'Restaurante', 'Restaurantes de comida rápida y del día a día',
+     'https://cdn.pixabay.com/photo/2015/02/23/21/10/restaurant-646687_1280.jpg'),
+    (4, 'Tienda de repuesto', 'Tienda especializada en repuestos y accesorios',
+     'https://cdn.pixabay.com/photo/2015/10/07/04/03/automotive-975637_960_720.jpg')
+ON CONFLICT (id) DO UPDATE SET image = EXCLUDED.image WHERE business_categories.image IS NULL;
 
 -- Con ids explícitos la identidad no avanza sola: se pone al día para los registros nuevos.
 DO $$ BEGIN
