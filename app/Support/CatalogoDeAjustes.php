@@ -131,7 +131,7 @@ class CatalogoDeAjustes
                 'grupo' => 'operacion',
                 'etiqueta' => 'Comisión de la plataforma sobre la venta',
                 'tipo' => 'porcentaje',
-                'ayuda' => 'De lo que vende un negocio, cuánto retiene la plataforma al liquidarle. Se calcula sobre el subtotal de productos menos los descuentos —el domicilio va aparte, con su propio reparto— y se congela en cada pedido al crearlo: subirla no rehace liquidaciones ya emitidas ni le cambia a nadie lo que se le pagó el mes pasado.',
+                'ayuda' => 'De lo que vende un negocio, cuánto retiene la plataforma al liquidarle. Se calcula sobre lo que recibe el negocio: el subtotal de productos menos los descuentos que paga él —los de la plataforma o de un anunciante no la bajan; el domicilio va aparte, con su propio reparto— y se congela en cada pedido al crearlo: subirla no rehace liquidaciones ya emitidas ni le cambia a nadie lo que se le pagó el mes pasado.',
                 'defecto' => (float) config('services.platform_commission', 0.03),
                 'reglas' => 'required|numeric|min:0|max:1',
             ],
@@ -241,6 +241,24 @@ class CatalogoDeAjustes
                 'tipo' => 'version',
                 'ayuda' => 'Igual que la de Android, aparte porque las tiendas aprueban en tiempos distintos y casi nunca van a la par.',
                 'defecto' => '',
+                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
+            ],
+
+            'app.version_tienda_android' => [
+                'grupo' => 'app',
+                'etiqueta' => 'Última versión en Play Store',
+                'tipo' => 'version',
+                'ayuda' => 'Quien tenga una anterior verá una invitación a actualizar que puede dejar para después. Ponla cuando la tienda ya la muestre a todos. Vacío = no se avisa.',
+                'defecto' => (string) config('services.version_tienda.android', ''),
+                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
+            ],
+
+            'app.version_tienda_ios' => [
+                'grupo' => 'app',
+                'etiqueta' => 'Última versión en App Store',
+                'tipo' => 'version',
+                'ayuda' => 'Igual que la de Play Store, aparte porque Apple aprueba en otros tiempos.',
+                'defecto' => (string) config('services.version_tienda.ios', ''),
                 'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
             ],
 

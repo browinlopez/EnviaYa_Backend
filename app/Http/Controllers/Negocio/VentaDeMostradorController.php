@@ -4,102 +4,65 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Negocio;
 
+use App\Exceptions\DescuentoAgotado;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\RegistrarVentaDeMostradorRequest;
 use App\Http\Requests\Negocio\VentasDelDiaRequest;
-use App\Models\Negocio\LineaDeVentaDeMostrador;
-use App\Models\Negocio\VentaDeMostrador;
+use App\Models\Order\OrdersSales;
+use App\Models\Order\OrdersSalesDetail;
+use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
 use App\Services\CobroDeMostradorConQr;
+use App\Services\DescuentoPorPromocion;
+use App\Services\DescuentosDeLaVenta;
+use App\Services\Inventario\InventarioV3;
+use App\Services\Ventas\CajaAutomatica;
+use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-/**
- * LA VENTA EN EL MOSTRADOR: lo que se vende en persona, sin app.
- *
- * El vecino entra, pide «$1.500 de queso y dos Pony Malta», paga en
- * efectivo y se va. Anotarlo acá hace dos cosas: descuenta el inventario y
- * entra en «Cuánto te queda», que de otro modo solo vería los pedidos de la
- * app. Sin comisión: no pasó por la plataforma.
- *
- * El precio lo pone el servidor, igual que en un pedido, salvo cuando el
- * tendero lo cambió a mano para esa venta (`price` en la línea).
- */
+// La venta en el mostrador: una venta V3 `pos`, en la caja automática de la tienda (ADR-005 §2).
 class VentaDeMostradorController extends Controller
 {
+    // La forma de pago de antes y su medio en `payment_methods` (los ids de la V3 son los de MySQL).
+    private const MEDIOS = ['efectivo' => 1, 'transferencia' => 4, 'qr' => 5];
+
+    private const PROMO_AGOTADA = 'Una promoción se acaba de agotar. Anota la venta otra vez para cobrarla sin ella.';
+
+    private const ESTADOS_DEL_PAGO = ['pending' => 'esperando', 'succeeded' => 'pagada', 'failed' => 'rechazada', 'cancelled' => 'cancelada'];
+
+    public function __construct(
+        private readonly CajaAutomatica $caja,
+        private readonly InventarioV3 $inventario,
+        private readonly CobroDeMostradorConQr $qr,
+        private readonly DescuentoPorPromocion $promociones,
+        private readonly DescuentosDeLaVenta $descuentos,
+    ) {}
+
     private function negocio(Request $request): int
     {
         return (int) $request->attributes->get('busines_id');
     }
 
-    /** POST negocio/ventas-mostrador */
     public function registrar(RegistrarVentaDeMostradorRequest $request): JsonResponse
     {
         $datos = $request->validated();
-
         $negocio = $this->negocio($request);
-        $ids = collect($datos['lineas'])->pluck('products_id')->unique()->all();
-
-        $surtido = ProductBusiness::where('busines_id', $negocio)
-            ->whereIn('products_id', $ids)
-            ->with('product:products_id,name')
-            ->get()
-            ->keyBy('products_id');
-
-        $faltan = collect($ids)->reject(fn ($id) => $surtido->has($id))->values();
-        if ($faltan->isNotEmpty()) {
-            return response()->json([
-                'message' => 'Hay productos que no están en tu negocio.',
-                'product_ids' => $faltan,
-            ], 422);
-        }
-
-        $lineas = [];
-        foreach ($datos['lineas'] as $l) {
-            $pb = $surtido[$l['products_id']];
-            $unidad = $pb->sale_unit ?: UnidadDeVenta::UNIDAD;
-            $precio = isset($l['price']) ? (float) $l['price'] : (float) $pb->price;
-            $nombre = (string) ($pb->product->name ?? '');
-
-            if (! UnidadDeVenta::esPeso($unidad)) {
-                $cantidad = (float) ($l['amount'] ?? 1);
-                $lineas[] = $this->linea($pb, $nombre, $unidad, null, $cantidad, $precio, $precio * $cantidad);
-
-                continue;
-            }
-
-            $porValor = ($l['pedido_por'] ?? null) === 'valor';
-
-            if ($porValor && ! $pb->por_valor) {
-                return response()->json([
-                    'message' => "«{$nombre}» no se vende por valor. Márcalo en su ficha o véndelo por peso.",
-                    'product_ids' => [(int) $pb->products_id],
-                ], 422);
-            }
-
-            if ($porValor) {
-                $plata = (float) ($l['requested_value'] ?? 0);
-                if ($plata <= 0 || $precio <= 0) {
-                    return response()->json(['message' => "Falta cuánto de «{$nombre}»."], 422);
-                }
-                $lineas[] = $this->linea($pb, $nombre, $unidad, 'valor', round($plata / $precio, 3), $precio, $plata);
-
-                continue;
-            }
-
-            $cantidad = (float) ($l['requested_qty'] ?? 0);
-            if ($cantidad <= 0 || $cantidad > UnidadDeVenta::maximo($unidad)) {
-                return response()->json(['message' => "Revisa la cantidad de «{$nombre}»."], 422);
-            }
-            $lineas[] = $this->linea($pb, $nombre, $unidad, 'cantidad', $cantidad, $precio, $precio * $cantidad);
-        }
-
-        $total = round(array_sum(array_column($lineas, 'line_total')), 2);
         $forma = $datos['forma_de_pago'] ?? 'efectivo';
+        $armada = $this->armar($negocio, $datos['lineas']);
+
+        if ($armada instanceof JsonResponse) {
+            return $armada;
+        }
+
+        [$lineas, $cifras] = $armada;
+        $total = $cifras['total'];
         $recibido = isset($datos['cash_tendered']) ? (float) $datos['cash_tendered'] : null;
 
         if ($forma === 'efectivo' && $recibido !== null && $recibido > 0 && $recibido < $total) {
@@ -108,157 +71,346 @@ class VentaDeMostradorController extends Controller
             ], 422);
         }
 
-        $venta = DB::transaction(function () use ($negocio, $request, $lineas, $total, $forma, $recibido) {
-            $venta = VentaDeMostrador::create([
-                'busines_id' => $negocio,
-                'user_id' => $request->user()?->user_id,
-                'total' => $total,
-                'forma_de_pago' => $forma,
-                // El QR nace esperando: solo cuenta cuando Bold confirma.
-                'estado_pago' => $forma === 'qr' ? 'esperando' : 'pagada',
-                'cash_tendered' => $forma === 'efectivo' && $recibido ? $recibido : null,
-                'change_given' => $forma === 'efectivo' && $recibido ? round($recibido - $total, 2) : null,
-                'vendida_at' => now(),
-            ]);
-
-            foreach ($lineas as $l) {
-                LineaDeVentaDeMostrador::create(['venta_id' => $venta->venta_id] + $l);
-
-                /*
-                 * El inventario se mueve igual que con un pedido, y como en
-                 * los pedidos puede quedar en negativo: la tienda vende lo que
-                 * tiene en la mano aunque la app diga cero.
-                 */
-                $q = DB::table('products_business')
-                    ->where('busines_id', $negocio)
-                    ->where('products_id', $l['products_id']);
-
-                UnidadDeVenta::esPeso($l['sale_unit'])
-                    ? $q->decrement('stock_weight', $l['cantidad'])
-                    : $q->decrement('amount', (int) $l['cantidad']);
+        try {
+            if ($forma === 'qr') {
+                return $this->conQr($request, $negocio, $lineas, $cifras);
             }
 
-            return $venta;
-        });
-
-        /*
-         * CON QR, SE PIDE EL CÓDIGO A BOLD. Si la pasarela falla, la venta se
-         * deshace --inventario incluido-- y se dice: el vecino sigue ahí y el
-         * tendero tiene que poder cobrarle de otra forma.
-         */
-        if ($forma === 'qr') {
-            $cobro = app(CobroDeMostradorConQr::class);
-            try {
-                $venta = $cobro->cobrar($venta);
-            } catch (\Throwable $e) {
-                Log::warning('No se pudo generar el QR del mostrador', [
-                    'venta' => $venta->venta_id,
-                    'error' => $e->getMessage(),
-                ]);
-                $cobro->rechazar($venta, 'cancelada');
-
-                return response()->json([
-                    'message' => 'No pudimos generar el código QR. Cobra en efectivo o inténtalo otra vez.',
-                ], 422);
-            }
+            // El saldo no frena el mostrador (ADR-005, excepción): un negativo le dice al dueño que actualice.
+            $venta = DB::transaction(fn () => $this->guardar($request, $negocio, $lineas, $cifras, $forma, $recibido));
+        } catch (DescuentoAgotado) {
+            return response()->json(['message' => self::PROMO_AGOTADA], 422);
         }
 
-        return response()->json([
-            'message' => $forma === 'qr' ? 'Muéstrale el código al cliente' : 'Venta registrada',
-            'data' => $this->forma($venta->load('lineas')),
-        ], 201);
+        return response()->json(['message' => 'Venta registrada', 'data' => $this->forma($venta)], 201);
+    }
+
+    // Lo que costará la venta antes de anotarla: la pantalla enseña el mismo descuento que se cobra.
+    public function cotizar(RegistrarVentaDeMostradorRequest $request): JsonResponse
+    {
+        $armada = $this->armar($this->negocio($request), $request->validated()['lineas']);
+
+        if ($armada instanceof JsonResponse) {
+            return $armada;
+        }
+
+        $cifras = $armada[1];
+
+        return response()->json(['data' => [
+            'subtotal' => $cifras['subtotal'],
+            'descuento' => $cifras['descuento'],
+            'total' => $cifras['total'],
+            'promociones' => $cifras['promociones'],
+        ]]);
     }
 
     /**
-     * GET negocio/ventas-mostrador/{id}/pago — cómo va el pago con QR. Si
-     * sigue esperando se le pregunta a Bold: en local el aviso nunca llega,
-     * y en producción puede tardar.
+     * @param  list<array<string, mixed>>  $pedidas
+     * @return array{0: list<array<string, mixed>>, 1: array<string, mixed>}|JsonResponse
      */
-    public function pago(Request $request, int $id, CobroDeMostradorConQr $cobro): JsonResponse
+    private function armar(int $negocio, array $pedidas): array|JsonResponse
     {
-        $venta = VentaDeMostrador::where('busines_id', $this->negocio($request))->findOrFail($id);
-        $venta = $cobro->consultar($venta);
+        $ids = collect($pedidas)->pluck('products_id')->unique()->all();
+        $surtido = ProductBusiness::with('product:id,name')
+            ->where('business_id', $negocio)
+            ->whereIn('product_id', $ids)
+            ->where('is_active', true)
+            ->get()
+            ->keyBy('product_id');
 
-        return response()->json(['data' => $this->forma($venta->load('lineas'))]);
-    }
+        $faltan = collect($ids)->reject(fn ($id) => $surtido->has($id))->values();
 
-    /** POST negocio/ventas-mostrador/{id}/cancelar — el vecino no pagó con QR. */
-    public function cancelar(Request $request, int $id, CobroDeMostradorConQr $cobro): JsonResponse
-    {
-        $venta = VentaDeMostrador::where('busines_id', $this->negocio($request))->findOrFail($id);
-
-        // Antes de cancelar se pregunta: puede que justo haya pagado.
-        $venta = $cobro->consultar($venta);
-        if ($venta->estado_pago === 'pagada') {
-            return response()->json([
-                'message' => 'Ya pagó: la venta quedó anotada.',
-                'data' => $this->forma($venta->load('lineas')),
-            ], 409);
+        if ($faltan->isNotEmpty()) {
+            return response()->json(['message' => 'Hay productos que no están en tu negocio.', 'product_ids' => $faltan], 422);
         }
 
-        $cobro->rechazar($venta, 'cancelada');
+        $lineas = [];
+
+        foreach ($pedidas as $l) {
+            $linea = $this->linea($surtido[$l['products_id']], $l);
+
+            if ($linea instanceof JsonResponse) {
+                return $linea;
+            }
+
+            $lineas[] = $linea;
+        }
+
+        return [$lineas, $this->cifras($negocio, $pedidas, $surtido, round(array_sum(array_column($lineas, 'importe')), 2))];
+    }
+
+    // Decisión del dueño (2026-12-06): la promoción también rebaja el mostrador, con el mismo motor.
+    /**
+     * @param  list<array<string, mixed>>  $pedidas
+     * @param  Collection<int, ProductBusiness>  $surtido
+     * @return array<string, mixed>
+     */
+    private function cifras(int $negocio, array $pedidas, Collection $surtido, float $subtotal): array
+    {
+        // El precio que el dueño cambió a mano ya es su rebaja: la promoción no se suma encima.
+        $conPrecioDeLista = array_filter($pedidas, fn (array $l) => ! isset($l['price'])
+            || (float) $l['price'] === (float) $surtido[$l['products_id']]->price);
+        $lineas = array_map(fn (array $l) => ['product_id' => (int) $l['products_id'], 'amount' => (int) ($l['amount'] ?? 1),
+            'pedido_por' => UnidadDeVenta::esPeso($surtido[$l['products_id']]->sale_unit) ? 'peso' : null], array_values($conPrecioDeLista));
+        $promo = $this->promociones->paraElCarrito($negocio, $lineas, $surtido->map(fn (ProductBusiness $p) => $p->price));
+        $descuento = round(min($subtotal, (float) $promo['descuento']), 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'descuento' => $descuento,
+            'total' => round($subtotal - $descuento, 2),
+            'promociones' => $promo['aplicadas'],
+            'cupon' => null,
+            'descuentoCupon' => 0.0,
+        ];
+    }
+
+    // ADR-006: la venta QR espera abierta, sin tocar el kardex; Bold la confirma y la cierra.
+    /**
+     * @param  list<array<string, mixed>>  $lineas
+     * @param  array<string, mixed>  $cifras
+     */
+    private function conQr(Request $request, int $negocio, array $lineas, array $cifras): JsonResponse
+    {
+        $quien = (int) $request->user()?->user_id;
+        $venta = DB::transaction(fn () => $this->abrirVenta($negocio, $quien, $lineas, $cifras));
+
+        try {
+            // Sin transacción alrededor: el cobro confirma sus filas antes de llamar a Bold.
+            $this->qr->cobrar($venta);
+        } catch (\RuntimeException|ConnectionException $e) {
+            // Un QR que no llegó a la pantalla nadie lo pudo pagar: cancelarlo es seguro aun con un corte.
+            Log::warning('No se pudo generar el QR del mostrador', ['venta' => $venta->id, 'error' => $e->getMessage()]);
+            $this->qr->cancelar($venta, $quien);
+
+            return response()->json(['message' => 'No pudimos generar el código QR. Cobra en efectivo o inténtalo otra vez.'], 422);
+        }
+
+        return response()->json(['message' => 'Muéstrale el código al cliente', 'data' => $this->forma($venta->fresh() ?? $venta)], 201);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lineas
+     * @param  array<string, mixed>  $cifras
+     */
+    private function abrirVenta(int $negocio, int $quien, array $lineas, array $cifras): OrdersSales
+    {
+        $venta = OrdersSales::create([
+            'business_id' => $negocio,
+            'created_by' => $quien,
+            'channel' => 'pos',
+            'fulfillment_type' => 'immediate',
+            'status' => 'pending',
+            'cash_register_session_id' => $this->caja->turno($negocio, $quien),
+        ]);
+
+        foreach ($lineas as $l) {
+            unset($l['importe']);
+            OrdersSalesDetail::create($l + ['sale_id' => $venta->id, 'business_id' => $negocio]);
+        }
+
+        $venta->forceFill(['subtotal' => (string) DB::table('sale_items')->where('sale_id', $venta->id)->sum('line_total')]);
+        $venta->forceFill(['discount' => (string) $this->descuentos->guardar($venta, $cifras)])->save();
+
+        return $venta->refresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $l
+     * @return array<string, mixed>|JsonResponse
+     */
+    private function linea(ProductBusiness $pb, array $l): array|JsonResponse
+    {
+        $unidad = $pb->sale_unit;
+        $precio = isset($l['price']) ? (float) $l['price'] : (float) $pb->price;
+        $nombre = (string) ($pb->product->name ?? '');
+        $factor = $pb->factorDeLaUnidad();
+
+        if (! UnidadDeVenta::esPeso($unidad)) {
+            $cantidad = (float) ($l['amount'] ?? 1);
+
+            // Pesos enteros, como el pedido: el QR de Bold no cobra centavos.
+            $importe = round($precio * $cantidad);
+
+            return $this->renglon($pb, $nombre, null, $cantidad, PrecioDeLaLinea::unitario($importe, $cantidad), $importe);
+        }
+
+        $porValor = ($l['pedido_por'] ?? null) === 'valor';
+
+        if ($porValor && ! $pb->por_valor) {
+            return response()->json([
+                'message' => "«{$nombre}» no se vende por valor. Márcalo en su ficha o véndelo por peso.",
+                'product_ids' => [(int) $pb->product_id],
+            ], 422);
+        }
+
+        $plata = (float) ($l['requested_value'] ?? 0);
+        $pedida = (float) ($l['requested_qty'] ?? 0);
+
+        if ($porValor && ($plata <= 0 || $precio <= 0)) {
+            return response()->json(['message' => "Falta cuánto de «{$nombre}»."], 422);
+        }
+
+        if (! $porValor && ($pedida <= 0 || $pedida > UnidadDeVenta::maximo($unidad))) {
+            return response()->json(['message' => "Revisa la cantidad de «{$nombre}»."], 422);
+        }
+
+        // En la V3 la cantidad va en la unidad del kardex (gramos para la libra).
+        $importe = round($porValor ? $plata : $precio * $pedida);
+        [$unitario, $cantidad] = PrecioDeLaLinea::pactado($importe, round(($porValor ? $plata / $precio : $pedida) * $factor, 3));
+
+        return $this->renglon($pb, $nombre, $porValor ? 'valor' : 'cantidad', $cantidad, $unitario, $importe);
+    }
+
+    /** @return array<string, mixed> */
+    private function renglon(ProductBusiness $pb, string $nombre, ?string $por, float $cantidad, float $unitario, float $importe): array
+    {
+        return [
+            'business_product_id' => $pb->id,
+            'product_id' => (int) $pb->product_id,
+            'product_name' => $nombre !== '' ? $nombre : 'Producto',
+            'sale_unit' => $pb->unidadEnLaV3(),
+            'quantity' => $cantidad,
+            'requested_quantity' => $por !== null ? $cantidad : null,
+            'requested_by_unit' => $por,
+            'unit_price' => $unitario,
+            'unit_cost' => $pb->getRawOriginal('unit_cost'),
+            'importe' => round($importe, 2),
+        ];
+    }
+
+    // Venta, líneas, confirmación, descuento del kardex, pago y movimiento de caja, en ese orden.
+    /**
+     * @param  list<array<string, mixed>>  $lineas
+     * @param  array<string, mixed>  $cifras
+     */
+    private function guardar(Request $request, int $negocio, array $lineas, array $cifras, string $forma, ?float $recibido): OrdersSales
+    {
+        $quien = (int) $request->user()?->user_id;
+        $venta = $this->abrirVenta($negocio, $quien, $lineas, $cifras);
+        $turno = (int) $venta->cash_register_session_id;
+        $venta->forceFill(['status' => 'confirmed', 'confirmed_at' => now()])->save();
+
+        foreach (OrdersSalesDetail::where('sale_id', $venta->id)->pluck('id') as $lineaId) {
+            $this->inventario->venderEnMostrador((int) $lineaId, $quien);
+        }
+
+        $venta->refresh();
+        $total = (float) $venta->total;
+
+        if ($total > 0) {
+            $efectivo = $forma === 'efectivo';
+            $pago = Payment::create([
+                'sale_id' => $venta->id,
+                'business_id' => $negocio,
+                'payment_method_id' => self::MEDIOS[$forma] ?? self::MEDIOS['efectivo'],
+                'amount' => $total,
+                'currency' => $venta->currency,
+                'status' => 'succeeded',
+                'paid_at' => now(),
+                'idempotency_key' => 'mostrador:'.$venta->id,
+                'cash_tendered' => $efectivo && $recibido !== null && $recibido >= $total ? $recibido : null,
+            ]);
+
+            if ($efectivo) {
+                DB::table('cash_register_movements')->insert([
+                    'cash_register_session_id' => $turno,
+                    'business_id' => $negocio,
+                    'payment_id' => $pago->id,
+                    'movement_type' => 'sale',
+                    'amount_delta' => $total,
+                    'event_key' => 'venta:'.$venta->id,
+                    'created_by' => $quien,
+                    'created_at' => now(),
+                ]);
+            }
+        }
+
+        $venta->forceFill(['status' => 'completed', 'completed_at' => now()])->save();
+
+        return $venta->fresh() ?? $venta;
+    }
+
+    // Si sigue esperando se le pregunta a Bold: en local el aviso nunca llega y en producción tarda.
+    public function pago(Request $request, int $id): JsonResponse
+    {
+        $venta = $this->deMiTienda($request, $id);
+        $this->qr->consultar($venta);
+
+        return response()->json(['data' => $this->forma($venta->fresh() ?? $venta)]);
+    }
+
+    // Solo se cancela el QR que espera; antes se pregunta a Bold, puede que justo haya pagado.
+    public function cancelar(Request $request, int $id): JsonResponse
+    {
+        $venta = $this->deMiTienda($request, $id);
+        $this->qr->consultar($venta);
+        $venta = $venta->fresh() ?? $venta;
+
+        if ($venta->status !== 'pending') {
+            return response()->json(['message' => 'Ya pagó: la venta quedó anotada.', 'data' => $this->forma($venta)], 409);
+        }
+
+        $this->qr->cancelar($venta, (int) $request->user()?->user_id);
 
         return response()->json(['message' => 'Venta cancelada']);
     }
 
-    /** GET negocio/ventas-mostrador?fecha=YYYY-MM-DD — las ventas de ese día. */
     public function delDia(VentasDelDiaRequest $request): JsonResponse
     {
         $datos = $request->validated();
         $dia = isset($datos['fecha']) ? Carbon::parse($datos['fecha']) : now();
 
-        $ventas = VentaDeMostrador::where('busines_id', $this->negocio($request))
-            ->whereBetween('vendida_at', [$dia->copy()->startOfDay(), $dia->copy()->endOfDay()])
-            ->where('estado_pago', 'pagada')
-            ->with('lineas')
-            ->orderByDesc('vendida_at')
+        $ventas = OrdersSales::where('business_id', $this->negocio($request))
+            ->where('channel', 'pos')
+            ->where('status', 'completed')
+            ->whereBetween('created_at', [$dia->copy()->startOfDay(), $dia->copy()->endOfDay()])
+            ->with('details')
+            ->orderByDesc('created_at')
             ->get();
 
         return response()->json([
             'data' => [
                 'fecha' => $dia->toDateString(),
-                'total' => round((float) $ventas->sum('total'), 2),
-                'ventas' => $ventas->map(fn ($v) => $this->forma($v))->values(),
+                'total' => round((float) $ventas->sum(fn (OrdersSales $v) => (float) $v->total), 2),
+                'ventas' => $ventas->map(fn (OrdersSales $v) => $this->forma($v))->values(),
             ],
         ]);
     }
 
-    /** @return array<string, mixed> */
-    private function linea(ProductBusiness $pb, string $nombre, string $unidad, ?string $por, float $cantidad, float $precio, float $total): array
+    private function deMiTienda(Request $request, int $id): OrdersSales
     {
-        return [
-            'products_id' => (int) $pb->products_id,
-            'nombre' => $nombre,
-            'sale_unit' => $unidad,
-            'pedido_por' => $por,
-            'cantidad' => $cantidad,
-            'unit_price' => $precio,
-            'unit_cost' => $pb->costo,
-            'line_total' => round($total, 2),
-        ];
+        return OrdersSales::where('business_id', $this->negocio($request))->where('channel', 'pos')->findOrFail($id);
     }
 
     /** @return array<string, mixed> */
-    private function forma(VentaDeMostrador $v): array
+    private function forma(OrdersSales $v): array
     {
+        $v->loadMissing('details');
+        $pago = $v->pago;
+        $forma = array_search((int) $pago?->payment_method_id, self::MEDIOS, true);
+        $recibido = $pago?->cash_tendered !== null ? (float) $pago->cash_tendered : null;
+        $estado = self::ESTADOS_DEL_PAGO[$pago->status ?? 'succeeded'] ?? 'pagada';
+
         return [
-            'venta_id' => (int) $v->venta_id,
+            'venta_id' => (int) $v->id,
+            'subtotal' => (float) $v->subtotal,
+            'descuento' => (float) $v->discount,
             'total' => (float) $v->total,
-            'forma_de_pago' => $v->forma_de_pago,
-            'estado_pago' => $v->estado_pago ?? 'pagada',
-            // El código lo pinta la app tal cual: PNG en base64.
-            'qr_payload' => $v->estado_pago === 'esperando' ? $v->qr_payload : null,
-            'qr_expira_at' => $v->qr_expira_at?->toIso8601String(),
-            'cash_tendered' => $v->cash_tendered !== null ? (float) $v->cash_tendered : null,
-            'change_given' => $v->change_given !== null ? (float) $v->change_given : null,
-            'vendida_at' => $v->vendida_at?->toIso8601String(),
-            'lineas' => $v->lineas->map(fn ($l) => [
-                'products_id' => (int) $l->products_id,
-                'nombre' => $l->nombre,
+            'forma_de_pago' => $forma !== false ? $forma : 'efectivo',
+            'estado_pago' => $estado,
+            'qr_payload' => $estado === 'esperando' ? $pago?->qr_payload : null,
+            'qr_expira_at' => $pago?->qr_expires_at?->toIso8601String(),
+            'cash_tendered' => $recibido,
+            'change_given' => $recibido !== null ? round($recibido - (float) $v->total, 2) : null,
+            'vendida_at' => ($v->completed_at ?? $v->created_at)?->toIso8601String(),
+            'lineas' => $v->details->map(fn (OrdersSalesDetail $l) => [
+                'products_id' => (int) $l->product_id,
+                'nombre' => $l->product_name,
                 'sale_unit' => $l->sale_unit,
                 'pedido_por' => $l->pedido_por,
-                'cantidad' => (float) $l->cantidad,
-                'line_total' => (float) $l->line_total,
+                'cantidad' => (float) ($l->alPeso() ? $l->qty_requested : $l->amount),
+                'line_total' => (float) $l->getRawOriginal('line_total'),
             ])->values(),
         ];
     }

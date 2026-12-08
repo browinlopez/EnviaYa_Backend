@@ -1,0 +1,37 @@
+<?php
+
+// Avisos al equipo de VeciPa'Ya, nunca a usuarios: los revisa `alertas:revisar` cada cinco minutos.
+return [
+
+    // Separadas por comas; sin ninguna, las alertas solo quedan en el registro.
+    'correo' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('ALERTAS_CORREO', '')),
+    ))),
+
+    // La misma alerta se repite como mucho una vez por hora mientras siga igual.
+    'repetir_cada_minutos' => 60,
+
+    'errores' => [
+        'minutos' => 10,
+        'maximo' => (int) (env('ALERTAS_ERRORES_MAXIMO') ?: 20),
+    ],
+
+    'colas' => [
+        'fallidos_en_una_hora' => 5,
+    ],
+
+    'respaldos' => [
+        // La copia completa corre a diario a las 02:30: dos horas de margen antes de avisar.
+        'diario_horas' => 26,
+    ],
+
+    // Minutos sin terminar a partir de los cuales un barrido programado se da por detenido.
+    'barridos' => [
+        'pedidos:recordar-programados' => 15,
+        'pagos:vencer-cobros' => 30,
+        'pagos:consultar-devoluciones' => 120,
+        'liquidaciones:diarias' => 26 * 60,
+    ],
+
+];

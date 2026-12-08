@@ -24,7 +24,7 @@ class CopiarSurtidoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'desde' => 'required|integer|exists:business,busines_id',
+            'desde' => 'required|integer|exists:businesses,id',
         ];
     }
 }

@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Product\Product;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  * Solo toca los que están vacíos: volver a correrlo no le cambia el código a
  * nada que ya lo tenga, ni siquiera si vino de una tienda.
  */
-class CodigosDeBarrasDemoSeeder extends Seeder
+class CodigosDeBarrasDemoSeeder extends SemillaDeMysql
 {
     public function run(): void
     {

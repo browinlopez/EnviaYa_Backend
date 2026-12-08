@@ -7,7 +7,9 @@ namespace App\Services;
 use App\Models\Area;
 use App\Models\Conjunto\ComplexStaff;
 use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
 use App\Support\ListadoPaginado;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -34,11 +36,11 @@ class AltasYCambiosDeUsuario
     {
         $datos = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:user,email',
+            'email' => 'required|email|max:255|unique:users,email',
             'password' => 'required|string|min:6',
             'phone' => 'nullable|string|max:20',
             'address' => 'nullable|string|max:255',
-            'rol' => 'required|integer|exists:rol,rol_id',
+            'rol' => ['required', 'integer', Rule::in(RolesDelUsuario::ROLES)],
             'document' => 'nullable|string|max:50',
             'complex_id' => $this->reglaConjunto('rol'),
             'area_id' => $this->reglaArea('rol'),
@@ -48,22 +50,18 @@ class AltasYCambiosDeUsuario
         $rol = (int) $datos['rol'];
 
         $id = DB::transaction(function () use ($datos, $rol, $request) {
-            $userId = DB::table('user')->insertGetId([
+            $userId = DB::table('users')->insertGetId([
                 'name' => $datos['name'],
                 'email' => $datos['email'],
                 'password' => Hash::make($datos['password']),
                 'phone' => $datos['phone'] ?? null,
                 'address' => $datos['address'] ?? null,
-                'rol' => $rol,
-                'state' => 1,
+                'status' => 1,
                 'qualification' => 0,
                 'email_verified_at' => now(),
                 // Solo el personal interno tiene área; para los demás la
                 // columna se queda nula y el panel les está cerrado igual.
                 'area_id' => $rol === VinculosDelRol::ROL_PERSONAL ? ($datos['area_id'] ?? null) : null,
-                'access_level' => $rol === VinculosDelRol::ROL_PERSONAL
-                    ? ($datos['access_level'] ?? Area::NIVEL_GESTOR)
-                    : Area::NIVEL_GESTOR,
                 // La fecha la pone la aplicación y no la base: `CURRENT_TIMESTAMP`
                 // es el reloj del servidor, que en el VPS no es el de Bogotá.
                 'created_at' => now(),
@@ -72,6 +70,10 @@ class AltasYCambiosDeUsuario
 
             $vinculos = app(VinculosDelRol::class);
             $vinculos->crearPerfilSiFalta($userId, $rol, $datos['document'] ?? null);
+            app(RolesDelUsuario::class)->cambiar($userId, $rol, [
+                'nivel' => $datos['access_level'] ?? Area::NIVEL_GESTOR,
+                'complex_id' => isset($datos['complex_id']) ? (int) $datos['complex_id'] : null,
+            ]);
 
             if (in_array($rol, VinculosDelRol::ROLES_DE_CONJUNTO, true)) {
                 $vinculos->ponerEnConjunto(
@@ -109,15 +111,20 @@ class AltasYCambiosDeUsuario
      */
     public function updateUser(Request $request, $id)
     {
-        $actual = DB::table('user')->where('user_id', $id)->first();
+        $actual = self::fila($id);
         abort_if(! $actual, 404, 'El usuario no existe.');
+
+        $roles = app(RolesDelUsuario::class);
+        $rolesActuales = $roles->rolesDe((int) $id);
+        $actual->rol = RolesDelUsuario::elegir($rolesActuales);
+        $actual->access_level = RolesDelUsuario::nivelDeAdmin($rolesActuales);
 
         $datos = $request->validate([
             'name' => 'sometimes|string|max:255',
-            'email' => ['sometimes', 'email', 'max:255', Rule::unique('user', 'email')->ignore($id, 'user_id')],
+            'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($id, 'id')],
             'phone' => 'sometimes|nullable|string|max:20',
             'address' => 'sometimes|nullable|string|max:255',
-            'rol' => 'sometimes|integer|exists:rol,rol_id',
+            'rol' => ['sometimes', 'integer', Rule::in(RolesDelUsuario::ROLES)],
             'state' => 'sometimes|boolean',
             'password' => 'sometimes|string|min:6',
             'document' => 'sometimes|nullable|string|max:50',
@@ -129,7 +136,7 @@ class AltasYCambiosDeUsuario
              * más abajo, y solo cuando el rol CAMBIA y no hay ficha de la que
              * heredarlo.
              */
-            'complex_id' => 'nullable|integer|exists:residential_complexes,complex_id',
+            'complex_id' => 'nullable|integer|exists:residential_complexes,id',
             'area_id' => 'nullable|integer|exists:areas,id',
             'access_level' => ['nullable', Rule::in(Area::NIVELES)],
         ]);
@@ -186,7 +193,7 @@ class AltasYCambiosDeUsuario
         $conjunto = $conjuntoNuevo;
         $areaPedida = $datos['area_id'] ?? null;
         $nivelPedido = $datos['access_level'] ?? null;
-        unset($datos['document'], $datos['complex_id'], $datos['area_id'], $datos['access_level']);
+        unset($datos['document'], $datos['complex_id'], $datos['area_id'], $datos['access_level'], $datos['rol']);
 
         /*
          * EL ÁREA SOLO SE TOCA ACÁ CUANDO EL ROL CAMBIA.
@@ -200,28 +207,31 @@ class AltasYCambiosDeUsuario
          * puesta, devolverle el rol 4 le devolvería en silencio los permisos que
          * tenía antes.
          */
+        $nivel = $nivelPedido ?? $actual->access_level ?? Area::NIVEL_GESTOR;
+
         if ($cambiaRol) {
             $esPersonal = $rolNuevo === VinculosDelRol::ROL_PERSONAL;
 
             $datos['area_id'] = $esPersonal ? ($areaPedida ?? $actual->area_id) : null;
-
-            if ($esPersonal) {
-                $datos['access_level'] = $nivelPedido
-                    ?? $actual->access_level
-                    ?? Area::NIVEL_GESTOR;
-            }
         }
 
-        $apagando = array_key_exists('state', $datos) && ! $datos['state'] && (int) $actual->state === 1;
+        $apagando = array_key_exists('state', $datos) && ! $datos['state'] && (int) $actual->status === 1;
 
-        DB::transaction(function () use ($datos, $id, $rolNuevo, $cambiaRol, $conjunto, $documento, $apagando, $vinculos, $request) {
+        // En la V3 la columna es `status`; el panel sigue mandando `state`.
+        if (array_key_exists('state', $datos)) {
+            $datos['status'] = $datos['state'] ? 1 : 0;
+            unset($datos['state']);
+        }
+
+        DB::transaction(function () use ($datos, $id, $rolNuevo, $cambiaRol, $conjunto, $documento, $apagando, $vinculos, $request, $roles, $nivel) {
             if ($datos) {
-                DB::table('user')->where('user_id', $id)->update($datos);
+                DB::table('users')->where('id', $id)->update($datos);
             }
 
             if ($cambiaRol) {
                 $vinculos->cerrarVinculos((int) $id, $rolNuevo);
                 $vinculos->crearPerfilSiFalta((int) $id, $rolNuevo, $documento);
+                $roles->cambiar((int) $id, $rolNuevo, ['nivel' => $nivel, 'complex_id' => $conjunto ? (int) $conjunto : null]);
 
                 if (in_array($rolNuevo, VinculosDelRol::ROLES_DE_CONJUNTO, true)) {
                     $vinculos->ponerEnConjunto(
@@ -255,18 +265,31 @@ class AltasYCambiosDeUsuario
 
     public function showUser($id)
     {
-        $user = DB::table('user as u')
-            ->leftJoin('user as vb', 'vb.user_id', '=', 'u.email_verified_by')
-            ->where('u.user_id', $id)
-            ->first([
-                'u.user_id', 'u.name', 'u.email', 'u.phone', 'u.address', 'u.rol',
-                'u.qualification', 'u.state', 'u.email_verified_at',
-                'u.email_verified_by', 'vb.name as email_verified_by_name',
-            ]);
+        abort_if(! ctype_digit((string) $id), 404, 'El usuario no existe.');
+
+        $user = self::ficha(DB::table('users as u'))->where('u.id', $id)->first();
 
         abort_if(! $user, 404, 'El usuario no existe.');
 
         return response()->json($user);
+    }
+
+    /** Las columnas de la ficha y del listado del panel, con los nombres que ya lee el panel. */
+    public static function ficha(Builder $q): Builder
+    {
+        return $q->leftJoin('users as vb', 'vb.id', '=', 'u.email_verified_by')
+            ->select([
+                'u.id as user_id', 'u.name', 'u.email', 'u.phone', 'u.address',
+                DB::raw(RolesDelUsuario::sqlDelRol('u.id').' as rol'),
+                'u.qualification', 'u.status as state', 'u.email_verified_at',
+                'u.email_verified_by', 'vb.name as email_verified_by_name',
+            ]);
+    }
+
+    private static function fila(mixed $id): ?object
+    {
+        // Un id que no es número daría un error de tipo en PostgreSQL: es un 404 como antes.
+        return ctype_digit((string) $id) ? DB::table('users')->where('id', $id)->first() : null;
     }
 
     /**
@@ -287,7 +310,7 @@ class AltasYCambiosDeUsuario
             )),
             'nullable',
             'integer',
-            'exists:residential_complexes,complex_id',
+            'exists:residential_complexes,id',
         ];
     }
 
@@ -311,7 +334,8 @@ class AltasYCambiosDeUsuario
 
     public function resumenDeUsuarios($q): array
     {
-        $r = ListadoPaginado::soloAgregados($q, '
+        // El rol ya no es columna: cada `u.rol` se cambia por su cálculo sobre los roles V3.
+        $r = ListadoPaginado::soloAgregados($q, str_replace('u.rol', RolesDelUsuario::sqlDelRol('u.id'), '
             COUNT(*) as total,
             SUM(CASE WHEN u.rol = 1 THEN 1 ELSE 0 END) as compradores,
             SUM(CASE WHEN u.rol = 2 THEN 1 ELSE 0 END) as tenderos,
@@ -319,7 +343,7 @@ class AltasYCambiosDeUsuario
             SUM(CASE WHEN u.rol = 4 THEN 1 ELSE 0 END) as personal,
             SUM(CASE WHEN u.email_verified_at IS NULL THEN 1 ELSE 0 END) as sin_verificar,
             SUM(CASE WHEN u.email_verified_by IS NOT NULL THEN 1 ELSE 0 END) as verificados_a_mano
-        ');
+        '));
 
         return [
             'total' => (int) ($r->total ?? 0),

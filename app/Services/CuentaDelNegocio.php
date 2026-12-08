@@ -71,21 +71,19 @@ class CuentaDelNegocio
         // Los pedidos vendidos con la definición de todo el panel
         // (`VentasDelNegocio`): entregados, con el pago confirmado, por el
         // día en que se pidieron.
-        $pedidos = VentasDelNegocio::pedidosDeLaApp($negocio, $desde, $hasta)
-            ->get(['orderSales_id', 'subtotal', 'discount', 'platform_fee']);
+        $pedidos = VentasDelNegocio::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
+            ->get(['sales.id as orderSales_id', DB::raw(VentasDelNegocio::IMPORTE_APP.' as importe'), 'sales.platform_fee']);
 
-        $ventasApp = (float) $pedidos->sum(fn ($o) => (float) $o->subtotal - (float) $o->discount);
+        $ventasApp = (float) $pedidos->sum(fn ($o) => (float) $o->importe);
         $comision = (float) $pedidos->sum(fn ($o) => (float) $o->platform_fee);
 
         [$costo, $sinCosto] = $this->costoDeLoVendido($negocio, $pedidos->pluck('orderSales_id')->all());
 
         [$ventasMostrador, $costoMostrador, $cuantasMostrador] = $this->mostrador($negocio, $desde, $hasta, $sinCosto);
         // Lo que cobró Bold por los QR del mostrador también sale de la cuenta.
-        $comision += (float) DB::table('ventas_mostrador')
-            ->where('busines_id', $negocio)
-            ->where('estado_pago', 'pagada')
-            ->whereBetween('vendida_at', [$desde, $hasta])
-            ->sum('comision_pasarela');
+        $comision += (float) VentasDelNegocio::delMostrador($negocio, $desde, $hasta)
+            ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
+            ->sum('p.gateway_fee');
         $ventas = $ventasApp + $ventasMostrador;
         $costo += $costoMostrador;
         /*
@@ -135,15 +133,13 @@ class CuentaDelNegocio
             return [0.0, ['lineas' => 0, 'ventas' => 0.0, 'productos' => []]];
         }
 
-        $lineas = DB::table('orderssales_detail as d')
-            ->leftJoin('products_business as pb', function ($j) use ($negocio) {
-                $j->on('pb.products_id', '=', 'd.product_id')->where('pb.busines_id', $negocio);
-            })
-            ->leftJoin('products as p', 'p.products_id', '=', 'd.product_id')
-            ->whereIn('d.orderSales_id', $pedidos)
+        // En la V3 la línea ya está en unidades del kardex: costo × cantidad, sin pasar por la libra.
+        $lineas = DB::table('sale_items as d')
+            ->leftJoin('business_products as pb', 'pb.id', '=', 'd.business_product_id')
+            ->whereIn('d.sale_id', $pedidos)
             ->get([
-                'd.product_id', 'd.amount', 'd.unit_price', 'd.unit_cost', 'd.line_total',
-                'd.qty_requested', 'd.qty_final', 'pb.costo', 'p.name',
+                'd.product_id', 'd.quantity as amount', 'd.unit_cost', 'd.line_total',
+                'pb.unit_cost as costo', 'd.product_name as name',
             ]);
 
         $costo = 0.0;
@@ -151,16 +147,12 @@ class CuentaDelNegocio
 
         foreach ($lineas as $l) {
             // Lo que va al peso se cuenta por lo que se pesó (o lo pedido).
-            $cantidad = $l->line_total !== null
-                ? (float) ($l->qty_final ?? $l->qty_requested ?? 1)
-                : (float) $l->amount;
+            $cantidad = (float) $l->amount;
             $unitario = $l->unit_cost ?? $l->costo;
 
             if ($unitario === null) {
                 $faltan['lineas']++;
-                $faltan['ventas'] += $l->line_total !== null
-                    ? (float) $l->line_total
-                    : (float) $l->unit_price * (float) $l->amount;
+                $faltan['ventas'] += (float) $l->line_total;
                 $faltan['productos'][$l->product_id] = [
                     'products_id' => (int) $l->product_id,
                     'nombre' => (string) $l->name,
@@ -187,22 +179,18 @@ class CuentaDelNegocio
      */
     private function mostrador(int $negocio, CarbonImmutable $desde, CarbonImmutable $hasta, array &$sinCosto): array
     {
-        $ventas = DB::table('ventas_mostrador')
-            ->where('busines_id', $negocio)
-            ->where('estado_pago', 'pagada')
-            ->whereBetween('vendida_at', [$desde, $hasta]);
+        $ventas = VentasDelNegocio::delMostrador($negocio, $desde, $hasta);
 
-        $ids = (clone $ventas)->pluck('venta_id')->all();
+        $ids = (clone $ventas)->pluck('sales.id')->all();
         if (! $ids) {
             return [0.0, 0.0, 0];
         }
 
-        $lineas = DB::table('ventas_mostrador_lineas as l')
-            ->leftJoin('products_business as pb', function ($j) use ($negocio) {
-                $j->on('pb.products_id', '=', 'l.products_id')->where('pb.busines_id', $negocio);
-            })
-            ->whereIn('l.venta_id', $ids)
-            ->get(['l.products_id', 'l.nombre', 'l.cantidad', 'l.unit_cost', 'l.line_total', 'pb.costo']);
+        $lineas = DB::table('sale_items as l')
+            ->leftJoin('business_products as pb', 'pb.id', '=', 'l.business_product_id')
+            ->whereIn('l.sale_id', $ids)
+            ->get(['l.product_id as products_id', 'l.product_name as nombre', 'l.quantity as cantidad', 'l.unit_cost',
+                'l.line_total', 'pb.unit_cost as costo']);
 
         $costo = 0.0;
         $yaListados = array_column($sinCosto['productos'], 'products_id');
@@ -224,7 +212,7 @@ class CuentaDelNegocio
             $costo += (float) $unitario * (float) $l->cantidad;
         }
 
-        return [(float) $ventas->sum('total'), $costo, count($ids)];
+        return [(float) $ventas->sum('sales.total'), $costo, count($ids)];
     }
 
     /**
@@ -235,27 +223,27 @@ class CuentaDelNegocio
      */
     private function gastos(int $negocio, CarbonImmutable $desde, CarbonImmutable $hasta): array
     {
-        $gastos = GastoDelNegocio::where('busines_id', $negocio)->with('meses')->get();
+        $gastos = GastoDelNegocio::where('business_id', $negocio)->with('meses')->get();
         $detalle = [];
         $total = 0.0;
 
         foreach ($gastos as $g) {
             $monto = 0.0;
 
-            if ($g->frecuencia === GastoDelNegocio::UNA_VEZ) {
-                if ($g->desde->between($desde, $hasta)) {
-                    $monto = (float) $g->monto;
+            if (! $g->esMensual()) {
+                if ($g->starts_at->between($desde, $hasta)) {
+                    $monto = (float) $g->amount;
                 }
             } else {
                 $mes = $desde->startOfMonth();
                 while ($mes->lte($hasta)) {
                     $finDelMes = $mes->endOfMonth();
-                    $activo = $g->desde->lte($finDelMes)
-                        && ($g->hasta === null || $g->hasta->gte($mes));
+                    $activo = $g->starts_at->lte($finDelMes)
+                        && ($g->ends_at === null || $g->ends_at->gte($mes));
 
                     if ($activo) {
-                        $delMes = $g->meses->firstWhere('periodo', $mes->format('Y-m'));
-                        $valor = (float) ($delMes->monto ?? $g->monto);
+                        $delMes = $g->meses->firstWhere('period', $mes->format('Y-m'));
+                        $valor = (float) ($delMes->amount ?? $g->amount);
                         $ini = $desde->gt($mes) ? $desde : $mes;
                         $fin = $hasta->lt($finDelMes) ? $hasta : $finDelMes;
                         $dias = (int) round(abs($ini->startOfDay()->diffInDays($fin->startOfDay()))) + 1;
@@ -268,9 +256,9 @@ class CuentaDelNegocio
 
             if ($monto > 0) {
                 $detalle[] = [
-                    'gasto_id' => (int) $g->gasto_id,
-                    'tipo' => (string) $g->tipo,
-                    'nombre' => (string) $g->nombre,
+                    'gasto_id' => (int) $g->id,
+                    'tipo' => $g->tipo,
+                    'nombre' => (string) $g->name,
                     'monto' => round($monto, 2),
                 ];
                 $total += $monto;

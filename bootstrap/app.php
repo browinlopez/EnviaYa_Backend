@@ -4,6 +4,7 @@ use App\Http\Middleware\AppEnMantenimiento;
 use App\Http\Middleware\AuditApiRequest;
 use App\Http\Middleware\CeladorEnTurno;
 use App\Http\Middleware\ClaveProvisional;
+use App\Http\Middleware\ContarErroresDelServidor;
 use App\Http\Middleware\CuentaHabilitada;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureBusinessOwner;
@@ -13,6 +14,7 @@ use App\Http\Middleware\EnsureInvestor;
 use App\Http\Middleware\EnsureMediaAccess;
 use App\Http\Middleware\EnsureModuleAccess;
 use App\Http\Middleware\IdempotenciaDelDinero;
+use App\Http\Middleware\IdentidadDeLaSesion;
 use App\Http\Middleware\MedidaDeLaPeticion;
 use App\Http\Middleware\SetContentLengthForDevServer;
 use App\Http\Middleware\SoloParaCambiarPorSesion;
@@ -63,6 +65,9 @@ return Application::configure(basePath: dirname(__DIR__))
          * Se apaga con `MEDIR_PETICIONES=false`, sin desplegar.
          */
         $middleware->append(MedidaDeLaPeticion::class);
+
+        // Cuenta las respuestas 5xx para la alerta de errores de `alertas:revisar`.
+        $middleware->append(ContarErroresDelServidor::class);
 
         /*
          * Modo mantenimiento de la app móvil, encendido desde el panel.
@@ -122,6 +127,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'categorias' => EnsureCategoryAccess::class,
             // Va detrás de `negocio`: la huella del intento incluye la tienda activa.
             'idempotente' => IdempotenciaDelDinero::class,
+            // La cuenta, la ficha o el negocio de quien pide salen de la sesión, no del cuerpo.
+            'sesion' => IdentidadDeLaSesion::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -59,9 +59,9 @@ class DomiciliaryLocationUpdated implements ShouldBroadcastNow
          * siempre, lo dispare quien lo dispare. Es una lectura de una columna
          * por índice primario cada veinte segundos por pedido en curso.
          */
-        $this->businessId = DB::table('orderssales')
-            ->where('orderSales_id', $geolocation->orderSales_id)
-            ->value('busines_id');
+        $this->businessId = DB::table('sales')
+            ->where('id', $geolocation->orderSales_id)
+            ->value('business_id');
 
         $this->businessId = $this->businessId === null ? null : (int) $this->businessId;
     }

@@ -12,6 +12,7 @@ use App\Services\Ajustes;
 use App\Services\CustodiaDeEfectivo;
 use App\Services\PapelesDelDomiciliario;
 use App\Support\FiltroDeFechas;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -72,16 +73,16 @@ class FichaDelDomiciliarioController extends Controller
          * documentos— de un domiciliario que no reparte para el.
          */
         $d = Domiciliary::with(['user', 'businesses'])
-            ->whereHas('businesses', fn ($q) => $q->where('business.busines_id', $negocioId)->where('business_domiciliary.state', 1))
+            ->whereHas('businesses', fn ($q) => $q->where('businesses.id', $negocioId)->where('business_couriers.status', 1))
             ->findOrFail($id);
 
         $max = (int) Ajustes::valor('operacion.entregas_simultaneas');
 
-        $encima = OrdersSales::with('buyer.user')
-            ->where('domiciliary_id', $d->domiciliary_id)
-            ->where('busines_id', $negocioId)
-            ->where('state', OrdersSales::EN_CAMINO)
-            ->orderByDesc('dispatched_at')
+        $encima = OrdersSales::with(['buyer.user', 'recaudo'])
+            ->queLleva($d->id)
+            ->where('sales.business_id', $negocioId)
+            ->enEstado(OrdersSales::EN_CAMINO)
+            ->orderByDesc('f.dispatched_at')
             ->get();
 
         return response()->json([
@@ -150,10 +151,10 @@ class FichaDelDomiciliarioController extends Controller
      */
     private function detalle(Domiciliary $d, int $negocioId): array
     {
-        $pedidos = OrdersSales::with('buyer.user')
-            ->where('domiciliary_id', $d->domiciliary_id)
-            ->where('busines_id', $negocioId)
-            ->orderByDesc('orderSales_id')
+        $pedidos = OrdersSales::with(['buyer.user', 'recaudo'])
+            ->queLleva($d->id)
+            ->where('sales.business_id', $negocioId)
+            ->orderByDesc('sales.id')
             ->limit(200)
             ->get();
 
@@ -268,7 +269,7 @@ class FichaDelDomiciliarioController extends Controller
             }
         }
 
-        DomiciliaryDocument::where('domiciliary_id', $d->domiciliary_id)
+        DomiciliaryDocument::where('courier_id', $d->id)
             ->get(['type', 'notes', 'created_at'])
             ->each(function ($doc) use ($eventos) {
                 $rotulo = (self::ROTULOS[$doc->type] ?? [ucfirst($doc->type)])[0];
@@ -297,14 +298,12 @@ class FichaDelDomiciliarioController extends Controller
      */
     private function actividad(int $domiciliaryId, int $negocioId): array
     {
-        $base = fn () => OrdersSales::where('domiciliary_id', $domiciliaryId)
-            ->where('busines_id', $negocioId)
-            ->where('state', OrdersSales::ENTREGADO);
+        $base = fn () => OrdersSales::queLleva($domiciliaryId)
+            ->where('sales.business_id', $negocioId)
+            ->enEstado(OrdersSales::ENTREGADO);
+        $cifras = [DB::raw('COUNT(sales.id) as entregas'), DB::raw('COALESCE(SUM(sales.courier_fee), 0) as ganado')];
 
-        $fila = $base()->first([
-            DB::raw('COUNT(orderSales_id) as entregas'),
-            DB::raw('COALESCE(SUM(domiciliary_fee), 0) as ganado'),
-        ]);
+        $fila = $base()->toBase()->select($cifras)->first();
 
         /*
          * Como rango y no `whereDate`: ver `FiltroDeFechas`. Y aqui no hizo
@@ -313,10 +312,7 @@ class FichaDelDomiciliarioController extends Controller
          * para esta igual, porque filtra por lo mismo y la fecha queda al
          * final. 445 filas abiertas contra 10.
          */
-        $hoy = FiltroDeFechas::unDia($base(), 'delivery_date', now())->first([
-            DB::raw('COUNT(orderSales_id) as entregas'),
-            DB::raw('COALESCE(SUM(domiciliary_fee), 0) as ganado'),
-        ]);
+        $hoy = FiltroDeFechas::unDia($base(), 'f.fulfilled_at', now())->toBase()->select($cifras)->first();
 
         /*
          * El tiempo medio se saca en PHP y no en SQL a proposito: la resta de
@@ -325,11 +321,12 @@ class FichaDelDomiciliarioController extends Controller
          * mucho unos cientos de filas. La version en SQL vive en
          * `GeneradorDeReportes`, para los informes que si recorren miles.
          */
-        $minutos = $base()
-            ->whereNotNull('dispatched_at')
-            ->whereNotNull('delivery_date')
-            ->get(['dispatched_at', 'delivery_date'])
-            ->map(fn ($o) => $o->dispatched_at->diffInMinutes($o->delivery_date));
+        $minutos = $base()->toBase()
+            ->whereNotNull('f.dispatched_at')
+            ->whereNotNull('f.fulfilled_at')
+            ->select(['f.dispatched_at', 'f.fulfilled_at'])
+            ->get()
+            ->map(fn ($o) => Carbon::parse($o->dispatched_at)->diffInMinutes(Carbon::parse($o->fulfilled_at)));
 
         return [
             'entregas' => (int) $fila->entregas,
@@ -349,8 +346,8 @@ class FichaDelDomiciliarioController extends Controller
      */
     private function documentos(int $domiciliaryId): array
     {
-        $suyos = DomiciliaryDocument::where('domiciliary_id', $domiciliaryId)
-            ->where('state', 1)
+        $suyos = DomiciliaryDocument::where('courier_id', $domiciliaryId)
+            ->where('status', 1)
             ->get()
             ->keyBy('type');
 

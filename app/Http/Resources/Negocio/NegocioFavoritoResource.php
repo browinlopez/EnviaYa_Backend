@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Negocio;
 
 use App\Models\Business;
+use App\Services\Negocios\HorarioDelNegocio;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -35,13 +36,6 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *                      decir «no está recibiendo pedidos ahora» y apagar el
  *                      carrito en vez de dejar pedir para fallar al final.
  *                      Desde la lista de favoritos, eso no se puede.
- *   is_affiliated      no viaja, y de ahí viene lo de abajo.
- *
- * Y EL PRECIO, que es el hallazgo que ya estaba escrito en el controlador:
- * esta forma monta los productos con `ProductoFavoritoResource`, que NO
- * comprueba la afiliación, al contrario que los dos listados del catálogo. La
- * cuenta exacta está en la cabecera de esa clase. Se conserva como estaba: es
- * un asunto de producto, no una errata.
  *
  * `owners` pasa por `PropietarioResource` igual que los otros tres. No fue
  * siempre así: la fuga de la cédula del tendero se cerró en los dos listados
@@ -109,7 +103,10 @@ class NegocioFavoritoResource extends JsonResource
              * en `Business::accepting_orders`: una cadena «0» es VERDADERA en
              * JavaScript.
              */
-            'accepting_orders' => (bool) $b->accepting_orders,
+            // Estado efectivo (pausa y horario), no la columna: así no se arma un carrito que fallará.
+            'accepting_orders' => (bool) $b->recibiendo_ahora,
+            'abre_de_nuevo' => $b->recibiendo_ahora ? null
+                : app(HorarioDelNegocio::class)->proximaApertura($b)?->toIso8601String(),
             'type' => $b->type,
             'municipality' => $b->municipality ? [
                 'id' => $b->municipality->id,

@@ -24,7 +24,7 @@ class ActualizarCategoriaDeProductoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'category_id' => 'required|integer|exists:category,category_id',
+            'category_id' => 'required|integer|exists:categories,id',
             'name' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'state' => 'nullable|boolean',

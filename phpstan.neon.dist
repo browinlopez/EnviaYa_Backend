@@ -32,7 +32,7 @@ parameters:
     # cayeron de golpe los 42 `larastan.relationExistence` y 52 de los 68
     # `property.notFound`. De paso salio una relacion ROTA de verdad
     # --`Domiciliary::geolocation()`, que reventaba al llamarla-- y la vigila
-    # `tests/Feature/Contrato/LasRelacionesSeConstruyenTest.php`.
+    # `tests/V3/Contrato/LasRelacionesSeConstruyenTest.php`.
     #
     # Los 16 `property.notFound` que quedan son alias de `selectRaw`
     # (`$pedido->ganado`, `total_orders`, `items_count`): no son columnas ni

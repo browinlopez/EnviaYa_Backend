@@ -317,6 +317,7 @@ class ConjuntoVillaCarolinaDemoSeeder extends Seeder
                     'complex_id' => self::CONJUNTO,
                     'tower' => $torre,
                     'apartment' => $apto,
+                    'residency_state' => 'confirmada',
                     'latitude' => $conjunto->latitude,
                     'longitude' => $conjunto->longitude,
                     'municipality_id' => $conjunto->municipality_id,

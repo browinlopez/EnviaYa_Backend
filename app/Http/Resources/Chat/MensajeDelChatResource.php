@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Chat;
 
+use App\Support\CobroDeLaTarjeta;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,7 +28,7 @@ class MensajeDelChatResource extends JsonResource
             'user_id' => $message->user->user_id,
             'name' => $message->user->name,
             'role_id' => $message->role_id,
-            'content' => $message->content,
+            'content' => CobroDeLaTarjeta::contenido($message->content),
             'created_at' => $message->created_at,
         ];
     }

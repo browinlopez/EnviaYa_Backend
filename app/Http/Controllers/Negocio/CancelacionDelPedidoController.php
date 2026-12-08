@@ -50,8 +50,9 @@ class CancelacionDelPedidoController extends Controller
          * cliente, así que acá no hay forma de cancelar el pedido de otro.
          */
         $order = OrdersSales::with('buyer')
-            ->where('orderSales_id', $id)
-            ->where('busines_id', $businessId)
+            ->whereKey($id)
+            ->where('business_id', $businessId)
+            ->sinBorrador()
             ->first();
 
         if (! $order) {
@@ -70,12 +71,14 @@ class CancelacionDelPedidoController extends Controller
             ], 409);
         }
 
+        $despachado = fn () => response()->json([
+            'message' => 'Este pedido ya salió a reparto: háblalo con el domiciliario '
+                .'por el chat del pedido.',
+            'reason' => 'ya_despachado',
+        ], 422);
+
         if (! in_array((int) $order->state, self::CANCELABLES, true)) {
-            return response()->json([
-                'message' => 'Este pedido ya salió a reparto: háblalo con el domiciliario '
-                    .'por el chat del pedido.',
-                'reason' => 'ya_despachado',
-            ], 422);
+            return $despachado();
         }
 
         $hecho = $this->cancelaciones->cancelar(
@@ -83,7 +86,12 @@ class CancelacionDelPedidoController extends Controller
             (int) $request->user()->user_id,
             CancelacionDelPedido::TIENDA,
             $datos['motivo'],
+            self::CANCELABLES,
         );
+
+        if ($hecho['cambio']) {
+            return $despachado();
+        }
 
         if ($hecho['ya_estaba']) {
             return response()->json([

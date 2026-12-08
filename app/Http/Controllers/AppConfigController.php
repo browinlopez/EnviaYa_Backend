@@ -36,7 +36,18 @@ class AppConfigController extends Controller
             default => null,
         };
 
+        $ultima = match ($plataforma) {
+            'android' => (string) Ajustes::valor('app.version_tienda_android'),
+            'ios' => (string) Ajustes::valor('app.version_tienda_ios'),
+            default => null,
+        };
+
+        // Los clientes encienden las pantallas de la v3 solo cuando el servidor ya corre en ella.
+        $conexion = (string) config('database.default');
+        $base = config("database.connections.{$conexion}.driver") === 'pgsql' ? 'v3' : 'mysql';
+
         return response()->json([
+            'base' => $base,
             'maintenance' => [
                 'active' => $mantenimiento,
                 'message' => (string) Ajustes::valor('app.mantenimiento_mensaje'),
@@ -77,6 +88,10 @@ class AppConfigController extends Controller
                 'minimum_android' => (string) Ajustes::valor('app.version_minima_android'),
                 'minimum_ios' => (string) Ajustes::valor('app.version_minima_ios'),
                 'message' => (string) Ajustes::valor('app.mensaje_actualizacion'),
+                // La última publicada: por debajo de ella la app invita a actualizar sin obligar.
+                'latest' => $ultima,
+                'latest_android' => (string) Ajustes::valor('app.version_tienda_android'),
+                'latest_ios' => (string) Ajustes::valor('app.version_tienda_ios'),
             ],
         ]);
     }

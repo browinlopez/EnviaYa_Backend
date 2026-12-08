@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Area;
 use App\Models\User;
 use App\Services\AltasYCambiosDeUsuario;
+use App\Services\Identidad\RolesDelUsuario;
 use App\Support\ListadoPaginado;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,26 +19,11 @@ class UsuariosApiController extends Controller
 
     public function users(Request $request)
     {
-        $q = DB::table('user as u')
-            /*
-             * QUIEN VERIFICO EL CORREO, no solo si esta verificado.
-             *
-             * Con el boton de verificar a mano, la insignia verde pasa a cubrir
-             * dos hechos distintos: uno comprobado —la persona abrio el enlace
-             * que le llego— y otro afirmado por un administrador. Sin esta
-             * columna serian indistinguibles, y la diferencia importa el dia
-             * que haya que recuperar una contrasena: si el correo estaba mal
-             * escrito, la cuenta queda verificada y a la vez inalcanzable.
-             */
-            ->leftJoin('user as vb', 'vb.user_id', '=', 'u.email_verified_by')
-            ->select([
-                'u.user_id', 'u.name', 'u.email', 'u.phone', 'u.address', 'u.rol',
-                'u.qualification', 'u.state', 'u.email_verified_at',
-                'u.email_verified_by', 'vb.name as email_verified_by_name',
-            ]);
+        // La ficha trae quién verificó el correo: uno a mano no vale lo mismo que el enlace abierto.
+        $q = AltasYCambiosDeUsuario::ficha(DB::table('users as u'));
 
         if ($rol = (int) $request->query('rol')) {
-            $q->where('u.rol', $rol);
+            $q->whereRaw(RolesDelUsuario::sqlDelRol('u.id').' = ?', [$rol]);
         }
 
         return response()->json(ListadoPaginado::responder(
@@ -45,10 +31,10 @@ class UsuariosApiController extends Controller
             $q,
             buscables: ['u.name', 'u.email', 'u.phone'],
             ordenables: [
-                'user_id' => 'u.user_id',
+                'user_id' => 'u.id',
                 'name' => 'u.name',
-                'rol' => 'u.rol',
-                'state' => 'u.state',
+                'rol' => 'rol',
+                'state' => 'u.status',
                 'qualification' => 'u.qualification',
                 'email_verified_at' => 'u.email_verified_at',
             ],
@@ -78,7 +64,7 @@ class UsuariosApiController extends Controller
      */
     public function verifyUserEmail(Request $request, $id)
     {
-        $user = User::find($id);
+        $user = ctype_digit((string) $id) ? User::find($id) : null;
         abort_if(! $user, 404, 'El usuario no existe.');
 
         if ($user->email_verified_at) {

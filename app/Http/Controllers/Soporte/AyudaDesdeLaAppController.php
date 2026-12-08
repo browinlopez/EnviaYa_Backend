@@ -8,9 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Soporte\RadicarPqrsRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Order\OrdersSales;
+use App\Services\NegocioDelUsuario;
 use App\Services\RadicacionDePqrs;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * PEDIR AYUDA DESDE LA APP.
@@ -50,11 +50,8 @@ class AyudaDesdeLaAppController extends Controller
             /* Es suyo si lo compró él, o si es de una tienda de la que es
                dueño: el tendero también reporta problemas con sus pedidos
                —un cobro, un domiciliario— desde su panel. */
-            $esDeSuTienda = $pedido && DB::table('owner_busines as ob')
-                ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-                ->where('o.user_id', (int) $usuario->user_id)
-                ->where('ob.busines_id', (int) $pedido->busines_id)
-                ->exists();
+            $esDeSuTienda = $pedido
+                && app(NegocioDelUsuario::class)->administra((int) $usuario->user_id, $pedido->busines_id);
 
             if (! $pedido || ((int) ($pedido->buyer->user_id ?? 0) !== (int) $usuario->user_id && ! $esDeSuTienda)) {
                 return response()->json([
@@ -93,7 +90,7 @@ class AyudaDesdeLaAppController extends Controller
         $casos = Pqrs::where('user_id', $request->user()->user_id)
             ->latest('created_at')
             ->limit(20)
-            ->get(['code', 'type', 'subject', 'state', 'created_at', 'resolved_at', 'resolution']);
+            ->get(['code', 'type', 'subject', 'status', 'created_at', 'resolved_at', 'resolution']);
 
         return response()->json(['data' => $casos]);
     }

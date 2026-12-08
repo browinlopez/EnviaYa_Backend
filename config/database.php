@@ -172,6 +172,75 @@ return [
             'sslmode' => 'prefer',
         ],
 
+        // Base V3 en PostgreSQL: la app entra con el rol de runtime, que no es dueño de nada.
+        'pgsql_v3' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_V3_HOST', '127.0.0.1'),
+            'port' => env('DB_V3_PORT', '5434'),
+            'database' => env('DB_V3_DATABASE', 'vecipaya_v3'),
+            'username' => env('DB_V3_USERNAME', 'vecipaya_app'),
+            'password' => env('DB_V3_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'app',
+            'sslmode' => env('DB_V3_SSLMODE', 'prefer'),
+            // Laravel manda las fechas sin zona y en la hora de la app: la sesión debe leerlas igual.
+            'timezone' => 'America/Bogota',
+        ],
+
+        // Solo para migrar la V3: el dueño del esquema, separado del runtime (norma §3).
+        'pgsql_v3_migrador' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_V3_HOST', '127.0.0.1'),
+            'port' => env('DB_V3_PORT', '5434'),
+            'database' => env('DB_V3_DATABASE', 'vecipaya_v3'),
+            'username' => env('DB_V3_MIGRATOR_USERNAME', 'vecipaya_migrador'),
+            'password' => env('DB_V3_MIGRATOR_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'app',
+            'sslmode' => env('DB_V3_SSLMODE', 'prefer'),
+            'timezone' => 'UTC',
+        ],
+
+        // Solo para el respaldo nocturno: el runtime no lee la auditoría y el migrador puede borrar.
+        'pgsql_v3_respaldo' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_V3_HOST', '127.0.0.1'),
+            'port' => env('DB_V3_PORT', '5434'),
+            'database' => env('DB_V3_DATABASE', 'vecipaya_v3'),
+            'username' => env('DB_V3_BACKUP_USERNAME', 'vecipaya_respaldo'),
+            'password' => env('DB_V3_BACKUP_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'app',
+            'sslmode' => env('DB_V3_SSLMODE', 'prefer'),
+            'dump' => array_filter([
+                'dump_binary_path' => env('DB_V3_DUMP_BINARY_PATH'),
+                // `migracion` es transitorio y el rol de respaldo no lo ve; formato propio para pg_restore.
+                'add_extra_option' => '--schema=app --schema=audit --format=custom',
+                'timeout' => 60 * 10,
+            ]),
+        ],
+
+        // Solo para `v3:migrar-datos`: la copia de MySQL; en UTC para leer los timestamp tal cual.
+        'mysql_origen' => [
+            'driver' => 'mysql',
+            'host' => env('DB_ORIGEN_HOST', '127.0.0.1'),
+            'port' => env('DB_ORIGEN_PORT', '3307'),
+            'database' => env('DB_ORIGEN_DATABASE', 'produccion'),
+            'username' => env('DB_ORIGEN_USERNAME', 'root'),
+            'password' => env('DB_ORIGEN_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+            'timezone' => '+00:00',
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),
@@ -205,6 +274,9 @@ return [
         'update_date_on_publish' => true,
     ],
 
+    // Clave de las cuentas de prueba de la V3: llega del entorno de quien la corre, nunca del repo.
+    'v3_clave_de_prueba' => env('V3_CLAVE_DE_PRUEBA'),
+
     /*
     |--------------------------------------------------------------------------
     | Redis Databases
@@ -228,6 +300,9 @@ return [
 
         'default' => [
             'url' => env('REDIS_URL'),
+            /* En la CONEXION y no en `options`: predis lo ignora ahi. Degradar costaba 2 s por peticion. */
+            'timeout' => (float) env('REDIS_TIMEOUT', 0.2),
+            'read_write_timeout' => (float) env('REDIS_RW_TIMEOUT', 1.0),
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
@@ -241,6 +316,9 @@ return [
 
         'cache' => [
             'url' => env('REDIS_URL'),
+            /* Igual que arriba: sin esto cada peticion con Redis caido paga el intento completo. */
+            'timeout' => (float) env('REDIS_TIMEOUT', 0.2),
+            'read_write_timeout' => (float) env('REDIS_RW_TIMEOUT', 1.0),
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),

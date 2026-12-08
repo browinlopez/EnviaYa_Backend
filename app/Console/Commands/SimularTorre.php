@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Events\DomiciliaryLocationUpdated;
 use App\Models\Order\OrderGeolocation;
 use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -60,7 +61,7 @@ class SimularTorre extends Command
         }
 
         if ($this->option('limpiar')) {
-            $n = OrderGeolocation::where('state', self::SIMULADA)->delete();
+            $n = OrderGeolocation::where('status', self::SIMULADA)->delete();
             $d = $this->borrarDePrueba();
             $this->info("Borradas {$n} posiciones simuladas y {$d} domiciliarios de prueba.");
 
@@ -69,10 +70,10 @@ class SimularTorre extends Command
 
         $negocio = (int) $this->argument('negocio');
         $this->crearDePrueba($negocio, max(0, min(12, (int) $this->option('extra'))));
-        $ids = DB::table('business_domiciliary')
-            ->where('busines_id', $negocio)
-            ->where('state', 1)
-            ->pluck('domiciliary_id')
+        $ids = DB::table('business_couriers')
+            ->where('business_id', $negocio)
+            ->where('status', 1)
+            ->pluck('courier_id')
             ->map(fn ($id) => (int) $id)
             ->all();
 
@@ -144,34 +145,32 @@ class SimularTorre extends Command
     {
         for ($i = 0; $i < $cuantos; $i++) {
             $correo = 'moto'.($i + 1).self::DOMINIO;
-            if (DB::table('user')->where('email', $correo)->exists()) {
+            if (DB::table('users')->where('email', $correo)->exists()) {
                 continue;
             }
 
             DB::transaction(function () use ($i, $correo, $negocio) {
-                $userId = DB::table('user')->insertGetId([
+                $usuario = User::create([
                     'name' => self::NOMBRES[$i],
                     'email' => $correo,
                     'password' => bcrypt(Str::random(32)),
                     'phone' => '30'.str_pad((string) (10000000 + $i * 7919), 8, '0', STR_PAD_LEFT),
-                    'rol' => 3,
-                    'state' => 1,
+                    'state' => true,
                     'qualification' => 0,
                     'email_verified_at' => now(),
-                    'created_at' => now(),
-                    'updated_at' => now(),
+                ]);
+                app(RolesDelUsuario::class)->asignar($usuario, RolesDelUsuario::DOMICILIARIO);
+
+                $domiId = DB::table('couriers')->insertGetId([
+                    'user_id' => $usuario->getKey(),
+                    'document' => (string) (900000000 + $i),
+                    'is_available' => $i % 3 !== 2,
+                    'qualification' => 0,
+                    'status' => 1,
                 ]);
 
-                $domiId = DB::table('domiciliary')->insertGetId([
-                    'user_id' => $userId,
-                    'document' => (string) (900000000 + $i),
-                    'available' => $i % 3 === 2 ? 0 : 1,
-                    'qualification' => 0,
-                    'state' => 1,
-                ], 'domiciliary_id');
-
-                DB::table('business_domiciliary')->insert([
-                    'busines_id' => $negocio, 'domiciliary_id' => $domiId, 'state' => 1,
+                DB::table('business_couriers')->insert([
+                    'business_id' => $negocio, 'courier_id' => $domiId, 'status' => 1,
                 ]);
             });
         }
@@ -179,16 +178,19 @@ class SimularTorre extends Command
 
     private function borrarDePrueba(): int
     {
-        $users = DB::table('user')->where('email', 'like', '%'.self::DOMINIO)->pluck('user_id');
-        $domis = DB::table('domiciliary')->whereIn('user_id', $users)->pluck('domiciliary_id');
+        $users = DB::table('users')->where('email', 'like', '%'.self::DOMINIO)->pluck('id');
+        $domis = DB::table('couriers')->whereIn('user_id', $users)->pluck('id');
 
-        DB::transaction(function () use ($users, $domis) {
-            OrderGeolocation::whereIn('domiciliary_id', $domis)->delete();
-            DB::table('business_domiciliary')->whereIn('domiciliary_id', $domis)->delete();
-            DB::table('domiciliary')->whereIn('domiciliary_id', $domis)->delete();
-            DB::table('personal_access_tokens')->where('tokenable_type', User::class)
+        // Solo local: borra con el dueño del esquema, porque la app ya no borra personas (ADR-009 §5).
+        $db = DB::connection('pgsql_v3_migrador');
+        $db->transaction(function () use ($db, $users, $domis) {
+            $db->table('courier_location_history')->whereIn('courier_id', $domis)->delete();
+            $db->table('business_couriers')->whereIn('courier_id', $domis)->delete();
+            $db->table('couriers')->whereIn('id', $domis)->delete();
+            $db->table('personal_access_tokens')->where('tokenable_type', User::class)
                 ->whereIn('tokenable_id', $users)->delete();
-            DB::table('user')->whereIn('user_id', $users)->delete();
+            $db->table('user_roles')->whereIn('user_id', $users)->delete();
+            $db->table('users')->whereIn('id', $users)->delete();
         });
 
         return $domis->count();

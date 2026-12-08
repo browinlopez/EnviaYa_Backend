@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Events\OrderStatusUpdated;
 use App\Models\Order\OrdersSales;
+use App\Services\Ventas\CicloDeLaVenta;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -70,7 +71,7 @@ class NovedadesDeEntrega
         $this->validarMotivo($motivo, self::MOTIVOS_PARA_SOLTAR, $nota);
 
         $hecho = DB::transaction(function () use ($pedido, $domiciliarioId, $userId, $motivo, $nota) {
-            $fresco = OrdersSales::where('orderSales_id', $pedido->orderSales_id)->lockForUpdate()->first();
+            $fresco = OrdersSales::whereKey($pedido->id)->lockForUpdate()->first();
 
             if (! $fresco || (int) $fresco->domiciliary_id !== $domiciliarioId) {
                 throw new RuntimeException('Ese pedido no es tuyo.');
@@ -78,19 +79,15 @@ class NovedadesDeEntrega
             if ((int) $fresco->state !== OrdersSales::EN_CAMINO) {
                 throw new RuntimeException('Ese pedido ya no está en camino.');
             }
+            // ADR-007 §1 solo devuelve lo despachado: en la puerta, lo que no se entrega es una novedad.
+            if ($fresco->llego_at !== null) {
+                throw new RuntimeException('Ya llegaste con este pedido: si no lo puedes entregar, reporta una novedad.');
+            }
 
-            $fresco->state = OrdersSales::PREPARANDO;
-            $fresco->domiciliary_id = null;
-            $fresco->dispatched_at = null;
-            // El PIN era para ESTE viaje: el siguiente domiciliario recibe otro.
-            $fresco->pin_entrega = null;
-            $fresco->pin_intentos = 0;
-            $fresco->llego_at = null;
-            $fresco->save();
+            $texto = 'Soltado: '.self::MOTIVOS_PARA_SOLTAR[$motivo].($nota ? " — {$nota}" : '');
+            app(CicloDeLaVenta::class)->devolverALaTienda($fresco, $userId, $texto);
 
-            $this->historial($fresco, OrdersSales::PREPARANDO, 'Soltado: '.self::MOTIVOS_PARA_SOLTAR[$motivo].($nota ? " — {$nota}" : ''), $userId);
-
-            return $fresco;
+            return $fresco->refresh();
         });
 
         $hecho->loadMissing('business.owners');
@@ -127,32 +124,27 @@ class NovedadesDeEntrega
         $this->validarMotivo($motivo, self::MOTIVOS, $nota);
 
         [$fresco, $novedadId] = DB::transaction(function () use ($pedido, $domiciliarioId, $userId, $motivo, $nota, $latitud, $longitud) {
-            $fresco = OrdersSales::where('orderSales_id', $pedido->orderSales_id)->lockForUpdate()->first();
+            $fresco = OrdersSales::whereKey($pedido->id)->lockForUpdate()->first();
 
             if (! $fresco || (int) $fresco->domiciliary_id !== $domiciliarioId) {
                 throw new RuntimeException('Ese pedido no es tuyo.');
             }
-            if ((int) $fresco->state !== OrdersSales::EN_CAMINO) {
+            if ($fresco->state !== OrdersSales::EN_CAMINO) {
                 throw new RuntimeException('Ese pedido ya no está en camino.');
             }
 
-            $fresco->state = OrdersSales::DEVOLVIENDO;
-            $fresco->save();
+            app(CicloDeLaVenta::class)->fallar($fresco, $userId);
 
-            $novedadId = DB::table('novedades_de_entrega')->insertGetId([
-                'order_id' => $fresco->orderSales_id,
-                'domiciliary_id' => $domiciliarioId,
-                'motivo' => $motivo,
-                'nota' => $nota,
+            // El viaje se hizo aunque no hubo entrega: el domicilio se le reconoce igual.
+            $novedadId = DB::table('delivery_issues')->insertGetId([
+                'sale_id' => $fresco->id,
+                'courier_id' => $domiciliarioId,
+                'reason' => $motivo,
+                'note' => $nota,
                 'latitude' => $latitud,
                 'longitude' => $longitud,
-                // El viaje se hizo aunque no hubo entrega. Ver la migración.
-                'domicilio_reconocido' => (float) ($fresco->domiciliary_fee ?? 0),
-                'created_at' => now(),
-                'updated_at' => now(),
+                'recognized_delivery_fee' => (float) ($fresco->domiciliary_fee ?? 0),
             ]);
-
-            $this->historial($fresco, OrdersSales::DEVOLVIENDO, self::MOTIVOS[$motivo].($nota ? " — {$nota}" : ''), $userId);
 
             return [$fresco, $novedadId];
         });
@@ -190,12 +182,12 @@ class NovedadesDeEntrega
      */
     public function recibirDevolucion(OrdersSales $pedido, int $userId): OrdersSales
     {
-        if ((int) $pedido->state !== OrdersSales::DEVOLVIENDO) {
+        if ($pedido->state !== OrdersSales::DEVOLVIENDO) {
             throw new RuntimeException('Ese pedido no está en devolución.');
         }
 
-        $novedad = DB::table('novedades_de_entrega')
-            ->where('order_id', $pedido->orderSales_id)
+        $novedad = DB::table('delivery_issues')
+            ->where('sale_id', $pedido->id)
             ->orderByDesc('id')
             ->first();
 
@@ -203,14 +195,13 @@ class NovedadesDeEntrega
             $pedido,
             $userId,
             CancelacionDelPedido::TIENDA,
-            'No entregado: '.(self::MOTIVOS[$novedad->motivo ?? 'otro'] ?? 'novedad en la entrega'),
+            'No entregado: '.(self::MOTIVOS[$novedad->reason ?? 'otro'] ?? 'novedad en la entrega'),
         );
 
         if ($novedad) {
-            DB::table('novedades_de_entrega')->where('id', $novedad->id)->update([
-                'devolucion_recibida_en' => now(),
-                'recibida_por' => $userId,
-                'updated_at' => now(),
+            DB::table('delivery_issues')->where('id', $novedad->id)->update([
+                'return_received_at' => now(),
+                'received_by' => $userId,
             ]);
         }
 
@@ -225,19 +216,6 @@ class NovedadesDeEntrega
         if (in_array($motivo, self::CON_NOTA, true) && trim((string) $nota) === '') {
             throw new RuntimeException('Cuéntanos qué pasó.');
         }
-    }
-
-    private function historial(OrdersSales $pedido, int $estado, string $motivo, int $userId): void
-    {
-        DB::table('status_history')->insert([
-            'order_id' => $pedido->orderSales_id,
-            'status_history' => $estado,
-            'motivo' => mb_substr($motivo, 0, 250),
-            'state' => 1,
-            'created_by' => $userId,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
     }
 
     private function anunciar(OrdersSales $pedido): void

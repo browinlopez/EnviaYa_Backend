@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Audit\Audit;
+use App\Models\Business\VinculoDelDomiciliario;
+use App\Models\Concerns\NombresDeAntes;
+use App\Models\Order\AsignacionDeEntrega;
 use App\Models\Order\OrderGeolocation;
 use App\Models\Order\OrdersSales;
 use App\Models\Reviews\DomiciliaryReview;
@@ -12,13 +15,37 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property bool|null $is_available
+ * @property string|null $document
+ * @property int|null $contract_media_id
+ * @property string|null $contract_signed_at
+ * @property string|null $contract_city
+ * @property string $qualification
+ * @property int $status
+ * @property int|null $registered_by_business_id
+ * @property-read int $domiciliary_id
+ * @property int|null $available
+ * @property int $state
+ * @property int|null $registrado_por_negocio
+ */
 class Domiciliary extends Audit
 {
-    protected $table = 'domiciliary';
+    use NombresDeAntes;
 
-    protected $primaryKey = 'domiciliary_id';
+    protected $table = 'couriers';
 
     public $timestamps = false;
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'domiciliary_id' => ['id', 'int'],
+        'available' => ['is_available', 'bool'],
+        'state' => ['status', 'int'],
+        'registrado_por_negocio' => ['registered_by_business_id', null],
+    ];
 
     protected $fillable = ['user_id', 'available', 'document',  'qualification', 'state', 'registrado_por_negocio'];
 
@@ -36,13 +63,13 @@ class Domiciliary extends Audit
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id', 'user_id');
+        return $this->belongsTo(User::class, 'user_id', 'id');
     }
 
     /** @return HasMany<DomiciliaryReview, $this> */
     public function reviews(): HasMany
     {
-        return $this->hasMany(DomiciliaryReview::class, 'domiciliary_id', 'domiciliary_id');
+        return $this->hasMany(DomiciliaryReview::class, 'courier_id');
     }
 
     /**
@@ -62,25 +89,23 @@ class Domiciliary extends Audit
      */
     public function geolocation(): HasMany
     {
-        return $this->hasMany(OrderGeolocation::class, 'domiciliary_id', 'domiciliary_id');
+        return $this->hasMany(OrderGeolocation::class, 'courier_id');
     }
 
-    /**
-     * Pedidos asignados a este domiciliario. Se usa sobre todo para contar
-     * los que tiene en curso (estado 3) y así aplicar el tope de entregas
-     * simultáneas antes de asignarle uno nuevo.
-     *
-     * @return HasMany<OrdersSales, $this>
-     */
-    public function orders(): HasMany
+    /** @return BelongsToMany<OrdersSales, $this> */
+    public function orders(): BelongsToMany
     {
-        return $this->hasMany(OrdersSales::class, 'domiciliary_id', 'domiciliary_id');
+        // Los que devolvió a la tienda ya no son suyos: los lleva quien los tomó después (ADR-007 §1).
+        return $this->belongsToMany(OrdersSales::class, 'delivery_assignments', 'courier_id', 'sale_id')
+            ->where(fn ($q) => $q->whereNull('delivery_assignments.end_reason')
+                ->orWhere('delivery_assignments.end_reason', '<>', AsignacionDeEntrega::DEVUELTO));
     }
 
-    /** @return BelongsToMany<Business, $this> */
+    /** @return BelongsToMany<Business, $this, VinculoDelDomiciliario> */
     public function businesses(): BelongsToMany
     {
-        return $this->belongsToMany(Business::class, 'business_domiciliary', 'domiciliary_id', 'busines_id')
-            ->withPivot('state');
+        return $this->belongsToMany(Business::class, 'business_couriers', 'courier_id', 'business_id')
+            ->using(VinculoDelDomiciliario::class)
+            ->withPivot('status');
     }
 }

@@ -4,35 +4,38 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Business;
 
+use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Business\AlternarFavoritoRequest;
 use App\Http\Requests\Business\MisFavoritosRequest;
 use App\Http\Resources\Negocio\NegocioFavoritoResource;
-use App\Http\Resources\Negocio\PropietarioResource;
 use App\Http\Resources\Negocio\ResenaDelNegocioResource;
-use App\Http\Resources\Producto\ProductoFavoritoResource;
+use App\Http\Resources\Producto\ProductoDelNegocioResource;
 use App\Models\Business\BusinessUserFavorite;
+use App\Models\User;
 use App\Services\TarifaPorDistancia;
 
 class FavoriteController extends Controller
 {
-    /*
-     * Sin el presentador: la forma de cada pieza vive en su Resource. Ver
-     * `PropietarioResource`, `ProductoFavoritoResource` y
-     * `ResenaDelNegocioResource`.
-     */
+    use ComprobarPertenencia;
+
+    // La forma de cada pieza vive en su Resource: propietario, producto y reseña.
     public function __construct(
         private readonly TarifaPorDistancia $distancias,
     ) {}
 
     public function toggleFavorite(AlternarFavoritoRequest $request)
     {
+        // El id viene en el cuerpo: sin esto cualquiera marcaba favoritos a nombre de otro.
+        if ($ajena = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $ajena;
+        }
 
         $userId = $request->user_id;
         $businessId = $request->busines_id;
 
         $favorite = BusinessUserFavorite::where('user_id', $userId)
-            ->where('busines_id', $businessId)
+            ->where('business_id', $businessId)
             ->first();
 
         if ($favorite) {
@@ -54,6 +57,10 @@ class FavoriteController extends Controller
     // Listar favoritos del usuario
     public function myFavorites(MisFavoritosRequest $request)
     {
+        // Los favoritos de otra cuenta no se listan aunque se mande su id.
+        if ($ajena = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $ajena;
+        }
 
         $userId = $request->user_id;
 
@@ -94,21 +101,28 @@ class FavoriteController extends Controller
          * no mandan la bandera y siguen recibiendo lo de siempre.
          */
         $ligero = $request->boolean('light');
+        // El surtido es del catálogo, que aún no está en la V3: hasta entonces viaja vacío.
+        $sinCatalogo = $ligero;
 
         $favorites = BusinessUserFavorite::where('user_id', $userId)
-            ->whereHas('business', fn ($q) => $q->where('state', 1))
+            ->whereHas('business', fn ($q) => $q->where('is_active', true))
             ->with(array_filter([
+                // Horario resuelto en la consulta: sin esto serían dos consultas por favorito.
+                'business' => fn ($q) => $q->conAbierto(),
                 'business.owners',
                 'business.municipality',
                 // Ni siquiera se traen de la base si no van a viajar.
                 $ligero ? null : 'business.reviews',
-            ]) + ($ligero ? [] : [
-                'business.products' => fn ($q) => $q->where('products.state', 1),
+            ]) + ($sinCatalogo ? [] : [
+                'business.products' => fn ($q) => $q->where('products.status', 1),
             ]))
             ->get();
 
-        // Transformamos a un array similar al index
-        $formatted = $favorites->map(function ($favorite) use ($lat, $lon, $ligero) {
+        // La misma regla del catálogo: el precio solo lo ve el afiliado a esa tienda.
+        $afiliadas = User::with('affiliatedBusinesses')->findOrFail($userId)
+            ->affiliatedBusinesses->pluck('busines_id')->all();
+
+        $formatted = $favorites->map(function ($favorite) use ($lat, $lon, $ligero, $sinCatalogo, $afiliadas, $userId) {
             $business = $favorite->business;
 
             $km = $this->distancias->kilometros(
@@ -126,16 +140,11 @@ class FavoriteController extends Controller
                     'delivery_fee' => $this->distancias->paraDistancia($km),
                     'in_range' => $this->distancias->reparteHasta($km),
                 ],
-                /*
-                 * OJO CON EL PRECIO: `ProductoFavoritoResource` NO comprueba
-                 * la afiliacion, al contrario que los dos listados del
-                 * catalogo. Esta medido y escrito en la cabecera de esa clase
-                 * y en la de `NegocioFavoritoResource`; es un asunto de
-                 * producto sin decidir, no una errata.
-                 */
-                productos: $ligero
+                productos: $sinCatalogo
                     ? []
-                    : ProductoFavoritoResource::collection($business->products)->resolve(),
+                    : ProductoDelNegocioResource::deLaTienda(
+                        $business, in_array($business->busines_id, $afiliadas), $userId,
+                    ),
                 resenas: $ligero
                     ? []
                     : ResenaDelNegocioResource::collection($business->reviews)->resolve(),

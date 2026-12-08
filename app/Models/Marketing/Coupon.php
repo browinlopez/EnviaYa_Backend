@@ -4,17 +4,31 @@ declare(strict_types=1);
 
 namespace App\Models\Marketing;
 
+use App\Models\Concerns\NombresDeAntes;
+use App\Models\Concerns\SeRetira;
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Support\FiltroDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as Consulta;
+use Illuminate\Support\Facades\DB;
 
+// Código de descuento; sus usos salen de `sale_discounts` de las ventas que cuentan (ADR-009).
 /**
- * Código de descuento.
+ * @property int $id
+ * @property string $type
+ * @property int|null $business_id
+ * @property int|null $advertiser_id
+ * @property int|null $max_uses
+ * @property int|null $max_uses_per_user
+ * @property-read int $uses_count
  */
 class Coupon extends Model
 {
+    use NombresDeAntes, SeRetira;
+
     /*
      * Los tres tipos.
      *
@@ -32,6 +46,9 @@ class Coupon extends Model
     public const TIPOS = [self::TIPO_PORCENTAJE, self::TIPO_FIJO, self::TIPO_ENVIO_GRATIS];
 
     protected $table = 'coupons';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['state' => ['status', 'int']];
 
     protected $fillable = [
         'code',
@@ -56,13 +73,12 @@ class Coupon extends Model
         'min_order' => 'decimal:2',
         'max_uses' => 'integer',
         'max_uses_per_user' => 'integer',
-        'uses_count' => 'integer',
         'business_id' => 'integer',
         'category_id' => 'integer',
         'advertiser_id' => 'integer',
         'starts_at' => 'date',
         'ends_at' => 'date',
-        'state' => 'integer',
+        'status' => 'integer',
     ];
 
     /**
@@ -77,10 +93,47 @@ class Coupon extends Model
         $this->attributes['code'] = strtoupper(trim((string) $valor));
     }
 
-    /** @return HasMany<CouponRedemption, $this> */
+    /** @return HasMany<DescuentoDeLaVenta, $this> */
     public function redemptions(): HasMany
     {
-        return $this->hasMany(CouponRedemption::class, 'coupon_id');
+        return $this->hasMany(DescuentoDeLaVenta::class, 'coupon_id');
+    }
+
+    // Una consulta para toda la lista del panel, con la misma cuenta que `v_coupon_usage`.
+    /** @param  Builder<Coupon>  $q */
+    public function scopeConUsos(Builder $q): void
+    {
+        $q->addSelect($q->qualifyColumn('*'))
+            ->selectSub(self::usosDe()->whereColumn('d.coupon_id', 'coupons.id'), 'uses_count');
+    }
+
+    public function getUsesCountAttribute(mixed $valor): int
+    {
+        if ($valor !== null || ! $this->exists) {
+            return (int) $valor;
+        }
+
+        return (int) self::usosDe()->where('d.coupon_id', $this->id)->value('usos');
+    }
+
+    // Lo que ya gastó esta persona: el mismo tope por usuario que revisa `guard_sale_discount`.
+    public function usosDelUsuario(int $userId): int
+    {
+        return (int) self::usosDe()->join('buyers as b', 'b.id', '=', 's.buyer_id')
+            ->where('d.coupon_id', $this->id)->where('b.user_id', $userId)->value('usos');
+    }
+
+    private static function usosDe(): Consulta
+    {
+        return DescuentoDeLaVenta::soloLasQueCuentan(
+            DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')
+        )->selectRaw('count(*) as usos');
+    }
+
+    // El envío gratis no deja fila en `sale_discounts` (rebaja el domicilio): con tope no se cuenta.
+    public function sinComoContarse(): bool
+    {
+        return $this->type === self::TIPO_ENVIO_GRATIS && ($this->max_uses !== null || $this->max_uses_per_user !== null);
     }
 
     /** @return BelongsTo<Advertiser, $this> */
@@ -97,7 +150,7 @@ class Coupon extends Model
     {
         $hoy = now()->toDateString();
 
-        $q = $q->where($q->qualifyColumn('state'), 1);
+        $q = $q->where($q->qualifyColumn('status'), 1);
 
         // Como rangos: ver `FiltroDeFechas`.
         $q = FiltroDeFechas::hasta($q, $q->qualifyColumn('starts_at'), $hoy);
@@ -135,6 +188,6 @@ class Coupon extends Model
             $bruto = min($bruto, (float) $this->max_discount);
         }
 
-        return round(min($bruto, $subtotal), 2);
+        return round(min($bruto, $subtotal));
     }
 }

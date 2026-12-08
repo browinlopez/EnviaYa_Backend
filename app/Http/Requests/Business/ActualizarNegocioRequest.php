@@ -24,7 +24,7 @@ class ActualizarNegocioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'busines_id' => 'required|integer|exists:business,busines_id',
+            'busines_id' => 'required|integer|exists:businesses,id',
             'name' => 'nullable|string',
             'phone' => 'nullable|string',
             'address' => 'nullable|string',
@@ -35,7 +35,7 @@ class ActualizarNegocioRequest extends FormRequest
             'type' => 'nullable|integer|in:1,2',
             'state' => 'nullable|boolean',
             'owner_ids' => 'nullable|array',
-            'owner_ids.*' => 'integer|exists:owner,owner_id',
+            'owner_ids.*' => 'integer|exists:owners,id',
         ];
     }
 }

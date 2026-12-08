@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models\Chat;
+
+use Illuminate\Database\Eloquent\Model;
+
+// Lo pactado en la preorden, en la unidad de la tarjeta: de aquí sale lo que se paga.
+/**
+ * @property int $id
+ * @property int $preorder_id
+ * @property int|null $product_id
+ * @property string $product_name
+ * @property string $quantity
+ * @property string $unit_price
+ * @property string|null $requested_by_unit
+ * @property string|null $agreed_amount
+ */
+class LineaDePreorden extends Model
+{
+    protected $table = 'preorder_items';
+
+    public $timestamps = false;
+
+    protected $fillable = ['preorder_id', 'product_id', 'product_name', 'quantity', 'unit_price', 'requested_by_unit', 'agreed_amount'];
+
+    // Al peso o por valor manda el importe pactado: el peso guardado va redondeado a milésimas.
+    public function importe(): float
+    {
+        return $this->agreed_amount !== null
+            ? (float) $this->agreed_amount
+            : round((float) $this->quantity * (float) $this->unit_price, 2);
+    }
+}

@@ -114,7 +114,7 @@ class EfectivoDeLaTiendaController extends Controller
     {
         $negocioId = (int) $request->attributes->get('busines_id');
 
-        $d = Domiciliary::whereHas('businesses', fn ($q) => $q->where('business.busines_id', $negocioId)->where('business_domiciliary.state', 1))
+        $d = Domiciliary::whereHas('businesses', fn ($q) => $q->where('businesses.id', $negocioId)->where('business_couriers.status', 1))
             ->findOrFail($id);
 
         $datos = $request->validate([

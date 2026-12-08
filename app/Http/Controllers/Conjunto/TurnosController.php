@@ -108,7 +108,7 @@ class TurnosController extends Controller
         // Por el día en que EMPEZÓ el turno: el de la noche del lunes es del lunes.
         $consulta = DB::table('complex_shifts as s')
             ->where('s.complex_id', $complexId)
-            ->join('user as u', 'u.user_id', '=', 's.user_id')
+            ->join('users as u', 'u.id', '=', 's.user_id')
             ->when($request->boolean('abiertos'), fn ($q) => $q->whereNull('s.ended_at'))
             ->when($request->query('user_id'), fn ($q, $id) => $q->where('s.user_id', (int) $id))
             ->when($request->query('desde'), fn ($q, $d) => FiltroDeFechas::desde($q, 's.started_at', $d))

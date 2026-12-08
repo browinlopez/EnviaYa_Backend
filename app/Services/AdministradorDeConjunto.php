@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Conjunto\ComplexStaff;
+use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -33,33 +35,24 @@ class AdministradorDeConjunto
      */
     public function assignComplexOwner(Request $request, $id)
     {
-        $conjunto = DB::table('residential_complexes')->where('complex_id', $id)->first();
+        $conjunto = DB::table('residential_complexes')->where('id', $id)->first();
         abort_if(! $conjunto, 404, 'El conjunto no existe.');
+        $id = (int) $id;
 
         $datos = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
             'phone' => 'nullable|string|max:20',
-            // Opcional a proposito: sin ella se genera una y se devuelve UNA
-            // vez, que es como se entrega un acceso sin escribirlo en ningun
-            // sitio.
             'password' => 'nullable|string|min:8|max:72',
         ]);
 
-        /*
-         * NO SE LE QUITA EL ADMINISTRADOR A OTRO CONJUNTO.
-         *
-         * `user_id` es unico en `complex_staff`: nombrar aca a quien ya
-         * administra otro edificio lo MUEVE, y aquel se queda sin nadie que lo
-         * gestione ni registre entradas, en silencio. Un celador si se puede
-         * mover —su conjunto no se queda sin cabeza—.
-         */
+        // Nombrarla aquí dejaría sin administrador al conjunto que ya administra.
         $yaEs = DB::table('complex_staff as cs')
-            ->join('residential_complexes as rc', 'rc.complex_id', '=', 'cs.complex_id')
-            ->join('user as u', 'u.user_id', '=', 'cs.user_id')
+            ->join('residential_complexes as rc', 'rc.id', '=', 'cs.complex_id')
+            ->join('users as u', 'u.id', '=', 'cs.user_id')
             ->where('u.email', $request->input('email'))
             ->where('cs.role', ComplexStaff::DUENO)
-            ->where('cs.state', true)
+            ->where('cs.is_active', true)
             ->where('cs.complex_id', '!=', $id)
             ->first(['rc.name']);
 
@@ -73,14 +66,9 @@ class AdministradorDeConjunto
         $generada = empty($datos['password']);
         $clave = $generada ? Str::password(14) : $datos['password'];
 
-        $existente = DB::table('user')->where('email', $datos['email'])->first();
+        $existente = User::where('email', $datos['email'])->first();
 
-        /*
-         * Si el correo pertenece a una cuenta que NO es de conjunto —un
-         * comprador, un tendero— no se la convierte: se le arrancaria su
-         * perfil y sus pedidos quedarian colgando de un rol que ya no puede
-         * verlos.
-         */
+        // Una cuenta de otro rol tiene perfil y pedidos que quedarían colgando de un rol que no los ve.
         if ($existente && ! in_array((int) $existente->rol, [ComplexStaff::ROL_DUENO, ComplexStaff::ROL_CELADOR], true)) {
             return response()->json([
                 'message' => 'Ese correo ya pertenece a otra cuenta de la plataforma '
@@ -88,75 +76,32 @@ class AdministradorDeConjunto
             ], 422);
         }
 
-        $usuario = DB::transaction(function () use ($datos, $clave, $existente, $id, $request) {
-            if ($existente) {
-                DB::table('user')->where('user_id', $existente->user_id)->update([
-                    'name' => $datos['name'],
-                    'phone' => $datos['phone'] ?? $existente->phone,
-                    'password' => Hash::make($clave),
-                    'rol' => ComplexStaff::ROL_DUENO,
-                    'state' => 1,
-                    // Lo da de alta un administrador: dejarlo sin verificar lo
-                    // bloquearia al iniciar sesion.
-                    'email_verified_at' => now(),
-                ]);
-                $userId = $existente->user_id;
-            } else {
-                $userId = DB::table('user')->insertGetId([
-                    'name' => $datos['name'],
-                    'email' => $datos['email'],
-                    'phone' => $datos['phone'] ?? null,
-                    'password' => Hash::make($clave),
-                    'rol' => ComplexStaff::ROL_DUENO,
-                    'state' => 1,
-                    'qualification' => 0,
-                    'email_verified_at' => now(),
-                    // La fecha la pone la aplicación y no la base: `CURRENT_TIMESTAMP`
-                    // es el reloj del servidor, que en el VPS no es el de Bogotá.
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
+        $roles = app(RolesDelUsuario::class);
+        $vinculos = app(VinculosDelRol::class);
 
-            /*
-             * Un conjunto tiene UN administrador. Al nombrar a otro, el
-             * anterior baja a celador en vez de perder el acceso de golpe:
-             * suele seguir trabajando ahi, y quitarle la entrada sin avisar
-             * deja al conjunto sin porteria el mismo dia del cambio.
-             */
-            $anteriores = DB::table('complex_staff')
-                ->where('complex_id', $id)
+        $usuario = DB::transaction(function () use ($datos, $clave, $existente, $id, $request, $roles, $vinculos) {
+            $usuario = $existente ?? new User(['email' => $datos['email'], 'qualification' => 0]);
+            $usuario->fill([
+                'name' => $datos['name'],
+                'phone' => $datos['phone'] ?? $existente?->phone,
+                'password' => Hash::make($clave),
+                'state' => true,
+            ])->forceFill(['email_verified_at' => now()])->save();
+            $userId = (int) $usuario->getKey();
+
+            // El administrador anterior queda de celador, con su rol y su ficha.
+            $anteriores = ComplexStaff::where('complex_id', $id)
                 ->where('role', ComplexStaff::DUENO)
                 ->where('user_id', '!=', $userId)
                 ->pluck('user_id');
 
-            if ($anteriores->isNotEmpty()) {
-                DB::table('complex_staff')
-                    ->whereIn('user_id', $anteriores)
-                    ->update(['role' => ComplexStaff::CELADOR, 'updated_at' => now()]);
-
-                /*
-                 * Y su rol de usuario baja con la ficha. Si no, quedaba con
-                 * `rol = 5` haciendo de celador: el panel de administracion lo
-                 * seguia enseniando como «Admin. de conjunto» y nadie sabia que
-                 * ya no lo era.
-                 */
-                DB::table('user')
-                    ->whereIn('user_id', $anteriores)
-                    ->update(['rol' => ComplexStaff::ROL_CELADOR]);
+            foreach ($anteriores as $anterior) {
+                $roles->cambiar((int) $anterior, ComplexStaff::ROL_CELADOR, ['complex_id' => $id]);
+                $vinculos->ponerEnConjunto((int) $anterior, $id, ComplexStaff::ROL_CELADOR);
             }
 
-            // `user_id` es unico en la tabla: quien venia de otro conjunto se
-            // reasigna a este en vez de duplicarse.
-            ComplexStaff::updateOrCreate(
-                ['user_id' => $userId],
-                [
-                    'complex_id' => $id,
-                    'role' => ComplexStaff::DUENO,
-                    'state' => true,
-                    'created_by' => $request->user()?->user_id,
-                ],
-            );
+            $roles->cambiar($usuario, ComplexStaff::ROL_DUENO, ['complex_id' => $id]);
+            $vinculos->ponerEnConjunto($userId, $id, ComplexStaff::ROL_DUENO, $request->user()?->user_id);
 
             return $userId;
         });

@@ -7,7 +7,9 @@ namespace App\Http\Controllers\Negocio;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\MasVendidosRequest;
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use App\Support\FiltroDeFechas;
+use App\Support\UnidadDeVenta;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -51,29 +53,37 @@ class MasVendidosController extends Controller
             $hasta = null;
         }
 
-        $filas = DB::table('orderssales_detail as d')
-            ->join('orderssales as o', 'o.orderSales_id', '=', 'd.orderSales_id')
-            ->join('products as p', 'p.products_id', '=', 'd.product_id')
+        // La libra va en gramos en la V3: se divide por el factor de la oferta para volver a libras.
+        $factor = "(CASE WHEN ofr.display_unit = 'lb' THEN ".UnidadDeVenta::GRAMOS_POR_LIBRA.' ELSE 1 END)';
+        $factorHoy = "(CASE WHEN pb.display_unit = 'lb' THEN ".UnidadDeVenta::GRAMOS_POR_LIBRA.' ELSE 1 END)';
+
+        $filas = PedidosComoAntes::tabla('o')
+            ->join('sale_items as d', 'd.sale_id', '=', 'o.orderSales_id')
+            ->join('products as p', 'p.id', '=', 'd.product_id')
+            ->leftJoin('business_products as ofr', 'ofr.id', '=', 'd.business_product_id')
             // El precio de HOY en la tienda, para la tarjeta del producto.
-            ->leftJoin('products_business as pb', function ($j) use ($negocioId) {
-                $j->on('pb.products_id', '=', 'd.product_id')->where('pb.busines_id', '=', $negocioId);
+            ->leftJoin('business_products as pb', function ($j) use ($negocioId) {
+                $j->on('pb.product_id', '=', 'd.product_id')->where('pb.business_id', '=', $negocioId);
             })
             ->where('o.busines_id', $negocioId)
             ->where('o.state', OrdersSales::ENTREGADO)
             ->where('o.sale_date', '>=', $desde)
             ->when($hasta, fn ($q) => FiltroDeFechas::hasta($q, 'o.sale_date', $hasta))
-            ->groupBy('d.product_id', 'p.name', 'p.image', 'pb.price')
+            ->groupBy('d.product_id', 'p.name', 'p.image', 'pb.price', 'pb.display_unit')
             ->orderByDesc('unidades')
             ->limit($limite)
             ->get([
                 'd.product_id',
                 'p.name',
                 'p.image',
-                'pb.price',
+                DB::raw("pb.price * {$factorHoy} as price"),
                 // Lo pesado se vende en kilos: se suma lo que salió de verdad.
-                DB::raw('SUM(COALESCE(d.qty_final, d.amount)) as unidades'),
-                DB::raw('SUM(COALESCE(d.qty_final, d.amount) * d.unit_price) as facturado'),
-                DB::raw('COUNT(DISTINCT o.orderSales_id) as pedidos'),
+                DB::raw("SUM(d.quantity / {$factor}) as unidades"),
+                DB::raw('SUM(d.line_total) as facturado'),
+                DB::raw('COUNT(DISTINCT '.DB::getQueryGrammar()->wrap('o.orderSales_id').') as pedidos'),
+                // La unidad de las líneas, la misma en que se sumó `unidades`.
+                DB::raw('MAX(ofr.sale_unit) as sale_unit'),
+                DB::raw('MAX(ofr.display_unit) as display_unit'),
             ]);
 
         return response()->json([
@@ -88,6 +98,7 @@ class MasVendidosController extends Controller
                 'unidades' => round((float) $f->unidades, 2),
                 'facturado' => round((float) $f->facturado, 2),
                 'pedidos' => (int) $f->pedidos,
+                'sale_unit' => UnidadDeVenta::deLaV3($f->sale_unit, $f->display_unit),
             ])->values(),
         ]);
     }

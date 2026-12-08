@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Order\OrdersSales;
+use App\Services\NegocioDelUsuario;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 
@@ -34,9 +36,15 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
  * justamente la pieza que faltaba.
  */
 Broadcast::channel('chat.{chatId}', function ($user, $chatId) {
-    return ChatParticipant::where('chat_id', $chatId)
-        ->where('user_id', $user->user_id)
-        ->exists();
+    if (ChatParticipant::where('chat_id', $chatId)->where('user_id', $user->user_id)->exists()) {
+        return true;
+    }
+
+    // Quien administra el negocio del chat lo lee por HTTP; en vivo tiene que poder lo mismo.
+    $negocioId = Chat::whereKey($chatId)->value('business_id');
+
+    return $negocioId !== null
+        && app(NegocioDelUsuario::class)->administra((int) $user->user_id, (int) $negocioId);
 });
 
 /*
@@ -102,11 +110,7 @@ Broadcast::channel('business.{businessId}', function ($user, $businessId) {
     $suyo = (int) $user->user_id;
 
     // Los dueños de la tienda. Una tienda puede tener varios.
-    $esDuenio = DB::table('owner_busines as ob')
-        ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-        ->where('o.user_id', $suyo)
-        ->where('ob.busines_id', $businessId)
-        ->exists();
+    $esDuenio = app(NegocioDelUsuario::class)->administra($suyo, (int) $businessId);
 
     if ($esDuenio) {
         return true;
@@ -114,10 +118,11 @@ Broadcast::channel('business.{businessId}', function ($user, $businessId) {
 
     // Los domiciliarios asignados a esa tienda. No se comprueba el rol sino la
     // pertenencia: lo que decide es si ESTE negocio es suyo.
-    return DB::table('business_domiciliary as bd')
-        ->join('domiciliary as d', 'd.domiciliary_id', '=', 'bd.domiciliary_id')
+    return DB::table('business_couriers as bd')
+        ->join('couriers as d', 'd.id', '=', 'bd.courier_id')
         ->where('d.user_id', $suyo)
-        ->where('bd.busines_id', $businessId)
+        ->where('bd.business_id', $businessId)
+        ->where('bd.status', 1)
         ->exists();
 });
 
@@ -137,9 +142,5 @@ Broadcast::channel('business.{businessId}', function ($user, $businessId) {
  * la está mandando él.
  */
 Broadcast::channel('negocio.{businessId}.torre', function ($user, $businessId) {
-    return DB::table('owner_busines as ob')
-        ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-        ->where('o.user_id', (int) $user->user_id)
-        ->where('ob.busines_id', $businessId)
-        ->exists();
+    return app(NegocioDelUsuario::class)->administra((int) $user->user_id, (int) $businessId);
 });

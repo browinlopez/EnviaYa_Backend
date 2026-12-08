@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\Domiciliary;
+use App\Models\Order\OrdersSales;
 use App\Models\User;
+use App\Services\NegocioDelUsuario;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -68,7 +70,7 @@ class DomiciliaryPolicy
         $negociosPropios = $autenticado->owner->businesses->pluck('busines_id');
 
         return $domiciliary->businesses()
-            ->whereIn('business.busines_id', $negociosPropios)
+            ->whereIn('businesses.id', $negociosPropios)
             ->exists();
     }
 
@@ -95,8 +97,8 @@ class DomiciliaryPolicy
         }
 
         // El propio domiciliario.
-        $esElMismo = DB::table('domiciliary')
-            ->where('domiciliary_id', $domiciliaryId)
+        $esElMismo = DB::table('couriers')
+            ->where('id', $domiciliaryId)
             ->where('user_id', $usuario->user_id)
             ->exists();
 
@@ -104,12 +106,12 @@ class DomiciliaryPolicy
             return true;
         }
 
-        // El negocio al que reparte: su tendero necesita ver su flota.
-        $esDeSuNegocio = DB::table('business_domiciliary as bd')
-            ->join('owner_busines as ob', 'ob.busines_id', '=', 'bd.busines_id')
-            ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-            ->where('bd.domiciliary_id', $domiciliaryId)
-            ->where('o.user_id', $usuario->user_id)
+        // El negocio al que reparte (vínculo vivo y membresía de dueño activa, ADR-003).
+        $suyos = app(NegocioDelUsuario::class)->negociosDe((int) $usuario->user_id)->pluck('id');
+        $esDeSuNegocio = $suyos->isNotEmpty() && DB::table('business_couriers')
+            ->where('courier_id', $domiciliaryId)
+            ->whereIn('business_id', $suyos)
+            ->where('status', 1)
             ->exists();
 
         if ($esDeSuNegocio) {
@@ -120,11 +122,9 @@ class DomiciliaryPolicy
          * Y el comprador que lo tiene encima: solo mientras el pedido está
          * vivo. Cuando se entrega, deja de poder mirar dónde anda.
          */
-        return DB::table('orderssales as o')
-            ->join('buyer as b', 'b.buyer_id', '=', 'o.buyer_id')
-            ->where('o.domiciliary_id', $domiciliaryId)
-            ->whereIn('o.state', [2, 3])
-            ->where('b.user_id', $usuario->user_id)
+        return OrdersSales::queLleva($domiciliaryId)
+            ->enEstado([OrdersSales::PREPARANDO, OrdersSales::EN_CAMINO])
+            ->whereHas('buyer', fn ($q) => $q->where('user_id', $usuario->user_id))
             ->exists();
     }
 

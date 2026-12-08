@@ -59,9 +59,8 @@ class MiCreditoController extends Controller
     {
         $userId = (int) $request->user()->user_id;
 
-        $creditos = StoreCredit::where('user_id', $userId)->get(['busines_id']);
-        $nombres = Business::whereIn('busines_id', $creditos->pluck('busines_id'))
-            ->pluck('name', 'busines_id');
+        $creditos = StoreCredit::where('user_id', $userId)->get(['business_id']);
+        $nombres = Business::whereIn('id', $creditos->pluck('business_id'))->pluck('name', 'id');
 
         return response()->json([
             'creditos' => $creditos->map(fn ($c) => ['busines_id' => (int) $c->busines_id, 'tienda' => $nombres[$c->busines_id] ?? null]

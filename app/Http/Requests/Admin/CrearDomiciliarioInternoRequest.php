@@ -27,9 +27,9 @@ class CrearDomiciliarioInternoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_id' => 'nullable|integer|exists:user,user_id',
+            'user_id' => 'nullable|integer|exists:users,id',
             'name' => 'required_without:user_id|string|max:255',
-            'email' => 'required_without:user_id|email|max:255|unique:user,email',
+            'email' => 'required_without:user_id|email|max:255|unique:users,email',
             'password' => 'required_without:user_id|string|min:6',
             'phone' => 'nullable|string|max:20',
             'document' => 'nullable|string|max:50',

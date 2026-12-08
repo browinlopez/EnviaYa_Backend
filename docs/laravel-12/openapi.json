@@ -4331,6 +4331,591 @@
                 }
             }
         },
+        "/v1/admin/payments/cuadres": {
+            "get": {
+                "operationId": "get_v1_admin_payments_cuadres",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CuadreConBoldApiController@index",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:pagos"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
+        "/v1/admin/payments/cuadres/correr": {
+            "post": {
+                "operationId": "post_v1_admin_payments_cuadres_correr",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CuadreConBoldApiController@correr",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:pagos,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "fecha": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    }
+                                },
+                                "required": [
+                                    "fecha"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\CorrerCuadreRequest"
+            }
+        },
+        "/v1/admin/payments/cuadres/renglones/{id}/resolver": {
+            "post": {
+                "operationId": "post_v1_admin_payments_cuadres_renglones_id_resolver",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CuadreConBoldApiController@resolver",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:pagos,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nota": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "nota"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\DescartarCobroSinPedidoRequest"
+            }
+        },
+        "/v1/admin/payments/cuadres/{id}": {
+            "get": {
+                "operationId": "get_v1_admin_payments_cuadres_id_",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CuadreConBoldApiController@show",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:pagos"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/v1/admin/payments/refunds/{id}/hecha": {
+            "post": {
+                "operationId": "post_v1_admin_payments_refunds_id_hecha",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\PagosApiController@marcarDevolucionHecha",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo:pagos,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "reference": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "reference"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\DevolucionHechaRequest"
+            }
+        },
+        "/v1/admin/payments/refunds/{id}/reintentar": {
+            "post": {
+                "operationId": "post_v1_admin_payments_refunds_id_reintentar",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\PagosApiController@reintentarDevolucion",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo:pagos,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": []
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\ReintentarDevolucionRequest"
+            }
+        },
+        "/v1/admin/payments/{id}/sin-capturar/asignar": {
+            "post": {
+                "operationId": "post_v1_admin_payments_id_sin_capturar_asignar",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CobrosSinPedidoApiController@asignar",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo:pagos,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nota": {
+                                        "type": "string"
+                                    },
+                                    "order_id": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\ResolverCobroSinPedidoRequest"
+            }
+        },
+        "/v1/admin/payments/{id}/sin-capturar/descartar": {
+            "post": {
+                "operationId": "post_v1_admin_payments_id_sin_capturar_descartar",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CobrosSinPedidoApiController@descartar",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo:pagos,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nota": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "nota"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\DescartarCobroSinPedidoRequest"
+            }
+        },
+        "/v1/admin/payments/{id}/sin-capturar/devolver": {
+            "post": {
+                "operationId": "post_v1_admin_payments_id_sin_capturar_devolver",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CobrosSinPedidoApiController@devolver",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo:pagos,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nota": {
+                                        "type": "string"
+                                    },
+                                    "order_id": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\ResolverCobroSinPedidoRequest"
+            }
+        },
         "/v1/admin/pqrs": {
             "get": {
                 "operationId": "get_v1_admin_pqrs",
@@ -5940,6 +6525,96 @@
                 "x-form-request": "App\\Http\\Requests\\Admin\\ActualizarLiquidacionRequest"
             }
         },
+        "/v1/admin/settlements/{id}/payouts": {
+            "post": {
+                "operationId": "post_v1_admin_settlements_id_payouts",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\OperacionApiController@registrarGiro",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo:liquidaciones,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "reference": {
+                                        "type": "string"
+                                    },
+                                    "channel": {
+                                        "type": "string",
+                                        "enum": [
+                                            "transferencia",
+                                            "nequi"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "amount",
+                                    "reference"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\RegistrarGiroRequest"
+            }
+        },
         "/v1/admin/solicitudes": {
             "get": {
                 "operationId": "get_v1_admin_solicitudes",
@@ -6782,7 +7457,7 @@
                 "summary": "App\\Http\\Controllers\\Marketing\\AdsController@track",
                 "x-middleware": [
                     "api",
-                    "throttle:600,1"
+                    "throttle:anuncios-eventos"
                 ],
                 "security": [],
                 "responses": {
@@ -6844,7 +7519,7 @@
                 "summary": "App\\Http\\Controllers\\Marketing\\AdsController@validateCoupon",
                 "x-middleware": [
                     "api",
-                    "throttle:300,1"
+                    "throttle:cupones"
                 ],
                 "security": [],
                 "responses": {
@@ -7181,7 +7856,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,ajeno,user_id"
                 ],
                 "security": [
                     {
@@ -7211,6 +7887,9 @@
                                     },
                                     "busines_id": {
                                         "type": "integer"
+                                    },
+                                    "address_id": {
+                                        "type": "integer"
                                     }
                                 },
                                 "required": [
@@ -7235,7 +7914,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,ajeno,user_id"
                 ],
                 "security": [
                     {
@@ -7289,7 +7969,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
                     {
@@ -7302,6 +7983,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -7371,7 +8055,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
                     {
@@ -7384,6 +8069,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -7425,7 +8113,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,invitado,user_id"
                 ],
                 "security": [
                     {
@@ -7453,7 +8142,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,invitado,user_id"
                 ],
                 "security": [
                     {
@@ -7589,7 +8279,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,invitado,user_id"
                 ],
                 "security": [
                     {
@@ -7617,7 +8308,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
                     {
@@ -7630,6 +8322,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -7687,6 +8382,45 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Business\\ActualizarNegocioRequest"
+            }
+        },
+        "/v1/businesses/{id}/horario": {
+            "get": {
+                "operationId": "get_v1_businesses_id_horario",
+                "tags": [
+                    "businesses"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\HorarioDelNegocioController@verDelComprador",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "sesion:cuenta,invitado,user_id"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
             }
         },
         "/v1/categories-business/index": {
@@ -7943,7 +8677,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -7996,7 +8731,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -8114,7 +8850,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -8192,6 +8929,44 @@
                         "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
                     }
                 }
+            }
+        },
+        "/v1/complexes/{id}/towers": {
+            "get": {
+                "operationId": "get_v1_complexes_id_towers",
+                "tags": [
+                    "complexes"
+                ],
+                "summary": "App\\Http\\Controllers\\Buyer\\ResidentialComplexController@towers",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
             }
         },
         "/v1/comprobantes/{id}/pdf": {
@@ -9220,6 +9995,138 @@
                 }
             }
         },
+        "/v1/conjunto/residentes/por-confirmar": {
+            "get": {
+                "operationId": "get_v1_conjunto_residentes_por_confirmar",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ResidenciasController@porConfirmar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
+        "/v1/conjunto/residentes/{id}/confirmar": {
+            "post": {
+                "operationId": "post_v1_conjunto_residentes_id_confirmar",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ResidenciasController@confirmar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada",
+                    "throttle:60,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/conjunto/residentes/{id}/rechazar": {
+            "post": {
+                "operationId": "post_v1_conjunto_residentes_id_rechazar",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ResidenciasController@rechazar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada",
+                    "throttle:60,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/conjunto/resumen": {
             "get": {
                 "operationId": "get_v1_conjunto_resumen",
@@ -9843,7 +10750,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:ficha,rechazar,domiciliary_id"
                 ],
                 "security": [
                     {
@@ -9893,7 +10801,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
                     {
@@ -9906,6 +10815,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     }
                 }
             }
@@ -10295,7 +11207,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,ajeno,user_id"
                 ],
                 "security": [
                     {
@@ -10364,7 +11277,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -10414,7 +11328,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -10837,6 +11752,111 @@
                     }
                 },
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/negocio/caja": {
+            "get": {
+                "operationId": "get_v1_negocio_caja",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\CajaDeLaTiendaController@estado",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
+        "/v1/negocio/caja/cerrar": {
+            "post": {
+                "operationId": "post_v1_negocio_caja_cerrar",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\CajaDeLaTiendaController@cerrar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "contado": {
+                                        "type": "number"
+                                    },
+                                    "notas": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "contado"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\CerrarCajaRequest"
             }
         },
         "/v1/negocio/catalogo": {
@@ -12205,6 +13225,204 @@
                 "x-form-request": "App\\Http\\Requests\\Negocio\\ActualizarGastoRequest"
             }
         },
+        "/v1/negocio/horario": {
+            "get": {
+                "operationId": "get_v1_negocio_horario",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\HorarioDelNegocioController@ver",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "put": {
+                "operationId": "put_v1_negocio_horario",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\HorarioDelNegocioController@guardar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "semana": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\GuardarHorarioRequest"
+            }
+        },
+        "/v1/negocio/horario/excepciones": {
+            "put": {
+                "operationId": "put_v1_negocio_horario_excepciones",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\HorarioDelNegocioController@ponerExcepcion",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "fecha": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "cerrado": {
+                                        "type": "boolean"
+                                    },
+                                    "abre": {
+                                        "type": "string"
+                                    },
+                                    "cierra": {
+                                        "type": "string"
+                                    },
+                                    "motivo": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "fecha",
+                                    "cerrado"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\GuardarExcepcionDeHorarioRequest"
+            }
+        },
+        "/v1/negocio/horario/excepciones/{fecha}": {
+            "delete": {
+                "operationId": "delete_v1_negocio_horario_excepciones_fecha_",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\HorarioDelNegocioController@quitarExcepcion",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "fecha",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/negocio/ingresos": {
             "get": {
                 "operationId": "get_v1_negocio_ingresos",
@@ -13500,7 +14718,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -13702,71 +14920,6 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Negocio\\ActualizarProductoRequest"
-            }
-        },
-        "/v1/negocio/productos/{id}/foto": {
-            "post": {
-                "operationId": "post_v1_negocio_productos_id_foto",
-                "tags": [
-                    "negocio"
-                ],
-                "summary": "App\\Http\\Controllers\\Negocio\\ProductosDelNegocioController@subirFoto",
-                "x-middleware": [
-                    "api",
-                    "audit.api",
-                    "auth:sanctum",
-                    "cuenta.habilitada",
-                    "negocio"
-                ],
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
-                    },
-                    "401": {
-                        "description": "Sin token, o token invalido."
-                    },
-                    "403": {
-                        "description": "La sesion no alcanza este recurso."
-                    },
-                    "422": {
-                        "description": "Validacion fallida."
-                    }
-                },
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "file": {
-                                        "type": "string",
-                                        "format": "binary"
-                                    }
-                                },
-                                "required": [
-                                    "file"
-                                ]
-                            }
-                        }
-                    }
-                },
-                "x-form-request": "App\\Http\\Requests\\Negocio\\SubirFotoDeProductoRequest"
             }
         },
         "/v1/negocio/productos/{id}/variantes": {
@@ -14279,6 +15432,74 @@
                 "x-form-request": "App\\Http\\Requests\\Negocio\\RegistrarVentaDeMostradorRequest"
             }
         },
+        "/v1/negocio/ventas-mostrador/cotizar": {
+            "post": {
+                "operationId": "post_v1_negocio_ventas_mostrador_cotizar",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\VentaDeMostradorController@cotizar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "lineas": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "forma_de_pago": {
+                                        "type": "string",
+                                        "enum": [
+                                            "efectivo",
+                                            "transferencia",
+                                            "qr"
+                                        ]
+                                    },
+                                    "cash_tendered": {
+                                        "type": "number"
+                                    }
+                                },
+                                "required": [
+                                    "lineas"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\RegistrarVentaDeMostradorRequest"
+            }
+        },
         "/v1/negocio/ventas-mostrador/{id}/cancelar": {
             "post": {
                 "operationId": "post_v1_negocio_ventas_mostrador_id_cancelar",
@@ -14392,7 +15613,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -14405,6 +15627,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -14450,7 +15675,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -14459,7 +15685,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14729,6 +15955,9 @@
                                                             }
                                                         }
                                                     },
+                                                    "discount": {
+                                                        "type": "string"
+                                                    },
                                                     "dispatched_at": {
                                                         "type": "string",
                                                         "nullable": true
@@ -14842,6 +16071,9 @@
                     "401": {
                         "description": "Sin token, o token invalido."
                     },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
                     "422": {
                         "description": "Validacion fallida."
                     }
@@ -14926,7 +16158,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:ficha,rechazar,domiciliary_id"
                 ],
                 "security": [
                     {
@@ -15019,7 +16252,9 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -15028,7 +16263,7 @@
                 ],
                 "responses": {
                     "201": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15213,8 +16448,7 @@
                                                     "nullable": true
                                                 },
                                                 "has_review": {
-                                                    "type": "string",
-                                                    "nullable": true
+                                                    "type": "integer"
                                                 },
                                                 "is_scheduled": {
                                                     "type": "boolean"
@@ -15263,10 +16497,25 @@
                     "401": {
                         "description": "Sin token, o token invalido."
                     },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
                     "422": {
-                        "description": "Validacion fallida."
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
                     }
                 },
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
@@ -15344,7 +16593,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -15403,7 +16653,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15765,7 +17015,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15822,7 +17072,53 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "forms": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "forms_id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "pivot": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "forms_id": {
+                                                                "type": "integer"
+                                                            },
+                                                            "methods_id": {
+                                                                "type": "integer"
+                                                            }
+                                                        }
+                                                    },
+                                                    "state": {
+                                                        "type": "integer"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "methods_id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
@@ -15962,7 +17258,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -15975,6 +17272,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -15994,7 +17294,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -16007,6 +17308,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -16044,7 +17348,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,ajeno,business_id"
                 ],
                 "security": [
                     {
@@ -16057,6 +17362,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     }
                 }
             }
@@ -16072,7 +17380,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
                     {
@@ -16085,6 +17394,9 @@
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
                     },
                     "422": {
                         "description": "Validacion fallida."
@@ -16162,7 +17474,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16410,7 +17722,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -16419,7 +17732,7 @@
                 ],
                 "responses": {
                     "201": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16460,8 +17773,7 @@
                                                             "type": "integer"
                                                         },
                                                         "created_at": {
-                                                            "type": "string",
-                                                            "nullable": true
+                                                            "type": "string"
                                                         },
                                                         "credit_debt_cap": {
                                                             "type": "string",
@@ -16869,6 +18181,7 @@
                 "summary": "App\\Http\\Controllers\\Business\\ConsultaDeNegociosController@indexByQualification",
                 "x-middleware": [
                     "api",
+                    "sesion:cuenta,invitado,user_id",
                     "throttle:300,1"
                 ],
                 "security": [],
@@ -16890,7 +18203,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -16940,7 +18254,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -17027,7 +18342,8 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "sesion:cuenta,rechazar,user_id"
                 ],
                 "security": [
                     {
@@ -17225,7 +18541,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Forma congelada en tests/Feature/Contrato/forma-de-las-respuestas.json",
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
                         "content": {
                             "application/json": {
                                 "schema": {

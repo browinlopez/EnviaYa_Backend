@@ -104,10 +104,12 @@ class TrazoDeLaRuta
          * y desde una petición, y el modelo que recibe puede traer otros
          * cambios a medio hacer que no son asunto de la ruta.
          */
-        $pedido->forceFill([
-            'route_polyline' => $polilinea,
-            'route_traced_at' => now(),
-        ])->save();
+        // La ruta vive en la entrega (ADR-007 §2); una entrega cerrada ya no se edita y solo se devuelve.
+        $entrega = $pedido->entrega;
+
+        if ($entrega !== null && ! in_array($entrega->status, ['fulfilled', 'failed', 'cancelled'], true)) {
+            $entrega->forceFill(['route_polyline' => $polilinea, 'route_traced_at' => now()])->save();
+        }
 
         return $polilinea;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -34,31 +35,32 @@ class ChatsDelPanel
     public function listado(): Collection
     {
         $chats = DB::table('chats as c')
-            ->leftJoin('messages as m', 'm.chat_id', '=', 'c.chat_id')
-            ->groupBy('c.chat_id', 'c.type', 'c.created_at')
-            ->orderByDesc(DB::raw('MAX(m.created_at)'))
+            ->leftJoin('messages as m', 'm.chat_id', '=', 'c.id')
+            ->groupBy('c.id', 'c.type', 'c.created_at')
+            // En PostgreSQL los nulos van primero al bajar: el chat sin mensajes queda al final, como en MySQL.
+            ->orderByRaw('MAX(m.created_at) DESC NULLS LAST')
             ->get([
-                'c.chat_id', 'c.type', 'c.created_at',
-                DB::raw('COUNT(m.message_id) as messages_count'),
+                'c.id as chat_id', 'c.type', 'c.created_at',
+                DB::raw('COUNT(m.id) as messages_count'),
                 DB::raw('MAX(m.created_at) as last_at'),
                 // Desde la tabla de preórdenes: ya no se busca dentro del texto de cada mensaje.
-                DB::raw('(SELECT COUNT(*) FROM preorders p WHERE p.chat_id = c.chat_id) as preorders_count'),
+                DB::raw('(SELECT COUNT(*) FROM preorders p WHERE p.chat_id = c.id) as preorders_count'),
             ]);
 
         $participantes = DB::table('chat_participants as cp')
-            ->leftJoin('user as u', 'u.user_id', '=', 'cp.user_id')
-            ->get(['cp.chat_id', 'u.user_id', 'u.name', 'u.rol'])
+            ->leftJoin('users as u', 'u.id', '=', 'cp.user_id')
+            ->get(['cp.chat_id', 'u.id as user_id', 'u.name', DB::raw(RolesDelUsuario::sqlDelRol('u.id').' as rol')])
             ->groupBy('chat_id');
 
         // El último mensaje de cada chat, sin N+1: se trae el máximo id por
         // chat y luego esos mensajes en una sola consulta.
         $ultimosIds = DB::table('messages')
-            ->selectRaw('MAX(message_id) as id')
+            ->selectRaw('MAX(id) as id')
             ->groupBy('chat_id')
             ->pluck('id');
 
         $ultimos = DB::table('messages')
-            ->whereIn('message_id', $ultimosIds)
+            ->whereIn('id', $ultimosIds)
             ->get(['chat_id', 'content'])
             ->keyBy('chat_id');
 
@@ -78,7 +80,7 @@ class ChatsDelPanel
     /** Si esa conversación existe. El 404 lo decide el controlador. */
     public function existe(int|string $chatId): bool
     {
-        return DB::table('chats')->where('chat_id', $chatId)->exists();
+        return DB::table('chats')->where('id', $chatId)->exists();
     }
 
     /**
@@ -89,9 +91,11 @@ class ChatsDelPanel
     public function mensajes(int|string $chatId): Collection
     {
         return DB::table('messages as m')
-            ->leftJoin('user as u', 'u.user_id', '=', 'm.user_id')
+            ->leftJoin('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.chat_id', $chatId)
-            ->orderBy('m.message_id')
-            ->get(['m.message_id', 'm.chat_id', 'm.user_id', 'm.role_id', 'm.content', 'm.created_at', 'u.name as user_name']);
+            ->orderBy('m.id')
+            ->get(['m.id as message_id', 'm.chat_id', 'm.user_id', 'm.role_id', 'm.content', 'm.created_at', 'u.name as user_name'])
+            // `role_id` es el id del catálogo V3; el panel sigue leyendo el número de rol de la app.
+            ->each(fn ($m) => $m->role_id = app(RolesDelUsuario::class)->rolDeLaV3((int) $m->role_id));
     }
 }

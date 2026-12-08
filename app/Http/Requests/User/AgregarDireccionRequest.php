@@ -24,7 +24,7 @@ class AgregarDireccionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_id' => 'required|integer|exists:user,user_id',
+            'user_id' => 'required|integer|exists:users,id',
             'address' => 'required|string|max:225',
             /*
              * La calle que escribe la persona. La app ya la mandaba y acá no se
@@ -42,9 +42,10 @@ class AgregarDireccionRequest extends FormRequest
              * apartamentos como "502B". Guardarlos como enteros obligaría a
              * inventar una traducción y perdería lo que la persona escribió.
              */
-            'complex_id' => 'nullable|integer|exists:residential_complexes,complex_id',
-            'tower' => 'nullable|string|max:40',
-            'apartment' => 'nullable|string|max:40',
+            'complex_id' => 'nullable|integer|exists:residential_complexes,id',
+            // La V3 no guarda una dirección de conjunto sin su torre y su apartamento (ADR-003).
+            'tower' => 'nullable|required_with:complex_id|string|max:40',
+            'apartment' => 'nullable|required_with:complex_id|string|max:40',
             /*
              * El municipio llega por NOMBRE, no por identificador.
              *
@@ -58,7 +59,7 @@ class AgregarDireccionRequest extends FormRequest
             'municipality' => 'nullable|string|max:120',
             'department' => 'nullable|string|max:120',
             'municipality_id' => 'nullable|integer|exists:municipalities,id',
-            'alias_id' => 'nullable|integer|exists:alias,alias_id',
+            'alias_id' => 'nullable|integer|exists:address_aliases,id',
             'nombre' => 'nullable|string|max:40',
             'latitude' => 'nullable|numeric',
             'longitude' => 'nullable|numeric',

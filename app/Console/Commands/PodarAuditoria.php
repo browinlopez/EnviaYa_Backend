@@ -41,6 +41,11 @@ class PodarAuditoria extends Command
 
     public function handle(): int
     {
+        // En la V3 el runtime no borra auditoría: la base poda a los dos años fijos (ADR-009 hecho 12).
+        if (DB::getDriverName() === 'pgsql') {
+            return $this->podarEnLaV3(max(100, min(10000, (int) $this->option('tanda'))));
+        }
+
         $meses = max(1, (int) $this->option('meses'));
         $tanda = max(100, (int) $this->option('tanda'));
         $corte = now()->subMonths($meses);
@@ -81,6 +86,26 @@ class PodarAuditoria extends Command
         } while ($n > 0);
 
         $this->info('  Retiradas '.number_format($borradas, 0, ',', '.').' auditorías.');
+
+        return self::SUCCESS;
+    }
+
+    private function podarEnLaV3(int $tanda): int
+    {
+        if ($this->option('seco')) {
+            $this->warn('  En seco: en la V3 la base no cuenta lo que podaría; no se borró nada.');
+
+            return self::SUCCESS;
+        }
+
+        $borradas = 0;
+
+        do {
+            $n = (int) DB::scalar('select audit.prune_audits(?)', [$tanda]);
+            $borradas += $n;
+        } while ($n > 0);
+
+        $this->info('  Retiradas '.number_format($borradas, 0, ',', '.').' auditorías de más de dos años.');
 
         return self::SUCCESS;
     }

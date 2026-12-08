@@ -27,7 +27,7 @@ class MasVendidosDelNegocioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'business_id' => 'required|integer|exists:business,busines_id',
+            'business_id' => 'required|integer|exists:businesses,id',
             'limit' => 'nullable|integer|min:1|max:50', // opcional para top N
         ];
     }

@@ -14,22 +14,17 @@ class CuponesApiController extends Controller
 {
     public function coupons(Request $request)
     {
-        $q = Coupon::query()
-            ->leftJoin('business as b', 'b.busines_id', '=', 'coupons.business_id')
-            ->leftJoin('category as c', 'c.category_id', '=', 'coupons.category_id')
+        $q = Coupon::conUsos()->sinRetirar()
+            ->leftJoin('businesses as b', 'b.id', '=', 'coupons.business_id')
+            ->leftJoin('categories as c', 'c.id', '=', 'coupons.category_id')
+            ->addSelect(['b.name as business_name', 'c.name as category_name'])
             ->orderByDesc('coupons.id');
 
         if ($buscar = trim((string) $request->query('search', ''))) {
             $q->where('coupons.code', 'like', '%'.strtoupper($buscar).'%');
         }
 
-        return response()->json(
-            $q->get([
-                'coupons.*',
-                'b.name as business_name',
-                'c.name as category_name',
-            ])
-        );
+        return response()->json($q->get());
     }
 
     public function storeCoupon(CuponRequest $request)
@@ -41,7 +36,7 @@ class CuponesApiController extends Controller
 
     public function updateCoupon(Request $request, $id)
     {
-        $c = Coupon::findOr($id, fn () => abort(404, 'El cupón no existe.'));
+        $c = Coupon::sinRetirar()->findOr($id, fn () => abort(404, 'El cupón no existe.'));
 
         /*
          * EN LINEA Y NO EN UN FormRequest, a proposito: la busqueda de arriba
@@ -58,7 +53,7 @@ class CuponesApiController extends Controller
 
     public function deleteCoupon($id)
     {
-        $c = Coupon::findOr($id, fn () => abort(404, 'El cupón no existe.'));
+        $c = Coupon::sinRetirar()->findOr($id, fn () => abort(404, 'El cupón no existe.'));
 
         // Un cupón ya canjeado es parte del historial de descuentos aplicados:
         // borrarlo dejaría pedidos con un descuento que no se puede explicar.
@@ -68,7 +63,8 @@ class CuponesApiController extends Controller
             ], 422);
         }
 
-        $c->delete();
+        // Usado solo en ventas que no cuentan: `sale_discounts` lo cita (FK RESTRICT), así que se retira.
+        $c->borrarORetirar($c->redemptions()->exists());
 
         return response()->json(['message' => 'Cupón eliminado.']);
     }
@@ -76,17 +72,20 @@ class CuponesApiController extends Controller
     /** Canjes de un cupón, para ver quién lo usó. */
     public function couponRedemptions($id)
     {
-        Coupon::findOr($id, fn () => abort(404, 'El cupón no existe.'));
+        Coupon::sinRetirar()->findOr($id, fn () => abort(404, 'El cupón no existe.'));
 
+        // El canje es la fila del descuento en la venta; quien lo usó, el comprador de esa venta.
         return response()->json(
-            DB::table('coupon_redemptions as r')
-                ->leftJoin('user as u', 'u.user_id', '=', 'r.user_id')
-                ->where('r.coupon_id', $id)
+            DB::table('sale_discounts as r')
+                ->join('sales as s', 's.id', '=', 'r.sale_id')
+                ->leftJoin('buyers as bu', 'bu.id', '=', 's.buyer_id')
+                ->leftJoin('users as u', 'u.id', '=', 'bu.user_id')
+                ->where('r.coupon_id', (int) $id)
                 ->orderByDesc('r.id')
                 ->limit(500)
                 ->get([
-                    'r.id', 'r.order_id', 'r.discount', 'r.created_at',
-                    'u.user_id', 'u.name', 'u.email',
+                    'r.id', 'r.sale_id as order_id', 'r.amount as discount', 'r.created_at',
+                    'u.id as user_id', 'u.name', 'u.email',
                 ])
         );
     }

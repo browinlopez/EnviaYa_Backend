@@ -10,7 +10,6 @@ use App\Http\Requests\Conjunto\SubirFotoDelConjuntoRequest;
 use App\Http\Resources\Conjunto\ConjuntoResource;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
-use App\Models\Rol;
 use App\Services\MediaService;
 use App\Support\FiltroDeFechas;
 use Illuminate\Http\Request;
@@ -61,8 +60,8 @@ class MiConjuntoController extends Controller
             'role' => $rol,
             'permissions' => self::PERMISOS[$rol] ?? [],
             'stats' => [
-                'residentes' => DB::table('buyer_complex')
-                    ->where('complex_id', $complexId)->count(),
+                'residentes' => DB::table('v_complex_active_residents')
+                    ->where('complex_id', $complexId)->distinct()->count('user_id'),
                 'entradas_hoy' => FiltroDeFechas::unDia(
                     DB::table('complex_entries')->where('complex_id', $complexId),
                     'created_at',
@@ -70,7 +69,7 @@ class MiConjuntoController extends Controller
                 )->count(),
                 'celadores' => ComplexStaff::where('complex_id', $complexId)
                     ->where('role', ComplexStaff::CELADOR)
-                    ->where('state', true)
+                    ->where('is_active', true)
                     ->count(),
             ],
         ]);
@@ -110,8 +109,8 @@ class MiConjuntoController extends Controller
         $datos = $request->validated();
 
         DB::table('residential_complexes')
-            ->where('complex_id', $complexId)
-            ->update($datos);
+            ->where('id', $complexId)
+            ->update(ResidentialComplex::columnasV3($datos));
 
         return response()->json([
             'message' => 'Datos del conjunto actualizados.',

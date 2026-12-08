@@ -46,6 +46,12 @@ return [
             'lock_table' => env('DB_CACHE_LOCK_TABLE'),
         ],
 
+        // El modo mantenimiento: en `storage/app`, el volumen que sobrevive a cada redespliegue.
+        'mantenimiento' => [
+            'driver' => 'file',
+            'path' => storage_path('app/mantenimiento'),
+        ],
+
         'file' => [
             'driver' => 'file',
             'path' => storage_path('framework/cache/data'),
@@ -103,6 +109,9 @@ return [
     |
     */
 
-    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
+    /* Sin la base, dos entornos con un Redis se mienten: medido, 3 franjas y contestaba 5. */
+    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel'))
+        .'-'.Str::slug((string) (env('DB_V3_DATABASE') ?: env('DB_DATABASE', 'base')))
+        .'-cache-'),
 
 ];

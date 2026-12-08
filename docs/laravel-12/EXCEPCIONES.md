@@ -118,7 +118,7 @@ Si aparece una tercera, que aparezca con su motivo escrito acá.
 > `app/Policies/DomiciliaryPolicy` y `app/Policies/OrdersSalesPolicy`, con las
 > dos puertas con nombre que hacen falta para las reglas cuyo argumento no es
 > el modelo. Su prueba de denegación está en
-> `tests/Feature/Seguridad/LasPoliciesEstanRegistradasTest.php`.
+> `tests/V3/Seguridad/LasPoliciesEstanRegistradasTest.php`.
 >
 > **EL ARGUMENTO DE ABAJO SIGUE VALIENDO Y POR ESO EL MIDDLEWARE NO SE
 > QUITÓ.** Las Policies son la SEGUNDA capa, que es lo que §35 llama defensa

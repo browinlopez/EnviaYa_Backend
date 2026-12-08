@@ -60,6 +60,9 @@ class FacturaResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        return Arr::only($this->resource->toArray(), self::CAMPOS);
+        $fila = $this->resource->toArray();
+
+        // En el orden de antes: los alias de la V3 llegan al final del `toArray()`.
+        return Arr::only(array_replace(array_flip(self::CAMPOS), $fila), array_intersect(self::CAMPOS, array_keys($fila)));
     }
 }

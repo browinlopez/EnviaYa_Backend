@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Domiciliary;
 
+use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Domiciliary\IngresosDelDomiciliarioRequest;
 use App\Models\Domiciliary;
@@ -11,14 +12,22 @@ use App\Models\Order\OrdersSales;
 use App\Services\AccesoAlConjunto;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class IngresosDelDomiciliarioController extends Controller
 {
+    use ComprobarPertenencia;
+
     public function incomeDomiciliary(IngresosDelDomiciliarioRequest $request)
     {
 
         $domiciliary_id = $request->domiciliary_id;
+
+        // La app solo la pide para el propio domiciliario; el equipo (rol 4) conserva su alcance.
+        $duenoDeLaCuenta = Domiciliary::whereKey($domiciliary_id)->value('user_id');
+
+        if ($no = $this->negarCuentaAjena($request, $duenoDeLaCuenta)) {
+            return $no;
+        }
 
         $daysOfWeek = [
             2 => 'Lunes',
@@ -49,16 +58,14 @@ class IngresosDelDomiciliarioController extends Controller
          * misma en MySQL y en la base de pruebas.
          */
         $porDia = function (Carbon $desde, Carbon $hasta) use ($domiciliary_id) {
-            $filas = DB::table('orderssales')
-                ->where('domiciliary_id', $domiciliary_id)
-                ->where('state', OrdersSales::ENTREGADO)
-                ->whereBetween('delivery_date', [$desde, $hasta])
-                ->get(['delivery_date']);
+            $filas = OrdersSales::queLleva((int) $domiciliary_id)->enEstado(OrdersSales::ENTREGADO)->toBase()
+                ->whereBetween('f.fulfilled_at', [$desde, $hasta])
+                ->select('f.fulfilled_at')->pluck('fulfilled_at');
 
             $dias = [];
-            foreach ($filas as $f) {
+            foreach ($filas as $entregado) {
                 // DAYOFWEEK de MySQL: 1 = domingo … 7 = sábado.
-                $dia = Carbon::parse($f->delivery_date)->dayOfWeek + 1;
+                $dia = Carbon::parse($entregado)->dayOfWeek + 1;
                 $dias[$dia] = ($dias[$dia] ?? 0) + 1;
             }
 
@@ -100,9 +107,8 @@ class IngresosDelDomiciliarioController extends Controller
         /* =========================
        TOTAL HISTÓRICO
     ========================== */
-        $totalEntregas = DB::table('orderssales')
-            ->where('domiciliary_id', $domiciliary_id)
-            ->where('state', OrdersSales::ENTREGADO)
+        $totalEntregas = OrdersSales::queLleva((int) $domiciliary_id)
+            ->enEstado(OrdersSales::ENTREGADO)
             ->count();
 
         /*

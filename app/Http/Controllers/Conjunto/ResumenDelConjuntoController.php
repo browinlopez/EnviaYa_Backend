@@ -83,7 +83,7 @@ class ResumenDelConjuntoController extends Controller
         [$desde, $hasta] = $this->ventana($request);
 
         $conjunto = $request->attributes->get('complex_name')
-            ?? \DB::table('residential_complexes')->where('complex_id', $complexId)->value('name');
+            ?? \DB::table('residential_complexes')->where('id', $complexId)->value('name');
 
         $datos = $this->pulso->reporte($complexId, $desde, $hasta);
 

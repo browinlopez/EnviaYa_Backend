@@ -14,12 +14,27 @@ use App\Http\Requests\Business\DesafiliarClienteRequest;
 use App\Models\Business;
 use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
+use App\Services\AfiliacionPorUbicacion;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AffiliationController extends Controller
 {
     use ComprobarPertenencia;
+
+    public function __construct(private readonly AfiliacionPorUbicacion $ubicacion) {}
+
+    /** @return array<string, mixed> */
+    private function decidirAfiliacion(Request $request, ?int $addressId): array
+    {
+        return $this->ubicacion->decidir(
+            (int) $request->user_id,
+            Business::findOrFail($request->busines_id),
+            $addressId,
+            (int) $request->user()?->user_id === (int) $request->user_id,
+        );
+    }
 
     /**
      * Afiliarse a una tienda es cosa de dos: el comprador puede hacerlo por su
@@ -56,21 +71,28 @@ class AffiliationController extends Controller
         $businessId = $request->busines_id;
 
         $affiliation = BusinessUserAffiliation::where('user_id', $userId)
-            ->where('busines_id', $businessId)
+            ->where('business_id', $businessId)
             ->first();
 
         if ($affiliation) {
             $affiliation->delete();
 
             return response()->json(['message' => 'Usuario desafiliado']);
-        } else {
-            BusinessUserAffiliation::create([
-                'user_id' => $userId,
-                'busines_id' => $businessId,
-            ]);
-
-            return response()->json(['message' => 'Usuario afiliado']);
         }
+
+        $decision = $this->decidirAfiliacion($request, null);
+
+        if (isset($decision['reason'])) {
+            return response()->json($decision, 422);
+        }
+
+        BusinessUserAffiliation::create([
+            'user_id' => $userId,
+            'busines_id' => $businessId,
+            'address_id' => $decision['address_id'],
+        ]);
+
+        return response()->json(['message' => 'Usuario afiliado']);
     }
 
     // Buscar comprador por número de teléfono y rol
@@ -101,13 +123,12 @@ class AffiliationController extends Controller
         $digitos = preg_replace('/\D+/', '', (string) $request->phone);
         $ultimos = substr($digitos, -self::LARGO_DEL_MOVIL);
 
-        /* `SUBSTR(x, -10)` se comporta igual en MySQL y en SQLite, que es
-           sobre lo que corre la suite; `RIGHT()` sólo existe en MySQL. */
+        // En PostgreSQL SUBSTR(x, -10) devuelve la cadena entera; RIGHT() da los diez últimos.
         $limpio = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '+', '')";
 
         $user = User::with(['buyer'])
-            ->whereRaw("SUBSTR({$limpio}, -".self::LARGO_DEL_MOVIL.') = ?', [$ultimos])
-            ->where('rol', 1) // Filtrar por rol igual a 1
+            ->whereRaw("RIGHT({$limpio}, ".self::LARGO_DEL_MOVIL.') = ?', [$ultimos])
+            ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
             ->whereHas('buyer') // Solo los que tienen relación con comprador
             ->first();
 
@@ -144,9 +165,6 @@ class AffiliationController extends Controller
         ]);
     }
 
-    /** Cuántos negocios de un mismo tipo puede tener un comprador. */
-    public const AFILIACIONES_POR_TIPO = 3;
-
     // Afiliacion movil usuarios
     public function AfiliationUser(AfiliarClienteRequest $request)
     {
@@ -160,7 +178,7 @@ class AffiliationController extends Controller
 
         // 1️⃣ Verificar si ya está afiliado a este negocio
         $alreadyAffiliated = BusinessUserAffiliation::where('user_id', $userId)
-            ->where('busines_id', $businessId)
+            ->where('business_id', $businessId)
             ->exists();
 
         if ($alreadyAffiliated) {
@@ -169,35 +187,20 @@ class AffiliationController extends Controller
             ], 409);
         }
 
-        /*
-         * 2️⃣ TRES POR TIPO DE NEGOCIO, NO TRES EN TOTAL.
-         *
-         * Se contaban todas juntas: quien era cliente de su tienda y de dos
-         * droguerías ya no podía afiliarse a ningún restaurante, que no
-         * compite con ninguna de las tres. El tope es para no repartirse
-         * entre demasiadas tiendas del MISMO oficio; entre oficios no hay
-         * nada que repartir.
-         *
-         * La respuesta dice el tipo y el tope, para que la app lo cuente en
-         * sus palabras («Ya tienes 3 droguerías»).
-         */
-        $tipo = (int) Business::whereKey($businessId)->value('type');
-        $delMismoTipo = BusinessUserAffiliation::where('user_id', $userId)
-            ->whereHas('business', fn ($q) => $q->where('type', $tipo))
-            ->count();
+        $decision = $this->decidirAfiliacion(
+            $request,
+            $request->filled('address_id') ? (int) $request->address_id : null,
+        );
 
-        if ($delMismoTipo >= self::AFILIACIONES_POR_TIPO) {
-            return response()->json([
-                'message' => 'Ya estás afiliado a '.self::AFILIACIONES_POR_TIPO.' negocios de este tipo.',
-                'limite' => self::AFILIACIONES_POR_TIPO,
-                'tipo' => $tipo,
-            ], 422);
+        if (isset($decision['reason'])) {
+            return response()->json($decision, 422);
         }
 
         // 3️⃣ Crear afiliación
         $affiliation = BusinessUserAffiliation::create([
             'user_id' => $userId,
             'busines_id' => $businessId,
+            'address_id' => $decision['address_id'],
         ]);
 
         return response()->json([
@@ -215,7 +218,7 @@ class AffiliationController extends Controller
         }
 
         $affiliation = BusinessUserAffiliation::where('user_id', $request->user_id)
-            ->where('busines_id', $request->busines_id)
+            ->where('business_id', $request->busines_id)
             ->first();
 
         if (! $affiliation) {
@@ -245,14 +248,15 @@ class AffiliationController extends Controller
 
         $businessId = $request->busines_id;
 
-        $affiliations = BusinessUserAffiliation::where('busines_id', $businessId)
+        $affiliations = BusinessUserAffiliation::where('business_id', $businessId)
             ->with([
                 'user' => function ($q) {
-                    $q->select('user_id', 'name', 'email', 'phone', 'rol', 'qualification', 'state')
+                    // El rol calculado en la misma consulta: la tabla `rol` ya no existe (ADR-002).
+                    $q->select('id', 'name', 'email', 'phone', 'qualification', 'status')
+                        ->selectRaw(RolesDelUsuario::sqlDelRol('users.id').' as rol_calculado')
                         ->with([
-                            'buyer:buyer_id,user_id,qualification,state,belongs_to_complex',
-                            'domiciliary:domiciliary_id,user_id,available,document,qualification,state',
-                            'rolRelation:rol_id,name',
+                            'buyer:id,user_id,qualification,status,is_complex_resident',
+                            'domiciliary:id,user_id,is_available,document,qualification,status',
                         ]);
                 },
             ])
@@ -266,7 +270,9 @@ class AffiliationController extends Controller
                     'name' => $aff->user->name,
                     'email' => $aff->user->email,
                     'phone' => $aff->user->phone,
-                    'rol' => $aff->user->rolRelation->name ?? null,
+                    'rol' => RolesDelUsuario::nombreDelRol(
+                        ($r = $aff->user->getAttribute('rol_calculado')) === null ? null : (int) $r,
+                    ),
                     'qualification' => $aff->user->qualification,
                     'state' => $aff->user->state,
                     'buyer' => $aff->user->buyer ? [

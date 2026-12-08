@@ -20,7 +20,7 @@ class ResenasDeDomiciliarioController extends Controller
 
         // Misma forma y mismo orden que listReviewsByBusiness, para que la
         // pantalla de calificaciones sea idéntica en los dos roles.
-        $reviews = DomiciliaryReview::where('domiciliary_id', $request->domiciliary_id)
+        $reviews = DomiciliaryReview::where('courier_id', $request->domiciliary_id)
             ->with(['buyer.user', 'domiciliary.user'])
             ->orderByRaw('created_at IS NULL, created_at DESC')
             ->get();

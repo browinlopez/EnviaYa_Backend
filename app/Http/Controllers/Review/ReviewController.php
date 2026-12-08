@@ -7,7 +7,6 @@ namespace App\Http\Controllers\Review;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\Buyer;
-use App\Models\Order\OrdersSales;
 use App\Models\Reviews\BusinessReview;
 use App\Models\Reviews\DomiciliaryReview;
 use App\Models\Reviews\UserReview;
@@ -21,21 +20,23 @@ class ReviewController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'user_id' => 'required|integer|exists:user,user_id',
+            'user_id' => 'required|integer|exists:users,id',
         ]);
 
-        $user = User::select('user_id', 'rol')->where('user_id', $request->user_id)->firstOrFail();
+        // Sin esto cualquiera calificaba a nombre de otra cuenta mandando su id.
+        if ($ajena = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $ajena;
+        }
 
-        $orderId = $request->order_id;
-        $reviewCreated = false;
+        $user = User::findOrFail($request->user_id);
 
         switch ($user->rol) {
             case 1: // Buyer
                 $request->validate([
                     'type' => 'required|in:business,domiciliary',
                     'id' => $request->type === 'business'
-                        ? 'required|integer|exists:business,busines_id'
-                        : 'required|integer|exists:domiciliary,domiciliary_id',
+                        ? 'required|integer|exists:businesses,id'
+                        : 'required|integer|exists:couriers,id',
                     'qualification' => 'required|numeric|min:1|max:5',
                     'comment' => 'nullable|string',
                 ]);
@@ -80,7 +81,6 @@ class ReviewController extends Controller
 
                     DomiciliaryReview::recalcularPromedio((int) $request->id);
                 }
-                $reviewCreated = true;
                 break;
 
             case 3: // Domiciliario
@@ -96,17 +96,13 @@ class ReviewController extends Controller
                     'comment' => $request->comment,
                     'state' => 1,
                 ]);
-                $reviewCreated = true;
                 break;
 
             default:
                 return response()->json(['message' => 'Este rol no puede crear reviews'], 403);
         }
 
-        // ✅ Actualizar la orden si se creó alguna review
-        if ($reviewCreated && $orderId) {
-            OrdersSales::where('orderSales_id', $orderId)->update(['has_review' => 1]);
-        }
+        // La V3 no ata la reseña a la venta: el `has_review` del pedido sale en 0 (ADR-005).
 
         // 🔹 Cargar solo las relaciones existentes según tipo de review
         $relations = [];
@@ -118,10 +114,16 @@ class ReviewController extends Controller
             $relations = ['user', 'domiciliary'];
         }
 
+        $review->loadMissing($relations);
+        // En MySQL `rol` y `access_level` eran columnas; en la V3 se calculan y hay que pedirlos (ADR-002).
+        if ($review instanceof BusinessReview || $review instanceof DomiciliaryReview) {
+            $review->buyer?->user?->append(['rol', 'access_level']);
+        }
+
         // La app comprueba data.review para saber si se creó
         return response()->json([
             'message' => 'Review creada',
-            'review' => $review->loadMissing($relations),
+            'review' => $review,
         ], 201);
     }
 

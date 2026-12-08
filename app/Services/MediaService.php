@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Support\ExtensionSegura;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -144,11 +145,11 @@ class MediaService
         $this->raizValida($entidad);
 
         return match ($entidad) {
-            'negocios' => DB::table('business')->where('busines_id', $id)->value('name'),
-            'productos' => DB::table('products')->where('products_id', $id)->value('name'),
-            'usuarios' => DB::table('user')->where('user_id', $id)->value('name'),
-            'conjuntos' => DB::table('residential_complexes')->where('complex_id', $id)->value('name'),
-            'categorias' => DB::table('category_business')->where('id', $id)->value('name'),
+            'negocios' => DB::table('businesses')->where('id', $id)->value('name'),
+            'productos' => DB::table('products')->where('id', $id)->value('name'),
+            'usuarios' => DB::table('users')->where('id', $id)->value('name'),
+            'conjuntos' => DB::table('residential_complexes')->where('id', $id)->value('name'),
+            'categorias' => DB::table('business_categories')->where('id', $id)->value('name'),
             // El banner no tiene columna `name`: su rótulo es el título.
             'banners' => DB::table('banners')->where('id', $id)->value('title'),
         };
@@ -186,10 +187,7 @@ class MediaService
         ?int $usuarioId = null,
     ): array {
         if (! $this->configurado()) {
-            throw new RuntimeException(
-                'El almacenamiento R2 no está configurado. Falta R2_ACCESS_KEY_ID, '.
-                'R2_SECRET_ACCESS_KEY o R2_ENDPOINT en el archivo .env del servidor.'
-            );
+            throw $this->sinAlmacenamiento();
         }
 
         if (! in_array($tipo, self::TIPOS, true)) {
@@ -252,7 +250,7 @@ class MediaService
             return DB::table('media_files')->insertGetId([
                 'entity_type' => $entidad,
                 'entity_id' => $codigo,
-                'tipo' => $tipo,
+                'type' => $tipo,
                 'object_key' => $key,
                 'original_name' => $archivo->getClientOriginalName(),
                 'mime_type' => $archivo->getMimeType(),
@@ -280,7 +278,7 @@ class MediaService
             'original_name' => $archivo->getClientOriginalName(),
             'mime_type' => $archivo->getMimeType(),
             'size_bytes' => $archivo->getSize(),
-            'tipo' => $tipo,
+            'type' => $tipo,
             'is_primary' => $esPrincipal,
         ]);
     }
@@ -304,10 +302,7 @@ class MediaService
         ?int $usuarioId = null,
     ): array {
         if (! $this->configurado()) {
-            throw new RuntimeException(
-                'El almacenamiento R2 no está configurado. Falta R2_ACCESS_KEY_ID, '.
-                'R2_SECRET_ACCESS_KEY o R2_ENDPOINT en el archivo .env del servidor.'
-            );
+            throw $this->sinAlmacenamiento();
         }
 
         if (! in_array($tipo, self::TIPOS, true)) {
@@ -329,7 +324,7 @@ class MediaService
         $id = DB::table('media_files')->insertGetId([
             'entity_type' => $entidad,
             'entity_id' => $codigo,
-            'tipo' => $tipo,
+            'type' => $tipo,
             'object_key' => $key,
             'original_name' => $nombreArchivo,
             'mime_type' => $mime,
@@ -347,7 +342,7 @@ class MediaService
             'original_name' => $nombreArchivo,
             'mime_type' => $mime,
             'size_bytes' => strlen($contenido),
-            'tipo' => $tipo,
+            'type' => $tipo,
             'is_primary' => false,
         ]);
     }
@@ -393,13 +388,13 @@ class MediaService
         $url = $key ? $this->url($key) : null;
 
         match ($entidad) {
-            'negocios' => DB::table('business')->where('busines_id', $codigo)->update(['logo' => $url]),
-            'productos' => DB::table('products')->where('products_id', $codigo)->update(['image' => $url]),
-            'categorias' => DB::table('category_business')->where('id', $codigo)->update(['image' => $url]),
+            'negocios' => DB::table('businesses')->where('id', $codigo)->update(['logo' => $url]),
+            'productos' => DB::table('products')->where('id', $codigo)->update(['image' => $url]),
+            'categorias' => DB::table('business_categories')->where('id', $codigo)->update(['image' => $url]),
             // La fachada del conjunto. Es lo que responde de un vistazo «¿estoy
             // en el conjunto correcto?» en un panel donde el celador de un
             // edificio y el de otro ven la misma pantalla azul.
-            'conjuntos' => DB::table('residential_complexes')->where('complex_id', $codigo)->update(['photo' => $url]),
+            'conjuntos' => DB::table('residential_complexes')->where('id', $codigo)->update(['photo' => $url]),
             default => null,
         };
     }
@@ -431,7 +426,7 @@ class MediaService
             $siguiente = DB::table('media_files')
                 ->where('entity_type', $entidad)
                 ->where('entity_id', $codigo)
-                ->where('tipo', 'logo')
+                ->where('type', 'logo')
                 ->orderByDesc('id')
                 ->first();
 
@@ -493,7 +488,7 @@ class MediaService
             'name' => $f->original_name ?: basename($f->object_key),
             'size' => (int) ($f->size_bytes ?? 0),
             'mime' => $f->mime_type,
-            'tipo' => $f->tipo,
+            'tipo' => $f->type,
             'is_primary' => (bool) $f->is_primary,
         ];
     }
@@ -557,5 +552,14 @@ class MediaService
         }
 
         return 'No se pudo operar sobre el almacenamiento: '.Str::limit($m, 180);
+    }
+
+    // El nombre de las variables es para quien administra el servidor, no para quien sube el archivo.
+    private function sinAlmacenamiento(): RuntimeException
+    {
+        Log::error('El almacenamiento R2 no está configurado: falta R2_ACCESS_KEY_ID, '
+            .'R2_SECRET_ACCESS_KEY o R2_ENDPOINT en el .env del servidor.');
+
+        return new RuntimeException('No pudimos guardar el archivo. Intenta de nuevo más tarde.');
     }
 }

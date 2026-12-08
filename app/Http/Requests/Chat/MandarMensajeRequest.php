@@ -33,8 +33,8 @@ class MandarMensajeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_id' => 'required|exists:user,user_id',
-            'recipient_id' => 'required|exists:user,user_id',
+            'user_id' => 'required|exists:users,id',
+            'recipient_id' => 'required|exists:users,id',
             'content' => 'required|string|max:'.$this->tope(),
 
             /*
@@ -46,7 +46,7 @@ class MandarMensajeRequest extends FormRequest
              * que local esta mirando-- consigue que dos locales del mismo
              * dueno tengan dos conversaciones separadas.
              */
-            'busines_id' => 'sometimes|nullable|integer|exists:business,busines_id',
+            'busines_id' => 'sometimes|nullable|integer|exists:businesses,id',
         ];
     }
 

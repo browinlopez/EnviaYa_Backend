@@ -23,30 +23,43 @@ log() { echo "[$(date -u '+%Y-%m-%d %H:%M:%S')] [$ROL] $*"; }
 # muere, Dokploy lo reinicia, y el despliegue parece roto cuando solo iba
 # rápido.
 # ---------------------------------------------------------------------------
+# Con la V3 la API entra a PostgreSQL con el rol de runtime; MySQL queda para la vuelta atrás.
+CONEXION="${DB_CONNECTION:-mysql}"
+es_v3() { [ "$CONEXION" = "pgsql_v3" ]; }
+
+# Abre la conexión por defecto con PDO: corre antes de `config:cache`, así que lee el entorno.
+PDO_DE_LA_APP='
+  $e = fn (string $k, string $d = "") => getenv($k) ?: $d;
+  $o = [PDO::ATTR_TIMEOUT => 3, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION];
+  $v3 = $e("DB_CONNECTION") === "pgsql_v3";
+  $pdo = $v3
+    ? new PDO(sprintf("pgsql:host=%s;port=%s;dbname=%s;sslmode=%s", $e("DB_V3_HOST", "127.0.0.1"),
+        $e("DB_V3_PORT", "5434"), $e("DB_V3_DATABASE", "vecipaya_v3"), $e("DB_V3_SSLMODE", "prefer")),
+        $e("DB_V3_USERNAME", "vecipaya_app"), $e("DB_V3_PASSWORD"), $o)
+    : new PDO(sprintf("mysql:host=%s;port=%s;dbname=%s", $e("DB_HOST", "127.0.0.1"), $e("DB_PORT", "3306"),
+        $e("DB_DATABASE")), $e("DB_USERNAME"), $e("DB_PASSWORD"), $o);
+'
+
 esperar_base() {
   local intentos=0
-  until php -r '
-    $h = getenv("DB_HOST") ?: "127.0.0.1";
-    $p = getenv("DB_PORT") ?: "3306";
-    $d = getenv("DB_DATABASE");
-    $u = getenv("DB_USERNAME");
-    $w = getenv("DB_PASSWORD");
-    try { new PDO("mysql:host=$h;port=$p;dbname=$d", $u, $w, [PDO::ATTR_TIMEOUT => 3]); exit(0); }
-    catch (Throwable $e) { exit(1); }
-  ' 2>/dev/null; do
+  until php -r 'try {'"$PDO_DE_LA_APP"' exit(0); } catch (Throwable $t) { exit(1); }' 2>/dev/null; do
     intentos=$((intentos + 1))
     if [ "$intentos" -ge 60 ]; then
       log "La base de datos no respondió en 120 s."
-      log "  Intentado: ${DB_HOST:-sin DB_HOST}:${DB_PORT:-3306}, base '${DB_DATABASE:-sin DB_DATABASE}'."
-      log "  Si la base vive en este mismo servidor, DB_HOST no puede ser su IP"
+      if es_v3; then
+        log "  Intentado: ${DB_V3_HOST:-sin DB_V3_HOST}:${DB_V3_PORT:-5434}, base '${DB_V3_DATABASE:-sin DB_V3_DATABASE}'."
+      else
+        log "  Intentado: ${DB_HOST:-sin DB_HOST}:${DB_PORT:-3306}, base '${DB_DATABASE:-sin DB_DATABASE}'."
+      fi
+      log "  Si la base vive en este mismo servidor, el host no puede ser su IP"
       log "  pública: un contenedor no puede salir y volver a entrar por ella."
       log "  Usar host.docker.internal, o el nombre del servicio de la base."
       exit 1
     fi
-    log "Esperando a la base de datos… ($intentos)"
+    log "Esperando a la base de datos ($CONEXION)… ($intentos)"
     sleep 2
   done
-  log "Base de datos disponible."
+  log "Base de datos disponible ($CONEXION)."
 }
 
 # ---------------------------------------------------------------------------
@@ -72,6 +85,16 @@ esperar_base
 # incluido, y a partir de ahí la caché gana sobre el entorno. Cacheando primero,
 # el `CACHE_STORE=array` de la línea de migración no tenía ningún efecto: la
 # migración seguía buscando la tabla `cache` que aún no existía.
+# La V3 la migra solo su dueño; el rol de runtime no puede crear tablas y no debe intentarlo.
+migrar_v3() {
+  if [ -z "${DB_V3_MIGRATOR_PASSWORD:-}" ]; then
+    log "Sin DB_V3_MIGRATOR_PASSWORD: no se migra al arrancar; la V3 la migra el operador."
+    return 0
+  fi
+  log "Aplicando las migraciones de la V3 con el migrador…"
+  CACHE_STORE=array php artisan migrate --database=pgsql_v3_migrador     --path=database/migrations_v3 --force --no-interaction
+}
+
 migrar_si_toca() {
   [ "$ROL" = "api" ] || return 0
 
@@ -84,8 +107,12 @@ migrar_si_toca() {
   #
   # Durante la migración la caché va en memoria. El resto de la vida del
   # contenedor usa la que diga el entorno.
-  log "Aplicando migraciones…"
-  CACHE_STORE=array php artisan migrate --force --no-interaction
+  if es_v3; then
+    migrar_v3
+  else
+    log "Aplicando migraciones…"
+    CACHE_STORE=array php artisan migrate --force --no-interaction
+  fi
 
   # Enlace público de storage. Es idempotente; si ya existe no hace nada.
   php artisan storage:link --force || true
@@ -105,6 +132,15 @@ migrar_si_toca() {
 # migración, así que su presencia significa "las migraciones ya corrieron".
 # Sin ella el trabajador de la cola muere al arrancar.
 # ---------------------------------------------------------------------------
+# En MySQL basta la tabla `cache`; en la V3 la última migración, que el runtime puede leer.
+testigo_de_migraciones() {
+  if es_v3; then
+    basename "$(ls database/migrations_v3/*.php | sort | tail -n 1)" .php
+  else
+    echo cache
+  fi
+}
+
 esperar_migraciones() {
   [ "$ROL" = "api" ] && return 0
 
@@ -112,17 +148,13 @@ esperar_migraciones() {
   # El nombre de la tabla viaja por el entorno y no escrito dentro del PHP.
   # Entre las comillas simples que envuelven a `php -r` no caben más comillas
   # simples, y escapar las dobles deja el código roto: así se evitan las dos.
-  until TABLA_TESTIGO=cache php -r '
-    $h = getenv("DB_HOST") ?: "127.0.0.1";
-    $p = getenv("DB_PORT") ?: "3306";
-    $d = getenv("DB_DATABASE");
-    try {
-      $pdo = new PDO("mysql:host=$h;port=$p;dbname=$d", getenv("DB_USERNAME"), getenv("DB_PASSWORD"), [PDO::ATTR_TIMEOUT => 3]);
-      $c = $pdo->prepare("select count(*) from information_schema.tables where table_schema = database() and table_name = ?");
-      $c->execute([getenv("TABLA_TESTIGO")]);
+  until TESTIGO="$(testigo_de_migraciones)" php -r 'try {'"$PDO_DE_LA_APP"'
+      $sql = $v3 ? "select count(*) from app.migrations where migration = ?"
+        : "select count(*) from information_schema.tables where table_schema = database() and table_name = ?";
+      $c = $pdo->prepare($sql);
+      $c->execute([getenv("TESTIGO")]);
       exit($c->fetchColumn() ? 0 : 1);
-    } catch (Throwable $e) { exit(1); }
-  ' 2>/dev/null; do
+    } catch (Throwable $t) { exit(1); }' 2>/dev/null; do
     intentos=$((intentos + 1))
     if [ "$intentos" -ge 150 ]; then
       log "Las migraciones no terminaron en 5 minutos. Se arranca igual."
@@ -138,6 +170,8 @@ esperar_migraciones() {
 # podrían aplicar la misma migración y dejar la tabla a medias.
 migrar_si_toca
 esperar_migraciones
+# La clave del dueño del esquema no se queda en la caché de configuración del proceso que atiende.
+unset DB_V3_MIGRATOR_PASSWORD
 cachear
 
 case "$ROL" in

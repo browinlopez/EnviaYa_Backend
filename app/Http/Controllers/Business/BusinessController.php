@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Business\ActualizarNegocioRequest;
 use App\Http\Requests\Business\CrearNegocioRequest;
 use App\Models\Business;
+use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Support\Facades\DB;
 
 class BusinessController extends Controller
@@ -82,14 +83,17 @@ class BusinessController extends Controller
             ]));
 
             if ($request->filled('owner_ids')) {
-                $business->owners()->sync($request->owner_ids);
+                app(DuenosDelNegocio::class)->sincronizar((int) $business->getKey(), $request->owner_ids);
             }
 
             DB::commit();
 
+            $business->load('owners', 'reviews', 'municipality');
+            $business->load('products');
+
             return response()->json([
                 'message' => 'Negocio actualizado correctamente',
-                'business' => $business->load('owners', 'products', 'reviews', 'municipality'),
+                'business' => $business,
             ]);
         } catch (\Exception $e) {
             DB::rollBack();

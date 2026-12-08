@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Models\Owner;
 
 use App\Models\Business;
+use App\Models\Business\VinculoDelDueno;
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\DocumentType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,18 +17,38 @@ use Laravel\Sanctum\HasApiTokens;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property int|null $document_type_id
+ * @property string|null $document_number
+ * @property string|null $birth_date
+ * @property string|null $contact_secondary
+ * @property string|null $notes
+ * @property int $status
+ * @property string|null $profile_photo
+ * @property-read int $owner_id
+ * @property int $state
+ * @property string|null $birthdate
+ */
 class Owner extends Authenticatable implements AuditableContract
 {
-    use Auditable, HasApiTokens, HasFactory;
+    use Auditable, HasApiTokens, HasFactory, NombresDeAntes;
 
-    protected $table = 'owner';
-
-    protected $primaryKey = 'owner_id';
+    protected $table = 'owners';
 
     public $timestamps = false;
 
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'owner_id' => ['id', 'int'],
+        'state' => ['status', 'int'],
+        'birthdate' => ['birth_date', null],
+    ];
+
     protected $fillable = [
         'user_id',
+        'document_type_id',
         'state',
         'profile_photo',
         'document_type',
@@ -41,24 +63,21 @@ class Owner extends Authenticatable implements AuditableContract
     ];
 
     // Relación con negocios
-    /** @return BelongsToMany<Business, $this> */
+    /** @return BelongsToMany<Business, $this, VinculoDelDueno> */
     public function businesses(): BelongsToMany
     {
-        return $this->belongsToMany(
-            Business::class,
-            'owner_busines',
-            'owner_id',
-            'busines_id'
-        )->withPivot('state')
+        return $this->belongsToMany(Business::class, 'business_owners', 'owner_id', 'business_id')
+            ->using(VinculoDelDueno::class)
+            ->withPivot('status')
             // Por nombre, como negociosDe(): si no, la app y /negocio/* elegían locales distintos.
-            ->orderBy('business.name');
+            ->orderBy('businesses.name');
     }
 
     // Relación con tabla user
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id', 'user_id');
+        return $this->belongsTo(User::class, 'user_id', 'id');
     }
 
     /** @return BelongsTo<DocumentType, $this> */

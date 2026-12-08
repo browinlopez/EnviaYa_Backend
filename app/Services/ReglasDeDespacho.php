@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Order\OrdersSales;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Las tres reglas para asignarle un pedido a un domiciliario.
@@ -65,11 +66,25 @@ class ReglasDeDespacho
 
         $maxSimultaneos = (int) Ajustes::valor('operacion.entregas_simultaneas');
 
-        $enCurso = OrdersSales::where('domiciliary_id', $domiciliary->domiciliary_id)
-            ->confirmados()
-            ->where('state', OrdersSales::EN_CAMINO)
-            ->where('orderSales_id', '!=', $order->orderSales_id)
-            ->count();
+        // La V3 exige que la tienda tenga vinculado al domiciliario (`business_couriers` activo).
+        $vinculado = DB::table('business_couriers')->where('business_id', $order->business_id)
+            ->where('courier_id', $domiciliary->id)->where('status', 1)->exists();
+
+        if (! $vinculado) {
+            return [
+                'message' => 'Ese domiciliario no está vinculado a este negocio.',
+                'reason' => 'no_vinculado',
+            ];
+        }
+
+        $enCurso = DB::table('delivery_assignments as a')
+            ->join('sale_fulfillments as f', 'f.sale_id', '=', 'a.sale_id')
+            ->where('a.courier_id', $domiciliary->id)
+            ->whereNull('a.ended_at')
+            ->whereIn('f.status', ['dispatched', 'arrived'])
+            ->where('a.sale_id', '!=', $order->id)
+            ->distinct()
+            ->count('a.sale_id');
 
         if ($enCurso >= $maxSimultaneos) {
             return [

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Cache\AlmacenTolerante;
 use App\Models\Conjunto\ComplexStaff;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
@@ -15,18 +16,24 @@ use App\Services\Push\PushEnRegistro;
 use App\Services\Push\PushFirebase;
 use App\Services\Push\PushSegunPlataforma;
 use App\Services\Push\TransportePush;
+use App\Support\Alertas\Latido;
 use App\Support\ContadorDeConsultas;
 use App\Support\DestinoDelRespaldo;
 use App\Support\PresupuestoDeConsultas;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Cache\RedisStore;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Spatie\Backup\Events\BackupHasFailed;
+use Spatie\Backup\Events\BackupWasSuccessful;
 use Spatie\Backup\Events\DumpingDatabase;
+use Spatie\Backup\Events\UnhealthyBackupWasFound;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -69,6 +76,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        /* Se sobreescribe el driver `redis`: asi nadie tiene que acordarse de pedir la envoltura. */
+        Cache::extend('redis', function ($app, array $config) {
+            $real = new RedisStore(
+                $app['redis'],
+                (string) ($config['prefix'] ?? $app['config']['cache.prefix']),
+                (string) ($config['connection'] ?? 'default'),
+            );
+
+            return Cache::repository(new AlmacenTolerante($real), $config);
+        });
+
         // Avisa en el canal `rendimiento` cuando una peticion pasa del
         // presupuesto de tiempo en base de datos. El porque, en la clase.
         PresupuestoDeConsultas::vigilar((float) config('database.presupuesto_ms'));
@@ -187,6 +205,16 @@ class AppServiceProvider extends ServiceProvider
          * El conjunto lo deja puesto `EnsureComplexStaff`, que corre antes;
          * si por algún motivo no estuviera, se resuelve desde la ficha.
          */
+        // Por persona y además por IP: varias cuentas desde una misma red no suman más intentos.
+        RateLimiter::for('cupones', fn (Request $request) => [
+            Limit::perMinute(10)->by('cupon:'.($request->user('sanctum')->user_id ?? $request->ip())),
+            Limit::perMinute(30)->by('cupon-ip:'.$request->ip()),
+        ]);
+
+        // Solo frena el exceso; lo que evita inflar los contadores es la ventana de `AdsController`.
+        RateLimiter::for('anuncios-eventos', fn (Request $request) => Limit::perMinute(120)
+            ->by('anuncio:'.($request->user('sanctum')->user_id ?? $request->ip())));
+
         RateLimiter::for('porteria-conjunto', function (Request $request) {
             $conjunto = $request->attributes->get('complex_id')
                 ?? ComplexStaff::de($request->user()?->user_id)?->complex_id;
@@ -209,5 +237,14 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(DumpingDatabase::class, function (): void {
             DestinoDelRespaldo::comprobar();
         });
+
+        // `alertas:revisar` avisa al equipo con lo que la copia diaria deja anotado aquí.
+        Event::listen(BackupWasSuccessful::class, fn () => Latido::marcar('respaldo-diario'));
+        Event::listen(BackupHasFailed::class, fn (BackupHasFailed $e) => Latido::fallo(
+            'respaldo-diario', $e->exception->getMessage(),
+        ));
+        Event::listen(UnhealthyBackupWasFound::class, fn () => Latido::fallo(
+            'respaldo-diario', 'backup:monitor encontró la última copia vieja, vacía o demasiado grande.',
+        ));
     }
 }

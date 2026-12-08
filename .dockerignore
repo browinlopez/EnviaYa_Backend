@@ -13,6 +13,10 @@
 *.pem
 *.key
 storage/app/firebase*.json
+# Copias locales y el `down` de quien construye: no van dentro de la imagen.
+storage/app/private/*
+!storage/app/private/.gitignore
+storage/app/mantenimiento/
 
 # Se reinstalan dentro del build, con el lock, en sus propias etapas.
 vendor/
@@ -40,7 +44,7 @@ public/storage
 
 # Pruebas y documentación: no se ejecutan en producción y engordan el contexto.
 tests/
-phpunit.xml
+phpunit*.xml
 README.md
 docker-compose*.yml
 Dockerfile

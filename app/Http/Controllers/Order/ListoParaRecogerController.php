@@ -8,6 +8,8 @@ use App\Events\OrderStatusUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Order\OrdersSales;
 use App\Services\Avisos;
+use App\Services\NegocioDelUsuario;
+use App\Services\Ventas\CicloDeLaVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,17 +29,13 @@ class ListoParaRecogerController extends Controller
 {
     public function __invoke(Request $request, int $id): JsonResponse
     {
-        $pedido = OrdersSales::with('business', 'buyer')->find($id);
+        $pedido = OrdersSales::with('business', 'buyer')->sinBorrador()->find($id);
 
         if (! $pedido) {
             return response()->json(['message' => 'Pedido no encontrado.'], 404);
         }
 
-        $esDueno = DB::table('owner_busines as ob')
-            ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-            ->where('o.user_id', $request->user()?->user_id)
-            ->where('ob.busines_id', $pedido->busines_id)
-            ->exists();
+        $esDueno = app(NegocioDelUsuario::class)->administra((int) $request->user()?->user_id, $pedido->business_id);
 
         if (! $esDueno) {
             return response()->json(['message' => 'Este pedido no es de tu negocio.'], 403);
@@ -47,13 +45,16 @@ class ListoParaRecogerController extends Controller
             return response()->json(['message' => 'Este pedido va a domicilio: sale con el domiciliario.'], 422);
         }
 
-        if ((int) $pedido->state !== OrdersSales::PREPARANDO) {
+        if ($pedido->state !== OrdersSales::PREPARANDO) {
             return response()->json(['message' => 'Primero acepta el pedido.'], 422);
         }
 
         if (! $pedido->ready_at) {
-            $pedido->ready_at = now();
-            $pedido->save();
+            DB::transaction(function () use ($pedido) {
+                app(CicloDeLaVenta::class)->confirmar($pedido);
+                app(CicloDeLaVenta::class)->marcarLista($pedido);
+            });
+            $pedido->refresh();
 
             Avisos::para(
                 $pedido->buyer->user_id,

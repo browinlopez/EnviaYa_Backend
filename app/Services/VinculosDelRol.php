@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Conjunto\ComplexStaff;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -40,10 +41,10 @@ class VinculosDelRol
 {
     /** Rol de la app => tabla del perfil y los valores con los que nace. */
     private const PERFIL = [
-        1 => ['tabla' => 'buyer',       'columnas' => ['qualification' => 0, 'belongs_to_complex' => 0, 'state' => 1]],
-        2 => ['tabla' => 'owner',       'columnas' => ['state' => 1]],
+        1 => ['tabla' => 'buyers', 'columnas' => ['qualification' => 0, 'is_complex_resident' => false, 'status' => 1]],
+        2 => ['tabla' => 'owners', 'columnas' => ['status' => 1]],
         // Entra fuera de turno: lo activa él desde la app o un administrador.
-        3 => ['tabla' => 'domiciliary', 'columnas' => ['available' => 0, 'qualification' => 0, 'state' => 1]],
+        3 => ['tabla' => 'couriers', 'columnas' => ['is_available' => false, 'qualification' => 0, 'status' => 1]],
     ];
 
     /** Dónde guarda el documento cada perfil. La columna no se llama igual. */
@@ -120,21 +121,21 @@ class VinculosDelRol
      */
     public function impedimento(int $userId, int $rolNuevo): ?string
     {
-        $negocios = app(NegocioDelUsuario::class)->negociosDe($userId);
+        $negocios = collect(app(RolesDelUsuario::class)->negociosQueAdministra($userId));
 
         if ($rolNuevo !== 2 && $negocios->isNotEmpty()) {
-            $nombres = $negocios->pluck('name')->implode(', ');
+            $nombres = $negocios->implode(', ');
 
             return "Esta persona administra {$negocios->count()} negocio(s) ({$nombres}). "
                 .'Cambiarle el rol la dejaría con acceso a ellos pero sin poder entrar por su puerta. '
                 .'Desvincúlala primero en Catálogo → Propietarios.';
         }
 
-        $ficha = ComplexStaff::where('user_id', $userId)->where('state', true)->first();
+        $ficha = ComplexStaff::where('user_id', $userId)->where('is_active', true)->first();
 
         if ($ficha && ! in_array($rolNuevo, self::ROLES_DE_CONJUNTO, true) && $ficha->esDueno()) {
             $conjunto = DB::table('residential_complexes')
-                ->where('complex_id', $ficha->complex_id)
+                ->where('id', $ficha->complex_id)
                 ->value('name') ?? "#{$ficha->complex_id}";
 
             return "Esta persona es la administradora de {$conjunto}. Cambiarle el rol dejaría "
@@ -159,8 +160,8 @@ class VinculosDelRol
         }
 
         ComplexStaff::where('user_id', $userId)
-            ->where('state', true)
-            ->update(['state' => false]);
+            ->where('is_active', true)
+            ->update(['is_active' => false]);
     }
 
     /**
@@ -176,7 +177,7 @@ class VinculosDelRol
         }
 
         if ($rol === self::ROL_PERSONAL) {
-            return ! DB::table('user')->where('user_id', $userId)->value('area_id');
+            return ! DB::table('users')->where('id', $userId)->value('area_id');
         }
 
         $perfil = self::PERFIL[$rol] ?? null;

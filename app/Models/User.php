@@ -9,8 +9,10 @@ use App\Models\Owner\Owner;
 use App\Models\Reviews\BusinessReview;
 use App\Models\Reviews\UserReview;
 use App\Models\User\UserAddress;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -18,17 +20,47 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
+use LogicException;
 use OwenIt\Auditing\Contracts\Auditable;
-use Spatie\Permission\Traits\HasRoles;
 
+/**
+ * @property int $id
+ * @property string $name
+ * @property string $email
+ * @property Carbon|null $email_verified_at
+ * @property int|null $email_verified_by
+ * @property Carbon|null $email_verification_expires_at
+ * @property string|null $email_verification_token_hash
+ * @property string|null $password
+ * @property string|null $two_factor_secret
+ * @property array<int, string>|null $two_factor_recovery_codes
+ * @property Carbon|null $two_factor_confirmed_at
+ * @property string|null $remember_token
+ * @property string|null $phone
+ * @property string|null $address
+ * @property int|null $area_id
+ * @property string $qualification
+ * @property int $status
+ * @property Carbon|null $policy_accepted_at
+ * @property string|null $policy_version
+ * @property string|null $policy_ip
+ * @property bool $must_change_password
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
 class User extends Authenticatable implements Auditable, MustVerifyEmail
 {
-    use HasApiTokens, HasFactory, HasRoles, Notifiable, \OwenIt\Auditing\Auditable;
+    use HasApiTokens, HasFactory, Notifiable, \OwenIt\Auditing\Auditable;
 
-    protected $table = 'user';
+    protected $table = 'users';
 
-    protected $primaryKey = 'user_id';
+    // Las respuestas siguen diciendo `user_id`: es un alias de lectura de `id` (ADR-002).
+    protected $appends = ['user_id', 'state', 'email_verification_token'];
+
+    /** @var list<string>|null roles V3 ya leídos en esta petición */
+    private ?array $rolesV3 = null;
 
     /*
      * Ahora sí lleva `created_at` / `updated_at`.
@@ -49,10 +81,9 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
         'password',
         'phone',
         'address',
-        'rol',
         'qualification',
         'state',
-        'email_verification_token',
+        'status',
         'email_verified_at',
         'email_verified_by',
         'email_verification_expires_at',
@@ -82,6 +113,10 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
         'remember_token',
         'two_factor_secret',
         'two_factor_recovery_codes',
+        'id',
+        'status',
+        'email_verification_token_hash',
+        'deleted_at',
         /*
          * `area` NO ES UN SECRETO: está oculto para que la respuesta no cambie
          * sola.
@@ -108,7 +143,7 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
     ];
 
     protected $casts = [
-        'state' => 'boolean',
+        'status' => 'integer',
         'must_change_password' => 'boolean',
         /*
          * `decimal(3,2)`: MySQL la devuelve como cadena y SQLite como número.
@@ -141,11 +176,60 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
             && $this->two_factor_confirmed_at !== null;
     }
 
-    // Relaciones
-    /** @return BelongsTo<Rol, $this> */
-    public function rolRelation(): BelongsTo
+    /** @return Attribute<int, never> */
+    protected function userId(): Attribute
     {
-        return $this->belongsTo(Rol::class, 'rol', 'rol_id');
+        return Attribute::get(fn () => (int) $this->getKey());
+    }
+
+    // `status` 1/0 en la V3; la API y el código siguen leyendo `state` como booleano.
+    /** @return Attribute<bool, mixed> */
+    protected function state(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => (int) ($this->attributes['status'] ?? 1) === 1,
+            set: fn ($valor) => ['status' => $valor ? 1 : 0],
+        );
+    }
+
+    // El token solo existe en el correo; la base guarda su huella y la respuesta no lo repite.
+    /** @return Attribute<null, never> */
+    protected function emailVerificationToken(): Attribute
+    {
+        return Attribute::get(fn () => null);
+    }
+
+    /** @return Attribute<int|null, never> */
+    protected function rol(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => RolesDelUsuario::elegir($this->rolesV3()),
+            set: fn () => throw new LogicException('El rol se asigna con RolesDelUsuario.'),
+        );
+    }
+
+    /** @return Attribute<string, never> */
+    protected function accessLevel(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => RolesDelUsuario::nivelDeAdmin($this->rolesV3()),
+            set: fn () => throw new LogicException('El nivel se asigna con RolesDelUsuario.'),
+        );
+    }
+
+    /** @return list<string> */
+    public function rolesV3(): array
+    {
+        if (! $this->exists) {
+            return [];
+        }
+
+        return $this->rolesV3 ??= app(RolesDelUsuario::class)->rolesDe((int) $this->getKey());
+    }
+
+    public function olvidarRoles(): void
+    {
+        $this->rolesV3 = null;
     }
 
     /**
@@ -192,66 +276,61 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
     /** @return HasOne<Domiciliary, $this> */
     public function domiciliary(): HasOne
     {
-        return $this->hasOne(Domiciliary::class, 'user_id', 'user_id');
+        return $this->hasOne(Domiciliary::class, 'user_id', 'id');
     }
 
     /** @return HasOne<Buyer, $this> */
     public function buyer(): HasOne
     {
-        return $this->hasOne(Buyer::class, 'user_id', 'user_id');
+        return $this->hasOne(Buyer::class, 'user_id', 'id');
     }
 
     /** @return HasOne<Owner, $this> */
     public function owner(): HasOne
     {
-        return $this->hasOne(Owner::class, 'user_id', 'user_id');
+        return $this->hasOne(Owner::class, 'user_id', 'id');
     }
 
     /** @return HasMany<UserReview, $this> */
     public function reviewsWritten(): HasMany
     {
-        return $this->hasMany(UserReview::class, 'user_id', 'user_id');
+        return $this->hasMany(UserReview::class, 'user_id', 'id');
     }
 
     /** @return HasMany<BusinessReview, $this> */
     public function businessReviews(): HasMany
     {
-        return $this->hasMany(BusinessReview::class, 'buyer_id', 'user_id');
+        return $this->hasMany(BusinessReview::class, 'buyer_id', 'id');
     }
 
     /** @return HasMany<Notification, $this> */
     public function notifications(): HasMany
     {
-        return $this->hasMany(Notification::class, 'user_id', 'user_id');
+        return $this->hasMany(Notification::class, 'user_id', 'id');
     }
 
     /** @return HasMany<UserAddress, $this> */
     public function addresses(): HasMany
     {
-        return $this->hasMany(UserAddress::class, 'user_id', 'user_id');
+        return $this->hasMany(UserAddress::class, 'user_id', 'id');
     }
 
     /** @return BelongsToMany<Business, $this> */
     public function favoriteBusinesses(): BelongsToMany
     {
-        return $this->belongsToMany(Business::class, 'business_user_favorites', 'user_id', 'busines_id');
+        return $this->belongsToMany(Business::class, 'business_user_favorites', 'user_id', 'business_id');
     }
 
     /** @return BelongsToMany<Business, $this> */
     public function affiliatedBusinesses(): BelongsToMany
     {
-        return $this->belongsToMany(
-            Business::class,
-            'business_user_affiliations',
-            'user_id',
-            'busines_id'
-        );
+        return $this->belongsToMany(Business::class, 'business_customers', 'user_id', 'business_id');
     }
 
-    public function getTypeAttribute()
+    // La tabla `rol` no existe en la V3: el nombre sale del `rol` calculado (ADR-002).
+    public function getTypeAttribute(): ?string
     {
-        return $this->rolRelation?->name;
-        // Devuelve: "Buyer", "Owner", "Domiciliary", etc.
+        return RolesDelUsuario::nombreDelRol($this->rol);
     }
 
     /**

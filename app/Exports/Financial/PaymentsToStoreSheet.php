@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Exports\Financial;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Payment\Payment;
 use App\Support\SqlPortable;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -31,21 +30,31 @@ class PaymentsToStoreSheet extends SinFormulas implements FromCollection, WithHe
 
     public function collection()
     {
-        return Payment::query()
+        // Lo girado de verdad (ADR-009 §2): pagos `paid` de cortes de negocio, por el mes del giro.
+        $giros = DB::table('payouts as po')
+            ->join('settlements as st', 'st.id', '=', 'po.settlement_id')
+            ->where('st.type', 'business')
+            ->where('po.status', 'paid')
+            ->whereBetween('po.paid_at', [$this->date_start, $this->date_end])
+            ->when($this->business_id, fn ($q) => $q->where('st.business_id', $this->business_id))
+            ->groupBy('mes', 'st.id', 'st.business_id')
             ->select(
-                DB::raw(SqlPortable::anioMes('payments.payment_date').' as mes'),
-                'business.name as negocio',
-                DB::raw('COUNT(DISTINCT payments.orderSales_id) as pedidos'),
-                DB::raw('SUM(payments.total - payments.domicilio) as total_tendero')
-            )
-            ->join('orderssales', 'orderssales.orderSales_id', '=', 'payments.orderSales_id')
-            ->join('business', 'business.busines_id', '=', 'orderssales.busines_id')
-            ->when($this->business_id, fn ($q) => $q->where('orderssales.busines_id', $this->business_id)
-            )
-            ->whereBetween('payments.payment_date', [$this->date_start, $this->date_end])
-            ->groupBy('mes', 'business.name')
-            ->orderBy('mes')
-            ->get();
+                DB::raw(SqlPortable::anioMes('po.paid_at').' as mes'),
+                'st.business_id',
+                DB::raw('(SELECT COUNT(*) FROM settlement_items si WHERE si.settlement_id = st.id) as pedidos'),
+                DB::raw('SUM(po.amount) as pagado')
+            );
+
+        return DB::query()->fromSub($giros, 'g')
+            ->join('businesses as b', 'b.id', '=', 'g.business_id')
+            ->groupBy('g.mes', 'b.name')
+            ->orderBy('g.mes')
+            ->get([
+                'g.mes',
+                'b.name as negocio',
+                DB::raw('SUM(g.pedidos) as pedidos'),
+                DB::raw('SUM(g.pagado) as total_tendero'),
+            ]);
     }
 
     public function title(): string

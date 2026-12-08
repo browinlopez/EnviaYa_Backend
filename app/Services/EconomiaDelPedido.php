@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Marketing\Coupon;
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Product\ProductBusiness;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Collection;
@@ -51,9 +53,11 @@ class EconomiaDelPedido
     {
         $ids = collect($lineas)->pluck('product_id')->all();
 
-        $surtido = ProductBusiness::where('busines_id', $negocioId)
-            ->whereIn('products_id', $ids)
-            ->whereHas('product', fn ($q) => $q->where('state', 1))
+        $surtido = ProductBusiness::with('product')
+            ->where('business_id', $negocioId)
+            ->whereIn('product_id', $ids)
+            ->where('is_active', true)
+            ->whereHas('product', fn ($q) => $q->where('status', 1))
             /*
              * SIN PRECIO NO SE VENDE, TAMPOCO AL PAGAR.
              *
@@ -70,7 +74,7 @@ class EconomiaDelPedido
              */
             ->where('price', '>', 0)
             ->get()
-            ->keyBy('products_id');
+            ->keyBy('product_id');
 
         $precios = $surtido->map(fn ($p) => $p->price);
 
@@ -107,15 +111,16 @@ class EconomiaDelPedido
 
         $unidad = $surtido[$id]->sale_unit ?? UnidadDeVenta::UNIDAD;
 
+        // Pesos enteros: Bold no cobra centavos y la captura compara el monto exacto.
         if (! UnidadDeVenta::esPeso($unidad)) {
-            return round($precio * (float) ($linea['amount'] ?? 0), 2);
+            return round($precio * (float) ($linea['amount'] ?? 0));
         }
 
         if (($linea['pedido_por'] ?? null) === 'valor') {
-            return round((float) ($linea['requested_value'] ?? 0), 2);
+            return round((float) ($linea['requested_value'] ?? 0));
         }
 
-        return round($precio * (float) ($linea['requested_qty'] ?? 0), 2);
+        return round($precio * (float) ($linea['requested_qty'] ?? 0));
     }
 
     /**
@@ -228,6 +233,8 @@ class EconomiaDelPedido
          * comportaba —por unidades— y ninguna llamada antigua se rompe.
          */
         $surtido = null,
+        // Productos de la preorden con el precio cambiado a mano: ese precio ya es la rebaja.
+        array $sinPromocion = [],
     ): array {
         $subtotal = collect($lineas)
             ->sum(fn ($p) => $this->importeDeLinea($p, $precios, $surtido));
@@ -261,7 +268,7 @@ class EconomiaDelPedido
             ? ['tarifa' => 0.0, 'km' => null]
             : $this->distancias->entre($latNegocio, $lonNegocio, $latEntrega, $lonEntrega);
 
-        $tarifaBase = $distancia['tarifa'];
+        $tarifaBase = round((float) $distancia['tarifa']);
         $kmDeEntrega = $distancia['km'];
 
         /*
@@ -273,12 +280,7 @@ class EconomiaDelPedido
          * afectarlo: un cupón de envío gratis no toca el subtotal, rebaja
          * la tarifa.
          */
-        $cupon = $this->cupones->resolver(
-            $codigoCupon,
-            $subtotal,
-            $compradorId,
-            $negocioId,
-        );
+        $cupon = $this->cupones->resolver($codigoCupon, $subtotal, $compradorId, $negocioId);
 
         $descuentoCupon = $cupon ? $cupon->descuentoPara($subtotal) : 0.0;
 
@@ -295,7 +297,8 @@ class EconomiaDelPedido
          * la compra, y con él un total negativo que el negocio acabaría
          * pagando de su bolsillo.
          */
-        $promo = $this->promociones->paraElCarrito($negocioId, $lineas, $precios);
+        $conPromocion = collect($lineas)->reject(fn ($p) => in_array((int) ($p['product_id'] ?? 0), $sinPromocion, true))->values();
+        $promo = $this->promociones->paraElCarrito($negocioId, $conPromocion, $precios);
 
         $descuento = min($subtotal, $descuentoCupon + $promo['descuento']);
 
@@ -332,16 +335,9 @@ class EconomiaDelPedido
             $tarifaBase * (float) Ajustes::valor('operacion.reparto_domiciliario')
         );
 
-        /*
-         * Comisión de la plataforma sobre la venta del negocio.
-         *
-         * Sobre el subtotal MENOS el descuento, que es lo que el negocio
-         * va a cobrar de verdad: cobrarle comisión sobre un dinero que no
-         * recibió sería cobrarle dos veces la promoción. El domicilio no
-         * entra: no es venta suya.
-         */
+        // ADR-009 hecho 41: va sobre lo que recibe la tienda; el descuento que no paga ella no la baja.
         $platformFee = round(
-            max(0.0, $subtotal - $descuento)
+            max(0.0, $subtotal - $this->descuentoDeLaTienda($cupon, round($descuentoCupon, 2), $descuento))
             * (float) Ajustes::valor('operacion.comision_plataforma'),
             2
         );
@@ -366,5 +362,16 @@ class EconomiaDelPedido
             // Con que distancia se calculo, para poder decirlo en pantalla.
             'km' => $kmDeEntrega,
         ];
+    }
+
+    // Mismo reparto que `DescuentosDeLaVenta::guardar`: el cupón primero, la promoción al tope.
+    private function descuentoDeLaTienda(?Coupon $cupon, float $descuentoCupon, float $descuento): float
+    {
+        $delCupon = round(min($descuentoCupon, $descuento), 2);
+        $deLaPromo = round($descuento - $delCupon, 2);
+        $pagaElla = $cupon !== null
+            && DescuentoDeLaVenta::quienPagaElCupon($cupon->advertiser_id, $cupon->business_id) === 'business';
+
+        return round(($pagaElla ? $delCupon : 0.0) + $deLaPromo, 2);
     }
 }

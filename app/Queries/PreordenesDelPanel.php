@@ -17,28 +17,43 @@ class PreordenesDelPanel
     public function resumen(int $dias): array
     {
         $desde = now()->subDays($dias);
-        $filas = Preorden::where('created_at', '>=', $desde)->get();
+        $filas = Preorden::with('lineas')->where('created_at', '>=', $desde)->get();
 
         $creadas = $filas->count();
-        $pagadas = $filas->where('status', PreordenDelChat::PAGADA);
-        $ajustadas = $filas->where('ajustada', true);
+        $pagadas = $filas->filter(fn (Preorden $f) => $f->estado() === PreordenDelChat::PAGADA);
+        $ajustadas = $filas->where('is_adjusted', true);
+        $cobrado = $this->cobrado($filas);
 
         return [
             'days' => $dias,
             'creadas' => $creadas,
             'confirmadas' => $filas->whereNotNull('confirmed_at')->count(),
             'pagadas' => $pagadas->count(),
-            'canceladas' => $filas->where('status', PreordenDelChat::CANCELADA)->count(),
-            'pendientes' => $filas->where('status', PreordenDelChat::PENDIENTE)->count(),
+            'canceladas' => $filas->where('status', 'cancelled')->count(),
+            'pendientes' => $filas->filter(fn (Preorden $f) => $f->estado() === PreordenDelChat::PENDIENTE)->count(),
             'ajustadas' => $ajustadas->count(),
-            'del_cliente' => $filas->where('de', 'cliente')->count(),
-            'del_negocio' => $filas->where('de', 'negocio')->count(),
+            'del_cliente' => $filas->where('origin', 'cliente')->count(),
+            'del_negocio' => $filas->where('origin', 'negocio')->count(),
             'conversion' => $creadas > 0 ? round($pagadas->count() / $creadas, 4) : 0,
-            'monto_pagado' => round((float) $pagadas->sum('total'), 2),
-            ...$this->cuantoSeAjusta($ajustadas->pluck('total', 'id')->all()),
-            'negocios' => $this->porNegocio($filas),
+            'monto_pagado' => round((float) $pagadas->sum(fn (Preorden $f) => $cobrado[$f->id]), 2),
+            ...$this->cuantoSeAjusta($ajustadas->mapWithKeys(fn (Preorden $f) => [$f->id => $f->total()])->all()),
+            'negocios' => $this->porNegocio($filas, $cobrado),
             'recientes' => $this->recientes($filas),
         ];
+    }
+
+    // Lo cobrado es lo pactado menos la promoción que rebajó su venta (ADR-009 hecho 40).
+    /**
+     * @param  Collection<int, Preorden>  $filas
+     * @return array<int, float> preorden => cobrado
+     */
+    private function cobrado(Collection $filas): array
+    {
+        $descuentos = DB::table('sales')->whereIn('id', $filas->pluck('sale_id')->filter())->pluck('discount', 'id');
+
+        return $filas->mapWithKeys(fn (Preorden $f) => [
+            $f->id => round(max(0.0, $f->total() - (float) ($descuentos[$f->sale_id] ?? 0)), 2),
+        ])->all();
     }
 
     /**
@@ -53,9 +68,9 @@ class PreordenesDelPanel
 
         // Lo que pidió el cliente sale del primer evento; lo que quedó, de la fila.
         $originales = PreordenEvento::whereIn('preorder_id', array_keys($totales))
-            ->whereIn('accion', ['creada', 'migrada'])
-            ->get(['preorder_id', 'despues'])
-            ->mapWithKeys(fn ($e) => [$e->preorder_id => (float) ($e->despues['total'] ?? 0)]);
+            ->whereIn('action', ['creada', 'migrada'])
+            ->get(['preorder_id', 'after_data'])
+            ->mapWithKeys(fn ($e) => [$e->preorder_id => (float) ($e->after_data['total'] ?? 0)]);
 
         $diferencias = collect($totales)
             ->map(fn ($final, $id) => max(0, ($originales[$id] ?? (float) $final) - (float) $final));
@@ -68,21 +83,22 @@ class PreordenesDelPanel
 
     /**
      * @param  Collection<int, Preorden>  $filas
+     * @param  array<int, float>  $cobrado
      * @return array<int, array<string, mixed>>
      */
-    private function porNegocio($filas): array
+    private function porNegocio($filas, array $cobrado): array
     {
-        $nombres = DB::table('business')->whereIn('busines_id', $filas->pluck('busines_id')->filter())->pluck('name', 'busines_id');
+        $nombres = DB::table('businesses')->whereIn('id', $filas->pluck('business_id')->filter())->pluck('name', 'id');
 
-        return $filas->groupBy('busines_id')
+        return $filas->groupBy('business_id')
             ->map(fn ($del, $id) => [
                 'busines_id' => (int) $id,
                 'nombre' => $nombres[$id] ?? 'Sin negocio',
                 'creadas' => $del->count(),
-                'pagadas' => $del->where('status', PreordenDelChat::PAGADA)->count(),
-                'canceladas' => $del->where('status', PreordenDelChat::CANCELADA)->count(),
-                'ajustadas' => $del->where('ajustada', true)->count(),
-                'monto_pagado' => round((float) $del->where('status', PreordenDelChat::PAGADA)->sum('total'), 2),
+                'pagadas' => $del->where('status', 'confirmed')->count(),
+                'canceladas' => $del->where('status', 'cancelled')->count(),
+                'ajustadas' => $del->where('is_adjusted', true)->count(),
+                'monto_pagado' => round((float) $del->where('status', 'confirmed')->sum(fn (Preorden $f) => $cobrado[$f->id]), 2),
             ])
             ->sortByDesc('creadas')
             ->take(10)
@@ -97,20 +113,20 @@ class PreordenesDelPanel
     private function recientes($filas): array
     {
         $ultimas = $filas->sortByDesc('id')->take(15);
-        $negocios = DB::table('business')->whereIn('busines_id', $ultimas->pluck('busines_id')->filter())->pluck('name', 'busines_id');
-        $clientes = DB::table('user')->whereIn('user_id', $ultimas->pluck('buyer_user_id')->filter())->pluck('name', 'user_id');
+        $negocios = DB::table('businesses')->whereIn('id', $ultimas->pluck('business_id')->filter())->pluck('name', 'id');
+        $clientes = DB::table('users')->whereIn('id', $ultimas->pluck('buyer_user_id')->filter())->pluck('name', 'id');
 
         return $ultimas->map(fn (Preorden $f) => [
             'id' => $f->id,
             'chat_id' => $f->chat_id,
-            'negocio' => $negocios[$f->busines_id] ?? 'Sin negocio',
+            'negocio' => $negocios[$f->business_id] ?? 'Sin negocio',
             'cliente' => $clientes[$f->buyer_user_id] ?? 'Sin cliente',
-            'de' => $f->de,
-            'status' => $f->status,
-            'total' => (float) $f->total,
-            'ajustada' => $f->ajustada,
-            'productos' => count($f->items),
-            'order_id' => $f->order_id,
+            'de' => $f->origin,
+            'status' => $f->estado(),
+            'total' => $f->total(),
+            'ajustada' => $f->is_adjusted,
+            'productos' => $f->lineas->count(),
+            'order_id' => $f->sale_id,
             'created_at' => $f->created_at?->toIso8601String(),
         ])->values()->all();
     }

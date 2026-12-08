@@ -7,7 +7,10 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CrearPropietarioRequest;
 use App\Models\Order\OrdersSales;
+use App\Models\Owner\Owner;
+use App\Models\User;
 use App\Queries\PropietariosDelPanel;
+use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -42,25 +45,21 @@ class PropietariosApiController extends Controller
         $datos = $request->validated();
 
         $ownerId = DB::transaction(function () use ($datos) {
-            $userId = DB::table('user')->insertGetId([
+            // El rol 2 sale de la membresía al vincular un negocio; sin negocio queda sin rol (ADR-002).
+            $userId = (int) User::create([
                 'name' => $datos['name'],
                 'email' => $datos['email'],
                 'password' => Hash::make($datos['password']),
                 'phone' => $datos['phone'] ?? null,
                 'address' => $datos['address'] ?? null,
-                'rol' => 2,
-                'state' => (int) ($datos['state'] ?? 1),
+                'state' => (bool) ($datos['state'] ?? true),
                 'qualification' => 0,
                 // Lo da de alta un administrador: sin verificar, el login lo
                 // rechazaría y la cuenta nacería inservible.
                 'email_verified_at' => now(),
-                // La fecha la pone la aplicación y no la base: `CURRENT_TIMESTAMP`
-                // es el reloj del servidor, que en el VPS no es el de Bogotá.
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            ])->getKey();
 
-            $ownerId = DB::table('owner')->insertGetId([
+            $ownerId = (int) Owner::create([
                 'user_id' => $userId,
                 'document_type_id' => $datos['document_type_id'] ?? null,
                 'document_number' => $datos['document_number'] ?? null,
@@ -68,7 +67,7 @@ class PropietariosApiController extends Controller
                 'contact_secondary' => $datos['contact_secondary'] ?? null,
                 'notes' => $datos['notes'] ?? null,
                 'state' => (int) ($datos['state'] ?? 1),
-            ]);
+            ])->getKey();
 
             $this->asignarNegocios($ownerId, $datos['business_ids'] ?? []);
 
@@ -80,12 +79,12 @@ class PropietariosApiController extends Controller
 
     public function updateOwner(Request $request, $id)
     {
-        $owner = DB::table('owner')->where('owner_id', $id)->first();
+        $owner = DB::table('owners')->where('id', $id)->first();
         abort_if(! $owner, 404, 'El propietario no existe.');
 
         $datos = $request->validate([
             'name' => 'sometimes|string|max:255',
-            'email' => ['sometimes', 'email', 'max:255', Rule::unique('user', 'email')->ignore($owner->user_id, 'user_id')],
+            'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($owner->user_id)],
             'password' => 'sometimes|nullable|string|min:6',
             'phone' => 'sometimes|nullable|string|max:20',
             'address' => 'sometimes|nullable|string|max:255',
@@ -96,7 +95,7 @@ class PropietariosApiController extends Controller
             'notes' => 'sometimes|nullable|string',
             'state' => 'sometimes|boolean',
             'business_ids' => 'sometimes|array',
-            'business_ids.*' => 'integer|exists:business,busines_id',
+            'business_ids.*' => 'integer|exists:businesses,id',
         ]);
 
         DB::transaction(function () use ($datos, $owner, $id) {
@@ -108,26 +107,29 @@ class PropietariosApiController extends Controller
             ], fn ($v) => $v !== null);
 
             if (array_key_exists('state', $datos)) {
-                $cuenta['state'] = (int) $datos['state'];
+                $cuenta['status'] = (int) $datos['state'];
             }
             if (! empty($datos['password'])) {
                 $cuenta['password'] = Hash::make($datos['password']);
             }
             if ($cuenta) {
-                DB::table('user')->where('user_id', $owner->user_id)->update($cuenta);
+                DB::table('users')->where('id', $owner->user_id)->update($cuenta);
             }
 
             $ficha = [];
-            foreach (['document_type_id', 'document_number', 'birthdate', 'contact_secondary', 'notes'] as $campo) {
+            // Nombres de la API a la izquierda, columnas V3 a la derecha.
+            $columnas = ['document_type_id' => 'document_type_id', 'document_number' => 'document_number',
+                'birthdate' => 'birth_date', 'contact_secondary' => 'contact_secondary', 'notes' => 'notes'];
+            foreach ($columnas as $campo => $columna) {
                 if (array_key_exists($campo, $datos)) {
-                    $ficha[$campo] = $datos[$campo];
+                    $ficha[$columna] = $datos[$campo];
                 }
             }
             if (array_key_exists('state', $datos)) {
-                $ficha['state'] = (int) $datos['state'];
+                $ficha['status'] = (int) $datos['state'];
             }
             if ($ficha) {
-                DB::table('owner')->where('owner_id', $id)->update($ficha);
+                DB::table('owners')->where('id', $id)->update($ficha);
             }
 
             if (array_key_exists('business_ids', $datos)) {
@@ -147,18 +149,7 @@ class PropietariosApiController extends Controller
      */
     private function asignarNegocios(int $ownerId, array $ids): void
     {
-        $ids = array_values(array_unique(array_map('intval', $ids)));
-
-        DB::table('owner_busines')->where('owner_id', $ownerId)->delete();
-
-        foreach ($ids as $negocio) {
-            DB::table('owner_busines')->where('busines_id', $negocio)->delete();
-            DB::table('owner_busines')->insert([
-                'owner_id' => $ownerId,
-                'busines_id' => $negocio,
-                'state' => 1,
-            ]);
-        }
+        app(DuenosDelNegocio::class)->reasignar($ownerId, $ids);
     }
 
     /* ==================================================================

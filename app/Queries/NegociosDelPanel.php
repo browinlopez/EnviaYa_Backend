@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Models\Business;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -35,8 +36,8 @@ use stdClass;
  */
 class NegociosDelPanel
 {
-    /** Estado «entregado» de un pedido, para la columna de ventas. */
-    public function __construct(private readonly int $entregado) {}
+    // Estado «entregado»; público porque en la V3 aún no filtra nada hasta pasar los pedidos.
+    public function __construct(public readonly int $entregado) {}
 
     /**
      * El listado con su municipio, su departamento, su tipo, su dueño y tres
@@ -59,88 +60,58 @@ class NegociosDelPanel
      */
     public function listado(): Collection
     {
-        return DB::table('business as b')
+        return DB::table('businesses as b')
             ->orderBy('b.name')
+            ->leftJoin('organizations as org', 'org.id', '=', 'b.organization_id')
             ->leftJoin('municipalities as m', 'm.id', '=', 'b.municipality_id')
             ->leftJoin('departments as dp', 'dp.id', '=', 'm.department_id')
-            // `business.type` guarda el ID de la categoría de negocio.
-            ->leftJoin('category_business as cb', 'cb.id', '=', 'b.type')
+            ->leftJoin('business_categories as cb', 'cb.id', '=', 'b.business_category_id')
             ->select([
-                'b.busines_id', 'b.name', 'b.phone', 'b.address', 'b.qualification',
-                'b.razonSocial_DCD', 'b.NIT', 'b.logo', 'b.description',
-                'b.latitude', 'b.longitude', 'b.type', 'b.state',
+                'b.id as busines_id', 'b.name', 'b.phone', 'b.address', 'b.qualification',
+                // La razón social y el NIT viven en la organización; sin razón propia lleva el nombre.
+                DB::raw('NULLIF(org.legal_name, b.name) as "razonSocial_DCD"'), 'org.tax_id as NIT',
+                'b.logo', 'b.description', 'b.latitude', 'b.longitude',
+                'b.business_category_id as type', DB::raw('b.is_active::int as state'),
                 // El editor se siembra con esta fila: sin el tope, guardar
                 // cualquier otro cambio lo mandaba vacío y lo borraba.
                 'b.credit_debt_cap',
                 'b.municipality_id', 'm.name as municipality_name',
                 'dp.id as department_id', 'dp.name as department_name',
                 'cb.name as type_name',
+                // Productos y pedidos siguen en MySQL hasta sus módulos (3.3 y ventas): en la V3 van en cero.
+                DB::raw('0 as products_count'), DB::raw('0 as orders_count'), DB::raw('0 as revenue'),
             ])
-            // El dueño en subconsulta: unir `owner_busines` repetiría la
-            // fila del negocio si alguna vez tuviera dos vínculos.
+            // El dueño en subconsulta: unir `business_owners` repetiría la fila si tuviera dos vínculos.
             ->selectSub(
-                DB::table('owner_busines as ob')
-                    ->join('owner as o', 'o.owner_id', '=', 'ob.owner_id')
-                    ->join('user as u', 'u.user_id', '=', 'o.user_id')
+                DB::table('business_owners as ob')
+                    ->join('owners as o', 'o.id', '=', 'ob.owner_id')
+                    ->join('users as u', 'u.id', '=', 'o.user_id')
                     ->selectRaw('u.name')
-                    ->whereColumn('ob.busines_id', 'b.busines_id')
+                    ->whereColumn('ob.business_id', 'b.id')
                     ->limit(1),
                 'owner_name',
-            )
-            ->selectSub(
-                DB::table('products_business')
-                    ->selectRaw('COUNT(*)')
-                    ->whereColumn('products_business.busines_id', 'b.busines_id'),
-                'products_count',
-            )
-            ->selectSub(
-                DB::table('orderssales')
-                    ->selectRaw('COUNT(*)')
-                    ->whereColumn('orderssales.busines_id', 'b.busines_id'),
-                'orders_count',
-            )
-            ->selectSub(
-                DB::table('orderssales')
-                    ->selectRaw('COALESCE(SUM(total), 0)')
-                    ->whereColumn('orderssales.busines_id', 'b.busines_id')
-                    ->where('state', $this->entregado),
-                'revenue',
             )
             ->get();
     }
 
-    /** Un negocio con todas sus columnas, más los nombres de sus catálogos. */
     public function ficha(int|string $id): ?object
     {
-        return DB::table('business as b')
-            ->leftJoin('municipalities as m', 'm.id', '=', 'b.municipality_id')
-            ->leftJoin('departments as dp', 'dp.id', '=', 'm.department_id')
-            ->leftJoin('category_business as cb', 'cb.id', '=', 'b.type')
-            ->where('b.busines_id', $id)
-            ->first([
-                'b.*',
-                'm.name as municipality_name',
-                'dp.id as department_id',
-                'dp.name as department_name',
-                'cb.name as type_name',
-            ]);
+        $negocio = Business::with('municipality.department', 'category')->find($id);
+
+        if (! $negocio) {
+            return null;
+        }
+
+        // La fila de antes (`b.*` de MySQL): el modelo ya publica los nombres de entonces.
+        return (object) array_merge($negocio->makeHidden(['municipality', 'category'])->toArray(), [
+            'accepting_orders' => (int) $negocio->accepting_orders,
+            'municipality_name' => $negocio->municipality?->name,
+            'department_id' => $negocio->municipality?->department?->id,
+            'department_name' => $negocio->municipality?->department?->name,
+            'type_name' => $negocio->category?->name,
+        ]);
     }
 
-    /**
-     * Catálogo de departamentos con sus municipios.
-     *
-     * Va en una sola respuesta (32 departamentos, 110 municipios) porque el
-     * formulario necesita ambos niveles a la vez para encadenar los
-     * selectores, y pedirlos por separado obligaría a una segunda petición
-     * cada vez que se cambia de departamento.
-     *
-     * `stdClass` y no `object`: los genericos de `Collection` son
-     * INVARIANTES, asi que `Collection<int, object>` NO acepta un
-     * `Collection<int, stdClass>` aunque un stdClass sea un object. Es la
-     * misma trampa que `TorreDeControlController::ultimaPosicion()`.
-     *
-     * @return Collection<int, stdClass>
-     */
     public function departamentosConMunicipios(): Collection
     {
         $municipios = DB::table('municipalities')

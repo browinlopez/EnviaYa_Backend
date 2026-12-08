@@ -7,6 +7,7 @@ namespace App\Http\Controllers\User;
 use App\Events\VisitaRespondida;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\User\ResponderVisitaRequest;
+use App\Models\Conjunto\ComplexUnitMembership;
 use App\Models\Conjunto\SolicitudDeEntrada;
 use App\Services\AutorizacionDelResidente;
 use App\Services\Avisos;
@@ -24,34 +25,31 @@ class VisitasPorAutorizarController extends Controller
     {
         $userId = (int) $request->user()->user_id;
 
-        $suyas = DB::table('user_address')
+        // Las visitas a los apartamentos donde tiene residencia abierta (ADR-008 §1).
+        $abiertas = DB::table('complex_unit_memberships')
             ->where('user_id', $userId)
-            ->where('state', 1)
-            ->whereNotNull('complex_id')
-            ->get(['complex_id', 'tower', 'apartment']);
+            ->whereNull('ended_at')
+            ->get(['complex_unit_id', 'confirmation_status']);
 
-        if ($suyas->isEmpty()) {
-            return response()->json(['data' => []]);
+        $unidades = $abiertas->where('confirmation_status', ComplexUnitMembership::CONFIRMADA)->pluck('complex_unit_id');
+        $residencia = $this->residencia($abiertas->pluck('confirmation_status')->all());
+
+        if ($unidades->isEmpty()) {
+            return response()->json(['data' => [], 'residencia' => $residencia]);
         }
 
         $solicitudes = SolicitudDeEntrada::query()
-            ->where('state', SolicitudDeEntrada::PENDIENTE)
+            ->with('unit.tower')
+            ->where('status', SolicitudDeEntrada::estadoV3(SolicitudDeEntrada::PENDIENTE))
             ->where('expires_at', '>', now())
-            ->where(function ($q) use ($suyas) {
-                foreach ($suyas as $d) {
-                    $q->orWhere(fn ($w) => $w
-                        ->where('complex_id', $d->complex_id)
-                        ->whereRaw('LOWER(TRIM(tower)) = ?', [mb_strtolower(trim((string) $d->tower))])
-                        ->whereRaw('LOWER(TRIM(apartment)) = ?', [mb_strtolower(trim((string) $d->apartment))]));
-                }
-            })
+            ->whereIn('complex_unit_id', $unidades)
             ->orderByDesc('id')
             ->limit(10)
             ->get();
 
         $nombres = DB::table('residential_complexes')
-            ->whereIn('complex_id', $solicitudes->pluck('complex_id'))
-            ->pluck('name', 'complex_id');
+            ->whereIn('id', $solicitudes->pluck('complex_id'))
+            ->pluck('name', 'id');
 
         return response()->json([
             'data' => $solicitudes->map(fn (SolicitudDeEntrada $s) => [
@@ -63,7 +61,23 @@ class VisitasPorAutorizarController extends Controller
                 'conjunto' => $nombres[$s->complex_id] ?? null,
                 'expires_at' => $s->expires_at->toIso8601String(),
             ])->values(),
+            'residencia' => $residencia,
         ]);
+    }
+
+    /** @param  list<mixed>  $estados */
+    private function residencia(array $estados): ?string
+    {
+        // La app avisa «tu residencia está por confirmar» mientras ninguna esté confirmada.
+        $orden = [ComplexUnitMembership::CONFIRMADA, ComplexUnitMembership::PENDIENTE, ComplexUnitMembership::RECHAZADA];
+
+        foreach ($orden as $e) {
+            if (in_array($e, $estados, true)) {
+                return ComplexUnitMembership::EN_LA_API[$e];
+            }
+        }
+
+        return null;
     }
 
     public function responder(ResponderVisitaRequest $request, int $id)
@@ -94,8 +108,8 @@ class VisitasPorAutorizarController extends Controller
             : SolicitudDeEntrada::RECHAZADA;
 
         $cambiadas = SolicitudDeEntrada::where('id', $solicitud->id)
-            ->where('state', SolicitudDeEntrada::PENDIENTE)
-            ->update(['state' => $nuevo, 'answered_by' => $userId, 'answered_at' => now()]);
+            ->where('status', SolicitudDeEntrada::estadoV3(SolicitudDeEntrada::PENDIENTE))
+            ->update(['status' => SolicitudDeEntrada::estadoV3($nuevo), 'answered_by' => $userId, 'answered_at' => now()]);
 
         if (! $cambiadas) {
             return response()->json(['message' => 'Alguien de tu apartamento ya contestó.'], 409);
@@ -114,8 +128,8 @@ class VisitasPorAutorizarController extends Controller
     // Nada de esto puede tumbar la respuesta: ya quedó guardada.
     private function anunciar(SolicitudDeEntrada $s, string $estado, int $quienContesto): void
     {
-        $nombre = (string) (DB::table('user')->where('user_id', $quienContesto)->value('name') ?? 'Un residente');
-        $residentes = $this->residentes->residentesDe($s->complex_id, $s->tower, $s->apartment);
+        $nombre = (string) (DB::table('users')->where('id', $quienContesto)->value('name') ?? 'Un residente');
+        $residentes = $this->residentes->residentesDe($s->complex_unit_id);
 
         try {
             broadcast(new VisitaRespondida(

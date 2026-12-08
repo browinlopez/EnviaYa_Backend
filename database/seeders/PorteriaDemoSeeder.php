@@ -167,6 +167,7 @@ class PorteriaDemoSeeder extends Seeder
             'complex_id' => $conjunto->complex_id,
             'tower' => '4',
             'apartment' => '1203',
+            'residency_state' => 'confirmada',
             // Hereda las coordenadas del conjunto, igual que hace el registro.
             'latitude' => $conjunto->latitude ?? null,
             'longitude' => $conjunto->longitude ?? null,

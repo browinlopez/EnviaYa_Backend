@@ -24,7 +24,7 @@ class ListarProductosRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'business_id' => 'required|integer|exists:business,busines_id',
+            'business_id' => 'required|integer|exists:businesses,id',
         ];
     }
 }

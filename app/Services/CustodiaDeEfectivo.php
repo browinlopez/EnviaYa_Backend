@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\Operacion\CashDeposit;
 use App\Models\Operacion\CashMovement;
-use App\Models\Order\OrdersSales;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -19,45 +18,7 @@ use RuntimeException;
  */
 class CustodiaDeEfectivo
 {
-    /**
-     * Apunta lo que un domiciliario recaudó al entregar un pedido en efectivo.
-     *
-     * Recauda el TOTAL del pedido —producto incluido, que es del negocio—, no
-     * su comisión. Por eso casi siempre va a quedar debiendo: cobra 32.000 y
-     * gana 500.
-     *
-     * Devuelve null si el pedido no aplica (no fue en efectivo, o no tiene
-     * domiciliario) o si ya estaba apuntado: `updateStatus` se reintenta ante
-     * un fallo de red, y sin esa guarda el segundo intento duplicaría la deuda.
-     */
-    public function registrarRecaudo(OrdersSales $order, ?int $usuarioId = null): ?CashMovement
-    {
-        if ((int) $order->methods_id !== 1 || ! $order->domiciliary_id) {
-            return null;
-        }
-
-        $yaEsta = CashMovement::where('order_id', $order->orderSales_id)
-            ->where('type', CashMovement::RECAUDO)
-            ->exists();
-
-        if ($yaEsta) {
-            return null;
-        }
-
-        $movimiento = CashMovement::create([
-            'domiciliary_id' => $order->domiciliary_id,
-            'type' => CashMovement::RECAUDO,
-            'amount' => (float) $order->total,
-            'order_id' => $order->orderSales_id,
-            'created_by' => $usuarioId,
-        ]);
-
-        // También en el pedido, para que la liquidación no tenga que cruzar
-        // tablas y para que el desglose de un pedido se explique solo.
-        $order->cash_due = (float) $order->total;
-
-        return $movimiento;
-    }
+    // El recaudo lo apunta `CobroContraEntrega` al entregar: la V3 lo exige atado al pago (ADR-007 §3).
 
     /** Lo que un domiciliario tiene encima ahora mismo. */
     public function saldo(int $domiciliaryId): float
@@ -89,11 +50,10 @@ class CustodiaDeEfectivo
             return [];
         }
 
-        return CashMovement::whereIn('domiciliary_id', $ids)
-            ->groupBy('domiciliary_id')
-            ->selectRaw('domiciliary_id, SUM(amount) as total')
-            ->pluck('total', 'domiciliary_id')
-            ->map(fn ($t) => round((float) $t, 2))
+        // El saldo sale de la vista de la V3, que suma los movimientos con su signo.
+        return DB::table('v_courier_cash_balances')->whereIn('courier_id', $ids)
+            ->pluck('balance', 'courier_id')
+            ->mapWithKeys(fn ($t, $id) => [(int) $id => round((float) $t, 2)])
             ->all();
     }
 
@@ -108,11 +68,13 @@ class CustodiaDeEfectivo
     {
         return CashDeposit::create([
             'domiciliary_id' => $domiciliaryId,
+            'channel' => $datos['channel'] ?? CashDeposit::CONSIGNACION,
+            'busines_id' => $datos['busines_id'] ?? null,
             'amount' => $datos['amount'],
             'reference' => $datos['reference'] ?? null,
             'deposited_at' => $datos['deposited_at'] ?? now(),
             'receipt_path' => $datos['receipt_path'] ?? null,
-            'state' => CashDeposit::PENDIENTE,
+            'status' => CashDeposit::PENDIENTE,
             'notes' => $datos['notes'] ?? null,
             /* Sólo la pone `recibirEnMostrador`; las consignaciones del
                domiciliario llevan su propia referencia bancaria. */
@@ -136,29 +98,30 @@ class CustodiaDeEfectivo
      */
     public function confirmarDeposito(CashDeposit $deposito, int $usuarioId, ?string $nota = null): CashDeposit
     {
-        if ($deposito->state === CashDeposit::CONFIRMADA) {
+        if ($deposito->status === CashDeposit::CONFIRMADA) {
             throw new RuntimeException('Este depósito ya estaba confirmado.');
         }
 
-        if ($deposito->state === CashDeposit::RECHAZADA) {
+        if ($deposito->status === CashDeposit::RECHAZADA) {
             throw new RuntimeException('Este depósito fue rechazado; no se puede confirmar.');
         }
 
         return DB::transaction(function () use ($deposito, $usuarioId, $nota) {
+            // La V3 solo acepta el apunte de un depósito ya confirmado: primero el depósito, luego el libro.
+            $deposito->status = CashDeposit::CONFIRMADA;
+            $deposito->confirmed_by = $usuarioId;
+            $deposito->confirmed_at = now();
+            $deposito->notes = $nota ?: $deposito->notes;
+            $deposito->save();
+
             CashMovement::create([
-                'domiciliary_id' => $deposito->domiciliary_id,
+                'domiciliary_id' => $deposito->courier_id,
                 'type' => CashMovement::CONSIGNACION,
                 // Negativo: baja lo que debe.
                 'amount' => -1 * (float) $deposito->amount,
                 'deposit_id' => $deposito->id,
                 'created_by' => $usuarioId,
             ]);
-
-            $deposito->state = CashDeposit::CONFIRMADA;
-            $deposito->confirmed_by = $usuarioId;
-            $deposito->confirmed_at = now();
-            $deposito->notes = $nota ?: $deposito->notes;
-            $deposito->save();
 
             return $deposito;
         });
@@ -212,22 +175,22 @@ class CustodiaDeEfectivo
             return [];
         }
 
-        $cobros = CashMovement::whereIn('cash_movements.domiciliary_id', $ids)
+        $cobros = CashMovement::whereIn('cash_movements.courier_id', $ids)
             ->where('cash_movements.type', CashMovement::RECAUDO)
-            ->leftJoin('orderssales as o', 'o.orderSales_id', '=', 'cash_movements.order_id')
+            ->leftJoin('sales as o', 'o.id', '=', 'cash_movements.sale_id')
             ->get([
                 'cash_movements.id', 'cash_movements.amount', 'cash_movements.created_at',
-                'cash_movements.domiciliary_id', 'o.busines_id',
+                'cash_movements.courier_id', 'o.business_id',
             ])
-            ->groupBy(fn ($m) => (int) $m->domiciliary_id);
+            ->groupBy(fn ($m) => (int) $m->courier_id);
 
-        $depositos = CashDeposit::whereIn('domiciliary_id', $ids)
-            ->where('state', CashDeposit::CONFIRMADA)
+        $depositos = CashDeposit::whereIn('courier_id', $ids)
+            ->where('status', CashDeposit::CONFIRMADA)
             ->get([
-                'id', 'amount', 'canal', 'busines_id', 'confirmed_at', 'created_at',
-                'domiciliary_id',
+                'id', 'amount', 'channel', 'business_id', 'confirmed_at', 'created_at',
+                'courier_id',
             ])
-            ->groupBy(fn ($d) => (int) $d->domiciliary_id);
+            ->groupBy(fn ($d) => (int) $d->courier_id);
 
         // El tope: nunca más de lo que lleva encima. Una consulta para todos.
         $saldos = $this->saldosDe($ids);
@@ -241,7 +204,7 @@ class CustodiaDeEfectivo
             foreach ($cobros->get($id, collect()) as $m) {
                 $eventos->push([
                     'cuando' => (string) $m->created_at, 'orden' => 0, 'id' => $m->id,
-                    'tipo' => 'cobro', 'tienda' => (int) $m->busines_id,
+                    'tipo' => 'cobro', 'tienda' => (int) $m->business_id,
                     'monto' => (float) $m->amount,
                 ]);
             }
@@ -250,7 +213,7 @@ class CustodiaDeEfectivo
                 $eventos->push([
                     'cuando' => (string) ($d->confirmed_at ?? $d->created_at),
                     'orden' => 1, 'id' => $d->id,
-                    'tipo' => $d->canal === CashDeposit::MOSTRADOR ? 'mostrador' : 'plataforma',
+                    'tipo' => $d->channel === CashDeposit::MOSTRADOR ? 'mostrador' : 'plataforma',
                     'tienda' => (int) $d->busines_id, 'monto' => (float) $d->amount,
                 ]);
             }
@@ -358,7 +321,7 @@ class CustodiaDeEfectivo
         return DB::transaction(function () use ($negocioId, $domiciliaryId, $monto, $usuarioId, $nota, $clave) {
             // Bloqueo por domiciliario: dos entregas a la vez no pueden pasar
             // juntas el tope, cada una viendo el saldo sin la otra.
-            DB::table('domiciliary')->where('domiciliary_id', $domiciliaryId)->lockForUpdate()->first();
+            DB::table('couriers')->where('id', $domiciliaryId)->lockForUpdate()->first();
 
             $tope = min(
                 $this->pendienteConLaTienda($negocioId, $domiciliaryId),
@@ -380,8 +343,9 @@ class CustodiaDeEfectivo
                 'reference' => 'Entregado en el mostrador',
                 'notes' => $nota,
                 'idempotency_key' => $clave,
+                'channel' => CashDeposit::MOSTRADOR,
+                'busines_id' => $negocioId,
             ]);
-            $deposito->update(['canal' => CashDeposit::MOSTRADOR, 'busines_id' => $negocioId]);
 
             return $this->confirmarDeposito($deposito, $usuarioId, $nota);
         });
@@ -389,13 +353,13 @@ class CustodiaDeEfectivo
 
     public function rechazarDeposito(CashDeposit $deposito, int $usuarioId, ?string $motivo = null): CashDeposit
     {
-        if ($deposito->state === CashDeposit::CONFIRMADA) {
+        if ($deposito->status === CashDeposit::CONFIRMADA) {
             throw new RuntimeException(
                 'Este depósito ya está confirmado. Para revertirlo, registra un ajuste.'
             );
         }
 
-        $deposito->state = CashDeposit::RECHAZADA;
+        $deposito->status = CashDeposit::RECHAZADA;
         $deposito->confirmed_by = $usuarioId;
         $deposito->confirmed_at = now();
         $deposito->notes = $motivo ?: $deposito->notes;

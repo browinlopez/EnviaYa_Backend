@@ -11,10 +11,10 @@ use App\Http\Requests\User\BorrarDireccionRequest;
 use App\Http\Requests\User\DireccionesDelUsuarioRequest;
 use App\Http\Resources\Usuario\DireccionResource;
 use App\Models\Buyer\Buyer;
-use App\Models\Buyer\BuyerComplex;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\User\UserAddress;
 use App\Services\MunicipioPorNombre;
+use App\Services\ResidenciaDelConjunto;
 
 class DireccionesController extends Controller
 {
@@ -36,18 +36,25 @@ class DireccionesController extends Controller
         }
 
         $addresses = UserAddress::where('user_id', $request->user_id)
-            ->where('state', true)
+            ->where('status', 1)
             ->with([
-                'alias:alias_id,name',
-                'complex:complex_id,name',
+                'alias:id,name',
+                'complex:id,name',
+                'unit.tower',
                 'municipality:id,name,department_id',
                 'municipality.department:id,name,country_id',
                 'municipality.department.country:id,name,iso_code',
             ])
-            ->get()
-            ->map(function ($address) {
-                return (new DireccionResource($address))->resolve();
-            });
+            ->get();
+
+        // Una consulta para todas: la residencia vive en la membresía, no en la dirección.
+        $residencias = app(ResidenciaDelConjunto::class)->estadosDe((int) $request->user_id);
+
+        $addresses = $addresses->map(function ($address) use ($residencias) {
+            $address->setAttribute('residency_state', $residencias[(int) $address->complex_unit_id] ?? null);
+
+            return (new DireccionResource($address))->resolve();
+        });
 
         return response()->json($addresses);
     }
@@ -98,7 +105,7 @@ class DireccionesController extends Controller
         ]);
 
         if ($conjunto['complex_id']) {
-            $this->unirAlConjunto((int) $request->user_id, (int) $conjunto['complex_id']);
+            $this->unirAlConjunto((int) $request->user_id);
         }
 
         return response()->json($address, 201);
@@ -125,15 +132,12 @@ class DireccionesController extends Controller
             return $nada;
         }
 
-        $buyerId = Buyer::where('user_id', $request->user_id)->value('buyer_id');
-        if (! $buyerId) {
-            return $nada;
-        }
-
+        // Sus conjuntos salen de sus propias direcciones: la residencia es de la dirección (ADR-008 §1).
         $conjuntos = ResidentialComplex::query()
-            ->whereIn('complex_id', BuyerComplex::where('buyer_id', $buyerId)->pluck('complex_id'))
+            ->whereIn('id', UserAddress::where('user_id', $request->user_id)
+                ->whereNotNull('complex_id')->select('complex_id'))
             ->whereNotNull('latitude')->whereNotNull('longitude')
-            ->get(['complex_id', 'latitude', 'longitude']);
+            ->get(['id', 'latitude', 'longitude']);
 
         foreach ($conjuntos as $c) {
             $metros = self::metrosEntre(
@@ -145,11 +149,12 @@ class DireccionesController extends Controller
                 continue;
             }
 
-            $anterior = UserAddress::where('user_id', $request->user_id)
+            $anterior = UserAddress::with('unit.tower')
+                ->where('user_id', $request->user_id)
                 ->where('complex_id', $c->complex_id)
-                ->whereNotNull('tower')->whereNotNull('apartment')
-                ->orderByDesc('address_id')
-                ->first(['tower', 'apartment']);
+                ->whereNotNull('complex_unit_id')
+                ->orderByDesc('id')
+                ->first();
 
             if ($anterior) {
                 return [
@@ -164,15 +169,14 @@ class DireccionesController extends Controller
     }
 
     // Quien se muda a un conjunto también debe contar como residente, no solo al registrarse.
-    private function unirAlConjunto(int $userId, int $complexId): void
+    private function unirAlConjunto(int $userId): void
     {
         $buyer = Buyer::where('user_id', $userId)->first();
         if (! $buyer) {
             return;
         }
 
-        BuyerComplex::firstOrCreate(['buyer_id' => $buyer->buyer_id, 'complex_id' => $complexId]);
-
+        // La residencia en el apartamento la abre la propia dirección al guardarse (ADR-008 §1).
         if (! $buyer->belongs_to_complex) {
             $buyer->update(['belongs_to_complex' => 1]);
         }
@@ -212,7 +216,7 @@ class DireccionesController extends Controller
             return $no;
         }
 
-        $address = UserAddress::where('address_id', $id)
+        $address = UserAddress::whereKey($id)
             ->where('user_id', $request->user_id)
             ->first();
 

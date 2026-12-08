@@ -45,14 +45,14 @@ class ConjuntosDelPanel
          * con rol 5 entra al panel de aliados y no ve absolutamente nada.
          */
         $duenos = DB::table('complex_staff as cs')
-            ->join('user as u', 'u.user_id', '=', 'cs.user_id')
+            ->join('users as u', 'u.id', '=', 'cs.user_id')
             ->where('cs.role', ComplexStaff::DUENO)
-            ->get(['cs.complex_id', 'u.user_id', 'u.name', 'u.email', 'u.state'])
+            ->get(['cs.complex_id', 'u.id as user_id', 'u.name', 'u.email', 'u.status as state'])
             ->keyBy('complex_id');
 
         $celadores = DB::table('complex_staff')
             ->where('role', ComplexStaff::CELADOR)
-            ->where('state', true)
+            ->where('is_active', true)
             ->groupBy('complex_id')
             // El COUNT necesita un alias propio: `pluck` pide la columna por
             // nombre y una expresión cruda no lo tiene, así que devolvía cero
@@ -60,49 +60,25 @@ class ConjuntosDelPanel
             ->selectRaw('complex_id, COUNT(*) as total')
             ->pluck('total', 'complex_id');
 
+        // Residentes: los de membresía abierta en algún apartamento (ADR-008 §1).
+        $residentes = DB::table('v_complex_active_residents')
+            ->groupBy('complex_id')
+            ->selectRaw('complex_id, COUNT(DISTINCT user_id) as total')
+            ->pluck('total', 'complex_id');
+
         return DB::table('residential_complexes as rc')
-            ->leftJoin('buyer_complex as bc', 'bc.complex_id', '=', 'rc.complex_id')
-            /*
-             * La ficha del conjunto viaja con la lista: el formulario del
-             * panel la abre desde aca y sin estos campos habria que pedir
-             * cada conjunto aparte solo para editarlo.
-             *
-             * Van tambien en el GROUP BY porque la consulta agrupa para
-             * contar residentes, y en MySQL con ONLY_FULL_GROUP_BY una
-             * columna seleccionada y no agrupada tumba la consulta.
-             */
-            ->groupBy('rc.complex_id', 'rc.name', 'rc.address', 'rc.state', 'rc.people_count',
-                'rc.latitude', 'rc.longitude', 'rc.municipality_id',
-                'rc.towers_count', 'rc.apartments_per_tower',
-                'rc.photo', 'rc.phone', 'rc.email', 'rc.admin_name', 'rc.nit',
-                'rc.gate_notes', 'rc.require_authorization',
-                'm.name', 'dp.id', 'dp.name')
-            ->orderBy('rc.name')
             ->leftJoin('municipalities as m', 'm.id', '=', 'rc.municipality_id')
             ->leftJoin('departments as dp', 'dp.id', '=', 'm.department_id')
+            ->orderBy('rc.name')
             ->get([
-                'rc.complex_id', 'rc.name', 'rc.address', 'rc.state', 'rc.people_count',
+                'rc.id as complex_id', 'rc.name', 'rc.address', 'rc.status as state', 'rc.people_count',
                 'rc.latitude', 'rc.longitude', 'rc.municipality_id',
                 'rc.towers_count', 'rc.apartments_per_tower',
-                'rc.photo', 'rc.phone', 'rc.email', 'rc.admin_name', 'rc.nit',
-                'rc.gate_notes', 'rc.require_authorization',
+                'rc.photo', 'rc.phone', 'rc.email', 'rc.admin_name', 'rc.tax_id as nit',
+                'rc.gate_notes', 'rc.requires_authorization as require_authorization',
                 'm.name as municipality_name', 'dp.id as department_id', 'dp.name as department_name',
-                DB::raw('COUNT(bc.buyer_id) as residents_count'),
             ])
-            /*
-             * QUIEN ADMINISTRA CADA CONJUNTO VIAJA CON LA LISTA.
-             *
-             * Sin esto el panel no puede decir "este conjunto no tiene a
-             * nadie", que es exactamente el estado en el que nace y el que
-             * hay que ver de un vistazo. Un conjunto sin administrador se
-             * ve idéntico a uno con administrador, y nadie lo nota hasta
-             * que el dueño llama diciendo que no puede entrar.
-             *
-             * Va como transformación en memoria y no como otro join: la
-             * consulta ya agrupa para contar residentes y meterle una
-             * segunda tabla obligaría a añadir sus columnas al GROUP BY.
-             */
-            ->map(function ($c) use ($duenos, $celadores) {
+            ->map(function ($c) use ($duenos, $celadores, $residentes) {
                 $d = $duenos[$c->complex_id] ?? null;
 
                 $c->admin_user_id = $d->user_id ?? null;
@@ -110,6 +86,7 @@ class ConjuntosDelPanel
                 $c->admin_account = $d->name ?? null;
                 $c->admin_active = $d ? (bool) $d->state : null;
                 $c->guards_count = $celadores[$c->complex_id] ?? 0;
+                $c->residents_count = (int) ($residentes[$c->complex_id] ?? 0);
 
                 return $c;
             });

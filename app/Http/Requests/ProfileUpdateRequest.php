@@ -26,9 +26,8 @@ class ProfileUpdateRequest extends FormRequest
                 'lowercase',
                 'email',
                 'max:255',
-                // La PK de user es user_id (no id); con ->ignore(null) la regla
-                // unique chocaba contra el propio registro al no cambiar el email.
-                Rule::unique(User::class)->ignore($this->user()->user_id, 'user_id'),
+                // En la V3 `user_id` es solo un alias: la columna de la regla es `users.id`.
+                Rule::unique(User::class)->ignore($this->user()->getKey()),
             ],
         ];
     }

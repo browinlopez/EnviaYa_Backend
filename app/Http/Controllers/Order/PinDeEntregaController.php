@@ -27,7 +27,7 @@ class PinDeEntregaController extends Controller
     public function delComprador(Request $request, int $id)
     {
         $comprador = Buyer::where('user_id', $request->user()->user_id)->first();
-        $pedido = OrdersSales::find($id);
+        $pedido = OrdersSales::sinBorrador()->find($id);
 
         if (! $comprador || ! $pedido || (int) $pedido->buyer_id !== (int) $comprador->buyer_id) {
             return response()->json(['message' => 'Ese pedido no es tuyo.'], 404);
@@ -69,25 +69,26 @@ class PinDeEntregaController extends Controller
     {
         $negocio = (int) $request->attributes->get('busines_id');
 
-        return OrdersSales::where('orderSales_id', $id)->where('busines_id', $negocio)->first();
+        return OrdersSales::whereKey($id)->where('business_id', $negocio)->sinBorrador()->first();
     }
 
     private function datos(OrdersSales $pedido, bool $paraElCliente = false): array
     {
-        $enCamino = (int) $pedido->state === OrdersSales::EN_CAMINO;
+        $enCamino = $pedido->state === OrdersSales::EN_CAMINO;
 
         /*
          * EL CÓDIGO PARA RECOGER SOLO LO VE EL CLIENTE. Si la tienda lo
          * viera, pedirlo en el mostrador no probaría nada.
          */
-        $paraRecoger = $paraElCliente
-            && $pedido->pickup
-            && in_array((int) $pedido->state, [OrdersSales::NUEVO, OrdersSales::PREPARANDO], true);
+        $porRecoger = $pedido->pickup
+            && in_array($pedido->state, [OrdersSales::NUEVO, OrdersSales::PREPARANDO], true);
+        $paraRecoger = $paraElCliente && $porRecoger;
 
         return [
             'pin' => ($enCamino || $paraRecoger) ? $pedido->pin_entrega : null,
             'para_recoger' => $paraRecoger,
-            'bloqueado' => $enCamino && (int) $pedido->pin_intentos >= PinDeEntrega::INTENTOS,
+            // El mostrador también se bloquea: la tienda ve aquí que solo le queda cancelar.
+            'bloqueado' => ($enCamino || $porRecoger) && $pedido->pin_intentos >= PinDeEntrega::INTENTOS,
             'llego_at' => $pedido->llego_at,
         ];
     }

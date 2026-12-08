@@ -113,13 +113,7 @@ class AccesoBiometricoController extends Controller
 
         // Las mismas relaciones que carga el login: la app espera el usuario
         // completo para saber a qué pantalla llevarlo.
-        if ($user->rol == 1) {
-            $user->load('buyer');
-        } elseif ($user->rol == 2) {
-            $user->load(['owner.businesses']);
-        } elseif ($user->rol == 3) {
-            $user->load(['domiciliary.businesses']);
-        }
+        AuthController::conSusRelaciones($user);
 
         return response()->json([
             'user' => new UsuarioResource($user),

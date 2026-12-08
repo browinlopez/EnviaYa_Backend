@@ -15,7 +15,7 @@ class DestacadosApiController extends Controller
     public function featured(Request $request)
     {
         $q = FeaturedBusiness::query()
-            ->leftJoin('business as b', 'b.busines_id', '=', 'featured_businesses.business_id')
+            ->leftJoin('businesses as b', 'b.id', '=', 'featured_businesses.business_id')
             ->orderByDesc('featured_businesses.priority')
             ->orderByDesc('featured_businesses.id');
 

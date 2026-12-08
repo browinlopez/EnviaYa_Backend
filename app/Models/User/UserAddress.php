@@ -6,24 +6,60 @@ namespace App\Models\User;
 
 use App\Models\Audit\Audit;
 use App\Models\Buyer\ResidentialComplex;
+use App\Models\Concerns\NombresDeAntes;
+use App\Models\Conjunto\ComplexUnit;
 use App\Models\Maps\Alias;
 use App\Models\Maps\Country;
 use App\Models\Maps\Department;
 use App\Models\Maps\Municipality;
 use App\Models\User;
+use App\Services\Conjuntos\ResidenciaDelVecino;
+use App\Services\Conjuntos\UnidadDelConjunto;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property string $address
+ * @property string|null $street
+ * @property string|null $latitude
+ * @property string|null $longitude
+ * @property int|null $alias_id
+ * @property int $status
+ * @property int|null $municipality_id
+ * @property string|null $name
+ * @property int|null $complex_id
+ * @property int|null $complex_unit_id
+ * @property-read int $address_id
+ * @property string|null $tower
+ * @property string|null $apartment
+ * @property string|null $nombre
+ * @property-read ComplexUnit|null $unit
+ */
 class UserAddress extends Audit
 {
-    use HasFactory;
+    use HasFactory, NombresDeAntes;
 
-    protected $table = 'user_address';
-
-    protected $primaryKey = 'address_id';
+    protected $table = 'user_addresses';
 
     public $timestamps = false;
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'address_id' => ['id', 'int'],
+        'state' => ['status', 'int'],
+        'nombre' => ['name', null],
+    ];
+
+    // La torre y el apartamento ya no son texto: salen de la unidad del conjunto (ADR-003).
+    protected $appends = ['tower', 'apartment'];
+
+    protected $hidden = ['complex_unit_id', 'unit'];
+
+    /** @var array{tower?: string|null, apartment?: string|null} */
+    private array $unidadPorGuardar = [];
 
     protected $fillable = [
         'user_id',
@@ -48,17 +84,73 @@ class UserAddress extends Audit
     /** @return BelongsTo<ResidentialComplex, $this> */
     public function complex(): BelongsTo
     {
-        return $this->belongsTo(
-            ResidentialComplex::class,
-            'complex_id',
-            'complex_id',
-        );
+        return $this->belongsTo(ResidentialComplex::class, 'complex_id');
+    }
+
+    /** @return BelongsTo<ComplexUnit, $this> */
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(ComplexUnit::class, 'complex_unit_id');
+    }
+
+    public function getTowerAttribute(): ?string
+    {
+        return array_key_exists('tower', $this->unidadPorGuardar)
+            ? $this->unidadPorGuardar['tower']
+            : ($this->complex_unit_id ? $this->unit?->tower?->code : null);
+    }
+
+    public function setTowerAttribute(mixed $valor): void
+    {
+        $this->unidadPorGuardar['tower'] = $valor === null ? null : (string) $valor;
+    }
+
+    public function getApartmentAttribute(): ?string
+    {
+        return array_key_exists('apartment', $this->unidadPorGuardar)
+            ? $this->unidadPorGuardar['apartment']
+            : ($this->complex_unit_id ? $this->unit?->unit_code : null);
+    }
+
+    public function setApartmentAttribute(mixed $valor): void
+    {
+        $this->unidadPorGuardar['apartment'] = $valor === null ? null : (string) $valor;
+    }
+
+    protected static function booted(): void
+    {
+        // La V3 exige la unidad cuando hay conjunto: se busca o se crea con el texto que mandó la app.
+        static::saving(function (UserAddress $direccion) {
+            if ($direccion->unidadPorGuardar === [] && ! $direccion->isDirty('complex_id')) {
+                return;
+            }
+
+            $direccion->complex_unit_id = $direccion->complex_id
+                ? app(UnidadDelConjunto::class)->buscarOCrear(
+                    (int) $direccion->complex_id,
+                    $direccion->tower,
+                    $direccion->apartment,
+                )
+                : null;
+            $direccion->unidadPorGuardar = [];
+            $direccion->unsetRelation('unit');
+        });
+
+        // Guardar, mudarse de apartamento o retirar la dirección abre o cierra la residencia.
+        static::saved(function (UserAddress $direccion) {
+            if ($direccion->wasRecentlyCreated || $direccion->wasChanged(['complex_unit_id', 'status', 'user_id'])) {
+                app(ResidenciaDelVecino::class)->sincronizar((int) $direccion->user_id);
+            }
+        });
+
+        static::deleted(fn (UserAddress $direccion) => app(ResidenciaDelVecino::class)
+            ->sincronizar((int) $direccion->user_id));
     }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id', 'user_id');
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     /** @return BelongsTo<Municipality, $this> */
@@ -70,7 +162,7 @@ class UserAddress extends Audit
     /** @return BelongsTo<Alias, $this> */
     public function alias(): BelongsTo
     {
-        return $this->belongsTo(Alias::class, 'alias_id', 'alias_id');
+        return $this->belongsTo(Alias::class, 'alias_id');
     }
 
     /** @return HasOneThrough<Department, Municipality, $this> */
@@ -128,6 +220,6 @@ class UserAddress extends Audit
 
     public function scopeActive($query)
     {
-        return $query->where('state', true);
+        return $query->where('status', 1);
     }
 }

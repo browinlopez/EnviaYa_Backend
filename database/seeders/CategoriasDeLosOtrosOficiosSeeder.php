@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Support\ProductTypeSchema;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -34,7 +33,7 @@ use Illuminate\Support\Facades\DB;
  * Renombrarlas o apagarlas los dejaría huérfanos; se quedan como el cajón de
  * entrada del que se reclasifica después.
  */
-class CategoriasDeLosOtrosOficiosSeeder extends Seeder
+class CategoriasDeLosOtrosOficiosSeeder extends SemillaDeMysql
 {
     /** Las dos comidas que faltaban, y el café de la tarde. */
     private const RESTAURANTE = [

@@ -6,12 +6,12 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order\OrdersSales;
+use App\Models\Order\OrdersSalesDetail;
 use App\Queries\PedidosDelPanel;
 use App\Services\Ajustes;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class PedidosApiController extends Controller
 {
@@ -53,7 +53,7 @@ class PedidosApiController extends Controller
         return response()->json(ListadoPaginado::responder(
             $request,
             $q,
-            buscables: ['bu.name', 'b.name', 'du.name', 'o.orderSales_id'],
+            buscables: ['bu.name', 'b.name', 'du.name', 'o.pedido_texto'],
             ordenables: [
                 'orderSales_id' => 'o.orderSales_id',
                 'sale_date' => 'o.sale_date',
@@ -138,22 +138,16 @@ class PedidosApiController extends Controller
 
     public function showOrder($id)
     {
-        $orden = (new PedidosDelPanel)->ordenesBase()->where('o.orderSales_id', $id)->first();
+        $orden = (new PedidosDelPanel)->ordenesBase()->where('o.orderSales_id', (int) $id)->first();
         abort_if(! $orden, 404, 'El pedido no existe.');
 
-        $orden->items = DB::table('orderssales_detail as od')
-            ->leftJoin('products as p', 'p.products_id', '=', 'od.product_id')
-            ->where('od.orderSales_id', $id)
-            ->get([
-                'od.orderDet_id', 'od.product_id', 'od.amount', 'od.unit_price', 'p.name',
-                /*
-                 * Lo que hace falta para leer una linea que no se vende por
-                 * unidades. `line_total` es el importe CONGELADO: en un pedido
-                 * por plata --«3.000 de queso»-- el importe es el dato, y
-                 * multiplicar precio por cantidad daria el precio del kilo.
-                 */
-                'od.line_total', 'od.sale_unit', 'od.pedido_por',
-                'od.qty_requested', 'od.qty_final',
+        // Por el modelo: la unidad, la cantidad y el precio efectivo de la línea los traduce él.
+        $orden->items = OrdersSalesDetail::with('product:id,name')->where('sale_id', (int) $id)->orderBy('id')->get()
+            ->map(fn (OrdersSalesDetail $l) => [
+                'orderDet_id' => $l->id, 'product_id' => $l->product_id, 'amount' => $l->amount,
+                'unit_price' => $l->unit_price, 'name' => $l->product->name ?? $l->product_name,
+                'line_total' => $l->line_total, 'sale_unit' => $l->sale_unit, 'pedido_por' => $l->pedido_por,
+                'qty_requested' => $l->qty_requested, 'qty_final' => $l->qty_final,
             ]);
 
         return response()->json($orden);

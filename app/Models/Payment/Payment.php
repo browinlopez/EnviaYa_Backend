@@ -5,103 +5,187 @@ declare(strict_types=1);
 namespace App\Models\Payment;
 
 use App\Models\Audit\Audit;
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\OrdersSales;
+use App\Support\CaducidadDelQr;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+// Lo cobrado de verdad (ADR-006): el intento, lo que dijo la pasarela y la devolución van aparte.
+/**
+ * @property int $id
+ * @property int $sale_id
+ * @property int $business_id
+ * @property int $payment_method_id
+ * @property int|null $payment_form_id
+ * @property int|null $payment_intent_id
+ * @property int|null $payment_transaction_id
+ * @property string|null $provider
+ * @property string|null $provider_payment_id
+ * @property string $status
+ * @property string $amount
+ * @property string $currency
+ * @property string $idempotency_key
+ * @property string $gateway_fee
+ * @property string|null $cash_tendered
+ * @property Carbon|null $paid_at
+ * @property Carbon|null $created_at
+ * @property-read int $payment_status
+ * @property-read Carbon|null $payment_date
+ * @property-read string|null $redirect_url
+ * @property-read string|null $qr_payload
+ * @property-read Carbon|null $qr_expires_at
+ * @property-read string|null $refund_status
+ * @property-read PaymentIntent|null $intent
+ * @property-read PaymentTransaction|null $transaction
+ */
 class Payment extends Audit
 {
     use HasFactory;
+    use NombresDeAntes {
+        toArray as private toArrayDeAntes;
+    }
 
     protected $table = 'payments';
 
-    protected $primaryKey = 'payments_id';
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'payments_id' => ['id', 'int'],
+        'orderSales_id' => ['sale_id', 'int'],
+        'methods_id' => ['payment_method_id', 'int'],
+        'forms_id' => ['payment_form_id', 'int'],
+    ];
 
     public $timestamps = true;
 
-    /**
-     * LOS VALORES DE `status` QUE SIGNIFICAN QUE LA PLATA ENTRÓ.
-     *
-     * SON DOS PERO SOLO UNO EXISTE. Medido el 14 de noviembre de 2026 contra
-     * la base: 187 filas cobradas, TODAS con `approved`, tanto las de Bold
-     * como las de efectivo. `paid` es el vocabulario de OTRA columna
-     * --`orderssales.payment_state`, que sí lo escribe en tres servicios--
-     * y se colló aquí al escribir la condición.
-     *
-     * Se queda igualmente: `whereIn` con un valor que nunca aparece da
-     * exactamente el mismo resultado que el `where` de un solo valor, así que
-     * quitarlo no compra nada y sería tocar la condición de la que cuelga el
-     * tablero. Lo que no se queda es la duda: está medido.
-     *
-     * Estaba como `private const PAGO_OK` en el rasgo `AyudasDeAdmin` --y por
-     * tanto repetida en sus diez consumidores-- más un literal suelto en
-     * `FacturaService`. Va en el modelo de pagos porque describe una columna
-     * de `payments`, que es lo que §07 dice que hace un modelo.
-     */
-    public const COBRADOS = ['approved', 'paid'];
+    // En la V3 solo `succeeded` (con `paid_at`) es plata recibida; lo exige `guard_payment`.
+    public const COBRADOS = ['succeeded'];
+
+    public const METODO_TARJETA = 2;
 
     protected $fillable = [
-        'orderSales_id',
-        'methods_id',
-        'forms_id',
-        'provider',
-        'provider_payment_id',
-        'amount',
-        'subtotal',
-        'total',
-        'domicilio',
-        // Porción del domicilio que cobra el domiciliario; de esta columna
-        // salen sus reportes de ingresos.
-        'domiciliary_fee',
-        'valor_promocion',
-        'payment_status',
-        'status',
-        'provider_snapshot',
-        'payment_date',
-        'redirect_url',
-        'qr_payload',
-        'qr_expires_at',
-        /* La devolucion vive junto al cobro: es la misma plata. */
-        'refund_status',
-        'refund_reason',
-        'refunded_at',
-        'refund_snapshot',
-        'state',
+        'sale_id', 'business_id', 'payment_method_id', 'payment_form_id', 'payment_intent_id',
+        'payment_transaction_id', 'provider', 'provider_payment_id', 'amount', 'currency', 'status',
+        'idempotency_key', 'paid_at', 'gateway_fee', 'cash_tendered',
     ];
 
     protected $casts = [
-        'provider_snapshot' => 'array',
-        'refund_snapshot' => 'array',
-        'refunded_at' => 'datetime',
-        'payment_date' => 'datetime',
-        /* La caducidad del QR es una fecha como las otras dos, y era la unica
-           que salia como texto crudo: cualquier cuenta con ella habia que
-           hacerla a mano, y es el reloj que ve quien esta pagando. */
-        'qr_expires_at' => 'datetime',
+        'amount' => 'decimal:2',
+        'gateway_fee' => 'decimal:2',
+        'cash_tendered' => 'decimal:2',
+        'paid_at' => 'datetime',
     ];
+
+    // La clave `payments` del pedido seguía trayendo estas, que en la V3 salen de otras tablas.
+    protected $appends = ['payment_status', 'payment_date', 'refund_status', 'redirect_url', 'qr_payload', 'qr_expires_at'];
+
+    protected $hidden = ['idempotency_key', 'intent', 'transaction', 'devoluciones'];
+
+    public function getPaymentStatusAttribute(): int
+    {
+        return ($this->attributes['status'] ?? null) === 'succeeded' ? 1 : 0;
+    }
+
+    public function getPaymentDateAttribute(): ?Carbon
+    {
+        return $this->paid_at ?? $this->created_at;
+    }
+
+    public function getRedirectUrlAttribute(): ?string
+    {
+        return $this->siguientePaso()['redirect_url'] ?? null;
+    }
+
+    public function getQrPayloadAttribute(): ?string
+    {
+        $siguiente = $this->siguientePaso();
+
+        return $siguiente['qr_payload'] ?? ($siguiente['qr']['payload'] ?? null);
+    }
+
+    public function getQrExpiresAtAttribute(): ?Carbon
+    {
+        return CaducidadDelQr::desde($this->siguientePaso());
+    }
+
+    // El vocabulario de antes: anulada, solicitada, devuelta, manual, pendiente o rechazada.
+    public function getRefundStatusAttribute(): ?string
+    {
+        $devolucion = $this->loadMissing('devoluciones')->devoluciones->sortByDesc('id')->first();
+
+        return $devolucion?->comoAntes((int) $this->payment_method_id);
+    }
+
+    // Lo que la app leía en `status`: el pago cobrado decía `approved`, como en MySQL.
+    public function estadoComoAntes(): string
+    {
+        return match ($this->attributes['status'] ?? 'pending') {
+            'succeeded' => 'approved',
+            'failed' => 'rejected',
+            'cancelled' => 'cancelled',
+            default => $this->payment_intent_id !== null
+                ? strtolower((string) ($this->laTransaccion()?->response['status'] ?? 'running'))
+                : 'pending',
+        };
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray()
+    {
+        return ['status' => $this->estadoComoAntes()] + $this->toArrayDeAntes();
+    }
+
+    /** @return array<string, mixed> */
+    private function siguientePaso(): array
+    {
+        $respuesta = $this->laTransaccion()?->response;
+
+        return is_array($respuesta['next_actions'] ?? null) ? $respuesta['next_actions'] : [];
+    }
+
+    // El efectivo y el fiado no tienen transacción: ni se consulta.
+    private function laTransaccion(): ?PaymentTransaction
+    {
+        return $this->payment_intent_id === null ? null : $this->loadMissing('transaction')->transaction;
+    }
 
     /** @return BelongsTo<OrdersSales, $this> */
     public function order(): BelongsTo
     {
-        return $this->belongsTo(OrdersSales::class, 'orderSales_id');
+        return $this->belongsTo(OrdersSales::class, 'sale_id');
     }
 
-    /** @return HasOne<PaymentIntent, $this> */
-    public function intent(): HasOne
+    /** @return BelongsTo<PaymentIntent, $this> */
+    public function intent(): BelongsTo
     {
-        return $this->hasOne(PaymentIntent::class, 'orderSales_id', 'orderSales_id');
+        return $this->belongsTo(PaymentIntent::class, 'payment_intent_id');
+    }
+
+    // La transacción de la pasarela de este pago: la capturada o, mientras espera, la última.
+    /** @return HasOne<PaymentTransaction, $this> */
+    public function transaction(): HasOne
+    {
+        return $this->hasOne(PaymentTransaction::class, 'payment_intent_id', 'payment_intent_id')->latestOfMany('id');
+    }
+
+    /** @return HasMany<PaymentRefund, $this> */
+    public function devoluciones(): HasMany
+    {
+        return $this->hasMany(PaymentRefund::class, 'payment_id');
     }
 
     /** @return BelongsTo<PaymentMethods, $this> */
     public function method(): BelongsTo
     {
-        return $this->belongsTo(PaymentMethods::class, 'methods_id', 'methods_id');
+        return $this->belongsTo(PaymentMethods::class, 'payment_method_id');
     }
 
     /** @return BelongsTo<PaymentForms, $this> */
     public function form(): BelongsTo
     {
-        return $this->belongsTo(PaymentForms::class, 'forms_id', 'forms_id');
+        return $this->belongsTo(PaymentForms::class, 'payment_form_id');
     }
 }

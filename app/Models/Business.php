@@ -6,44 +6,84 @@ namespace App\Models;
 
 use App\Models\Audit\Audit;
 use App\Models\Business\CategoryBusiness;
+use App\Models\Business\ExcepcionDelHorario;
+use App\Models\Business\FranjaDelHorario;
+use App\Models\Business\VinculoDelDomiciliario;
+use App\Models\Business\VinculoDelDueno;
+use App\Models\Concerns\NombresDeAntes;
 use App\Models\Maps\Municipality;
 use App\Models\Order\OrdersSales;
 use App\Models\Owner\Owner;
+use App\Models\Product\OfertaEnLaTienda;
 use App\Models\Product\Product;
 use App\Models\Product\ProductBusiness;
 use App\Models\Reviews\BusinessReview;
+use App\Services\Negocios\HorarioDelNegocio;
+use App\Services\Negocios\OrganizacionDelNegocio;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
+// Anotado entero: Larastan no ve los moldes de casts() ni las columnas de la tabla V3.
 /**
- * EL NEGOCIO.
- *
- * Las dos columnas de la pausa van anotadas porque Larastan no las ve: sus
- * moldes estan en el metodo `casts()` --la forma de Laravel 11-- y esta
- * version de Larastan solo lee la PROPIEDAD `$casts`. Sin la anotacion, cree
- * que son cadenas y da «Cannot call method toIso8601String() on string» en un
- * sitio donde en ejecucion hay un Carbon. Comprobado: hay una fila con
- * `accepting_changed_at` y el modelo devuelve `Illuminate\Support\Carbon`.
- *
- * `recibiendo_ahora` es un accessor, no una columna: ver `recibiendoAhora()`.
- *
- * PENDIENTE, y no es cosa de este modelo: `scripts/anotar_modelos.php` escribe
- * el bloque `@property` de los setenta modelos leyendo las migraciones, y
- * NUNCA SE HA CORRIDO --`ya tenian @property: 0`--. El guion llevaba roto por
- * el orden de los `use` y nadie lo llamaba. Correrlo quitaria buena parte de
- * las supresiones que quedan en el baseline, y es su propia tanda.
- *
  * @property Carbon|null $accepting_until
  * @property Carbon|null $accepting_changed_at
  * @property bool $recibiendo_ahora
+ * @property-read bool $interruptor_encendido
+ * @property-read bool $abierto_por_horario
+ * @property int $id
+ * @property string $name
+ * @property string|null $phone
+ * @property string|null $address
+ * @property string $qualification
+ * @property string|null $logo
+ * @property string|null $description
+ * @property string|null $latitude
+ * @property string|null $longitude
+ * @property int|null $municipality_id
+ * @property string|null $max_courier_cash
+ * @property string|null $credit_debt_cap
+ * @property string $timezone
+ * @property string $currency
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property int $organization_id
+ * @property int|null $business_category_id
+ * @property bool $is_active
+ * @property bool $is_accepting_orders
+ * @property-read int $busines_id
+ * @property int|null $type
+ * @property int $state
+ * @property bool $accepting_orders
+ * @property string|null $NIT
+ * @property string|null $razonSocial_DCD
+ * @property-read Organization|null $organization
  */
 class Business extends Audit
 {
-    protected $table = 'business';
+    use NombresDeAntes;
 
-    protected $primaryKey = 'busines_id';
+    protected $table = 'businesses';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = [
+        'busines_id' => ['id', 'int'],
+        'type' => ['business_category_id', 'int'],
+        // Se escribe como booleano y la API lo sigue leyendo 0/1, como el tinyint de MySQL.
+        'state' => ['is_active', 'bool'],
+        'accepting_orders' => ['is_accepting_orders', 'boolean'],
+    ];
+
+    // La razón social y el NIT viven en la organización (ADR-003); la API los sigue leyendo aquí.
+    protected $with = ['organization'];
+
+    protected $appends = ['NIT', 'razonSocial_DCD'];
+
+    protected $hidden = ['organization_id', 'timezone', 'currency', 'organization'];
+
+    /** @var array{legal_name?: string|null, tax_id?: string|null} */
+    private array $organizacionPorGuardar = [];
 
     /*
      * Ahora sí lleva `created_at` / `updated_at`.
@@ -101,7 +141,8 @@ class Business extends Audit
         return [
             // Sin esto llega como "1"/"0" y el panel pinta un interruptor
             // encendido con la cadena "0", que es verdadera en JavaScript.
-            'accepting_orders' => 'boolean',
+            'is_accepting_orders' => 'boolean',
+            'is_active' => 'boolean',
             'accepting_changed_at' => 'datetime',
             'accepting_until' => 'datetime',
 
@@ -128,6 +169,12 @@ class Business extends Audit
      */
     public function getRecibiendoAhoraAttribute(): bool
     {
+        return $this->interruptor_encendido && $this->abierto_por_horario;
+    }
+
+    // Solo la pausa del mostrador: se arregla distinto que el horario y el panel dice cuál fue.
+    public function getInterruptorEncendidoAttribute(): bool
+    {
         if ($this->accepting_orders) {
             return true;
         }
@@ -135,32 +182,112 @@ class Business extends Audit
         return $this->accepting_until !== null && $this->accepting_until->isPast();
     }
 
-    /**
-     * Lo mismo, en SQL, para los listados: o está encendida, o su pausa ya
-     * venció. Tiene que decir exactamente lo que dice el accessor de arriba —
-     * dos definiciones de «abierta» acaban enseñando en la lista una tienda
-     * que luego rechaza el pedido.
-     */
+    // Si `scopeConAbierto` ya lo trajo de la base llega como argumento y no se consulta nada.
+    public function getAbiertoPorHorarioAttribute(mixed $deLaConsulta = null): bool
+    {
+        if ($deLaConsulta !== null) {
+            // Según el driver llega `t`/`f`, y `(bool) 'f'` es verdadero.
+            return ! in_array($deLaConsulta, [false, 0, '0', 'f', 'false'], true);
+        }
+
+        return app(HorarioDelNegocio::class)->abiertoAhora($this);
+    }
+
+    // Lo mismo que `recibiendoAhora` en SQL; HorarioDeLaTiendaTest compara las dos respuestas.
     public function scopeRecibiendo($query)
     {
         return $query->where(function ($q) {
-            $q->where('accepting_orders', 1)
+            $q->where('is_accepting_orders', true)
                 ->orWhere(function ($q2) {
                     $q2->whereNotNull('accepting_until')
                         ->where('accepting_until', '<=', now());
                 });
-        });
+        })->whereRaw(...HorarioDelNegocio::sqlDeAbierto());
     }
 
-    /** @return BelongsToMany<Owner, $this> */
+    // Sin `tabla.*` el selectRaw reemplazaría el `select *` y el negocio saldría sin columnas.
+    public function scopeConAbierto($query)
+    {
+        [$sql, $ataduras] = HorarioDelNegocio::sqlDeAbierto();
+
+        if (empty($query->getQuery()->columns)) {
+            $query->addSelect($query->getModel()->getTable().'.*');
+        }
+
+        return $query->selectRaw($sql.' as abierto_por_horario', $ataduras);
+    }
+
+    /** @return HasMany<FranjaDelHorario, $this> */
+    public function franjasDelHorario(): HasMany
+    {
+        return $this->hasMany(FranjaDelHorario::class, 'business_id');
+    }
+
+    /** @return HasMany<ExcepcionDelHorario, $this> */
+    public function excepcionesDelHorario(): HasMany
+    {
+        return $this->hasMany(ExcepcionDelHorario::class, 'business_id');
+    }
+
+    /** @return BelongsToMany<Owner, $this, VinculoDelDueno> */
     public function owners(): BelongsToMany
     {
-        return $this->belongsToMany(
-            Owner::class,
-            'owner_busines',
-            'busines_id',
-            'owner_id'
-        )->withPivot('state');
+        return $this->belongsToMany(Owner::class, 'business_owners', 'business_id', 'owner_id')
+            ->using(VinculoDelDueno::class)
+            ->withPivot('status');
+    }
+
+    /** @return BelongsTo<Organization, $this> */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class, 'organization_id');
+    }
+
+    public function getNITAttribute(): ?string
+    {
+        return $this->organization?->tax_id;
+    }
+
+    public function setNITAttribute(mixed $valor): void
+    {
+        $this->organizacionPorGuardar['tax_id'] = self::textoONulo($valor);
+    }
+
+    // Sin razón social la organización toma el nombre del negocio; la API la sigue viendo vacía.
+    public function getRazonSocialDCDAttribute(): ?string
+    {
+        $legal = $this->organization?->legal_name;
+
+        return $legal === null || $legal === $this->name ? null : $legal;
+    }
+
+    public function setRazonSocialDCDAttribute(mixed $valor): void
+    {
+        $this->organizacionPorGuardar['legal_name'] = self::textoONulo($valor);
+    }
+
+    /** @return array{legal_name?: string|null, tax_id?: string|null} */
+    public function organizacionPorGuardar(): array
+    {
+        return $this->organizacionPorGuardar;
+    }
+
+    public function olvidarOrganizacionPorGuardar(): void
+    {
+        $this->organizacionPorGuardar = [];
+    }
+
+    protected static function booted(): void
+    {
+        // Todo negocio V3 exige su organización: se crea o se corrige antes de guardar el negocio.
+        static::saving(fn (Business $negocio) => app(OrganizacionDelNegocio::class)->preparar($negocio));
+    }
+
+    private static function textoONulo(mixed $valor): ?string
+    {
+        $texto = trim((string) $valor);
+
+        return $texto === '' ? null : $texto;
     }
 
     /** @return BelongsTo<Municipality, $this> */
@@ -169,135 +296,60 @@ class Business extends Audit
         return $this->belongsTo(Municipality::class, 'municipality_id', 'id');
     }
 
-    // relaciones
-    /**
-     * El surtido de la tienda, con las columnas del par tienda-producto.
-     *
-     * LAS TRES ÚLTIMAS SON EL ARREGLO DE LA VENTA AL PESO, y conviene saber
-     * qué pasaba sin ellas.
-     *
-     * `sale_unit`, `min_qty` y `step_qty` están en `products_business` desde
-     * la migración del peso, y dos sitios las leen —la ficha del negocio y el
-     * listado de destacados— con la forma `$product->pivot->sale_unit ??
-     * 'unidad'`. Pero no estaban en este `withPivot`, así que la relación no
-     * las traía: el pivote llegaba sin esas claves, el `??` se disparaba
-     * siempre y la respuesta decía `unidad` aunque la tienda hubiera
-     * configurado kilos.
-     *
-     * NO DABA NINGÚN ERROR. Un pivote al que le falta una columna devuelve
-     * null, no revienta, así que el camino entero —migración, columna,
-     * lectura, serialización— estaba bien escrito y no funcionaba.
-     *
-     * Medido antes de tocarlo, de dos maneras: una prueba que siembra un
-     * producto en `kg` y recibía `unidad`, y a mano contra la base de
-     * desarrollo —se puso una fila a `kg`, se cargó por la relación y salió
-     * `NULL`—.
-     *
-     * LO QUE ARREGLA, EN PANTALLA:
-     *
-     *  · la app recibe la unidad de verdad, que es con lo que decide si
-     *    ofrece el +/- de unidades o los botones de plata y de porción
-     *    —«3.000 de queso», «500 g»—;
-     *  · y la ficha del negocio deja de etiquetar como «en promoción» lo que
-     *    se vende al peso. Ese filtro es
-     *    `in_array($pivot->sale_unit, ['kg','libra','gramo'])` y, viendo
-     *    siempre `unidad`, nunca excluía nada: la etiqueta prometía una
-     *    rebaja que el motor de descuentos no aplica a esas líneas, así que
-     *    el cliente llegaba al total esperando otro número.
-     *
-     * NO CAMBIA NINGUNA RESPUESTA DE HOY, y eso también está medido: las 639
-     * filas de `products_business` están en `unidad`, así que no hay ni un
-     * producto al peso configurado todavía. Comprobado byte a byte en los
-     * cuatro endpoints del catálogo. Esto no enciende un comportamiento
-     * nuevo: hace que el que ya existía deje de estar roto el día que alguien
-     * lo use.
-     *
-     * `stock_weight` NO se añade. Es la existencia en kilos y la escribe y la
-     * lee `ExistenciasDelPedido` por `DB::table`, que no pasa por aquí; traer
-     * una columna que nadie lee desde la relación es peso en cada consulta
-     * del catálogo, que es la lectura de más tráfico de la plataforma.
-     *
-     * @return BelongsToMany<Product, $this>
-     */
+    // El surtido activo con el saldo vendible de la vista: `pivot->amount` sale de ahí (ADR-004 §5).
+    /** @return BelongsToMany<Product, $this, OfertaEnLaTienda> */
     public function products(): BelongsToMany
     {
-        return $this->belongsToMany(
-            Product::class,
-            'products_business',
-            'busines_id',
-            'products_id'
-        )->withPivot([
-            'price',
-            'amount',
-            'qualification',
-            'sale_unit',
-            'min_qty',
-            'step_qty',
-            'por_valor',
-            'stock_weight',
-            // La categoría de ESTE negocio para el producto, si la tiene.
-            'category_id',
-            // Lo que le cuesta. Sólo lo publica el catálogo del dueño.
-            'costo',
-        ]);
+        return $this->belongsToMany(Product::class, 'business_products', 'business_id', 'product_id')
+            ->using(OfertaEnLaTienda::class)
+            ->withPivot([
+                'id', 'price', 'qualification', 'sale_unit', 'display_unit', 'min_qty', 'step_qty',
+                'allows_value_based_sale', 'category_id', 'unit_cost', 'is_active',
+            ])
+            ->wherePivot('is_active', true)
+            ->leftJoin('v_inventory_availability as existencias', 'existencias.business_product_id', '=', 'business_products.id')
+            ->select('products.*')
+            ->addSelect('existencias.sellable_available as pivot_disponible');
     }
 
     /** @return HasMany<OrdersSales, $this> */
     public function orders(): HasMany
     {
-        return $this->hasMany(OrdersSales::class, 'busines_id', 'busines_id');
+        return $this->hasMany(OrdersSales::class, 'business_id', 'id');
     }
 
     /** @return HasMany<BusinessReview, $this> */
     public function reviews(): HasMany
     {
-        return $this->hasMany(
-            BusinessReview::class,
-            'busines_id',   // 👈 columna en business_reviews
-            'busines_id'
-        );
+        return $this->hasMany(BusinessReview::class, 'business_id');
     }
 
     /** @return HasMany<ProductBusiness, $this> */
     public function productBusinesses(): HasMany
     {
-        return $this->hasMany(ProductBusiness::class, 'busines_id', 'busines_id');
+        return $this->hasMany(ProductBusiness::class, 'business_id');
     }
 
-    /**
-     * LA FLOTA DE LA TIENDA: SOLO LOS VÍNCULOS VIVOS.
-     *
-     * `business_domiciliary` tiene su `state` desde siempre y esta relación
-     * lo traía --`withPivot`-- pero no filtraba por él. No se notaba porque
-     * nada lo ponía nunca en 0: no había forma de quitar a nadie de una
-     * tienda.
-     *
-     * Al añadir `DELETE /negocio/domiciliarios/{id}` salió a la primera: se
-     * desvinculaba a alguien y la torre, el elegidor de «despachar» y el
-     * efectivo lo seguían enseñando, porque los tres leen de acá.
-     *
-     * Lo cazó la prueba «y deja de salir en la torre», que es justo el tipo
-     * de cosa que no se ve mirando el endpoint nuevo: el fallo estaba en la
-     * pieza vieja que él destapa.
-     *
-     * @return BelongsToMany<Domiciliary, $this>
-     */
+    // Solo los vínculos vivos: uno desvinculado no debe seguir en la torre, el despacho ni el efectivo.
+    /** @return BelongsToMany<Domiciliary, $this, VinculoDelDomiciliario> */
     public function domiciliaries(): BelongsToMany
     {
-        return $this->belongsToMany(Domiciliary::class, 'business_domiciliary', 'busines_id', 'domiciliary_id')
-            ->withPivot('state')
-            ->wherePivot('state', 1);
+        return $this->belongsToMany(Domiciliary::class, 'business_couriers', 'business_id', 'courier_id')
+            ->using(VinculoDelDomiciliario::class)
+            ->withPivot('status')
+            ->wherePivot('status', 1);
     }
 
     /** @return BelongsToMany<User, $this> */
     public function usersWhoFavorite(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'business_user_favorites', 'busines_id', 'user_id');
+        return $this->belongsToMany(User::class, 'business_user_favorites', 'business_id', 'user_id');
     }
 
     /** @return BelongsTo<CategoryBusiness, $this> */
     public function category(): BelongsTo
     {
-        return $this->belongsTo(CategoryBusiness::class, 'type', 'id');
+        return $this->belongsTo(CategoryBusiness::class, 'business_category_id');
+
     }
 }

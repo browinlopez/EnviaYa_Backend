@@ -228,7 +228,7 @@ la lista.
   identificador: el módulo es el mismo para nativo y para web, así que el
   arreglo cubre las dos. Lo que no se manda no se puede falsear.
 
-Ocho pruebas en `tests/Feature/Seguridad/LaFichaDelDomiciliarioEsSuyaTest.php`
+Ocho pruebas en `tests/V3/Seguridad/LaFichaDelDomiciliarioEsSuyaTest.php`
 —comprador 403, el propio 200 sin mandar nada, el propio 200 mandando su id
 como la app vieja, su tienda 200, otra tienda 403, el control de que esa misma
 sesión sí llega a `/v1/profile`, la forma intacta y la columna nueva filtrada—.
@@ -434,7 +434,7 @@ rompe clientes.
 >   devolvía un 403. Guardado como «la respuesta de antes», la comparación de
 >   después habría comparado dos errores iguales y dado verde.
 >
-> **La red que queda** es `tests/Feature/Contrato/FormaDeLaRespuestaTest.php`,
+> **La red que queda** es `tests/V3/Contrato/FormaDeLaRespuestaTest.php`,
 > hermana del congelado de rutas: congela el camino de cada clave y el TIPO de
 > su valor —no la cifra, que cambia con los datos— y se regenera con
 > `CONGELAR_FORMA=1`. Probada rompiéndola de dos maneras: quitando un campo y
@@ -479,11 +479,10 @@ dos ficheros distintos.
 >    que la app decide si ofrece el +/- o los botones de plata y porcion, y
 >    `variante`/`group` los que pintan ocho presentaciones como UNA tarjeta.
 >
-> 2. **`/favorites/index` manda el precio sin comprobar la afiliacion.** El
->    catalogo tapa el precio a quien no esta afiliado; favoritos no, y
->    marcar una tienda como favorita no exige afiliacion. En esa misma
->    respuesta ya se cerro la fuga de los datos del propietario y esta se
->    quedo.
+> 2. ~~**`/favorites/index` manda el precio sin comprobar la afiliacion.**~~
+>    **ARREGLADO el 4 de diciembre de 2026.** Favoritos arma los productos
+>    con la misma clase y la misma regla que `/businesses/index`: el precio
+>    solo lo ve el afiliado a esa tienda; el resto lo ve en 0, con candado.
 >
 > 3. ~~**Y LOS CAMPOS DEL PESO NO LLEGAN NUNCA, por ningun endpoint.**~~
 >    **ARREGLADO el 11 de noviembre de 2026.** `Business::products()`
@@ -512,7 +511,7 @@ dos ficheros distintos.
 > respuesta de hoy porque no hay ni un producto al peso configurado, asi que
 > arreglarla solo hace que el camino funcione el dia que alguien lo use.
 >
-> Fijadas en `tests/Feature/Contrato/ElProductoSeVeDistintoSegunLaPuertaTest.php`
+> Fijadas en `tests/V3/Contrato/ElProductoSeVeDistintoSegunLaPuertaTest.php`
 > con la lista exacta de campos, para que el arreglo sea deliberado.
 
 | ~~§34 OpenAPI~~ | **Hecho el 11 de noviembre de 2026**: `docs/laravel-12/openapi.json`, GENERADO del router por `scripts/openapi.php` y comprobado en el CI con `--revisar`. Eran 294 operaciones aquel día y hoy son **292**, porque el fichero se regenera con cada retirada y no se corrige a mano. Un fichero escrito a mano deja de ser verdad con el primer cambio de ruta |

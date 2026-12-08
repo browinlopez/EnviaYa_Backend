@@ -4,180 +4,258 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
+use App\Models\Payment\PaymentRefund;
+use DomainException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-/**
- * DEVOLVER LA PLATA DE UN PEDIDO QUE SE CANCELA.
- *
- * Hasta ahora no existía. `OrderController::cancel` devolvía el inventario y
- * el cupo de fiado —lo que no cuesta dinero— y el cobro no se tocaba: la plata
- * se quedaba en Bold y nadie se enteraba. El cliente tenía que reclamar, y la
- * única forma de resolverlo era que alguien se acordara de entrar al panel.
- *
- * BOLD TIENE DOS CAMINOS Y UNO NO SIRVE PARA TODO:
- *
- *   · ANULAR (`/v1/payment/void`) — el mismo día, antes de las 9 p. m. Es el
- *     bueno: la plata no llega a salir de la cuenta del cliente.
- *   · REEMBOLSAR (`/v1/payment/refund`) — después de esa hora. No es
- *     inmediato: Bold lo revisa y lo aprueba, así que lo que queda es una
- *     SOLICITUD.
- *
- * Y la parte incómoda: LOS DOS SON SOLO PARA TARJETA. Con QR (Bre-B) o PSE,
- * Bold no ofrece ningún endpoint, así que la devolución es a mano desde su
- * panel. Eso no se puede automatizar, pero sí se puede dejar ANOTADO para que
- * no se pierda, que es justo lo que pasaba antes.
- */
+// ADR-006 §3: devolución total en `payment_refunds`; Bold anula o reembolsa solo la tarjeta.
 class DevolucionDelPedido
 {
-    /** Pasada esta hora, Bold ya no anula: toca reembolso. */
+    // Pasada esta hora Bold ya no anula: toca reembolso.
     private const HORA_LIMITE_PARA_ANULAR = 21;
 
-    /** Los que Bold sabe devolver solo. El resto van a mano. */
-    private const AUTOMATICOS = [2];
+    public const PREFIJO_MANUAL = 'manual:';
 
     public function __construct(private readonly BoldService $bold) {}
 
-    /**
-     * Devuelve lo cobrado de un pedido, si hay algo que devolver.
-     *
-     * No lanza nunca: una devolución que falla NO puede tumbar la cancelación
-     * del pedido. Si Bold no responde, el pago queda en `pendiente` y alguien
-     * lo retoma; lo contrario —que el pedido no se cancele porque la pasarela
-     * está caída— deja al cliente sin pedido Y sin cancelación.
-     *
-     * @return string|null El estado en que quedó, o null si no había qué devolver.
-     */
-    public function devolver(OrdersSales $order, string $motivo): ?string
+    // Dentro de la cancelación: aparta la devolución total de cada pago cobrado por la pasarela.
+    public function apartar(OrdersSales $venta, string $motivo, ?int $porQuien): void
     {
-        $pago = Payment::where('orderSales_id', $order->orderSales_id)
-            ->where('payment_status', 1)
-            ->latest('payments_id')
-            ->first();
+        $pagos = Payment::where('sale_id', $venta->id)->where('status', 'succeeded')
+            ->where('provider', PagoEnLinea::PROVEEDOR)->get();
 
-        // Sin cobro aprobado no hay nada que devolver: efectivo, fiado, o un
-        // pago en línea que nunca llegó a aprobarse.
-        if (! $pago) {
+        foreach ($pagos as $pago) {
+            $yaApartado = (float) PaymentRefund::where('payment_id', $pago->id)->whereIn('status', ['pending', 'succeeded'])->sum('amount');
+            $falta = round((float) $pago->amount - $yaApartado, 2);
+
+            if ($falta <= 0) {
+                continue;
+            }
+
+            PaymentRefund::create([
+                'payment_id' => $pago->id,
+                'amount' => $falta,
+                'status' => 'pending',
+                'idempotency_key' => 'cancelacion:'.$venta->id,
+                'reason' => mb_substr($motivo, 0, 500),
+                'requested_by' => $porQuien,
+            ]);
+        }
+    }
+
+    // Después del commit; no lanza: una pasarela caída no deshace una cancelación ya hecha.
+    public function devolver(OrdersSales $venta, string $motivo): ?string
+    {
+        $pago = Payment::where('sale_id', $venta->id)->where('provider', PagoEnLinea::PROVEEDOR)
+            ->where('status', 'succeeded')->orderByDesc('id')->first();
+        $devolucion = $pago === null ? null
+            : PaymentRefund::where('payment_id', $pago->id)->orderByDesc('id')->first();
+
+        if ($pago === null || $devolucion === null) {
             return null;
         }
 
-        // Ya se devolvió antes. Volver a pedirlo sería devolver dos veces.
-        if (in_array($pago->refund_status, ['anulada', 'devuelta', 'solicitada'], true)) {
-            return $pago->refund_status;
+        $metodo = (int) $pago->payment_method_id;
+
+        // QR y PSE no tienen por dónde en Bold: queda `manual` y se avisa al equipo.
+        if ($devolucion->status !== 'pending' || $devolucion->provider_refund_id !== null || $metodo !== Payment::METODO_TARJETA) {
+            if ($devolucion->status === 'pending' && $metodo !== Payment::METODO_TARJETA) {
+                Log::warning('Devolución que hay que hacer A MANO en el panel de Bold', [
+                    'sale_id' => $venta->id, 'payment_id' => $pago->id, 'methods_id' => $metodo, 'monto' => $devolucion->amount,
+                ]);
+            }
+
+            return $devolucion->comoAntes($metodo);
         }
 
-        $pago->refund_reason = $motivo;
-
-        /*
-         * QR y PSE: Bold no tiene por dónde. Se marca `manual` y se avisa, que
-         * es todo lo que se puede hacer de verdad. Fingir que se devolvió sería
-         * peor que decir que falta hacerlo.
-         */
-        if (! in_array((int) $pago->methods_id, self::AUTOMATICOS, true)) {
-            $pago->refund_status = 'manual';
-            $pago->save();
-
-            Log::warning('Devolución que hay que hacer A MANO en el panel de Bold', [
-                'order_id' => $order->orderSales_id,
-                'payment_id' => $pago->payments_id,
-                'transaction_id' => $pago->provider_payment_id,
-                'methods_id' => $pago->methods_id,
-                'monto' => $pago->total,
-            ]);
-
-            return 'manual';
-        }
-
-        $transaccion = $pago->provider_payment_id;
-
-        if (! $transaccion) {
-            $pago->refund_status = 'pendiente';
-            $pago->save();
-
-            Log::error('No se puede devolver: el pago no tiene transacción de Bold', [
-                'order_id' => $order->orderSales_id,
-                'payment_id' => $pago->payments_id,
-            ]);
-
-            return 'pendiente';
-        }
+        $transaccion = (string) $pago->provider_payment_id;
 
         try {
             if ($this->sePuedeAnular($pago)) {
-                $respuesta = $this->bold->anular($transaccion);
-                $pago->refund_status = 'anulada';
-                $pago->refunded_at = now();
+                $this->bold->anular($transaccion);
+                $devolucion->forceFill([
+                    'status' => 'succeeded',
+                    'provider_refund_id' => PaymentRefund::PREFIJO_ANULACION.$transaccion,
+                    'confirmed_at' => now(),
+                ])->save();
             } else {
-                /* La referencia del intento, que es la que Bold conoce. Si no
-                   la hubiera, se manda la del pedido antes que no mandar nada. */
-                $referencia = PaymentIntent::where(
-                    'orderSales_id',
-                    $order->orderSales_id,
-                )->latest('id')->value('bold_reference_id')
-                    ?? 'ORD-'.$order->orderSales_id;
-
+                $referencia = (string) PaymentIntent::whereKey($pago->payment_intent_id)->value('provider_reference');
                 $respuesta = $this->bold->devolver($referencia, $transaccion, $motivo);
+                $id = $respuesta['payload']['refund_id'] ?? ($respuesta['refund_id'] ?? null);
                 // Solicitada, no devuelta: Bold todavía tiene que aprobarla.
-                $pago->refund_status = 'solicitada';
+                $devolucion->forceFill(['provider_refund_id' => (string) ($id ?? 'refund:'.$transaccion)])->save();
+            }
+        } catch (\Throwable $e) {
+            // Queda `pendiente`, no `rechazada`: no sabemos que Bold dijera que no.
+            Log::error('No se pudo devolver el cobro', ['sale_id' => $venta->id, 'payment_id' => $pago->id, 'error' => $e->getMessage()]);
+        }
+
+        return $devolucion->comoAntes($metodo);
+    }
+
+    // Aviso VOID_APPROVED: con la consulta a Bold en VOIDED, la devolución apartada queda hecha.
+    public function confirmarAnulacion(PaymentIntent $intento, string $estadoReal): string
+    {
+        $pago = Payment::where('payment_intent_id', $intento->id)->where('status', 'succeeded')->first();
+        $devolucion = $pago === null ? null
+            : PaymentRefund::where('payment_id', $pago->id)->where('status', 'pending')->orderByDesc('id')->first();
+
+        if ($devolucion === null || $estadoReal !== 'VOIDED') {
+            return 'sin_cambios';
+        }
+
+        $devolucion->forceFill([
+            'status' => 'succeeded',
+            'provider_refund_id' => $devolucion->provider_refund_id ?? PaymentRefund::PREFIJO_ANULACION.$pago->provider_payment_id,
+            'confirmed_at' => now(),
+        ])->save();
+
+        return 'anulada';
+    }
+
+    // Panel: vuelve a pedirle a Bold la devolución atascada; la fila bloqueada evita pedirla dos veces.
+    public function reintentar(PaymentRefund $devolucion, ?int $porQuien): PaymentRefund
+    {
+        $pago = $devolucion->payment;
+        $metodo = (int) $pago->payment_method_id;
+
+        if ($pago->provider !== PagoEnLinea::PROVEEDOR || $metodo !== Payment::METODO_TARJETA) {
+            throw new DomainException('Solo la tarjeta se devuelve por Bold: QR y PSE se marcan a mano.');
+        }
+
+        if ($this->esReembolsoSolicitado($devolucion)) {
+            return $this->consultar($devolucion);
+        }
+
+        return DB::transaction(function () use ($devolucion, $pago, $metodo, $porQuien) {
+            $fila = PaymentRefund::whereKey($devolucion->id)->lockForUpdate()->firstOrFail();
+            $venta = OrdersSales::findOrFail($pago->sale_id);
+
+            $ultima = PaymentRefund::where('payment_id', $pago->id)->max('id');
+            if ((int) $ultima !== (int) $fila->id) {
+                throw new DomainException('Ese pago ya tiene una devolución más reciente.');
             }
 
-            $pago->refund_snapshot = $respuesta;
-            $pago->save();
+            if ($fila->status === 'failed') {
+                // `guard_payment_refund` no deja abrir otra devolución sobre una venta ya cancelada.
+                if ($venta->getAttributes()['status'] === 'cancelled') {
+                    throw new DomainException('Bold la rechazó y la venta está cancelada: hay que devolverla a mano.');
+                }
+                $fila = PaymentRefund::create([
+                    'payment_id' => $pago->id, 'amount' => $fila->amount, 'status' => 'pending',
+                    'idempotency_key' => 'reintento:'.$fila->id, 'reason' => $fila->reason, 'requested_by' => $porQuien,
+                ]);
+            } elseif ($fila->status !== 'pending' || $fila->provider_refund_id !== null) {
+                throw new DomainException('Esa devolución no quedó atascada: está '.$fila->comoAntes($metodo).'.');
+            }
 
-            return $pago->refund_status;
-        } catch (\Throwable $e) {
-            /*
-             * Queda `pendiente` a propósito, no `rechazada`: no sabemos que
-             * Bold dijera que no, solo que no pudimos preguntárselo. Una
-             * devolución que se da por rechazada sin serlo es plata que nadie
-             * vuelve a mirar.
-             */
-            $pago->refund_status = 'pendiente';
-            $pago->save();
+            $this->devolver($venta, (string) $fila->reason);
 
-            Log::error('No se pudo devolver el cobro', [
-                'order_id' => $order->orderSales_id,
-                'payment_id' => $pago->payments_id,
-                'excepcion' => $e->getMessage(),
-            ]);
-
-            return 'pendiente';
-        }
+            return $fila->refresh();
+        });
     }
 
-    /** El mismo día del cobro y antes de las 9 p. m. */
+    // El reembolso que Bold está revisando: se le pregunta y se cierra cuando contesta.
+    public function consultar(PaymentRefund $devolucion): PaymentRefund
+    {
+        $pago = $devolucion->payment;
+
+        try {
+            $estado = strtoupper((string) ($this->bold->estadoDeDevolucion((string) $pago->provider_payment_id)['status'] ?? ''));
+        } catch (FalloDeLaPasarela|ConnectionException $e) {
+            Log::warning('Bold no contestó por un reembolso', ['refund_id' => $devolucion->id, 'error' => $e->getMessage()]);
+
+            return $devolucion;
+        }
+
+        $nuevo = match ($estado) {
+            'APPROVED' => ['status' => 'succeeded', 'confirmed_at' => now()],
+            'REJECTED', 'FAILED' => ['status' => 'failed'],
+            default => null,
+        };
+
+        if ($nuevo === null) {
+            return $devolucion;
+        }
+
+        return DB::transaction(function () use ($devolucion, $nuevo) {
+            $fila = PaymentRefund::whereKey($devolucion->id)->lockForUpdate()->firstOrFail();
+
+            if ($this->esReembolsoSolicitado($fila)) {
+                $fila->forceFill($nuevo)->save();
+            }
+
+            return $fila;
+        });
+    }
+
+    /** @return int cuántos reembolsos en curso se consultaron */
+    public function consultarSolicitados(): int
+    {
+        $enCurso = PaymentRefund::where('status', 'pending')->whereNotNull('provider_refund_id')
+            ->where('provider_refund_id', 'not like', PaymentRefund::PREFIJO_ANULACION.'%')
+            ->where('provider_refund_id', 'not like', self::PREFIJO_MANUAL.'%')
+            ->orderBy('id')->limit(100)->get();
+
+        foreach ($enCurso as $devolucion) {
+            $this->consultar($devolucion);
+        }
+
+        return $enCurso->count();
+    }
+
+    private function esReembolsoSolicitado(PaymentRefund $d): bool
+    {
+        $id = (string) $d->provider_refund_id;
+
+        return $d->status === 'pending' && $id !== ''
+            && ! str_starts_with($id, PaymentRefund::PREFIJO_ANULACION) && ! str_starts_with($id, self::PREFIJO_MANUAL);
+    }
+
+    // QR, PSE o la tarjeta devuelta en el panel de Bold: el equipo la da por hecha con su soporte.
+    public function marcarHecha(PaymentRefund $devolucion, string $referencia): PaymentRefund
+    {
+        return DB::transaction(function () use ($devolucion, $referencia) {
+            $fila = PaymentRefund::whereKey($devolucion->id)->lockForUpdate()->firstOrFail();
+
+            if ($fila->status !== 'pending' || $fila->provider_refund_id !== null) {
+                throw new DomainException('Solo se marca a mano una devolución pendiente que no pasó por Bold.');
+            }
+
+            // Sin columna para el soporte: va en `provider_refund_id` con prefijo, como la anulación.
+            $fila->forceFill([
+                'status' => 'succeeded',
+                'provider_refund_id' => self::PREFIJO_MANUAL.$referencia,
+                'confirmed_at' => now(),
+            ])->save();
+
+            return $fila;
+        });
+    }
+
     private function sePuedeAnular(Payment $pago): bool
     {
-        $cobrado = $pago->payment_date ?? $pago->created_at;
+        $cobrado = $pago->paid_at ?? $pago->created_at;
 
-        if (! $cobrado) {
-            return false;
-        }
-
-        return $cobrado->isSameDay(now())
-            && now()->hour < self::HORA_LIMITE_PARA_ANULAR;
+        return $cobrado !== null && $cobrado->isSameDay(now()) && now()->hour < self::HORA_LIMITE_PARA_ANULAR;
     }
 
-    /**
-     * Lo que hay que decirle a la persona, según cómo quedó.
-     *
-     * El texto importa tanto como la llamada: «se anuló» y «lo estamos
-     * gestionando» son dos esperas muy distintas, y quien no sabe en cuál está
-     * vuelve a escribir cada día.
-     */
+    // «Se anuló» y «lo estamos gestionando» son esperas distintas: el texto lo dice.
     public static function queDecirle(?string $estado, float $monto): ?string
     {
         $plata = '$'.number_format($monto, 0, ',', '.');
 
         return match ($estado) {
             'anulada' => "Anulamos el cobro de {$plata}. No te van a cobrar nada.",
-            'solicitada' => "Pedimos la devolución de {$plata}. Tu banco puede tardar "
-                .'unos días hábiles en reflejarla.',
+            'solicitada' => "Pedimos la devolución de {$plata}. Tu banco puede tardar unos días hábiles en reflejarla.",
             'devuelta' => "Te devolvimos {$plata}.",
-            'manual', 'pendiente' => "Vamos a devolverte {$plata}. Te escribimos "
-                .'en cuanto esté hecho.',
+            'manual', 'pendiente' => "Vamos a devolverte {$plata}. Te escribimos en cuanto esté hecho.",
             default => null,
         };
     }

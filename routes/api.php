@@ -9,7 +9,9 @@ use App\Http\Controllers\Admin\Api\BannersApiController;
 use App\Http\Controllers\Admin\Api\CampanasApiController;
 use App\Http\Controllers\Admin\Api\CategoriasApiController;
 use App\Http\Controllers\Admin\Api\ChatsApiController;
+use App\Http\Controllers\Admin\Api\CobrosSinPedidoApiController;
 use App\Http\Controllers\Admin\Api\ConjuntosApiController;
+use App\Http\Controllers\Admin\Api\CuadreConBoldApiController;
 use App\Http\Controllers\Admin\Api\CuponesApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosApiController;
@@ -53,6 +55,7 @@ use App\Http\Controllers\Conjunto\AutorizacionesController;
 use App\Http\Controllers\Conjunto\CeladoresController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
 use App\Http\Controllers\Conjunto\PorteriaController;
+use App\Http\Controllers\Conjunto\ResidenciasController;
 use App\Http\Controllers\Conjunto\ResidentesController;
 use App\Http\Controllers\Conjunto\ResumenDelConjuntoController;
 use App\Http\Controllers\Conjunto\SolicitudDeCambioController;
@@ -70,6 +73,7 @@ use App\Http\Controllers\Inversionista\TableroDelInversionistaController;
 use App\Http\Controllers\LandingRequestController;
 use App\Http\Controllers\Marketing\AdsController;
 use App\Http\Controllers\Negocio\AltaDeDomiciliarioController;
+use App\Http\Controllers\Negocio\CajaDeLaTiendaController;
 use App\Http\Controllers\Negocio\CancelacionDelPedidoController;
 use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
@@ -80,6 +84,7 @@ use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
 use App\Http\Controllers\Negocio\FichaDelDomiciliarioController;
 use App\Http\Controllers\Negocio\HistorialDePedidosController;
+use App\Http\Controllers\Negocio\HorarioDelNegocioController;
 use App\Http\Controllers\Negocio\MasVendidosController;
 use App\Http\Controllers\Negocio\MiNegocioController;
 use App\Http\Controllers\Negocio\PesajeDelPedidoController;
@@ -187,7 +192,7 @@ Route::middleware('throttle:300,1')->group(function () {
      * justo para elegir uno.
      */
     Route::get('complexes-free', [ResidentialComplexController::class, 'index']);
-    Route::get('top-businesses-free', [ConsultaDeNegociosController::class, 'indexByQualification']);
+    Route::get('top-businesses-free', [ConsultaDeNegociosController::class, 'indexByQualification'])->middleware('sesion:cuenta,invitado,user_id');
     /*
      * Los puntos del mapa de cobertura de la web pública. Va acá y no bajo
      * `/admin` porque lo consume un sitio sin cuenta; devuelve lo justo
@@ -221,19 +226,18 @@ Route::middleware('throttle:6,1')->group(function () {
  * justamente a quien todavía no se ha registrado, que es el público al que más
  * interesa alcanzar. Cuando SÍ llega un token, el controlador lo aprovecha por
  * el guard `sanctum` para segmentar por rol y atribuir el evento.
- *
- * El registro de eventos lleva su propio throttle, mucho más alto que el resto:
- * cada banner que aparece en pantalla dispara una impresión, así que una sola
- * sesión de scroll genera decenas de llamadas legítimas.
  */
 Route::middleware('throttle:300,1')->group(function () {
     Route::get('ads/banners', [AdsController::class, 'banners']);
     Route::get('ads/featured', [AdsController::class, 'featured']);
-    Route::post('ads/coupons/validate', [AdsController::class, 'validateCoupon']);
 });
 
+// Límite propio: con 300 por minuto se podían probar códigos de cupón hasta dar con uno.
+Route::post('ads/coupons/validate', [AdsController::class, 'validateCoupon'])
+    ->middleware('throttle:cupones');
+
 Route::post('ads/banners/{id}/track', [AdsController::class, 'track'])
-    ->middleware('throttle:600,1');
+    ->middleware('throttle:anuncios-eventos');
 
 /*
  * --- El PDF de un comprobante, por enlace firmado ---
@@ -325,6 +329,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
     /* Los bancos de PSE. Sin esta lista el cliente no puede elegir el suyo, y
        sin banco elegido no hay cobro que abrir. */
     Route::get('/pse/bancos', [BancosPseController::class, 'index']);
+
+    // Cualquier cuenta con sesión: la app lo pide al guardar una dirección dentro de un conjunto.
+    Route::get('/complexes/{id}/towers', [ResidentialComplexController::class, 'towers'])->whereNumber('id');
 
     /* El trazo de la ruta. Pasa por aqui para que la clave de Google no
        viaje dentro de la app, donde cualquiera la saca. */
@@ -454,21 +461,21 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // Eliminar usuario
         Route::delete('/delete', [UserController::class, 'desactivate']);
         // Direcciones
-        Route::post('/addresses', [DireccionesController::class, 'getAddresses']);
-        Route::post('/addresses/add', [DireccionesController::class, 'addAddress']);
+        Route::post('/addresses', [DireccionesController::class, 'getAddresses'])->middleware('sesion:cuenta,rechazar,user_id');
+        Route::post('/addresses/add', [DireccionesController::class, 'addAddress'])->middleware('sesion:cuenta,rechazar,user_id');
         // La comprobación de que la dirección es de quien pide va dentro del
         // controlador: el identificador solo no basta para autorizar.
-        Route::delete('/addresses/{id}', [DireccionesController::class, 'deleteAddress']);
+        Route::delete('/addresses/{id}', [DireccionesController::class, 'deleteAddress'])->middleware('sesion:cuenta,rechazar,user_id');
         // Perfil buyer
     });
 
     // Productos tendero
     Route::prefix('product')->group(function () {
         // Formulario dinámico: campos y categorías según el tipo del negocio
-        Route::get('schema', [EsquemaDeProductoController::class, 'schema']);
-        Route::post('index', [ProductController::class, 'index']);
-        Route::post('create', [ProductController::class, 'store']);
-        Route::post('topProductsBusiness', [DestacadosDeProductoController::class, 'mostPopularProducts']);
+        Route::get('schema', [EsquemaDeProductoController::class, 'schema'])->middleware('sesion:negocio,ajeno,business_id');
+        Route::post('index', [ProductController::class, 'index'])->middleware('sesion:negocio,rechazar,business_id');
+        Route::post('create', [ProductController::class, 'store'])->middleware('sesion:negocio,rechazar,business_id');
+        Route::post('topProductsBusiness', [DestacadosDeProductoController::class, 'mostPopularProducts'])->middleware('sesion:negocio,rechazar,business_id');
     });
 
     /*
@@ -505,10 +512,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
     // Ordenes
     Route::prefix('orders')->group(function () {
-        Route::post('user', [ConsultaDePedidosController::class, 'ordersUser']); // Usuario comprador
-        Route::post('business', [ConsultaDePedidosController::class, 'ordersBusiness']); // Tendero / negocio
-        Route::post('IncomeBusiness', [ConsultaDePedidosController::class, 'incomeBusiness']); // Tendero / negocio
-        Route::post('orders', [OrderController::class, 'store']); // Crear orden
+        Route::post('user', [ConsultaDePedidosController::class, 'ordersUser'])->middleware('sesion:cuenta,rechazar,user_id'); // Usuario comprador
+        Route::post('business', [ConsultaDePedidosController::class, 'ordersBusiness'])->middleware('sesion:negocio,rechazar,business_id'); // Tendero / negocio
+        Route::post('IncomeBusiness', [ConsultaDePedidosController::class, 'incomeBusiness'])->middleware('sesion:negocio,rechazar,business_id'); // Tendero / negocio
+        Route::post('orders', [OrderController::class, 'store'])->middleware('sesion:cuenta,rechazar,user_id')->middleware('idempotente'); // Crear orden
 
         /*
          * Cuanto costaria este carrito, sin crear nada.
@@ -523,7 +530,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // Cancelar es del comprador dueño del pedido y solo antes de que la
         // tienda lo acepte; la comprobación va dentro del controlador.
         Route::put('{id}/cancel', [OrderController::class, 'cancel']);
-        Route::post('geolocation', [GeolocalizacionDePedidoController::class, 'storeGeolocation']);
+        Route::post('geolocation', [GeolocalizacionDePedidoController::class, 'storeGeolocation'])->middleware('sesion:ficha,rechazar,domiciliary_id');
         Route::get('geolocation/latest', [ConsultaDePedidosController::class, 'latest']);
 
         /*
@@ -543,10 +550,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
     // Chat
     Route::prefix('chats')->group(function () {
-        Route::post('/user-chats', [ChatController::class, 'getUserChats']); // listar chats de un user
-        Route::post('/messages', [ChatController::class, 'getMessages']);   // listar mensajes
+        Route::post('/user-chats', [ChatController::class, 'getUserChats'])->middleware('sesion:cuenta,rechazar,user_id'); // listar chats de un user
+        Route::post('/messages', [ChatController::class, 'getMessages'])->middleware('sesion:cuenta,rechazar,user_id');   // listar mensajes
         Route::post('/updateMessage', [ChatController::class, 'updateMessage']); // Actualizar mensaje estado
-        Route::post('/send-message', [ChatController::class, 'sendMessage']); // enviar mensaje
+        Route::post('/send-message', [ChatController::class, 'sendMessage'])->middleware('sesion:cuenta,rechazar,user_id'); // enviar mensaje
     });
 
     // Lo que el comprador tiene por pagar o por contestar, para su inicio.
@@ -554,18 +561,21 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
     // Negocios
     Route::prefix('businesses')->group(function () {
-        Route::get('index', [ConsultaDeNegociosController::class, 'index']);
-        Route::get('top-businesses', [ConsultaDeNegociosController::class, 'indexByQualification']);
+        Route::get('index', [ConsultaDeNegociosController::class, 'index'])->middleware('sesion:cuenta,invitado,user_id');
+        Route::get('top-businesses', [ConsultaDeNegociosController::class, 'indexByQualification'])->middleware('sesion:cuenta,invitado,user_id');
         // Dar de alta un aliado es una operacion del equipo: implica
         // contrato y verificacion, no un formulario abierto a cualquiera.
         Route::post('store', [BusinessController::class, 'store'])->middleware('admin');
-        Route::post('show', [ConsultaDeNegociosController::class, 'show']);
-        Route::put('update', [BusinessController::class, 'update']);
+        Route::post('show', [ConsultaDeNegociosController::class, 'show'])->middleware('sesion:cuenta,invitado,user_id');
+        // Para ofrecer horas de entrega que la tienda sí atiende, no una ventana fija.
+        Route::get('{id}/horario', [HorarioDelNegocioController::class, 'verDelComprador'])
+            ->whereNumber('id')->middleware('sesion:cuenta,invitado,user_id');
+        Route::put('update', [BusinessController::class, 'update'])->middleware('sesion:negocio,rechazar,busines_id');
         Route::prefix('affiliations')->group(function () {
-            Route::post('/AfiliationUser', [AffiliationController::class, 'AfiliationUser']);
-            Route::post('/getAffiliatedUsers', [AffiliationController::class, 'getAffiliatedUsers']);
-            Route::post('/DesafiliationUser', [AffiliationController::class, 'DesafiliationUser']);
-            Route::post('toggleBusinesses', [AffiliationController::class, 'toggle']);
+            Route::post('/AfiliationUser', [AffiliationController::class, 'AfiliationUser'])->middleware('sesion:cuenta,ajeno,user_id');
+            Route::post('/getAffiliatedUsers', [AffiliationController::class, 'getAffiliatedUsers'])->middleware('sesion:negocio,rechazar,busines_id');
+            Route::post('/DesafiliationUser', [AffiliationController::class, 'DesafiliationUser'])->middleware('sesion:cuenta,ajeno,user_id');
+            Route::post('toggleBusinesses', [AffiliationController::class, 'toggle'])->middleware('sesion:negocio,rechazar,busines_id');
             /*
              * Buscar a una persona por su telefono es cosa de quien puede
              * afiliarla: el tendero. Estaba abierto a cualquier cuenta
@@ -591,8 +601,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
     Route::get('creditos/tienda/{negocioId}', [MiCreditoController::class, 'enTienda'])->whereNumber('negocioId');
 
     Route::prefix('favorites')->group(function () {
-        Route::post('toggle', [FavoriteController::class, 'toggleFavorite']);
-        Route::post('index', [FavoriteController::class, 'myFavorites']);
+        Route::post('toggle', [FavoriteController::class, 'toggleFavorite'])->middleware('sesion:cuenta,rechazar,user_id');
+        Route::post('index', [FavoriteController::class, 'myFavorites'])->middleware('sesion:cuenta,rechazar,user_id');
     });
 
     /*
@@ -683,6 +693,13 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // El detalle: quienes son, no cuantos. Sin correo ni telefono.
         Route::get('residentes/detalle', [ResidentesController::class, 'residentesDetalle'])
             ->middleware('conjunto:dueno');
+        // Solo el administrador confirma quién vive: con eso el vecino autoriza visitas.
+        Route::get('residentes/por-confirmar', [ResidenciasController::class, 'porConfirmar'])
+            ->middleware('conjunto:dueno');
+        Route::post('residentes/{id}/confirmar', [ResidenciasController::class, 'confirmar'])
+            ->middleware(['conjunto:dueno', 'throttle:60,1'])->whereNumber('id');
+        Route::post('residentes/{id}/rechazar', [ResidenciasController::class, 'rechazar'])
+            ->middleware(['conjunto:dueno', 'throttle:60,1'])->whereNumber('id');
 
         // La ficha del conjunto y su foto: del administrador.
         Route::put('perfil', [MiConjuntoController::class, 'actualizar'])
@@ -746,6 +763,13 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::put('me/recibiendo', [MiNegocioController::class, 'recibiendo']);
         Route::post('me/logo', [MiNegocioController::class, 'logo']);
 
+        // El horario: la costumbre de la semana; arriba está la pausa de ahora. Excepciones de a un día.
+        Route::get('horario', [HorarioDelNegocioController::class, 'ver']);
+        Route::put('horario', [HorarioDelNegocioController::class, 'guardar']);
+        Route::put('horario/excepciones', [HorarioDelNegocioController::class, 'ponerExcepcion']);
+        Route::delete('horario/excepciones/{fecha}', [HorarioDelNegocioController::class, 'quitarExcepcion'])
+            ->where('fecha', '\d{4}-\d{2}-\d{2}');
+
         /* El efectivo que los domiciliarios le entregan a la tienda en el
            mostrador. Ver EfectivoDeLaTiendaController. */
         Route::get('mas-vendidos', [MasVendidosController::class, 'index']);
@@ -755,6 +779,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * La lista la pone el middleware desde la sesion. Ver el controlador.
          */
         Route::get('mis-negocios/ventas', [VentasDeMisNegociosController::class, 'index']);
+        // ADR-009 §3: el arqueo es opcional; sin él, el turno se cierra solo con la venta del otro día.
+        Route::get('caja', [CajaDeLaTiendaController::class, 'estado']);
+        Route::post('caja/cerrar', [CajaDeLaTiendaController::class, 'cerrar'])->middleware('idempotente');
         Route::get('efectivo', [EfectivoDeLaTiendaController::class, 'index']);
         Route::post('efectivo/{id}/entregas', [EfectivoDeLaTiendaController::class, 'recibir'])
             ->whereNumber('id')->middleware('idempotente');
@@ -840,6 +867,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::post('ventas-mostrador', [VentaDeMostradorController::class, 'registrar'])->middleware('idempotente');
         Route::get('ventas-mostrador', [VentaDeMostradorController::class, 'delDia']);
+        // La pantalla enseña el descuento de la promoción antes de anotar la venta.
+        Route::post('ventas-mostrador/cotizar', [VentaDeMostradorController::class, 'cotizar']);
         // El QR Bre-B: cómo va el pago y cancelarlo si el vecino no pagó.
         Route::get('ventas-mostrador/{id}/pago', [VentaDeMostradorController::class, 'pago'])->whereNumber('id');
         Route::post('ventas-mostrador/{id}/cancelar', [VentaDeMostradorController::class, 'cancelar'])->whereNumber('id')->middleware('idempotente');
@@ -864,7 +893,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('productos/cargas/{id}', [CargaDeCatalogoController::class, 'ver']);
 
         Route::put('productos/{id}', [ProductosDelNegocioController::class, 'update']);
-        Route::post('productos/{id}/foto', [ProductosDelNegocioController::class, 'subirFoto']);
+        // Sin ruta de foto: las fotos de los productos las pone el equipo desde el panel.
         Route::post('productos/{id}/variantes', [ProductosDelNegocioController::class, 'crearVariante']);
         Route::delete('productos/{id}', [ProductosDelNegocioController::class, 'quitar']);
 
@@ -980,14 +1009,14 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
     // Domiciliario
     Route::prefix('domiciliaries')->group(function () {
-        Route::get('/listDomiciliariesByBusiness', [DomiciliaryController::class, 'listDomiciliariesByBusiness']);      // Listar todos
+        Route::get('/listDomiciliariesByBusiness', [DomiciliaryController::class, 'listDomiciliariesByBusiness'])->middleware('sesion:negocio,rechazar,busines_id');      // Listar todos
         // Dar de alta a un domiciliario ata una persona a la plataforma
         // —contrato, documentos, cuenta para cobrar—: lo hace el equipo.
         Route::post('/createDomiciliary', [DomiciliaryController::class, 'createDomiciliary'])
             ->middleware('admin');
         Route::post('/showDomiciliary', [DomiciliaryController::class, 'showDomiciliary']);      // Obtener uno
-        Route::post('/updateDomiciliary', [DomiciliaryController::class, 'updateDomiciliary']);  // Actualizar
-        Route::post('/incomeDomiciliary', [IngresosDelDomiciliarioController::class, 'incomeDomiciliary']);
+        Route::post('/updateDomiciliary', [DomiciliaryController::class, 'updateDomiciliary'])->middleware('sesion:cuenta,ajeno,user_id');  // Actualizar
+        Route::post('/incomeDomiciliary', [IngresosDelDomiciliarioController::class, 'incomeDomiciliary'])->middleware('sesion:ficha,rechazar,domiciliary_id');
 
         /*
          * El efectivo que ESTE domiciliario tiene encima.
@@ -1075,7 +1104,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
      * proyecto.
      */
     Route::prefix('reviews')->group(function () {
-        Route::post('store', [ReviewController::class, 'store']);
+        Route::post('store', [ReviewController::class, 'store'])->middleware('sesion:cuenta,rechazar,user_id');
 
         // Negocios
         // (business/by es público, está arriba en la zona de catálogo)
@@ -1208,6 +1237,24 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('domiciliaries/{id}/contrato', [DomiciliariosApiController::class, 'signContract'])->middleware('modulo:domiciliarios,gestionar');
 
         Route::get('payments', [PagosApiController::class, 'payments'])->middleware('modulo:pagos');
+        // Cobros que Bold hizo sin pedido que los esperara: mueven plata, así que piden `gestionar`.
+        Route::post('payments/{id}/sin-capturar/devolver', [CobrosSinPedidoApiController::class, 'devolver'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
+        Route::post('payments/{id}/sin-capturar/asignar', [CobrosSinPedidoApiController::class, 'asignar'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
+        Route::post('payments/{id}/sin-capturar/descartar', [CobrosSinPedidoApiController::class, 'descartar'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
+        // El cuadre diario con Bold (ADR-009 hecho 42): ver pide `ver`; resolver o recuadrar, `gestionar`.
+        Route::get('payments/cuadres', [CuadreConBoldApiController::class, 'index'])->middleware('modulo:pagos');
+        Route::get('payments/cuadres/{id}', [CuadreConBoldApiController::class, 'show'])->whereNumber('id')->middleware('modulo:pagos');
+        Route::post('payments/cuadres/correr', [CuadreConBoldApiController::class, 'correr'])->middleware('modulo:pagos,gestionar');
+        Route::post('payments/cuadres/renglones/{id}/resolver', [CuadreConBoldApiController::class, 'resolver'])
+            ->whereNumber('id')->middleware('modulo:pagos,gestionar');
+        // Devoluciones atascadas: mueven plata, así que piden `gestionar` y aceptan `Idempotency-Key`.
+        Route::post('payments/refunds/{id}/reintentar', [PagosApiController::class, 'reintentarDevolucion'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
+        Route::post('payments/refunds/{id}/hecha', [PagosApiController::class, 'marcarDevolucionHecha'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
 
         Route::get('reviews', [ResenasApiController::class, 'reviews'])->middleware('modulo:resenas');
         Route::delete('reviews', [ResenasApiController::class, 'deleteReview'])->middleware('modulo:resenas,gestionar');
@@ -1347,6 +1394,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('{id}', [OperacionApiController::class, 'showLiquidacion'])->middleware('modulo:liquidaciones');
             Route::put('{id}', [OperacionApiController::class, 'updateLiquidacion'])->middleware('modulo:liquidaciones,gestionar');
             Route::delete('{id}', [OperacionApiController::class, 'deleteLiquidacion'])->middleware('modulo:liquidaciones,gestionar');
+            // ADR-009 §2: cada giro del corte aprobado va aparte, con su referencia, hasta el tope.
+            Route::post('{id}/payouts', [OperacionApiController::class, 'registrarGiro'])
+                ->whereNumber('id')->middleware(['modulo:liquidaciones,gestionar', 'idempotente']);
         });
 
         /*

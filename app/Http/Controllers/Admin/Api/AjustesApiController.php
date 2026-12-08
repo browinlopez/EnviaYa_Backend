@@ -78,7 +78,7 @@ class AjustesApiController extends Controller
     private function ultimosCambios(): array
     {
         return DB::table('platform_settings as s')
-            ->leftJoin('user as u', 'u.user_id', '=', 's.updated_by')
+            ->leftJoin('users as u', 'u.id', '=', 's.updated_by')
             ->orderByDesc('s.updated_at')
             ->limit(10)
             ->get(['s.key', 's.updated_at', 'u.name as author'])

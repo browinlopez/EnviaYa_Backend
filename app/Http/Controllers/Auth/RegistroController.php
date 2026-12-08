@@ -6,17 +6,15 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\Buyer;
-use App\Models\Buyer\BuyerComplex;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\User;
 use App\Models\User\UserAddress;
-use Carbon\Carbon;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class RegistroController extends Controller
 {
@@ -60,11 +58,11 @@ class RegistroController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|unique:user,email',
+            'email' => 'required|string|email|unique:users,email',
             'password' => 'required|string|min:6',
             'phone' => 'nullable|string|max:20',
             'belongs_to_complex' => 'boolean',
-            'complex_id' => 'nullable|integer|exists:residential_complexes,complex_id',
+            'complex_id' => 'nullable|integer|exists:residential_complexes,id',
             /*
              * Dónde vive dentro del conjunto.
              *
@@ -126,14 +124,13 @@ class RegistroController extends Controller
                     'email' => $validated['email'],
                     'password' => Hash::make($validated['password']),
                     'phone' => $validated['phone'] ?? null,
-                    'rol' => 1,
                     'state' => true,
-                    'email_verification_token' => Str::random(60),
-                    'email_verification_expires_at' => Carbon::now()->addMinutes(60),
                     ...$huellaDelConsentimiento,
                 ]);
 
-                $buyer = Buyer::create([
+                app(RolesDelUsuario::class)->asignar($user, RolesDelUsuario::COMPRADOR);
+
+                Buyer::create([
                     'user_id' => $user->user_id,
                     'qualification' => 0.00,
                     'state' => true,
@@ -158,12 +155,8 @@ class RegistroController extends Controller
                     'belongs_to_complex' => ! empty($validated['belongs_to_complex']) ? 1 : 0,
                 ]);
 
+                // Con torre y apartamento, la dirección abre su residencia en el conjunto (ADR-008 §1).
                 if (! empty($validated['belongs_to_complex']) && ! empty($validated['complex_id'])) {
-                    BuyerComplex::create([
-                        'buyer_id' => $buyer->buyer_id,
-                        'complex_id' => $validated['complex_id'],
-                    ]);
-
                     /*
                      * Y su primera dirección, si dijo torre y apartamento.
                      *
@@ -229,7 +222,8 @@ class RegistroController extends Controller
                 'email_enviado' => true,
             ], 201);
         } catch (QueryException $e) {
-            if ($e->errorInfo[1] == 1062) {
+            // 1062 es el duplicado de MySQL; 23505, el de PostgreSQL.
+            if (($e->errorInfo[1] ?? null) == 1062 || ($e->errorInfo[0] ?? null) === '23505') {
                 return response()->json([
                     'message' => 'El correo ya está registrado',
                 ], 409);

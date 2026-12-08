@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,9 @@ use Illuminate\Support\Facades\DB;
  */
 class GeneradorDeReportes
 {
+    // Lo que va al peso contaba 1 en `orderssales_detail.amount`, como `OrdersSalesDetail::amount`.
+    private const UNIDADES_SQL = "CASE WHEN od.sale_unit <> 'unit' THEN 1 ELSE ROUND(od.quantity) END";
+
     /**
      * `orderssales.state` = 4. Un reporte cuenta lo ENTREGADO: un pedido en
      * curso todavia puede cancelarse, y sumarlo inflaria las cifras del dia.
@@ -106,7 +110,7 @@ class GeneradorDeReportes
             $f['business_id'] ? [
                 'key' => 'business_id',
                 'label' => 'Negocio',
-                'value' => DB::table('business')->where('busines_id', $f['business_id'])->value('name'),
+                'value' => DB::table('businesses')->where('id', $f['business_id'])->value('name'),
             ] : null,
             $f['municipality_id'] ? [
                 'key' => 'municipality_id',
@@ -116,13 +120,13 @@ class GeneradorDeReportes
             $f['business_category'] ? [
                 'key' => 'business_category',
                 'label' => 'Tipo de negocio',
-                'value' => DB::table('category_business')->where('id', $f['business_category'])->value('name'),
+                'value' => DB::table('business_categories')->where('id', $f['business_category'])->value('name'),
             ] : null,
             $f['complex_id'] ? [
                 'key' => 'complex_id',
                 'label' => 'Conjunto',
                 'value' => DB::table('residential_complexes')
-                    ->where('complex_id', $f['complex_id'])->value('name'),
+                    ->where('id', $f['complex_id'])->value('name'),
             ] : null,
         ]));
     }
@@ -136,7 +140,7 @@ class GeneradorDeReportes
      */
     private function pedidosDelPeriodo(array $v, array $f, bool $anterior = false)
     {
-        $q = DB::table('orderssales as o')->whereBetween('o.sale_date', $anterior
+        $q = PedidosComoAntes::tabla('o')->whereBetween('o.sale_date', $anterior
             ? [$v['desde_antes'], $v['hasta_antes']]
             : [$v['desde'], $v['hasta']]);
 
@@ -145,37 +149,25 @@ class GeneradorDeReportes
         }
 
         if ($f['municipality_id'] || $f['business_category']) {
-            $q->join('business as b', 'b.busines_id', '=', 'o.busines_id');
+            $q->join('businesses as b', 'b.id', '=', 'o.busines_id');
 
             if ($f['municipality_id']) {
                 $q->where('b.municipality_id', $f['municipality_id']);
             }
 
             if ($f['business_category']) {
-                $q->where('b.type', $f['business_category']);
+                $q->where('b.business_category_id', $f['business_category']);
             }
         }
 
-        /*
-         * CONJUNTO RESIDENCIAL.
-         *
-         * No es un `where` más: `orderssales` no tiene columna de conjunto. Se
-         * llega por el comprador, `o.buyer_id → buyer_complex`.
-         *
-         * Alias propio (`bcx`) y no `b`, que ya lo usa el join CONDICIONAL de
-         * arriba, ni `neg`/`d`, que los usan los generadores. Reutilizar un
-         * alias acá haría que el reporte fallara solo cuando se combinan dos
-         * filtros, que es el tipo de error que aparece en producción.
-         *
-         * Se usa EXISTS y no un join para no multiplicar filas: `buyer_complex`
-         * no tiene índice único, así que un comprador con la pareja duplicada
-         * contaría su pedido dos veces y el total saldría inflado.
-         */
+        // Por el comprador, como `buyer_complex`: vive o vivió en un apartamento del conjunto (ADR-008).
         if ($f['complex_id']) {
             $q->whereExists(function ($sub) use ($f) {
-                $sub->from('buyer_complex as bcx')
-                    ->whereColumn('bcx.buyer_id', 'o.buyer_id')
-                    ->where('bcx.complex_id', $f['complex_id'])
+                $sub->from('complex_unit_memberships as mx')
+                    ->join('complex_units as ux', 'ux.id', '=', 'mx.complex_unit_id')
+                    ->join('buyers as bx', 'bx.user_id', '=', 'mx.user_id')
+                    ->whereColumn('bx.id', 'o.buyer_id')
+                    ->where('ux.complex_id', $f['complex_id'])
                     ->selectRaw('1');
             });
         }
@@ -194,9 +186,11 @@ class GeneradorDeReportes
     {
         $driver = DB::connection()->getDriverName();
 
-        return in_array($driver, ['mysql', 'mariadb'], true)
-            ? "TIMESTAMPDIFF(MINUTE, {$a}, {$b})"
-            : "(julianday({$b}) - julianday({$a})) * 1440";
+        return match (true) {
+            in_array($driver, ['mysql', 'mariadb'], true) => "TIMESTAMPDIFF(MINUTE, {$a}, {$b})",
+            $driver === 'pgsql' => "(EXTRACT(EPOCH FROM ({$b} - {$a})) / 60)",
+            default => "(julianday({$b}) - julianday({$a})) * 1440",
+        };
     }
 
     /* ---------------------------- FINANCIERO --------------------------- */
@@ -260,33 +254,33 @@ class GeneradorDeReportes
     public function reporteComercial(array $v, array $f): array
     {
         $detalle = fn (bool $antes) => $this->pedidosDelPeriodo($v, $f, $antes)
-            ->join('orderssales_detail as od', 'od.orderSales_id', '=', 'o.orderSales_id')
-            ->leftJoin('products as p', 'p.products_id', '=', 'od.product_id')
+            ->join('sale_items as od', 'od.sale_id', '=', 'o.orderSales_id')
+            ->leftJoin('products as p', 'p.id', '=', 'od.product_id')
             ->where('o.state', OrdersSales::ENTREGADO);
 
         $productos = $detalle(false)
-            ->groupBy('p.products_id', 'p.name')
-            ->orderByDesc(DB::raw('SUM(od.amount)'))
+            ->groupBy('p.id', 'p.name')
+            ->orderByDesc(DB::raw('SUM('.self::UNIDADES_SQL.')'))
             ->get([
-                'p.products_id',
+                'p.id as products_id',
                 'p.name',
-                DB::raw('SUM(od.amount) as sold'),
-                DB::raw('SUM(od.amount * od.unit_price) as revenue'),
+                DB::raw('SUM('.self::UNIDADES_SQL.') as sold'),
+                DB::raw('SUM(od.line_total) as revenue'),
             ]);
 
         $categorias = $detalle(false)
-            ->leftJoin('category as c', 'c.category_id', '=', 'p.category_id')
-            ->groupBy('c.category_id', 'c.name')
-            ->orderByDesc(DB::raw('SUM(od.amount * od.unit_price)'))
+            ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+            ->groupBy('c.id', 'c.name')
+            ->orderByDesc(DB::raw('SUM(od.line_total)'))
             ->get([
                 DB::raw("COALESCE(c.name, 'Sin categoría') as name"),
-                DB::raw('SUM(od.amount) as units'),
-                DB::raw('SUM(od.amount * od.unit_price) as revenue'),
+                DB::raw('SUM('.self::UNIDADES_SQL.') as units'),
+                DB::raw('SUM(od.line_total) as revenue'),
             ]);
 
         $cifras = function (bool $antes) use ($v, $f, $detalle) {
             $filas = $detalle($antes)->get([
-                DB::raw('SUM(od.amount) as units'),
+                DB::raw('SUM('.self::UNIDADES_SQL.') as units'),
                 DB::raw('COUNT(DISTINCT od.product_id) as refs'),
             ])->first();
 
@@ -338,15 +332,15 @@ class GeneradorDeReportes
         $minutos = $this->expresionMinutos('o.dispatched_at', 'o.delivery_date');
 
         $repartidores = $this->pedidosDelPeriodo($v, $f)
-            ->join('domiciliary as d', 'd.domiciliary_id', '=', 'o.domiciliary_id')
-            ->leftJoin('user as u', 'u.user_id', '=', 'd.user_id')
+            ->join('couriers as d', 'd.id', '=', 'o.domiciliary_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->where('o.state', OrdersSales::ENTREGADO)
-            ->groupBy('d.domiciliary_id', 'u.name')
-            ->orderByDesc(DB::raw('COUNT(o.orderSales_id)'))
+            ->groupBy('d.id', 'u.name')
+            ->orderByDesc(DB::raw('COUNT(*)'))
             ->get([
-                'd.domiciliary_id',
+                'd.id as domiciliary_id',
                 'u.name',
-                DB::raw('COUNT(o.orderSales_id) as delivered'),
+                DB::raw('COUNT(*) as delivered'),
                 DB::raw('COALESCE(SUM(o.domicilio), 0) as delivery_fees'),
                 DB::raw('COALESCE(SUM(o.domiciliary_fee), 0) as earnings'),
                 DB::raw("AVG(CASE WHEN o.dispatched_at IS NOT NULL AND o.delivery_date IS NOT NULL
@@ -444,17 +438,17 @@ class GeneradorDeReportes
     public function reportePorNegocio(array $v, array $f): array
     {
         $filas = $this->pedidosDelPeriodo($v, $f)
-            ->join('business as neg', 'neg.busines_id', '=', 'o.busines_id')
+            ->join('businesses as neg', 'neg.id', '=', 'o.busines_id')
             ->leftJoin('municipalities as m', 'm.id', '=', 'neg.municipality_id')
-            ->leftJoin('category_business as cb', 'cb.id', '=', 'neg.type')
-            ->groupBy('neg.busines_id', 'neg.name', 'neg.qualification', 'm.name', 'cb.name')
+            ->leftJoin('business_categories as cb', 'cb.id', '=', 'neg.business_category_id')
+            ->groupBy('neg.id', 'neg.name', 'neg.qualification', 'm.name', 'cb.name')
             ->get([
-                'neg.busines_id',
+                'neg.id as busines_id',
                 'neg.name',
                 'neg.qualification',
                 DB::raw('m.name as municipality'),
                 DB::raw('cb.name as type_name'),
-                DB::raw('COUNT(o.orderSales_id) as orders'),
+                DB::raw('COUNT(*) as orders'),
                 DB::raw('SUM(CASE WHEN o.state = '.OrdersSales::ENTREGADO.' THEN 1 ELSE 0 END) as delivered'),
                 DB::raw('SUM(CASE WHEN o.state = 5 THEN 1 ELSE 0 END) as cancelled'),
                 DB::raw('COALESCE(SUM(CASE WHEN o.state = '.OrdersSales::ENTREGADO.' THEN o.total ELSE 0 END), 0) as revenue'),

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Exports\Comercials;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Order\OrdersSales;
+use App\Queries\PedidosComoAntes;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
@@ -26,27 +28,26 @@ class UsersSheet extends SinFormulas implements FromCollection, WithHeadings, Wi
 
     public function collection()
     {
-        $orders = OrdersSales::with('buyer.user', 'payments')
-            ->whereBetween('sale_date', [$this->start, $this->end])
-            ->get();
+        // Nuevo es quien hizo su primer pedido de siempre dentro del periodo, como en el resumen.
+        $primero = PedidosComoAntes::tabla('x')->groupBy('x.buyer_id')
+            ->select('x.buyer_id', DB::raw('MIN(x.sale_date) as primero'));
 
-        $users = $orders->groupBy('buyer_id')->map(function ($userOrders) {
-            $firstOrder = $userOrders->sortBy('sale_date')->first();
-            $isNew = $firstOrder->sale_date >= $this->start && $firstOrder->sale_date <= $this->end;
-
-            $totalSpent = $userOrders->sum(function ($order) {
-                return $order->payments?->total ?? 0;
-            });
-
-            return [
-                'Usuario' => $userOrders->first()->buyer?->user?->name ?? 'N/A',
-                'Tipo de Usuario' => $isNew ? 'Nuevo' : 'Recurrente',
-                'Pedidos Realizados' => $userOrders->count(),
-                'Total Gastado' => $totalSpent,
-            ];
-        });
-
-        return $users;
+        return PedidosComoAntes::tabla('o')
+            ->leftJoinSub($primero, 'f1', 'f1.buyer_id', '=', 'o.buyer_id')
+            ->leftJoin('v_sale_payment_totals as t', 't.sale_id', '=', 'o.orderSales_id')
+            ->leftJoin('buyers as bu', 'bu.id', '=', 'o.buyer_id')
+            ->leftJoin('users as u', 'u.id', '=', 'bu.user_id')
+            ->whereBetween('o.sale_date', [$this->start, $this->end])
+            ->groupBy('o.buyer_id', 'u.name', 'f1.primero')
+            ->get([
+                'u.name', 'f1.primero', DB::raw('COUNT(*) as pedidos'), DB::raw('COALESCE(SUM(t.net_paid), 0) as gastado'),
+            ])
+            ->map(fn ($u) => [
+                'Usuario' => $u->name ?? 'N/A',
+                'Tipo de Usuario' => $u->primero !== null && Carbon::parse($u->primero)->gte($this->start) ? 'Nuevo' : 'Recurrente',
+                'Pedidos Realizados' => (int) $u->pedidos,
+                'Total Gastado' => $u->gastado,
+            ]);
     }
 
     public function headings(): array

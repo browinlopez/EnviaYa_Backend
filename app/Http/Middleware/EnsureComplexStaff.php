@@ -87,8 +87,8 @@ class EnsureComplexStaff
          * bajando reportes de un edificio que la plataforma ya dio de baja.
          */
         $activo = DB::table('residential_complexes')
-            ->where('complex_id', $ficha->complex_id)
-            ->where('state', 1)
+            ->where('id', $ficha->complex_id)
+            ->where('status', 1)
             ->exists();
 
         if (! $activo) {

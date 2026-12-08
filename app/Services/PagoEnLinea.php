@@ -4,192 +4,210 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Http\Controllers\Payment\PaymentController;
 use App\Models\Order\OrdersSales;
-use Illuminate\Http\Request;
+use App\Models\Payment\Payment;
+use App\Models\Payment\PaymentIntent;
+use App\Models\Payment\PaymentTransaction;
+use App\Models\User\UserAddress;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
-/**
- * El cobro con pasarela de un pedido recien creado.
- *
- * Los seis pasos —intent, pagador, medio, productos, cobro y estado— eran
- * el ultimo tercio de `OrderController::store`. Salen juntos porque juntos
- * tienen sentido: si el cobro se aprueba en el momento el pedido pasa a
- * existir, y si no se queda esperando al webhook. Esa decision es del
- * cobro, no del controlador.
- *
- * Los precios que se le mandan a la pasarela son los del SERVIDOR, nunca
- * los del carrito.
- */
+// ADR-006 §2: intento, transacción y pago pendiente con Bold; solo el aviso verificado lo cobra.
 class PagoEnLinea
 {
-    /**
-     * `orderssales.methods_id` que se cobran con pasarela.
-     *
-     * El 4 —«transferencia bancaria» en la tabla— es PSE. Estaba apagado
-     * porque nadie había escrito el cobro: elegirlo dejaba el pedido
-     * esperando un dinero que nunca se pidió.
-     */
+    // Tarjeta, PSE (el 4, «transferencia» en la tabla) y QR.
     public const CON_PASARELA = [2, 4, 5];
 
-    /** El que paga por PSE, para no repetir el número suelto. */
     public const PSE = 4;
 
-    /**
-     * El unico metodo que se cobra en la puerta.
-     *
-     * Todo lo que no sea esto ni pasarela NO TIENE COBRO: el pedido se crearia
-     * y nadie pediria el dinero. Por eso `MediosDePagoController` solo ofrece
-     * los de estas dos listas, y no lo que haya en la tabla.
-     */
+    public const QR = 5;
+
+    // Lo único que se cobra en la puerta; lo demás sin pasarela no tendría quién pidiera la plata.
     public const CONTRA_ENTREGA = [1];
 
-    /** El crédito que da la propia tienda. Ver `CreditoDeTienda`. */
     public const CREDITO_DE_TIENDA = [CreditoDeTienda::METODO];
 
-    /** Los que el sistema sabe cobrar de verdad. */
+    public const PROVEEDOR = 'bold';
+
+    private const DISPOSITIVO = [
+        'device_type' => 'MOBILE', 'os' => 'Android', 'model' => 'ReactNative', 'browser' => 'MobileApp',
+        'java_enabled' => false, 'language' => 'es', 'color_depth' => 24, 'screen_height' => 800,
+        'screen_width' => 400, 'time_zone_offset' => -300,
+    ];
+
+    /** @return list<int> */
     public static function metodosQueSeCobran(): array
     {
         return array_merge(self::CONTRA_ENTREGA, self::CON_PASARELA, self::CREDITO_DE_TIENDA);
     }
 
-    public function __construct(private readonly PaymentController $pagos) {}
+    public function __construct(private readonly BoldService $bold) {}
 
-    public function cobrar(
-        OrdersSales $order,
-        iterable $lineas,
-        $precios,
-        Request $request,
-        $bold,
-    ): ?object {
+    // Dentro de la transacción del pedido: el cobro deja sus filas antes de que Bold sepa de él.
+    /** @param array<string, mixed>|null $medio */
+    public function prepararCobro(OrdersSales $venta, int $metodoId, ?array $medio = null): Payment
+    {
+        return $this->preparar($venta, 'ORD-', "Pago orden #{$venta->id}", $metodoId, $this->medio($metodoId, $medio ?? []));
+    }
 
-        // 1️⃣ Crear intent
-        $intent = $this->pagos->createIntent($order, $bold);
+    // Después del commit: el monto es el total del servidor, nunca el del carrito.
+    /**
+     * @param  array<string, mixed>|null  $medio
+     * @param  array<string, mixed>|null  $pagador
+     */
+    public function cobrar(Payment $pago, ?array $medio = null, ?array $pagador = null): Payment
+    {
+        $venta = OrdersSales::with('buyer.user', 'direccion', 'business')->findOrFail($pago->sale_id);
+        $usuario = $venta->buyer?->user;
+        $direccion = [
+            'street1' => $venta->direccion->address_line ?? ($venta->business->address ?? 'Recoge en el negocio'),
+            'street2' => '',
+            'city' => $venta->direccion?->municipality_name,
+            'zip_code' => '130001',
+            'province' => $this->departamento($venta->direccion?->user_address_id),
+            'country' => 'CO',
+            'phone' => $usuario->phone ?? '3000000000',
+        ];
+        $cliente = [
+            'name' => $usuario->name ?? 'Cliente',
+            'phone' => $usuario->phone ?? '3000000000',
+            'email' => $usuario->email ?? 'correo@ejemplo.com',
+        ];
 
-        // 2️⃣ Payer: si la app no lo manda, se construye desde el
-        //    perfil del comprador con el formato EXACTO que exige
-        //    Bold (person_type, document y billing_address son
-        //    obligatorios). Mismos fallbacks que usa dev97.
-        $payer = $request->payer;
+        return $this->enviar($pago, $cliente + ['billing_address' => $direccion],
+            $pagador ?? $cliente + [
+                'person_type' => 'NATURAL_PERSON', 'document_type' => 'CEDULA', 'document_number' => '1234567890',
+                'billing_address' => $direccion,
+            ],
+            $this->medio((int) $pago->payment_method_id, $medio ?? []),
+            ['key' => 'order_id', 'value' => (string) $venta->id],
+        );
+    }
 
-        if (! $payer) {
-            /*
-             * `$buyer` Y `$address` NO EXISTÍAN EN ESTE MÉTODO.
-             *
-             * No son parámetros ni se declaran en ninguna parte: eran
-             * dos variables sueltas que quedaron al extraer este bloque
-             * de `OrderController::store`, donde sí vivían. En PHP 8
-             * eso no es un aviso, es una excepción, y como el `catch`
-             * de arriba la convertía en «Error al crear la orden» sin
-             * escribir NADA en el registro, el fallo era invisible.
-             *
-             * Y es un fallo total: la app NUNCA manda `payer` —mira el
-             * cuerpo que arma PaymentScreen—, así que esta rama se
-             * ejecuta SIEMPRE. Ningún cobro con pasarela, ni QR ni
-             * tarjeta, podía completarse.
-             *
-             * Salen del pedido, que es quien los tiene y quien manda:
-             * el comprador y la dirección del pedido son los del cobro,
-             * no los que venga a decir la petición.
-             */
-            $payerUser = $order->buyer?->user;
-            $address = $order->address;
-
-            $phone = $payerUser?->phone ?? '3000000000';
-            $addressStr = $address?->address ?? 'Calle 1';
-            $city = $address?->municipality?->name ?? 'Barranquilla';
-            $province = $address?->municipality?->department?->name ?? 'Atlántico';
-
-            $payer = [
-                'person_type' => 'NATURAL_PERSON',
-                'name' => $payerUser?->name ?? 'Cliente',
-                'phone' => $phone,
-                'email' => $payerUser?->email ?? 'correo@ejemplo.com',
-                'document_type' => 'CEDULA',
-                'document_number' => '1234567890',
-                'billing_address' => [
-                    'street1' => $addressStr,
-                    'street2' => '',
-                    'city' => $city,
-                    'zip_code' => '110111',
-                    'province' => $province,
-                    'country' => 'CO',
-                    'phone' => $phone,
-                ],
-            ];
+    // La venta guarda solo el municipio; el departamento sale de la dirección de la persona.
+    private function departamento(?int $direccionId): ?string
+    {
+        if ($direccionId === null) {
+            return null;
         }
 
-        /*
-         * 3️⃣ Método de pago, con la forma EXACTA que pide cada uno.
-         *
-         * PSE solo quiere el banco: `bank_code` entero y `bank_name`
-         * texto, los dos obligatorios. Bold devuelve entonces un
-         * `redirect_url` al banco, igual que el QR devuelve su código.
-         */
-        $paymentMethod = match ((int) $request->methods_id) {
-            2 => array_merge(['name' => 'CREDIT_CARD'], $request->payment_method ?? []),
+        return UserAddress::with('municipality.department')->find($direccionId)?->municipality?->department?->name;
+    }
+
+    // Las filas se confirman antes de llamar a Bold: un cobro nunca queda sin intento ni pago.
+    /**
+     * @param  array<string, mixed>  $cliente
+     * @param  array<string, mixed>  $pagador
+     * @param  array<string, mixed>  $medio
+     * @param  array<string, string>  $metadatos
+     */
+    public function abrir(
+        OrdersSales $venta,
+        string $prefijo,
+        string $descripcion,
+        int $metodoId,
+        array $cliente,
+        array $pagador,
+        array $medio,
+        array $metadatos,
+    ): Payment {
+        $pago = DB::transaction(fn () => $this->preparar($venta, $prefijo, $descripcion, $metodoId, $medio));
+
+        return $this->enviar($pago, $cliente, $pagador, $medio, $metadatos);
+    }
+
+    // Intento, transacción y pago pendientes, sin respuesta de Bold todavía.
+    /** @param array<string, mixed> $medio */
+    private function preparar(OrdersSales $venta, string $prefijo, string $descripcion, int $metodoId, array $medio): Payment
+    {
+        $referencia = $prefijo.$venta->id.'-'.Str::upper(Str::random(8));
+        $monto = ['currency' => 'COP', 'total_amount' => (int) round((float) $venta->total)];
+
+        $intento = PaymentIntent::create([
+            'sale_id' => $venta->id,
+            'provider' => self::PROVEEDOR,
+            'provider_reference' => $referencia,
+            'amount' => $venta->total,
+            'currency' => $venta->currency ?? 'COP',
+            'status' => 'pending',
+            'payload' => ['reference_id' => $referencia, 'amount' => $monto, 'description' => $descripcion],
+        ]);
+
+        $transaccion = PaymentTransaction::create([
+            'payment_intent_id' => $intento->id,
+            'sale_id' => $venta->id,
+            'currency' => $intento->currency,
+            'method' => (string) $medio['name'],
+            'status' => 'pending',
+            'amount' => $venta->total,
+        ]);
+
+        $pago = Payment::create([
+            'sale_id' => $venta->id,
+            'business_id' => $venta->business_id,
+            'payment_method_id' => $metodoId,
+            'payment_intent_id' => $intento->id,
+            'provider' => self::PROVEEDOR,
+            'amount' => $venta->total,
+            'currency' => $intento->currency,
+            'status' => 'pending',
+            'idempotency_key' => 'intento:'.$intento->id,
+        ]);
+
+        return $pago->setRelation('intent', $intento)->setRelation('transaction', $transaccion);
+    }
+
+    /**
+     * @param  array<string, mixed>  $cliente
+     * @param  array<string, mixed>  $pagador
+     * @param  array<string, mixed>  $medio
+     * @param  array<string, string>  $metadatos
+     */
+    private function enviar(Payment $pago, array $cliente, array $pagador, array $medio, array $metadatos): Payment
+    {
+        $intento = $pago->intent()->firstOrFail();
+        $transaccion = PaymentTransaction::where('payment_intent_id', $intento->id)->orderByDesc('id')->firstOrFail();
+        $pedido = (array) $intento->payload;
+        $referencia = (string) $intento->provider_reference;
+
+        $respuesta = $this->bold->createIntent($pedido + [
+            // Por aquí vuelve la persona desde el banco (PSE); Bold la exige en https.
+            'callback_url' => rtrim((string) config('services.sitio.url'), '/').'/pago/volver?ref='.$referencia,
+            'customer' => $cliente,
+        ]);
+        $intento->forceFill(['status' => 'active', 'response' => $respuesta])->save();
+
+        $cobro = $this->bold->makePayment([
+            'reference_id' => $referencia,
+            'payer' => $pagador,
+            'payment_method' => $medio,
+            'amount' => $pedido['amount'],
+            'metadata' => $metadatos,
+            'device_fingerprint' => self::DISPOSITIVO,
+        ]);
+        $transaccion->forceFill([
+            'provider_transaction_id' => $cobro['transaction_id'] ?? null,
+            'response' => $cobro,
+        ])->save();
+
+        return $pago->setRelation('intent', $intento)->setRelation('transaction', $transaccion);
+    }
+
+    // Lo que pide cada medio: PSE solo el banco; el QR en base64 para pintarlo tal cual.
+    /**
+     * @param  array<string, mixed>  $medio
+     * @return array<string, mixed>
+     */
+    private function medio(int $metodoId, array $medio): array
+    {
+        return match ($metodoId) {
+            2 => array_merge(['name' => 'CREDIT_CARD'], $medio),
             self::PSE => [
                 'name' => 'PSE',
-                'bank_code' => (int) ($request->payment_method['bank_code'] ?? 0),
-                'bank_name' => (string) ($request->payment_method['bank_name'] ?? ''),
+                'bank_code' => (int) ($medio['bank_code'] ?? 0),
+                'bank_name' => (string) ($medio['bank_name'] ?? ''),
             ],
-            default => [
-                'name' => 'QR',
-                'qr_format' => 'BOLD_BASE64', // CLAVE puede ser ese o TEXT o BASE64
-            ],
+            default => ['name' => 'QR', 'qr_format' => 'BOLD_BASE64'],
         };
-
-        // 4️⃣ Productos (con los precios reales del servidor)
-        /*
-         * `(int) $p['amount']` sigue siendo correcto: en una linea al
-         * peso `amount` vale 1 --una linea, un concepto-- y lo que se
-         * cobra es el total del pedido, que ya esta fijado desde que
-         * el cliente pidio «3.000 de queso». A Bold se le manda el
-         * desglose como referencia, no como base del cobro.
-         */
-        $products = collect($lineas)->map(fn ($p) => [
-            'product_id' => $p['product_id'],
-            'amount' => (int) $p['amount'],
-            'unit_price' => (float) $precios[$p['product_id']],
-        ])->toArray();
-
-        // 5️⃣ Ejecutar pago
-        $payment = $this->pagos->createPayment(
-            $order,
-            $intent,
-            $payer,
-            $paymentMethod,
-            $products,
-            $request,
-            $bold
-        );
-
-        /*
-         * 6️⃣ Estado del pago.
-         *
-         * Si la pasarela aprobó en el momento, el pedido pasa a existir
-         * ya —y ahí se anuncia a la tienda—. Si no, se queda esperando:
-         * puede que el cobro siga procesándose y lo confirme el webhook
-         * más tarde, o puede que lo rechace.
-         */
-        if ($payment->payment_status) {
-            ConfirmacionDePago::confirmar($order);
-        } else {
-            $order->payment_state = OrdersSales::ESPERANDO_PAGO;
-            $order->save();
-        }
-
-        /*
-         * SE DEVUELVEN LOS DOS, Y EL PAGO ES EL QUE IMPORTABA.
-         *
-         * Esto devolvía solo el intent, así que el `$payment` —con el QR, el
-         * enlace y el estado del cobro— moría acá dentro. En el controlador,
-         * `isset($payment)` miraba una variable que NUNCA se asignaba: siempre
-         * era false, y `action` viajaba en null en todas las respuestas.
-         *
-         * Resultado: aunque Bold devolviera un QR perfecto, la app no lo veía
-         * jamás y enseñaba «la pasarela no devolvió forma de pagar». El pago
-         * en línea no ha podido completarse nunca por esta línea.
-         */
-        return (object) ['intent' => $intent, 'payment' => $payment];
     }
 }

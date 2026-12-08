@@ -24,7 +24,7 @@ class BorrarCategoriaDeProductoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'category_id' => 'required|integer|exists:category,category_id',
+            'category_id' => 'required|integer|exists:categories,id',
         ];
     }
 }

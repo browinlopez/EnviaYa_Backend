@@ -6,9 +6,12 @@ namespace App\Http\Controllers\Negocio;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\BuscarClienteRequest;
+use App\Models\Business;
 use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
+use App\Services\AfiliacionPorUbicacion;
 use App\Services\CreditoDeTienda;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\Request;
 
 /**
@@ -31,7 +34,10 @@ use Illuminate\Http\Request;
  */
 class ClientesDelNegocioController extends Controller
 {
-    public function __construct(private readonly CreditoDeTienda $creditos) {}
+    public function __construct(
+        private readonly CreditoDeTienda $creditos,
+        private readonly AfiliacionPorUbicacion $ubicacion,
+    ) {}
 
     /**
      * Buscar un comprador por su teléfono, para afiliarlo.
@@ -50,9 +56,9 @@ class ClientesDelNegocioController extends Controller
         /* Por dígitos: en la base los teléfonos están con espacios y sin ellos. */
         $usuario = User::conTelefono($datos['telefono'])
             // Rol 1 y con ficha de comprador: es a quien se le puede vender.
-            ->where('rol', 1)
+            ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
             ->whereHas('buyer')
-            ->first(['user_id', 'name', 'email', 'phone']);
+            ->first(['id', 'name', 'email', 'phone']);
 
         if (! $usuario) {
             return response()->json([
@@ -67,7 +73,7 @@ class ClientesDelNegocioController extends Controller
                 'name' => $usuario->name,
                 'email' => $usuario->email,
                 'phone' => $usuario->phone,
-                'afiliado' => BusinessUserAffiliation::where('busines_id', $negocioId)
+                'afiliado' => BusinessUserAffiliation::where('business_id', $negocioId)
                     ->where('user_id', $usuario->user_id)
                     ->exists(),
             ],
@@ -79,16 +85,30 @@ class ClientesDelNegocioController extends Controller
     {
         $negocioId = (int) $request->attributes->get('busines_id');
 
-        $existe = User::where('user_id', $userId)->where('rol', 1)->whereHas('buyer')->exists();
+        $existe = User::whereKey($userId)
+            ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
+            ->whereHas('buyer')
+            ->exists();
 
         if (! $existe) {
             return response()->json(['message' => 'Esa cuenta no es la de un comprador.'], 404);
         }
 
-        BusinessUserAffiliation::firstOrCreate([
-            'busines_id' => $negocioId,
-            'user_id' => $userId,
-        ]);
+        $ya = BusinessUserAffiliation::where('business_id', $negocioId)->where('user_id', $userId)->exists();
+
+        if (! $ya) {
+            $decision = $this->ubicacion->decidir($userId, Business::findOrFail($negocioId), null, false);
+
+            if (isset($decision['reason'])) {
+                return response()->json($decision, 422);
+            }
+
+            BusinessUserAffiliation::create([
+                'busines_id' => $negocioId,
+                'user_id' => $userId,
+                'address_id' => $decision['address_id'],
+            ]);
+        }
 
         return response()->json(['message' => 'Ya es cliente de tu negocio.'], 201);
     }
@@ -108,7 +128,7 @@ class ClientesDelNegocioController extends Controller
     {
         $negocioId = (int) $request->attributes->get('busines_id');
 
-        BusinessUserAffiliation::where('busines_id', $negocioId)
+        BusinessUserAffiliation::where('business_id', $negocioId)
             ->where('user_id', $userId)
             ->delete();
 

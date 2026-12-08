@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models\Marketing;
 
+use App\Models\Concerns\NombresDeAntes;
+use App\Models\Concerns\SeRetira;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,7 +17,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Banner extends Model
 {
+    use NombresDeAntes, SeRetira;
+
     protected $table = 'banners';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['state' => ['status', 'int']];
 
     /** Raíz de medios para esta entidad, la misma que valida MediaService. */
     public const ENTIDAD_MEDIOS = 'banners';
@@ -49,7 +56,7 @@ class Banner extends Model
         'target_roles' => 'array',
         'impressions_count' => 'integer',
         'clicks_count' => 'integer',
-        'state' => 'integer',
+        'status' => 'integer',
     ];
 
     /** @return BelongsTo<AdCampaign, $this> */
@@ -78,7 +85,7 @@ class Banner extends Model
         // Calificadas por el mismo motivo que en los demás scopes del módulo:
         // en cuanto esta consulta se combine con un join, `state` deja de ser
         // resoluble por sí solo.
-        return $q->where($q->qualifyColumn('state'), 1)
+        return $q->where($q->qualifyColumn('status'), 1)
             ->whereHas('campaign', fn (Builder $c) => $c->vigente())
             ->where(fn (Builder $s) => $s
                 ->whereNull($s->qualifyColumn('starts_at'))

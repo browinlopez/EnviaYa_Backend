@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Cache\AlmacenTolerante;
 use App\Support\DatosDelEmisor;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * LO QUE ESTÁ MAL CONFIGURADO Y NO DA NINGÚN ERROR.
@@ -58,6 +63,7 @@ class ComprobarLaConfiguracion extends Command
         $this->lasFotos();
         $this->losRespaldos();
         $this->elCobro();
+        $this->laCache();
 
         $this->newLine();
 
@@ -142,6 +148,15 @@ class ComprobarLaConfiguracion extends Command
             $delEsqueleto
                 ? ($remitente ?: '(vacío)').' — es el valor del esqueleto de Laravel'
                 : $remitente,
+        );
+
+        $alertas = (array) config('alertas.correo');
+
+        // Sin destino las alertas de `alertas:revisar` solo quedan en el registro, que nadie lee.
+        $this->fila(
+            'ALERTAS_CORREO',
+            $alertas !== [],
+            $alertas === [] ? 'VACÍA — las alertas de la operación no le llegan a nadie' : implode(', ', $alertas),
         );
 
         if ($delEsqueleto) {
@@ -271,6 +286,121 @@ class ComprobarLaConfiguracion extends Command
                 .'pagado sin pagarlo. Corre `php artisan bold:comprobar`.',
             );
         }
+    }
+
+    /* Las tres filas salieron de medir, no de leer: ninguno de los fallos daba error. */
+    private function laCache(): void
+    {
+        $this->titulo('Cache');
+
+        $almacen = (string) config('cache.default');
+        $vivo = true;
+        $porque = '';
+
+        try {
+            /* Contra la conexion cruda: via `Cache::` la envoltura se traga el fallo y decia «responde». */
+            if ($almacen === 'redis') {
+                Redis::connection('cache')->ping();
+            }
+        } catch (Throwable $e) {
+            $vivo = false;
+            $porque = $e->getMessage();
+        }
+
+        $this->fila(
+            "CACHE_STORE={$almacen}",
+            /* Fuera de produccion `array` es lo correcto: igual que `BOLD_ENTORNO`. */
+            (! app()->environment('production') || $almacen === 'redis') && $vivo,
+            match (true) {
+                $almacen === 'file' => 'ficheros — cada contenedor con su copia; `forget` solo limpia la suya',
+                $almacen === 'database' => 'la base — cada lectura de caché es una consulta más a MySQL',
+                $almacen === 'array' => 'memoria — se pierde al terminar cada petición',
+                ! $vivo => 'NO responde',
+                default => 'responde en '.(string) config('database.redis.cache.host'),
+            },
+        );
+
+        if ($almacen === 'database' && app()->environment('production')) {
+            $this->detalle(
+                'La caché vive en la misma base a la que intenta ahorrarle consultas, asi que '
+                .'cada acierto es una consulta igual. Y `AlmacenTolerante`, los tiempos de espera '
+                .'y el prefijo con la base no hacen NADA mientras esto no sea `redis`: son del '
+                .'driver de Redis. Medido en local: el esquema de producto baja de 12 consultas a 1.',
+            );
+        }
+
+        /* El cliente que falta no se nota hasta que `CACHE_STORE=redis` tumba la API. */
+        if ($almacen === 'redis') {
+            $cliente = (string) config('database.redis.client');
+            $hay = $cliente === 'predis'
+                ? class_exists('Predis\\Client')
+                : extension_loaded('redis');
+
+            $this->fila(
+                "REDIS_CLIENT={$cliente}",
+                $hay,
+                match (true) {
+                    $hay => 'disponible',
+                    $cliente === 'predis' => 'predis/predis NO instalado — composer install',
+                    default => 'la extension `redis` NO esta en esta imagen — usa REDIS_CLIENT=predis',
+                },
+            );
+        }
+
+        if ($almacen === 'redis' && ! $vivo) {
+            $this->detalle(
+                'Redis no contesta. La plataforma SIGUE EN PIE —`AlmacenTolerante` lee '
+                .'de la base en su lugar— pero cada peticion paga el intento fallido y '
+                .'todo va mas lento. Ya nada deja de funcionar: lo ultimo que guardaba '
+                .'ESTADO en la cache eran los codigos de la porteria, y estan en tabla. '
+                .'Dijo: '.$porque,
+            );
+        }
+
+        /* De `config()` y no `env()`: tras `config:cache` esta fila daba FALTA teniendolo bien. */
+        $porDefecto = (string) config('database.default');
+        $base = (string) (config('database.connections.pgsql_v3.database')
+            ?: config("database.connections.{$porDefecto}.database", 'base'));
+        $prefijo = (string) config('cache.prefix');
+        $llevaLaBase = $base !== '' && str_contains($prefijo, Str::slug($base));
+
+        $this->fila(
+            'el prefijo lleva la base',
+            $llevaLaBase,
+            $llevaLaBase ? $prefijo : "{$prefijo} — SIN la base: dos entornos con un Redis se mienten",
+        );
+
+        if ($almacen !== 'redis') {
+            return;
+        }
+
+        /* Separa «mas lento» de «plataforma caida», y se desactiva con solo tocar el registro. */
+        $envuelto = Cache::store('redis')->getStore() instanceof AlmacenTolerante;
+
+        $this->fila(
+            'tolerancia a Redis caido',
+            $envuelto,
+            $envuelto ? 'puesta' : 'SIN PONER — un Redis caido devuelve 500 en toda la API',
+        );
+
+        if (! $envuelto) {
+            $this->detalle(
+                'Medido: sin la envoltura y con Redis apagado, GET /v1/complexes-free '
+                .'devolvia 500. No por esa ruta: por `AppEnMantenimiento`, que va en el '
+                .'grupo `api` completo y lee los ajustes de la cache. Revisa el '
+                .'`Cache::extend` de AppServiceProvider.',
+            );
+        }
+
+        $prefijoRedis = (string) config('database.redis.options.prefix');
+
+        $this->fila(
+            'REDIS_PREFIX',
+            $prefijoRedis !== '' && ! str_starts_with($prefijoRedis, 'laravel'),
+            $prefijoRedis === ''
+                ? 'VACIO — se comparten llaves con cualquier otro proyecto del mismo Redis'
+                : $prefijoRedis,
+        );
     }
 
     /* ================================================================== */

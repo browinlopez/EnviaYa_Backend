@@ -32,6 +32,10 @@ class ConsultaDePedidosController extends Controller
     // Función para obtener todas las órdenes de un usuario
     public function ordersUser(PedidosDelUsuarioRequest $request)
     {
+        // Ids correlativos: con uno ajeno se leía el historial, direcciones y domiciliario de otro.
+        if ($no = $this->negarCuentaAjena($request, $request->user_id)) {
+            return $no;
+        }
 
         $buyer = Buyer::where('user_id', $request->user_id)->first();
 
@@ -41,8 +45,9 @@ class ConsultaDePedidosController extends Controller
             ], 404);
         }
 
-        $orders = OrdersSales::where('buyer_id', $buyer->buyer_id)
+        $orders = OrdersSales::where('sales.buyer_id', $buyer->id)
             ->confirmados()
+            ->orderBy('sales.id')
             ->with('details.product.category', 'business.municipality', 'promotions', 'payments', 'address.municipality.department.country', 'address.department', 'address.alias', 'domiciliary.user')
             ->get();
 
@@ -127,31 +132,24 @@ class ConsultaDePedidosController extends Controller
                 ->addDay()->startOfDay();
         }
 
-        $orders = OrdersSales::where('busines_id', $business->busines_id)
+        $estado = '('.OrdersSales::ESTADO_SQL.')';
+        $activos = implode(', ', OrdersSales::ACTIVOS);
+        $orders = OrdersSales::where('sales.business_id', $business->id)
             ->confirmados()
-            ->where(function ($q) use ($desde, $hasta) {
-                $q->where(function ($a) use ($desde, $hasta) {
-                    $a->whereIn('state', OrdersSales::ACTIVOS);
+            ->conEntrega()
+            ->orderBy('sales.id')
+            ->where(function ($q) use ($desde, $hasta, $estado, $activos) {
+                $q->where(function ($a) use ($desde, $hasta, $estado, $activos) {
+                    $a->whereRaw("{$estado} IN ({$activos})");
+                    // De otros días solo entran los programados para este periodo; lo demás, por su día.
                     if ($desde) {
-                        /*
-                         * De otros días solo entran los PROGRAMADOS para este
-                         * periodo: uno hecho el lunes para el miércoles sale
-                         * el miércoles, y uno hecho hoy para mañana no sale
-                         * hoy. Lo demás, por el día en que se pidió.
-                         */
-                        $a->where(fn ($r) => $r
-                            ->where(fn ($s) => $s->where('is_scheduled', false)
-                                ->where('sale_date', '>=', $desde)
-                                ->where('sale_date', '<', $hasta))
-                            ->orWhere(fn ($s) => $s->where('is_scheduled', true)
-                                ->where('delivery_date', '>=', $desde)
-                                ->where('delivery_date', '<', $hasta)));
+                        $a->where(fn ($r) => VentasDelNegocio::delDia($r, $desde, $hasta));
                     }
                 })
-                    ->orWhere(fn ($q2) => $q2->where('state', OrdersSales::ENTREGADO)
-                        ->where($this->cerradoDesde('delivery_date', $desde, $hasta)))
-                    ->orWhere(fn ($q2) => $q2->where('state', OrdersSales::CANCELADO)
-                        ->where($this->cerradoDesde('updated_at', $desde, $hasta)));
+                    ->orWhere(fn ($q2) => $q2->whereRaw("{$estado} = ?", [OrdersSales::ENTREGADO])
+                        ->where($this->cerradoDesde('sales.completed_at', $desde, $hasta)))
+                    ->orWhere(fn ($q2) => $q2->whereRaw("{$estado} = ?", [OrdersSales::CANCELADO])
+                        ->where($this->cerradoDesde('sales.cancelled_at', $desde, $hasta)));
             })
             // La lista la declara el presentador, que es quien las lee: esta
             // copia se habia quedado sin `domiciliary.user` y cargaba el
@@ -198,16 +196,17 @@ class ConsultaDePedidosController extends Controller
          * total con el domicilio: «hoy» decía una cifra y Pedidos otra. Un
          * cancelado tampoco cuenta, aunque se hubiera pagado.
          */
-        $incomeOrders = fn () => OrdersSales::where('busines_id', $business_id)
+        $incomeOrders = fn () => OrdersSales::query()->withoutEagerLoads()
+            ->where('sales.business_id', $business_id)
             ->confirmados()
-            ->where('state', OrdersSales::ENTREGADO);
+            ->where('sales.status', 'completed');
         $importe = DB::raw(VentasDelNegocio::IMPORTE_APP);
         $mostrador = fn ($desde, $hasta) => VentasDelNegocio::delMostrador((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta));
         // Lo vendido entre dos momentos: la app y el mostrador.
-        $vendido = fn ($desde, $hasta) => (float) $incomeOrders()->whereBetween('sale_date', [$desde, $hasta])->sum($importe)
-            + (float) $mostrador($desde, $hasta)->sum('total');
+        $vendido = fn ($desde, $hasta) => (float) $incomeOrders()->whereBetween('sales.created_at', [$desde, $hasta])->sum($importe)
+            + (float) $mostrador($desde, $hasta)->sum('sales.total');
         // Cuántas ventas: los pedidos entregados y las del mostrador.
-        $cuantas = fn ($desde, $hasta) => $incomeOrders()->whereBetween('sale_date', [$desde, $hasta])->count()
+        $cuantas = fn ($desde, $hasta) => $incomeOrders()->whereBetween('sales.created_at', [$desde, $hasta])->count()
             + $mostrador($desde, $hasta)->count();
 
         $daysOfWeek = [
@@ -228,9 +227,8 @@ class ConsultaDePedidosController extends Controller
          * prueba desde que se escribió. Las dos expresiones numeran igual
          * —1 es domingo y 7 sábado—, así que `$daysOfWeek` no cambia.
          */
-        $diaDeLaSemana = DB::connection()->getDriverName() === 'sqlite'
-            ? "CAST(strftime('%w', sale_date) AS INTEGER) + 1"
-            : 'DAYOFWEEK(sale_date)';
+        // DAYOFWEEK de MySQL (domingo = 1) en PostgreSQL, a la hora de la tienda.
+        $diaDeLaSemana = "(EXTRACT(DOW FROM sales.created_at AT TIME ZONE '".config('app.timezone')."')::int + 1)";
 
         // Ingresos por día de la semana para un rango dado
         $incomeByDay = function ($start, $end) use ($incomeOrders, $mostrador, $daysOfWeek, $diaDeLaSemana) {
@@ -239,15 +237,15 @@ class ConsultaDePedidosController extends Controller
                     DB::raw("$diaDeLaSemana as weekday"),
                     DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.') as total_income')
                 )
-                ->whereBetween('sale_date', [$start, $end])
+                ->whereBetween('sales.created_at', [$start, $end])
                 ->groupBy('weekday')
                 ->get()
                 ->keyBy('weekday');
 
             // Las del mostrador, por el mismo día de la semana (1 = domingo).
             $delMostrador = $mostrador($start, $end)
-                ->get(['vendida_at', 'total'])
-                ->groupBy(fn ($v) => Carbon::parse($v->vendida_at)->dayOfWeek + 1)
+                ->get(['sales.created_at as vendida_at', 'sales.total'])
+                ->groupBy(fn ($v) => Carbon::parse($v->vendida_at)->setTimezone(config('app.timezone'))->dayOfWeek + 1)
                 ->map(fn ($g) => (float) $g->sum('total'));
 
             $out = [];
@@ -322,14 +320,18 @@ class ConsultaDePedidosController extends Controller
          */
         $bolsilloDelMostrador = fn (string $forma) => $forma === 'efectivo' ? 'Efectivo' : 'QR o transferencia en el mostrador';
         $porMedioEntre = fn ($desde, $hasta) => $incomeOrders()
-            ->whereBetween('sale_date', [$desde, $hasta])
-            ->select('methods_id', DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.') as total'))
-            ->groupBy('methods_id')
+            ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
+            ->whereBetween('sales.created_at', [$desde, $hasta])
+            ->select('p.payment_method_id as methods_id', DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.') as total'))
+            ->groupBy('p.payment_method_id')
+            ->toBase()
             ->get()
             ->map(fn ($f) => ['medio' => $bolsillo((int) $f->methods_id), 'total' => (float) $f->total])
             ->concat($mostrador($desde, $hasta)
-                ->select('forma_de_pago', DB::raw('SUM(total) as total'))
-                ->groupBy('forma_de_pago')
+                ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
+                ->join('payment_methods as pm', 'pm.id', '=', 'p.payment_method_id')
+                ->select(DB::raw("CASE WHEN pm.code = 'cash' THEN 'efectivo' ELSE pm.code END as forma_de_pago"), DB::raw('SUM(sales.total) as total'))
+                ->groupBy('pm.code')
                 ->get()
                 ->map(fn ($f) => ['medio' => $bolsilloDelMostrador((string) $f->forma_de_pago), 'total' => (float) $f->total]))
             ->groupBy('medio')
@@ -348,9 +350,10 @@ class ConsultaDePedidosController extends Controller
         $monthlyIncome = $vendido($month_start, $month_end);
 
         $totalIncome = (float) $incomeOrders()->sum($importe)
-            + (float) DB::table('ventas_mostrador')
-                ->where('busines_id', $business_id)
-                ->where('estado_pago', 'pagada')
+            + (float) DB::table('sales')
+                ->where('business_id', $business_id)
+                ->where('channel', 'pos')
+                ->where('status', 'completed')
                 ->sum('total');
 
         /* Lo que la pantalla del panel necesita además de los totales: cuántas
@@ -457,7 +460,7 @@ class ConsultaDePedidosController extends Controller
             'hoy' => $vendido($inicioDeHoy, $finDeHoy),
             'ventas_hoy' => $cuantas($inicioDeHoy, $finDeHoy),
             // De eso, lo que salió del mostrador: ya está DENTRO de `hoy`.
-            'hoy_mostrador' => (float) $mostrador($inicioDeHoy, $finDeHoy)->sum('total'),
+            'hoy_mostrador' => (float) $mostrador($inicioDeHoy, $finDeHoy)->sum('sales.total'),
             'ultimas_semanas' => $ultimasSemanas,
 
             'weekly_income' => $weeklyIncome,
@@ -516,8 +519,9 @@ class ConsultaDePedidosController extends Controller
             'Esa posicion no es tuya.',
         );
 
-        $last = OrderGeolocation::where('domiciliary_id', $data['domiciliary_id'])
+        $last = OrderGeolocation::where('courier_id', $data['domiciliary_id'])
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->first();
 
         if ($last) {
@@ -569,8 +573,8 @@ class ConsultaDePedidosController extends Controller
             $q->where(fn ($r) => $r->where($columna, '>=', $desde)
                 ->where($columna, '<', $hasta))
                 ->orWhere(fn ($r) => $r->whereNull($columna)
-                    ->where('sale_date', '>=', $desde)
-                    ->where('sale_date', '<', $hasta));
+                    ->where('sales.created_at', '>=', $desde)
+                    ->where('sales.created_at', '<', $hasta));
         };
     }
 }

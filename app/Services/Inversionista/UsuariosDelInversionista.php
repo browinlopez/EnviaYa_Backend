@@ -99,10 +99,10 @@ class UsuariosDelInversionista extends BaseDelInversionista
     /** Compradores vinculados a un conjunto activo (de la ciudad, si se filtra). */
     private function enConjuntos(array $f): int
     {
-        return (int) DB::table('buyer_complex as bc')
-            ->join('residential_complexes as c', 'c.complex_id', '=', 'bc.complex_id')
-            ->join('buyer as bu', 'bu.buyer_id', '=', 'bc.buyer_id')
-            ->join('user as u', 'u.user_id', '=', 'bu.user_id')
+        return (int) $this->tablaResidencias('bc')
+            ->joinSub($this->tablaConjuntos(), 'c', 'c.complex_id', '=', 'bc.complex_id')
+            ->join('buyers as bu', 'bu.id', '=', 'bc.buyer_id')
+            ->joinSub($this->tablaUsuarios(), 'u', 'u.user_id', '=', 'bu.user_id')
             ->where('u.rol', self::ROL_COMPRADOR)
             ->where('c.state', 1)
             ->when($f['municipality_id'], fn ($q, $m) => $q->where('c.municipality_id', $m))

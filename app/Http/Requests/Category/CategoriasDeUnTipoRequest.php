@@ -27,7 +27,7 @@ class CategoriasDeUnTipoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type' => 'required|integer|exists:category_business,id',
+            'type' => 'required|integer|exists:business_categories,id',
         ];
     }
 }

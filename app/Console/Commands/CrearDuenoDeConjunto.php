@@ -6,8 +6,9 @@ namespace App\Console\Commands;
 
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
-use App\Models\Rol;
 use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
+use App\Services\VinculosDelRol;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -43,19 +44,12 @@ class CrearDuenoDeConjunto extends Command
 
     public function handle(): int
     {
-        if (! Rol::find(ComplexStaff::ROL_DUENO)) {
-            $this->error('Falta el rol 5 (dueño de conjunto) en la tabla `rol`.');
-            $this->line('Lo crea la migración `create_complex_staff`: corre php artisan migrate.');
-
-            return self::FAILURE;
-        }
-
         $complexId = (int) $this->option('conjunto');
 
         if (! $complexId) {
-            $conjuntos = ResidentialComplex::where('state', 1)
+            $conjuntos = ResidentialComplex::where('status', 1)
                 ->orderBy('name')
-                ->get(['complex_id', 'name', 'address']);
+                ->get(['id', 'name', 'address']);
 
             if ($conjuntos->isEmpty()) {
                 $this->error('No hay conjuntos registrados todavía.');
@@ -122,20 +116,14 @@ class CrearDuenoDeConjunto extends Command
                 [
                     'name' => $nombre,
                     'password' => Hash::make($clave),
-                    'rol' => ComplexStaff::ROL_DUENO,
                     'state' => 1,
                     'email_verified_at' => now(),
                 ],
             );
 
-            ComplexStaff::updateOrCreate(
-                ['user_id' => $u->user_id],
-                [
-                    'complex_id' => $conjunto->complex_id,
-                    'role' => ComplexStaff::DUENO,
-                    'state' => true,
-                ],
-            );
+            // El rol va en complex_role_memberships (ADR-002) y la ficha en complex_staff.
+            app(RolesDelUsuario::class)->cambiar($u, ComplexStaff::ROL_DUENO, ['complex_id' => $conjunto->id]);
+            app(VinculosDelRol::class)->ponerEnConjunto((int) $u->user_id, $conjunto->id, ComplexStaff::ROL_DUENO);
 
             return $u;
         });

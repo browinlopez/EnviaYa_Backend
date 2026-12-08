@@ -165,7 +165,7 @@ class AuthController extends Controller
     }
 
     /** Lo que cada rol necesita de su cuenta, igual al entrar y al refrescar. */
-    private static function conSusRelaciones(User $user): User
+    public static function conSusRelaciones(User $user): User
     {
         if ($user->rol == 1) {
             $user->load('buyer');

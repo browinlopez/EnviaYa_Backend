@@ -153,13 +153,14 @@ class PromocionesDeLaTienda
     /** Los usuarios afiliados a esta tienda. Son los que reciben. */
     public function destinatarios(int $businessId): array
     {
-        return DB::table('business_user_affiliations as a')
-            ->join('user as u', 'u.user_id', '=', 'a.user_id')
-            ->where('a.busines_id', $businessId)
+        return DB::table('business_customers as a')
+            ->join('users as u', 'u.id', '=', 'a.user_id')
+            ->where('a.business_id', $businessId)
             // Una cuenta desactivada no debe recibir nada: si volviera, le
             // llegaría de golpe la promoción de una semana que ya pasó.
-            ->where('u.state', 1)
-            ->pluck('u.user_id')
+            ->where('u.status', 1)
+            ->whereNull('u.deleted_at')
+            ->pluck('u.id')
             ->map(fn ($id) => (int) $id)
             ->all();
     }
@@ -167,7 +168,7 @@ class PromocionesDeLaTienda
     /** Cuántas ha mandado hoy esta tienda, para el tope diario. */
     public function enviadasHoy(int $businessId): int
     {
-        $q = Promotion::where('busines_id', $businessId)
+        $q = Promotion::where('business_id', $businessId)
             ->whereNotNull('sent_at');
 
         // Como rango: ver `FiltroDeFechas`.
@@ -298,8 +299,8 @@ class PromocionesDeLaTienda
     public function retirar(Promotion $promocion): void
     {
         DB::table('notifications')
-            ->where('tipo', 'promocion')
-            ->where('datos->promotion_id', $promocion->promotion_id)
+            ->where('type', 'promocion')
+            ->where('data->promotion_id', (string) $promocion->promotion_id)
             ->delete();
 
         $promocion->state = Promotion::RETIRADA;
@@ -310,8 +311,8 @@ class PromocionesDeLaTienda
     private function reescribirAvisos(Promotion $promocion, string $texto): void
     {
         DB::table('notifications')
-            ->where('tipo', 'promocion')
-            ->where('datos->promotion_id', $promocion->promotion_id)
+            ->where('type', 'promocion')
+            ->where('data->promotion_id', (string) $promocion->promotion_id)
             ->update([
                 'message' => $texto,
                 /*
@@ -322,7 +323,7 @@ class PromocionesDeLaTienda
                  * conviene que le vuelva a aparecer. Es el único aviso que
                  * puede volver atrás, y por eso se hace solo al corregir.
                  */
-                'read' => false,
+                'is_read' => false,
             ]);
     }
 

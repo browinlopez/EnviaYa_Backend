@@ -58,8 +58,8 @@ class IncidenteRequest extends FormRequest
         $regla = $parcial ? 'sometimes' : 'required';
 
         return [
-            'domiciliary_id' => 'sometimes|nullable|integer|exists:domiciliary,domiciliary_id',
-            'order_id' => 'sometimes|nullable|integer|exists:orderssales,orderSales_id',
+            'domiciliary_id' => 'sometimes|nullable|integer|exists:couriers,id',
+            'order_id' => 'sometimes|nullable|integer|exists:sales,id',
             'occurred_at' => "{$regla}|date",
             'type' => "{$regla}|in:".implode(',', SafetyIncident::TIPOS),
             'severity' => 'sometimes|in:leve,moderado,grave',

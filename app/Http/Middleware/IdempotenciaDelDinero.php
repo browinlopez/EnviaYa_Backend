@@ -10,6 +10,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -49,14 +50,15 @@ class IdempotenciaDelDinero
             ->delete();
 
         try {
-            $reserva = IdempotencyKey::create([
+            // En un punto de guardado: en PostgreSQL el choque del único no tumba la transacción de afuera.
+            $reserva = DB::transaction(fn () => IdempotencyKey::create([
                 'user_id' => $usuario,
                 'idempotency_key' => $clave,
                 'method' => $request->method(),
                 'path' => mb_substr($request->path(), 0, 255),
                 'fingerprint' => $huella,
                 'expires_at' => now()->addHours(self::HORAS),
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             // El índice único decide: de dos peticiones a la vez con la misma clave, entra una.
             return $this->repetida($usuario, $clave, $huella);

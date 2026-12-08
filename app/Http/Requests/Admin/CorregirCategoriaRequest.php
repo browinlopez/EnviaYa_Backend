@@ -31,7 +31,7 @@ class CorregirCategoriaRequest extends FormRequest
             'image' => 'nullable|string',
             'state' => 'sometimes|boolean',
             'business_category_ids' => 'sometimes|array',
-            'business_category_ids.*' => 'integer|exists:category_business,id',
+            'business_category_ids.*' => 'integer|exists:business_categories,id',
         ];
     }
 }

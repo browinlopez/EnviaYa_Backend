@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\IdempotencyKey;
+use App\Support\Alertas\Latido;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -50,6 +51,17 @@ Schedule::command('backup:run')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// RPO de una hora: solo la base, a otra carpeta del mismo bucket, y se guardan 48 horas.
+Schedule::command('respaldos:horario')
+    ->hourlyAt(15)
+    ->withoutOverlapping(50);
+
+// Una vez al mes se restaura la última copia en una base desechable y se manda el resultado.
+Schedule::command('respaldos:probar-restauracion')
+    ->monthlyOn(2, '05:00')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping(180);
+
 Schedule::command('backup:monitor')
     ->dailyAt('08:00')
     ->timezone('America/Bogota');
@@ -90,7 +102,8 @@ Schedule::command('colas:comprobar --avisar')
 Schedule::command('liquidaciones:diarias')
     ->dailyAt('03:00')
     ->timezone('America/Bogota')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('liquidaciones:diarias'));
 
 /*
 | Poda de la auditoria.
@@ -132,6 +145,18 @@ Schedule::command('ubicaciones:podar')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// Los visitantes de portería pierden nombre, documento y contacto al año (ADR-008 §2, Ley 1581).
+Schedule::command('visitantes:anonimizar')
+    ->dailyAt('04:10')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
+// ADR-008 §3: los avisos leídos de más de 90 días; después de la poda de ubicaciones.
+Schedule::command('avisos:podar')
+    ->dailyAt('04:15')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
 /*
 | Los pedidos programados, media hora antes: a la tienda se le recuerda y, si
 | va a domicilio, se anuncia a los domiciliarios. Cada minuto para que el aviso
@@ -139,6 +164,25 @@ Schedule::command('ubicaciones:podar')
 */
 Schedule::command('pedidos:recordar-programados')
     ->everyMinute()
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('pedidos:recordar-programados'));
+
+// ADR-006 hecho 14: el cobro en línea que nadie pagó en una hora se captura o suelta lo apartado.
+Schedule::command('pagos:vencer-cobros')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('pagos:vencer-cobros'));
+
+// ADR-006 hecho 6: el reembolso que Bold está revisando se cierra cuando Bold lo aprueba o rechaza.
+Schedule::command('pagos:consultar-devoluciones')
+    ->everyThirtyMinutes()
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('pagos:consultar-devoluciones'));
+
+// ADR-009 hecho 42: el día anterior contra Bold, de madrugada, cuando ya no entran cobros de ayer.
+Schedule::command('pagos:cuadrar-bold')
+    ->dailyAt('05:15')
+    ->timezone('America/Bogota')
     ->withoutOverlapping();
 
 // A las 24 h una clave ya no protege a nadie: el reintento llega en minutos, no al otro día.
@@ -146,3 +190,8 @@ Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
     ->dailyAt('04:30')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
+
+// Avisa por correo al equipo (ALERTAS_CORREO) de errores, colas, Bold, respaldos y tareas paradas.
+Schedule::command('alertas:revisar')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10);

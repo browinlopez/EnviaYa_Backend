@@ -17,13 +17,17 @@ class DestacadosDeProductoController extends Controller
 
     public function mostPopularProducts(MasVendidosDelNegocioRequest $request)
     {
+        // Unidades vendidas y precios son datos del negocio: solo los lee su dueño o el equipo.
+        if ($no = $this->negarNegocioAjeno($request, $request->business_id)) {
+            return $no;
+        }
 
         $limit = $request->get('limit', 10); // por defecto top 10
 
-        $products = OrdersSalesDetail::selectRaw('product_id, SUM(amount) as total_ordered')
-            ->whereHas('order', function ($query) use ($request) {
-                $query->where('busines_id', $request->business_id);
-            })
+        // Lo que va al peso cuenta 1 por línea, como el `amount` de antes; lo demás, sus unidades.
+        $products = OrdersSalesDetail::withoutEagerLoads()
+            ->selectRaw("product_id, SUM(CASE WHEN sale_unit = 'unit' THEN quantity ELSE 1 END) as total_ordered")
+            ->where('business_id', $request->business_id)
             ->with('product') // para traer datos del producto
             ->groupBy('product_id')
             ->orderByDesc('total_ordered')
@@ -31,9 +35,10 @@ class DestacadosDeProductoController extends Controller
             ->get();
 
         // Precio actual de cada producto en este negocio
-        $prices = ProductBusiness::where('busines_id', $request->business_id)
-            ->whereIn('products_id', $products->pluck('product_id'))
-            ->pluck('price', 'products_id');
+        $prices = ProductBusiness::where('business_id', $request->business_id)
+            ->whereIn('product_id', $products->pluck('product_id'))
+            ->get()
+            ->mapWithKeys(fn (ProductBusiness $o) => [$o->product_id => $o->price]);
 
         $formatted = $products->map(fn ($item) => (new ProductoMasVendidoResource(
             $item, (float) ($prices[$item->product_id] ?? 0),

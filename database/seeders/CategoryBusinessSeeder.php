@@ -2,10 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
-class CategoryBusinessSeeder extends Seeder
+class CategoryBusinessSeeder extends SemillaDeMysql
 {
     public function run(): void
     {

@@ -4,50 +4,54 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Order\EntregaDeLaVenta;
 use App\Models\Order\OrdersSales;
 
-/**
- * EL PIN DE ENTREGA: TRES DÍGITOS QUE SÓLO TIENE EL COMPRADOR.
- *
- * Una entrega era la palabra del domiciliario: tocaba «Sí, lo entregué» y el
- * pedido pasaba a entregado. Si el cliente decía «nunca me llegó», no había
- * con qué contestarle. Con el PIN, el domiciliario sólo cierra la entrega si
- * tiene delante a quien lo ve en su app.
- *
- * TRES DÍGITOS Y NO SEIS: se dicen en voz alta en una puerta, con la moto
- * encendida. Seis dígitos se equivocan; tres no. A cambio se adivinan
- * probando, y por eso hay un tope de intentos: a los cinco fallos se bloquea,
- * y el negocio --que también ve el PIN-- se lo puede dar.
- *
- * Los pedidos despachados antes de que esto existiera no tienen PIN, y para
- * ellos no se exige: no se puede pedir un número que nadie recibió.
- */
+// ADR-005 §3: el PIN se deriva de la clave de la app; en la base solo queda su huella con clave.
 class PinDeEntrega
 {
     public const INTENTOS = 5;
 
-    public static function generar(): string
+    public static function de(int $ventaId): string
     {
-        return str_pad((string) random_int(0, 999), 3, '0', STR_PAD_LEFT);
+        $mezcla = hash_hmac('sha256', 'pin-de-entrega|'.$ventaId, (string) config('app.key'));
+
+        return str_pad((string) (hexdec(substr($mezcla, 0, 8)) % 1000), 3, '0', STR_PAD_LEFT);
     }
 
-    /**
-     * Null si se puede entregar; si no, la respuesta de error (mensaje, motivo
-     * y código HTTP). Cuenta el intento fallido en el pedido.
-     */
+    // Con clave y no un SHA simple: con mil PIN posibles, una huella sin clave se adivina.
+    public static function huella(int $ventaId, string $pin): string
+    {
+        return hash_hmac('sha256', 'huella-del-pin|'.$ventaId.'|'.$pin, (string) config('app.key'));
+    }
+
+    public static function emitir(EntregaDeLaVenta $entrega): void
+    {
+        $entrega->forceFill([
+            'delivery_pin_hash' => self::huella((int) $entrega->sale_id, self::de((int) $entrega->sale_id)),
+            'pin_attempts' => 0,
+        ])->save();
+    }
+
+    /** @return array{message: string, reason: string, status: int, intentos_restantes?: int}|null */
     public static function comprobar(OrdersSales $pedido, ?string $pin, bool $enLaTienda = false): ?array
     {
-        if (! $pedido->pin_entrega) {
+        $entrega = $pedido->entrega;
+
+        if ($entrega === null || $entrega->delivery_pin_hash === null) {
             return null;
         }
 
-        /*
-         * EN EL MOSTRADOR NO SE BLOQUEA. El bloqueo frena a quien prueba
-         * números en una puerta; en la tienda quien escribe es el tendero,
-         * con la persona delante, y bloquear dejaría al cliente de verdad
-         * sin su pedido.
-         */
-        if (! $enLaTienda && (int) $pedido->pin_intentos >= self::INTENTOS) {
+        // También en el mostrador: sin tope, los mil códigos se probaban uno por uno.
+        if ($enLaTienda && $entrega->pin_attempts >= self::INTENTOS) {
+            return [
+                'message' => 'Se acabaron los intentos del código. Cancela el pedido y que el cliente lo haga de nuevo.',
+                'reason' => 'pin_bloqueado',
+                'status' => 423,
+            ];
+        }
+
+        if (! $enLaTienda && $entrega->pin_attempts >= self::INTENTOS) {
             return [
                 'message' => 'Se acabaron los intentos del PIN. Pídeselo al negocio: lo ve en el pedido.',
                 'reason' => 'pin_bloqueado',
@@ -55,51 +59,43 @@ class PinDeEntrega
             ];
         }
 
-        $pin = preg_replace('/\D/', '', (string) $pin);
-
-        if ($pin === '' && $enLaTienda) {
-            return [
-                'message' => 'Pídele el código para recoger: son 3 números que ve en su app.',
-                'reason' => 'pin_requerido',
-                'status' => 422,
-            ];
-        }
+        $pin = (string) preg_replace('/\D/', '', (string) $pin);
 
         if ($pin === '') {
             return [
-                'message' => 'Pídele al cliente el PIN de entrega: son 3 números que ve en su app.',
+                'message' => $enLaTienda
+                    ? 'Pídele el código para recoger: son 3 números que ve en su app.'
+                    : 'Pídele al cliente el PIN de entrega: son 3 números que ve en su app.',
                 'reason' => 'pin_requerido',
                 'status' => 422,
             ];
         }
 
-        if (! hash_equals((string) $pedido->pin_entrega, $pin) && $enLaTienda) {
-            $pedido->pin_intentos = (int) $pedido->pin_intentos + 1;
-            $pedido->save();
-
-            return [
-                'message' => 'Ese código no es. Pídele que lo mire en su pedido, en la app.',
-                'reason' => 'pin_incorrecto',
-                'status' => 422,
-            ];
+        if (hash_equals((string) $entrega->delivery_pin_hash, self::huella((int) $pedido->id, $pin))) {
+            return null;
         }
 
-        if (! hash_equals((string) $pedido->pin_entrega, $pin)) {
-            $pedido->pin_intentos = (int) $pedido->pin_intentos + 1;
-            $pedido->save();
+        $entrega->forceFill(['pin_attempts' => $entrega->pin_attempts + 1])->save();
 
-            $quedan = self::INTENTOS - (int) $pedido->pin_intentos;
+        $quedan = self::INTENTOS - $entrega->pin_attempts;
 
+        if ($enLaTienda) {
             return [
                 'message' => $quedan > 0
-                    ? "Ese PIN no es. Te quedan {$quedan} intentos."
-                    : 'Ese PIN no es, y se acabaron los intentos. Pídeselo al negocio.',
+                    ? "Ese código no es. Pídele que lo mire en su pedido, en la app. Te quedan {$quedan} intentos."
+                    : 'Ese código no es, y se acabaron los intentos. Cancela el pedido y que lo haga de nuevo.',
                 'reason' => 'pin_incorrecto',
-                'intentos_restantes' => max(0, $quedan),
                 'status' => 422,
             ];
         }
 
-        return null;
+        return [
+            'message' => $quedan > 0
+                ? "Ese PIN no es. Te quedan {$quedan} intentos."
+                : 'Ese PIN no es, y se acabaron los intentos. Pídeselo al negocio.',
+            'reason' => 'pin_incorrecto',
+            'intentos_restantes' => max(0, $quedan),
+            'status' => 422,
+        ];
     }
 }

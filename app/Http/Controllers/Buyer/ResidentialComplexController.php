@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Buyer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\ResidentialComplex;
+use App\Services\Conjuntos\CatalogoDelConjunto;
 
 /**
  * LOS CONJUNTOS QUE LA APP OFRECE AL REGISTRARSE
@@ -29,7 +30,7 @@ class ResidentialComplexController extends Controller
     public function index()
     {
         $conjuntos = ResidentialComplex::query()
-            ->where('state', 1)
+            ->where('status', 1)
             ->orderBy('name')
             /*
              * Van también las torres y los apartamentos por torre: es lo que
@@ -37,7 +38,7 @@ class ResidentialComplexController extends Controller
              * que la persona escriba "Torre 3" a mano y se equivoque.
              */
             ->get([
-                'complex_id', 'name', 'address', 'municipality_id',
+                'id as complex_id', 'name', 'address', 'municipality_id',
                 'towers_count', 'apartments_per_tower',
             ]);
 
@@ -45,6 +46,22 @@ class ResidentialComplexController extends Controller
             'status' => true,
             'message' => 'Conjuntos disponibles',
             'data' => $conjuntos,
+        ]);
+    }
+
+    // Solo códigos de torre y apartamento para elegir al guardar la dirección; nadie de quién vive.
+    public function towers(int $id, CatalogoDelConjunto $catalogo)
+    {
+        $datos = $catalogo->de($id);
+
+        if ($datos === null) {
+            return response()->json(['status' => false, 'message' => 'Ese conjunto no está disponible.'], 404);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Torres y apartamentos del conjunto',
+            'data' => $datos,
         ]);
     }
 }

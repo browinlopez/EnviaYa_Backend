@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Exports\Financial;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Payment\Payment;
-use Illuminate\Support\Facades\DB;
+use App\Queries\CobrosDeLosPedidos;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
@@ -33,28 +32,23 @@ class OrdersDetailSheet extends SinFormulas implements FromCollection, WithHeadi
 
     public function collection()
     {
-        return Payment::query()
-            ->select(
-                DB::raw('payments.payment_date as fecha_pago'),
-                'payments.orderSales_id as pedido_id',
-                'business.name as negocio',
+        return CobrosDeLosPedidos::entre($this->date_start, $this->date_end)
+            ->join('businesses as b', 'b.id', '=', 'p.busines_id')
+            ->join('couriers as d', 'd.id', '=', 'p.domiciliary_id')
+            ->join('users as u', 'u.id', '=', 'd.user_id')
+            ->when($this->business_id, fn ($q) => $q->where('p.busines_id', $this->business_id))
+            ->when($this->domiciliary_id, fn ($q) => $q->where('p.domiciliary_id', $this->domiciliary_id))
+            ->orderBy('p.payment_date')
+            ->get([
+                'p.payment_date as fecha_pago',
+                'p.orderSales_id as pedido_id',
+                'b.name as negocio',
                 'u.name as domiciliario',
-                DB::raw('payments.subtotal as subtotal'),
-                DB::raw('payments.domicilio as valor_domicilio'),
-                DB::raw('payments.valor_promocion as descuento'),
-                DB::raw('payments.total as total')
-            )
-            ->join('orderssales', 'orderssales.orderSales_id', '=', 'payments.orderSales_id')
-            ->join('business', 'business.busines_id', '=', 'orderssales.busines_id')
-            ->join('domiciliary', 'domiciliary.domiciliary_id', '=', 'orderssales.domiciliary_id')
-            ->join('user as u', 'u.user_id', '=', 'domiciliary.user_id')
-            ->when($this->business_id, fn ($q) => $q->where('orderssales.busines_id', $this->business_id)
-            )
-            ->when($this->domiciliary_id, fn ($q) => $q->where('orderssales.domiciliary_id', $this->domiciliary_id)
-            )
-            ->whereBetween('payments.payment_date', [$this->date_start, $this->date_end])
-            ->orderBy('payments.payment_date')
-            ->get();
+                'p.subtotal',
+                'p.domicilio as valor_domicilio',
+                'p.discount as descuento',
+                'p.total',
+            ]);
     }
 
     public function title(): string

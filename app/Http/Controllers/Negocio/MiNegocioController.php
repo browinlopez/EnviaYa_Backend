@@ -209,7 +209,7 @@ class MiNegocioController extends Controller
      */
     private function resumen(int $businessId): array
     {
-        $base = fn () => OrdersSales::where('busines_id', $businessId)->confirmados();
+        $base = fn () => OrdersSales::query()->withoutEagerLoads()->where('sales.business_id', $businessId)->confirmados();
         $ahora = now();
 
         /*
@@ -225,12 +225,12 @@ class MiNegocioController extends Controller
             // Los que esperan que alguien pulse "Aceptar". Es la cifra que
             // manda en este panel: mientras no baje a cero, hay gente
             // esperando sin saber si su pedido fue visto.
-            'nuevos' => (int) $base()->where('state', 1)->count(),
+            'nuevos' => (int) $base()->enEstado(OrdersSales::NUEVO)->count(),
             // Desde cuándo espera el más viejo de los que nadie ha aceptado.
             // La franja de aviso del panel dice cuánto le queda antes de los
             // treinta minutos, y sin esta fecha ese reloj no se puede contar:
             // el panel solo sabe cuántos hay, no desde cuándo.
-            'espera_desde' => $base()->where('state', 1)->min('sale_date'),
+            'espera_desde' => $base()->enEstado(OrdersSales::NUEVO)->min('sales.created_at'),
             // Aceptados, en camino o volviendo, con la regla del tablero de
             // hoy: la cifra cuadra con sus columnas.
             'en_curso' => $enCurso['hoy'],
@@ -267,7 +267,7 @@ class MiNegocioController extends Controller
             ], 503);
         }
 
-        $negocio = DB::table('business')->where('busines_id', $negocioId)->first(['busines_id', 'name']);
+        $negocio = DB::table('businesses')->where('id', $negocioId)->first(['id as busines_id', 'name']);
 
         try {
             $subido = $medios->subir($negocio, $request->file('logo'), 'logo');
@@ -277,7 +277,7 @@ class MiNegocioController extends Controller
             return response()->json(['message' => 'No se pudo guardar el logo. '.$e->getMessage()], 422);
         }
 
-        DB::table('business')->where('busines_id', $negocioId)->update(['logo' => $subido['url']]);
+        DB::table('businesses')->where('id', $negocioId)->update(['logo' => $subido['url']]);
 
         return response()->json(['message' => 'Logo actualizado.', 'logo' => $subido['url']], 201);
     }

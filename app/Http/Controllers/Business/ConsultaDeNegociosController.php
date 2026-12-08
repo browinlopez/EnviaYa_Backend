@@ -17,6 +17,7 @@ use App\Http\Resources\Promocion\PromocionDeLaFichaResource;
 use App\Models\Business;
 use App\Models\Promotion;
 use App\Models\User;
+use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\PlazoPorDistancia;
 use App\Services\TarifaPorDistancia;
 use App\Support\ProductTypeSchema;
@@ -54,9 +55,14 @@ class ConsultaDeNegociosController extends Controller
         // Si se envía el user_id, validamos y cargamos afiliaciones
         if ($userId) {
             $validated = $request->validate([
-                'user_id' => 'integer|exists:user,user_id',
+                'user_id' => 'integer|exists:users,id',
             ]);
 
+            // La afiliación desbloquea precios: solo cuenta la de la sesión, nunca la del cuerpo.
+            $userId = $this->cuentaDeQuienPregunta($request, $userId);
+        }
+
+        if ($userId) {
             $user = User::with('affiliatedBusinesses')->findOrFail($userId);
             $affiliatedIds = $user->affiliatedBusinesses->pluck('busines_id')->toArray();
             $userAuthenticated = true;
@@ -99,14 +105,19 @@ class ConsultaDeNegociosController extends Controller
         $ligero = $request->boolean('light');
 
         $relaciones = ['owners', 'municipality'];
+        // El surtido es del módulo de catálogo, que aún no está en la V3: sin él viaja vacío.
+        $sinCatalogo = $ligero;
 
         if (! $ligero) {
             $relaciones['reviews'] = fn ($q) => $q;
-            $relaciones['products'] = fn ($q) => $q->where('products.state', 1);
+        }
+
+        if (! $sinCatalogo) {
+            $relaciones['products'] = fn ($q) => $q->where('products.status', 1);
         }
 
         $businesses = Business::with($relaciones)
-            ->where('state', 1)
+            ->where('is_active', true)
             /*
              * Y tampoco la que está en pausa.
              *
@@ -120,9 +131,13 @@ class ConsultaDeNegociosController extends Controller
              * «no encontrado». La ficha lleva el dato y lo dice.
              */
             ->recibiendo()
+            // Trae el horario resuelto en la consulta, para no preguntarlo una vez por tienda.
+            ->conAbierto()
             ->when(count($affiliatedIds) > 0, function ($q) use ($affiliatedIds) {
-                // Ordena los negocios afiliados primero
-                $q->orderByRaw('FIELD(busines_id,'.implode(',', $affiliatedIds).') DESC');
+                // CASE en vez del FIELD() de MySQL; enteros de la base, así que van pegados sin riesgo.
+                $casos = collect(array_values($affiliatedIds))
+                    ->map(fn ($id, $i) => 'WHEN '.(int) $id.' THEN '.($i + 1))->implode(' ');
+                $q->orderByRaw("CASE id {$casos} ELSE 0 END DESC");
             })
             ->orderBy('name')
             ->get();
@@ -150,7 +165,7 @@ class ConsultaDeNegociosController extends Controller
          * Se lee arriba, antes de armar la consulta, porque ahora tambien
          * decide QUE SE CARGA y no solo que se serializa.
          */
-        $formatted = $businesses->map(function ($business) use ($affiliatedIds, $userId, $lat, $lon, $ligero) {
+        $formatted = $businesses->map(function ($business) use ($affiliatedIds, $userId, $lat, $lon, $ligero, $sinCatalogo) {
             $isAffiliated = in_array($business->busines_id, $affiliatedIds);
 
             /*
@@ -176,7 +191,7 @@ class ConsultaDeNegociosController extends Controller
                     'delivery_time_minutes' => $this->plazos->minutosPara($km),
                     'in_range' => $this->distancias->reparteHasta($km),
                 ],
-                productos: $ligero
+                productos: $sinCatalogo
                     ? []
                     : ProductoDelNegocioResource::deLaTienda($business, $isAffiliated, $userId),
                 resenas: $ligero
@@ -222,9 +237,14 @@ class ConsultaDeNegociosController extends Controller
         // Si se envía user_id, validamos y cargamos afiliaciones
         if ($userId) {
             $validated = $request->validate([
-                'user_id' => 'integer|exists:user,user_id',
+                'user_id' => 'integer|exists:users,id',
             ]);
 
+            // La afiliación desbloquea precios: solo cuenta la de la sesión, nunca la del cuerpo.
+            $userId = $this->cuentaDeQuienPregunta($request, $userId);
+        }
+
+        if ($userId) {
             $user = User::with('affiliatedBusinesses')->findOrFail($userId);
             $affiliatedIds = $user->affiliatedBusinesses->pluck('busines_id')->toArray();
             $userAuthenticated = true;
@@ -264,18 +284,23 @@ class ConsultaDeNegociosController extends Controller
         $lon = $request->filled('lng') ? (float) $request->input('lng') : null;
 
         $relaciones = ['owners', 'municipality'];
+        $sinCatalogo = $ligero;
 
         if (! $ligero) {
+            $relaciones[] = 'reviews';
+        }
+
+        if (! $sinCatalogo) {
             $relaciones = array_merge($relaciones, [
-                'reviews', 'products.category', 'products.group',
-                'products' => fn ($q) => $q->where('products.state', 1),
+                'products.category', 'products.group',
+                'products' => fn ($q) => $q->where('products.status', 1),
             ]);
         }
 
         // Ídem que en index(): un negocio desactivado no se publica.
         // Ver la nota de `index`: los productos retirados no salen del panel.
         $businesses = Business::with($relaciones)
-            ->where('state', 1)
+            ->where('is_active', true)
             /*
              * Y tampoco la que está en pausa.
              *
@@ -289,11 +314,13 @@ class ConsultaDeNegociosController extends Controller
              * «no encontrado». La ficha lleva el dato y lo dice.
              */
             ->recibiendo()
+            // Trae el horario resuelto en la consulta, para no preguntarlo una vez por tienda.
+            ->conAbierto()
             ->orderByDesc('qualification')
             ->get();
 
         // Mapeamos los datos
-        $formatted = $businesses->map(function ($business) use ($affiliatedIds, $userId, $ligero, $lat, $lon) {
+        $formatted = $businesses->map(function ($business) use ($affiliatedIds, $userId, $ligero, $lat, $lon, $sinCatalogo) {
             $isAffiliated = in_array($business->busines_id, $affiliatedIds);
 
             $km = $this->distancias->kilometros(
@@ -319,7 +346,7 @@ class ConsultaDeNegociosController extends Controller
                  * decidir. Pasarla por aqui la deja a la vista, en vez de
                  * enterrada en un `return` de cincuenta lineas.
                  */
-                productos: $ligero
+                productos: $sinCatalogo
                     ? []
                     : ProductoDestacadoResource::deLaTienda($business, $isAffiliated, $userId),
                 resenas: $ligero
@@ -351,7 +378,8 @@ class ConsultaDeNegociosController extends Controller
          *
          * Sin `user_id` se responde como a un invitado: todo en 0.
          */
-        $userId = $request->input('user_id');
+        // Un `user_id` ajeno no desbloquea precios: se responde como a un invitado.
+        $userId = $this->cuentaDeQuienPregunta($request, $request->input('user_id'));
 
         $estaAfiliado = false;
 
@@ -368,16 +396,18 @@ class ConsultaDeNegociosController extends Controller
          * pelado: bastaba conservar el id —de un favorito, de un pedido viejo,
          * de un enlace— para seguir viendo la tienda y su catálogo como si nada.
          */
-        $business = Business::where('state', 1)->findOrFail($request->busines_id);
+        $business = Business::where('is_active', true)->findOrFail($request->busines_id);
 
         /* El grupo y la tabla del oficio, de una vez: sin esto cada producto
            pediría los suyos por separado, y una droguería tiene miles. */
         $relacionDelOficio = ProductTypeSchema::relation((int) $business->type);
+        $business->load(['owners', 'reviews', 'municipality']);
+
         $business->load(array_filter([
-            'owners', 'reviews', 'municipality', 'products.category',
+            'products.category',
             'products.group',
             $relacionDelOficio ? 'products.'.$relacionDelOficio : null,
-            'products' => fn ($q) => $q->where('products.state', 1),
+            'products' => fn ($q) => $q->where('products.status', 1),
         ]));
 
         /*
@@ -394,9 +424,9 @@ class ConsultaDeNegociosController extends Controller
          * la lista desde la app sería repetir acá la regla de a qué alcanza
          * cada una.
          */
-        $promociones = Promotion::with('products')
-            ->where('busines_id', $business->busines_id)
-            ->where('state', Promotion::ENVIADA)
+        $promociones = Promotion::conUsos()->with('products')
+            ->where('business_id', $business->busines_id)
+            ->where('status', Promotion::ENVIADA)
             ->get()
             ->filter(fn (Promotion $p) => $p->vigente());
 
@@ -432,12 +462,11 @@ class ConsultaDeNegociosController extends Controller
             'logo' => $business->logo ?? 'https://example.com/default-logo.png',
             'type' => $business->type,
             'state' => (bool) $business->state,
-            /*
-             * ACÁ ES DONDE IMPORTA. La ficha sí se sirve en pausa, y con esto
-             * la app puede decir «no está recibiendo pedidos ahora» y apagar
-             * el carrito, en vez de dejar pedir para fallar al final.
-             */
-            'accepting_orders' => (bool) $business->accepting_orders,
+            // Estado efectivo (pausa y horario), el mismo con el que el servidor acepta el pedido.
+            'accepting_orders' => (bool) $business->recibiendo_ahora,
+            // Para decir «Cerrado · abre mañana 7:00 a. m.»; nula si está abierta o no se sabe cuándo.
+            'abre_de_nuevo' => $business->recibiendo_ahora ? null
+                : app(HorarioDelNegocio::class)->proximaApertura($business)?->toIso8601String(),
             'municipality' => $business->municipality ? [
                 'id' => $business->municipality->id,
                 'name' => $business->municipality->name,

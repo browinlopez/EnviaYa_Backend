@@ -7,7 +7,9 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CatalogoGeneralRequest;
 use App\Http\Requests\Admin\CrearProductoDelCatalogoRequest;
+use App\Models\Product\Product;
 use App\Queries\ProductosDelPanel;
+use App\Services\CatalogoDeProductos;
 use App\Services\MediaService;
 use App\Support\ImagenPrincipalEnLaFila;
 use App\Support\ListadoPaginado;
@@ -40,13 +42,7 @@ class ProductosApiController extends Controller
             $request,
             $q,
             buscables: ['p.name', 'p.description', 'b.name'],
-            ordenables: [
-                'name' => 'p.name',
-                'price' => 'pb.price',
-                'amount' => 'pb.amount',
-                'business_name' => 'b.name',
-                'category_name' => 'c.name',
-            ],
+            ordenables: ProductosDelPanel::ordenables(),
             ordenPorDefecto: 'name',
             direccionPorDefecto: 'asc',
             resumen: fn ($f) => $catalogo->resumen($f),
@@ -79,32 +75,29 @@ class ProductosApiController extends Controller
     {
         $datos = $request->validated();
 
-        $id = DB::transaction(function () use ($datos) {
-            $productoId = DB::table('products')->insertGetId([
+        $id = DB::transaction(function () use ($datos, $request) {
+            // Por el modelo: así nace con su alias, igual que lo que proponen las tiendas.
+            $producto = Product::create([
                 'name' => $datos['name'],
                 'description' => $datos['description'] ?? null,
                 'image' => $datos['image'] ?? null,
                 'category_id' => $datos['category_id'] ?? null,
-                'state' => 1,
-                // La fecha la pone la aplicación y no la base: `CURRENT_TIMESTAMP`
-                // es el reloj del servidor, que en el VPS no es el de Bogotá.
-                'created_at' => now(),
-                'updated_at' => now(),
+                'status' => 1,
+                'origen' => 'equipo',
             ]);
 
             if (! empty($datos['busines_id'])) {
-                DB::table('products_business')->insert([
-                    'busines_id' => $datos['busines_id'],
-                    'products_id' => $productoId,
-                    'price' => $datos['price'] ?? 0,
-                    'amount' => $datos['amount'] ?? 0,
-                    'qualification' => 0,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                app(CatalogoDeProductos::class)->agregarATienda(
+                    (int) $datos['busines_id'],
+                    (int) $producto->id,
+                    (float) ($datos['price'] ?? 0),
+                    (float) ($datos['amount'] ?? 0),
+                    [],
+                    $request->user()?->getKey(),
+                );
             }
 
-            return $productoId;
+            return (int) $producto->id;
         });
 
         return response()->json(['message' => 'Producto creado.', 'products_id' => $id], 201);
@@ -120,7 +113,7 @@ class ProductosApiController extends Controller
 
     public function updateProduct(Request $request, $id)
     {
-        abort_if(! DB::table('products')->where('products_id', $id)->exists(), 404, 'El producto no existe.');
+        abort_if(! DB::table('products')->where('id', $id)->exists(), 404, 'El producto no existe.');
 
         $datos = $request->validate([
             'name' => 'sometimes|string|max:255',
@@ -128,13 +121,13 @@ class ProductosApiController extends Controller
             'image' => 'sometimes|nullable|string',
             'state' => 'sometimes|boolean',
             // Lo que el tendero no puso al crearlo rápido: el equipo lo completa.
-            'category_id' => 'sometimes|nullable|integer|exists:category,category_id',
-            'barcode' => 'sometimes|nullable|string|max:20|unique:products,barcode,'.$id.',products_id',
+            'category_id' => 'sometimes|nullable|integer|exists:categories,id',
+            'barcode' => 'sometimes|nullable|string|max:20|unique:products,barcode,'.$id.',id',
             'brand' => 'sometimes|nullable|string|max:120',
         ]);
 
         if ($datos) {
-            DB::table('products')->where('products_id', $id)->update($datos);
+            Product::findOrFail($id)->fill($datos)->save();
         }
 
         return $this->showProduct($id);
@@ -149,15 +142,16 @@ class ProductosApiController extends Controller
      */
     public function catalogoGeneral(CatalogoGeneralRequest $request, $id)
     {
-        abort_if(! DB::table('products')->where('products_id', $id)->exists(), 404, 'El producto no existe.');
+        abort_if(! DB::table('products')->where('id', $id)->exists(), 404, 'El producto no existe.');
 
         $datos = $request->validated();
 
-        DB::table('products')->where('products_id', $id)->update([
-            'en_catalogo_general' => $datos['general'],
-            'revisado_at' => now(),
+        // La V3 no deja un producto general con dueño (CHECK): al pasarlo a todas deja de ser de una.
+        DB::table('products')->where('id', $id)->update(array_merge([
+            'is_in_global_catalog' => (bool) $datos['general'],
+            'reviewed_at' => now(),
             'updated_at' => now(),
-        ]);
+        ], $datos['general'] ? ['owner_business_id' => null] : []));
 
         return $this->showProduct($id);
     }

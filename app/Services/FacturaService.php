@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Invoice\Invoice;
+use App\Models\Order\OrdersSales;
+use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Support\DatosDelEmisor;
 use App\Support\ImporteDeLinea;
-use App\Support\UnidadDeVenta;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Database\QueryException;
@@ -17,166 +18,83 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
-/**
- * EMITE EL COMPROBANTE DE UN PEDIDO ENTREGADO
- *
- * NO es una factura electrónica ante la DIAN: es el comprobante interno de la
- * operación, para que cada pedido entregado deje un registro con número, fecha
- * y desglose que se pueda consultar y descargar. Cuando llegue la conexión con
- * la DIAN, esto es la base — le faltará el CUFE, la resolución y el XML.
- *
- * Tres decisiones:
- *
- * 1. Se emite al ENTREGAR, no al pagar. Un pedido en camino todavía puede
- *    cancelarse, y un comprobante de algo que no ocurrió obliga a anularlo.
- *    "Entregado" es el único momento en que la operación está cerrada.
- *
- * 2. Guarda una FOTO de los datos, no referencias. Si el negocio cambia de
- *    nombre o el producto de precio, la factura de marzo sigue diciendo lo de
- *    marzo. Armarla con joins contra las tablas vivas dejaría que un cambio de
- *    hoy reescribiera el pasado.
- *
- * 3. El PDF se genera al pedirlo, no se archiva. Los datos ya son inmutables,
- *    así que el documento es reproducible: guardarlo costaría espacio y añadiría
- *    un modo de fallo —factura que existe con PDF que no subió—. Con la DIAN
- *    esto cambia: ahí el documento firmado sí hay que conservarlo tal cual.
- */
+// Comprobante interno del pedido entregado (no es factura DIAN): número, fecha y foto de los datos.
 class FacturaService
 {
-    /** Cuántas veces reintentar si dos entregas simultáneas piden el mismo número. */
+    // Dos entregas a la vez pueden pedir el mismo número: el índice único decide y se reintenta.
     private const INTENTOS = 5;
 
     public const EMITIDA = 1;
 
     public const ANULADA = 0;
 
-    /**
-     * Emite el comprobante de un pedido, si le corresponde.
-     *
-     * Es IDEMPOTENTE: llamarlo dos veces sobre el mismo pedido devuelve la
-     * factura que ya existe. Hace falta porque el disparador vive en el cambio
-     * de estado, y un reintento del cliente o un doble clic no pueden producir
-     * dos comprobantes del mismo pedido.
-     *
-     * @return Invoice|null null si el pedido no está entregado
-     */
+    // PostgreSQL dice 23505 en la violación de unicidad; MySQL decía 23000.
+    private const CHOQUES = ['23000', '23505'];
+
+    // Idempotente: el disparador es el cambio de estado y un reintento no puede dar dos comprobantes.
     public function emitirPara(int $pedidoId): ?Invoice
     {
-        $existente = Invoice::where('orderSales_id', $pedidoId)->first();
+        $existente = Invoice::where('sale_id', $pedidoId)->first();
 
         if ($existente) {
             return $existente;
         }
 
-        $pedido = DB::table('orderssales as o')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'o.busines_id')
-            ->leftJoin('buyer as by', 'by.buyer_id', '=', 'o.buyer_id')
-            ->leftJoin('user as bu', 'bu.user_id', '=', 'by.user_id')
-            ->leftJoin('user_address as ua', 'ua.address_id', '=', 'o.address_id')
-            ->leftJoin('domiciliary as d', 'd.domiciliary_id', '=', 'o.domiciliary_id')
-            ->leftJoin('user as du', 'du.user_id', '=', 'd.user_id')
-            ->leftJoin('payment_methods as pm', 'pm.methods_id', '=', 'o.methods_id')
-            ->where('o.orderSales_id', $pedidoId)
-            ->first([
-                'o.orderSales_id', 'o.busines_id', 'o.buyer_id', 'o.state',
-                'o.subtotal', 'o.domicilio', 'o.discount', 'o.domiciliary_fee',
-                'o.total', 'o.currency', 'o.sale_date', 'o.delivery_date',
-                'b.name as negocio', 'b.NIT as negocio_nit',
-                'b.razonSocial_DCD as negocio_razon', 'b.address as negocio_direccion',
-                'b.phone as negocio_telefono',
-                'bu.name as comprador', 'bu.phone as comprador_telefono',
-                'ua.address as entrega',
-                'du.name as domiciliario',
-                'pm.name as medio_pago',
-            ]);
+        $pedido = OrdersSales::query()->confirmados()
+            ->with(['business.organization', 'buyer.user', 'direccion', 'details', 'pago.method'])
+            ->find($pedidoId);
 
-        // Solo lo entregado. Un pedido en camino puede cancelarse todavía.
-        if (! $pedido || (int) $pedido->state !== 4) {
+        // Solo lo entregado: un pedido en camino todavía puede cancelarse.
+        if (! $pedido || $pedido->state !== OrdersSales::ENTREGADO) {
             return null;
         }
 
-        $renglones = DB::table('orderssales_detail as od')
-            ->leftJoin('products as p', 'p.products_id', '=', 'od.product_id')
-            ->where('od.orderSales_id', $pedidoId)
-            ->get([
-                'od.product_id', 'od.amount', 'od.unit_price',
-                // Lo que de verdad se vendio y lo que de verdad se cobro:
-                // en una linea al peso, `amount` vale 1.
-                'od.sale_unit', 'od.qty_requested', 'od.qty_final', 'od.line_total',
-                'p.name as producto',
-            ]);
-
-        $pago = DB::table('payments')
-            ->where('orderSales_id', $pedidoId)
-            ->whereIn('status', Payment::COBRADOS)
-            ->orderByDesc('payments_id')
-            ->first(['payments_id', 'provider', 'provider_payment_id']);
-
-        $fecha = $pedido->delivery_date
-            ? Carbon::parse($pedido->delivery_date)
-            : Carbon::parse($pedido->sale_date ?? now());
+        $pago = Payment::where('sale_id', $pedidoId)->whereIn('status', Payment::COBRADOS)->orderByDesc('id')->first();
+        $fecha = Carbon::parse($pedido->delivery_date ?? $pedido->sale_date ?? now());
+        $negocio = $pedido->business;
+        $comprador = $pedido->buyer?->user;
 
         return $this->insertarConConsecutivo($fecha, [
-            'orderSales_id' => $pedidoId,
-            'busines_id' => $pedido->busines_id,
+            'sale_id' => $pedidoId,
+            'business_id' => $pedido->business_id,
             'buyer_id' => $pedido->buyer_id,
-            'payments_id' => $pago->payments_id ?? null,
-            'payment_provider' => $pago->provider ?? null,
-            'payment_reference' => $pago->provider_payment_id ?? null,
+            'payment_id' => $pago?->id,
+            'payment_provider' => $pago?->provider,
+            'payment_reference' => $pago?->provider_payment_id,
             'invoice_date' => $fecha,
             'subtotal' => round((float) $pedido->subtotal, 2),
-            'descuento' => round((float) $pedido->discount, 2),
-            'domicilio' => round((float) $pedido->domicilio, 2),
-            'domiciliary_fee' => round((float) $pedido->domiciliary_fee, 2),
-            /*
-             * IVA en cero, a propósito y no por olvido.
-             *
-             * Los precios del catálogo se capturan con el impuesto incluido y no
-             * hay tarifa por producto en la base. Desglosar un IVA inventado
-             * —del 19 % sobre todo, por ejemplo— produciría un comprobante que
-             * parece fiscal y que está mal: los alimentos no tributan igual que
-             * un repuesto. Se deja en cero hasta que el catálogo diga la tarifa
-             * de cada producto, que es lo que hará falta igualmente para la DIAN.
-             */
+            'discount' => round((float) $pedido->discount, 2),
+            'delivery_fee' => round((float) $pedido->delivery_fee, 2),
+            'courier_fee' => round((float) $pedido->courier_fee, 2),
+            // En cero a propósito: el catálogo no dice la tarifa de cada producto y un IVA inventado engaña.
             'iva' => 0,
             'total' => round((float) $pedido->total, 2),
             'currency' => $pedido->currency ?: 'COP',
-            'state' => self::EMITIDA,
+            'status' => self::EMITIDA,
             'snapshot' => [
                 'negocio' => [
-                    'nombre' => $pedido->negocio,
-                    'nit' => $pedido->negocio_nit,
-                    'razon_social' => $pedido->negocio_razon,
-                    'direccion' => $pedido->negocio_direccion,
-                    'telefono' => $pedido->negocio_telefono,
+                    'nombre' => $negocio?->name,
+                    'nit' => $negocio?->NIT,
+                    'razon_social' => $negocio?->razonSocial_DCD,
+                    'direccion' => $negocio?->address,
+                    'telefono' => $negocio?->phone,
                 ],
                 'comprador' => [
-                    'nombre' => $pedido->comprador,
-                    'telefono' => $pedido->comprador_telefono,
-                    'entrega' => $pedido->entrega,
+                    'nombre' => $comprador?->name,
+                    'telefono' => $comprador?->phone,
+                    // La copia que guardó la venta: si el vecino cambia su dirección, el papel no cambia.
+                    'entrega' => $pedido->direccion?->address_line,
                 ],
                 'entrega' => [
-                    'domiciliario' => $pedido->domiciliario,
+                    'domiciliario' => $pedido->domiciliary?->user?->name,
                     'fecha' => $fecha->toDateTimeString(),
-                    'medio_pago' => $pedido->medio_pago,
+                    'medio_pago' => $pedido->pago?->method?->name,
                 ],
-                /*
-                 * LO QUE SE VENDIO DE VERDAD, y no `(int) amount`.
-                 *
-                 * En una linea al peso `amount` vale 1 y la cantidad esta en
-                 * `qty_final`; el importe esta congelado en `line_total`.
-                 * Calcularlo aca a mano haria que el comprobante cobrara
-                 * distinto que el pedido --un kilo ochocientos facturado como
-                 * uno--, que es la peor version de este fallo porque queda por
-                 * escrito.
-                 *
-                 * El comprobante se emite al dar el pedido por entregado, o
-                 * sea SIEMPRE despues del pesaje.
-                 */
-                'renglones' => $renglones->map(fn ($r) => [
-                    'producto' => $r->producto ?? "Producto #{$r->product_id}",
+                // Lo pesado se factura por lo pesado (`qty_final`), nunca por `amount`, que ahí vale 1.
+                'renglones' => $pedido->details->map(fn (OrdersSalesDetail $r) => [
+                    'producto' => $r->product_name ?: "Producto #{$r->product_id}",
                     'cantidad' => ImporteDeLinea::cantidad($r),
-                    'unidad' => $r->sale_unit ?? UnidadDeVenta::UNIDAD,
+                    'unidad' => $r->sale_unit,
                     'precio_unit' => round((float) $r->unit_price, 2),
                     'importe' => ImporteDeLinea::de($r),
                 ])->all(),
@@ -184,42 +102,28 @@ class FacturaService
         ]);
     }
 
-    /**
-     * Inserta reservando el consecutivo.
-     *
-     * El número se calcula como "el último del año más uno" DENTRO de una
-     * transacción, y la red de seguridad es el índice único: si dos entregas
-     * simultáneas calculan el mismo, la segunda choca y se reintenta. Reservar
-     * con un bloqueo de tabla sería más estricto y serializaría cada entrega de
-     * la plataforma; dos facturas con el mismo número, en cambio, es un problema
-     * que nadie descubre hasta la auditoría — de ahí que el que se elige sea el
-     * que falla ruidosamente.
-     */
+    /** @param array<string, mixed> $datos */
     private function insertarConConsecutivo(Carbon $fecha, array $datos): Invoice
     {
-        $anio = $fecha->year;
-
         for ($intento = 1; $intento <= self::INTENTOS; $intento++) {
             try {
-                return DB::transaction(function () use ($anio, $datos) {
-                    $datos['invoice_number'] = $this->siguienteNumero($anio);
+                return DB::transaction(function () use ($fecha, $datos) {
+                    $datos['invoice_number'] = $this->siguienteNumero($fecha->year);
 
                     return Invoice::create($datos);
                 });
             } catch (QueryException $e) {
-                // 23000 = violación de restricción. Puede ser el número
-                // repetido (se reintenta) o el pedido repetido (ya hay factura).
-                if ($e->getCode() !== '23000' || $intento === self::INTENTOS) {
+                if (! in_array((string) $e->getCode(), self::CHOQUES, true) || $intento === self::INTENTOS) {
                     throw $e;
                 }
 
-                $yaEsta = Invoice::where('orderSales_id', $datos['orderSales_id'])->first();
+                // El choque pudo ser la venta (ya tiene comprobante) o el número (se pide otro).
+                $yaEsta = Invoice::where('sale_id', $datos['sale_id'])->first();
 
                 if ($yaEsta) {
                     return $yaEsta;
                 }
 
-                // Otra entrega se llevó el número: se recalcula y se repite.
                 usleep(random_int(10_000, 60_000));
             }
         }
@@ -227,7 +131,7 @@ class FacturaService
         throw new RuntimeException('No se pudo reservar un número de factura.');
     }
 
-    /** `FV-2026-000123`. El año va en el número para que el consecutivo reinicie. */
+    // `FV-2026-000123`: el año va en el número para que el consecutivo reinicie.
     private function siguienteNumero(int $anio): string
     {
         $prefijo = "FV-{$anio}-";
@@ -237,47 +141,32 @@ class FacturaService
             ->orderByDesc('invoice_number')
             ->value('invoice_number');
 
-        $consecutivo = $ultimo
-            ? ((int) substr($ultimo, strlen($prefijo))) + 1
-            : 1;
+        $consecutivo = $ultimo ? ((int) substr((string) $ultimo, strlen($prefijo))) + 1 : 1;
 
         return $prefijo.str_pad((string) $consecutivo, 6, '0', STR_PAD_LEFT);
     }
 
-    /**
-     * Anula una factura emitida por error.
-     *
-     * No se borra: un hueco en el consecutivo es exactamente lo que un
-     * comprobante no puede tener. Queda con su número, marcada, con el motivo y
-     * con quién lo hizo.
-     */
+    // No se borra: un hueco en el consecutivo es lo que un comprobante no puede tener.
     public function anular(Invoice $factura, string $motivo, ?int $usuarioId): Invoice
     {
-        if ((int) $factura->state === self::ANULADA) {
+        if ($factura->estaAnulada()) {
             throw new RuntimeException('Esta factura ya está anulada.');
         }
 
         $factura->forceFill([
-            'state' => self::ANULADA,
+            'status' => self::ANULADA,
             'void_reason' => trim($motivo),
             'voided_at' => now(),
             'voided_by' => $usuarioId,
         ])->save();
 
-        return $factura->fresh();
+        return $factura->fresh() ?? $factura;
     }
 
     /** El PDF del comprobante, armado con la foto guardada. */
     public function pdf(Invoice $factura): string
     {
-        /*
-         * UN COMPROBANTE SIN EL NIT DE QUIEN LO EMITE.
-         *
-         * De los tres datos del emisor, el comprobante solo imprime el NIT
-         * —nombre y plataforma tienen valor por defecto—, así que acá se avisa
-         * solo de ese. Avisar del representante legal en cada comprobante
-         * sería ruido: no sale en el papel.
-         */
+        // Solo el NIT sale en el papel: avisar del resto de datos del emisor sería ruido.
         if (in_array('CONTRATO_NIT', DatosDelEmisor::faltantes(), true)) {
             Log::warning('Comprobante emitido sin el NIT de la empresa', [
                 'factura' => $factura->getKey(),
@@ -308,7 +197,7 @@ class FacturaService
         $dompdf->setPaper([0, 0, 396, 612], 'portrait');
         $dompdf->render();
 
-        return $dompdf->output();
+        return (string) $dompdf->output();
     }
 
     public function nombreArchivo(Invoice $factura): string

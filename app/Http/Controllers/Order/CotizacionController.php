@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Order;
 
+use App\Exceptions\CuponQueNoAplica;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Services\EconomiaDelPedido;
@@ -70,9 +71,10 @@ class CotizacionController extends Controller
         ]);
 
         $request->validate([
-            'busines_id' => 'required|integer|exists:business,busines_id',
+            'busines_id' => 'required|integer|exists:businesses,id',
             'products' => 'required|array|min:1',
-            'products.*.product_id' => 'required|integer',
+            // Pagar una preorden repitiendo una línea se llevaría el doble al precio pactado.
+            'products.*.product_id' => 'required|integer'.($request->filled('preorder_message_id') ? '|distinct' : ''),
             'products.*.amount' => 'required|integer|min:1|max:1000',
             /*
              * El peso va en campos propios y `amount` se queda entero: migrar
@@ -97,6 +99,7 @@ class CotizacionController extends Controller
         );
 
         // El carrito de una preorden cotiza lo confirmado, o le dice que vuelva al chat.
+        $aMano = [];
         if ($request->filled('preorder_message_id')) {
             $preorden = DB::transaction(fn () => app(PreordenDelChat::class)->paraPagar(
                 (int) $request->input('preorder_message_id'),
@@ -107,6 +110,7 @@ class CotizacionController extends Controller
             if (is_string($preorden)) {
                 return PreordenDelChat::respuestaQueNoSePaga($preorden, (int) $request->input('preorder_message_id'));
             }
+            $aMano = PreordenDelChat::preciosAMano($precios, $preorden[1]);
             $precios = PreordenDelChat::conPreciosPactados($precios, $preorden[1]);
         }
 
@@ -136,8 +140,8 @@ class CotizacionController extends Controller
         $direccion = null;
 
         if (! $esRecogida && $request->filled('address_id')) {
-            $direccion = DB::table('user_address')
-                ->where('address_id', $request->address_id)
+            $direccion = DB::table('user_addresses')
+                ->where('id', $request->address_id)
                 ->where('user_id', $request->user()->user_id)
                 ->first();
         }
@@ -160,19 +164,25 @@ class CotizacionController extends Controller
             return response()->json($fuera, 422);
         }
 
-        $cifras = $this->economia->calcular(
-            $vigentes,
-            $precios,
-            $request->input('coupon_code'),
-            (int) $request->user()->user_id,
-            (int) $business->busines_id,
-            $esRecogida,
-            $business->latitude !== null ? (float) $business->latitude : null,
-            $business->longitude !== null ? (float) $business->longitude : null,
-            $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
-            $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
-            $surtido,
-        );
+        // Un cupón que no procede se dice como al pedir (422), no como un 500.
+        try {
+            $cifras = $this->economia->calcular(
+                $vigentes,
+                $precios,
+                $request->input('coupon_code'),
+                (int) $request->user()->user_id,
+                (int) $business->busines_id,
+                $esRecogida,
+                $business->latitude !== null ? (float) $business->latitude : null,
+                $business->longitude !== null ? (float) $business->longitude : null,
+                $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
+                $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
+                $surtido,
+                $aMano,
+            );
+        } catch (CuponQueNoAplica $e) {
+            return response()->json(['message' => $e->getMessage()], $e->estado);
+        }
 
         return response()->json([
             'subtotal' => round($cifras['subtotal'], 2),

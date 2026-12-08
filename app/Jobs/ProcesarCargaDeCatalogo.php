@@ -48,9 +48,9 @@ class ProcesarCargaDeCatalogo implements ShouldQueue
 
     public function failed(\Throwable $e): void
     {
-        CatalogUpload::where('catalog_upload_id', $this->cargaId)->update([
-            'estado' => 'fallida',
-            'resumen' => json_encode(['error' => $e->getMessage()]),
+        CatalogUpload::whereKey($this->cargaId)->update([
+            'status' => CatalogUpload::ESTADOS['fallida'],
+            'summary' => json_encode(['error' => $e->getMessage()]),
         ]);
     }
 }

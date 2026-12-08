@@ -38,7 +38,7 @@ class VerDomiciliarioRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'domiciliary_id' => 'sometimes|integer|exists:domiciliary,domiciliary_id',
+            'domiciliary_id' => 'sometimes|integer|exists:couriers,id',
         ];
     }
 }

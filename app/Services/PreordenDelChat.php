@@ -6,15 +6,17 @@ namespace App\Services;
 
 use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
+use App\Models\Chat\LineaDePreorden;
 use App\Models\Chat\Message;
 use App\Models\Chat\Preorden;
 use App\Models\Chat\PreordenEvento;
-use App\Models\Order\OrdersSales;
 use App\Models\User;
+use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
-// La preorden vive en su tabla; la tarjeta del chat es la copia que la app pinta.
+// ADR-005 §4: la preorden vive en sus tablas; la tarjeta del chat es la copia que pinta la app.
 class PreordenDelChat
 {
     public const PENDIENTE = 'pending';
@@ -25,15 +27,20 @@ class PreordenDelChat
 
     public const PAGADA = 'paid';
 
-    public function __construct(private readonly NegocioDelUsuario $negocios) {}
+    public function __construct(
+        private readonly NegocioDelUsuario $negocios,
+        private readonly DescuentoPorPromocion $promociones,
+    ) {}
 
     /** @return array<string, mixed>|null */
     public static function tarjeta(?string $contenido): ?array
     {
         $texto = trim((string) $contenido);
+
         if (! str_starts_with($texto, '{')) {
             return null;
         }
+
         $datos = json_decode($texto, true);
 
         return is_array($datos) && ($datos['type'] ?? null) === 'preorder' ? $datos : null;
@@ -56,9 +63,11 @@ class PreordenDelChat
     public static function importe(array $i): float
     {
         $precio = (float) ($i['price'] ?? 0);
+
         if (($i['pedido_por'] ?? null) === 'valor') {
             return (float) ($i['requested_value'] ?? 0);
         }
+
         if (($i['pedido_por'] ?? null) === 'cantidad' && isset($i['requested_qty'])) {
             return $precio * (float) $i['requested_qty'];
         }
@@ -66,26 +75,51 @@ class PreordenDelChat
         return $precio * (float) ($i['quantity'] ?? 0);
     }
 
-    /** La fila de la preorden; una tarjeta de antes se pasa a la tabla la primera vez que se usa. */
+    // En la tarjeta `quantity` cuenta toques; al peso se guardan el peso pedido y la plata pactada.
+    /**
+     * @param  array<string, mixed>  $i
+     * @return array{quantity: float, unit_price: float, requested_by_unit: string|null, agreed_amount: float|null}
+     */
+    public static function lineaPactada(array $i): array
+    {
+        $precio = max(0, round((float) ($i['price'] ?? 0), 2));
+        $como = $i['pedido_por'] ?? null;
+
+        if ($como !== 'valor' && ($como !== 'cantidad' || ! isset($i['requested_qty']))) {
+            $toques = (float) ($i['quantity'] ?? 0);
+
+            return ['quantity' => $toques > 0 ? $toques : 1.0, 'unit_price' => $precio, 'requested_by_unit' => null, 'agreed_amount' => null];
+        }
+
+        $importe = max(0.0, round(self::importe($i), 2));
+        $peso = $como === 'valor' ? ($precio > 0 ? $importe / $precio : 0) : (float) $i['requested_qty'];
+
+        return ['quantity' => max(0.001, round($peso, 3)), 'unit_price' => $precio, 'requested_by_unit' => $como, 'agreed_amount' => $importe];
+    }
+
+    // La fila de la preorden; una tarjeta sin fila se pasa a las tablas la primera vez que se usa.
     public function fila(Message $m, bool $bloquear = false): ?Preorden
     {
-        $consulta = Preorden::where('message_id', $m->message_id);
+        $consulta = Preorden::where('message_id', $m->id);
         $fila = ($bloquear ? $consulta->lockForUpdate() : $consulta)->first();
+
         if ($fila !== null) {
             return $fila;
         }
+
         $t = self::tarjeta((string) $m->content);
 
         return $t === null ? null : $this->crearFila($m, $t, (int) $m->user_id, 'migrada');
     }
 
-    /** Recién mandada la tarjeta: nace su fila y la tarjeta queda con el total del servidor. */
     public function registrar(Message $m): void
     {
         $t = self::tarjeta((string) $m->content);
+
         if ($t === null) {
             return;
         }
+
         $this->copiarALaTarjeta($m, $this->crearFila($m, $t, (int) $m->user_id, 'creada'), $t);
     }
 
@@ -93,39 +127,107 @@ class PreordenDelChat
     private function crearFila(Message $m, array $t, int $autor, string $accion): Preorden
     {
         $de = self::deQuien($t);
-        $items = array_values($t['items'] ?? []);
+        $comprador = $de === 'cliente' ? $autor : (int) ChatParticipant::where('chat_id', $m->chat_id)
+            ->where('role_id', app(RolesDelUsuario::class)->idEnLaV3(RolesDelUsuario::COMPRADOR))
+            ->value('user_id');
+
         $fila = Preorden::create([
             'chat_id' => $m->chat_id,
-            'message_id' => $m->message_id,
-            'busines_id' => Chat::whereKey($m->chat_id)->value('busines_id'),
-            'buyer_user_id' => $de === 'cliente' ? $autor : ChatParticipant::where('chat_id', $m->chat_id)
-                ->where('role_id', 1)->value('user_id'),
+            'message_id' => $m->id,
+            'business_id' => Chat::whereKey($m->chat_id)->value('business_id'),
+            'buyer_user_id' => $comprador ?: $autor,
             'created_by' => $autor,
-            'de' => $de,
-            'status' => $t['status'] ?? self::PENDIENTE,
-            'items' => $items,
-            'total' => self::total($items),
-            'ajustada' => (bool) ($t['ajustada'] ?? false),
-            'order_id' => $t['order_id'] ?? null,
+            'origin' => $de,
+            'status' => ($t['status'] ?? null) === self::CANCELADA ? 'cancelled' : 'pending',
+            'is_adjusted' => (bool) ($t['ajustada'] ?? false),
+            'confirmed_at' => ($t['status'] ?? null) === self::CONFIRMADA ? now() : null,
+            'cancelled_at' => ($t['status'] ?? null) === self::CANCELADA ? now() : null,
         ]);
-        $this->anotar($fila, $autor, $accion, null, ['status' => $fila->status, 'total' => (float) $fila->total]);
+        $this->guardarLineas($fila, array_values($t['items'] ?? []));
+        $this->anotar($fila, $autor, $accion, null, ['status' => $fila->estado(), 'total' => $fila->total()]);
 
         return $fila;
+    }
+
+    /** @param  list<array<string, mixed>>  $items */
+    private function guardarLineas(Preorden $fila, array $items): void
+    {
+        LineaDePreorden::where('preorder_id', $fila->id)->delete();
+        $existen = DB::table('products')->whereIn('id', array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $items))
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        foreach ($items as $i) {
+            $id = (int) ($i['product_id'] ?? 0);
+            LineaDePreorden::create([
+                'preorder_id' => $fila->id,
+                'product_id' => in_array($id, $existen, true) ? $id : null,
+                'product_name' => (string) ($i['name'] ?? 'Producto'),
+                ...self::lineaPactada($i),
+            ]);
+        }
+
+        $fila->unsetRelation('lineas');
+    }
+
+    // La tarjeta (nombre, foto, cómo se pidió) con el precio de la tabla; al peso conserva sus toques.
+    /**
+     * @param  array<string, mixed>  $t
+     * @return list<array<string, mixed>>
+     */
+    public function itemsDe(Preorden $fila, array $t): array
+    {
+        $lineas = $fila->lineas->values();
+
+        return array_values(array_map(function (array $i, int $n) use ($lineas) {
+            $linea = $lineas[$n] ?? null;
+
+            if ($linea === null) {
+                return $i;
+            }
+
+            return $linea->requested_by_unit === null
+                ? [...$i, 'quantity' => self::numero($linea->quantity), 'price' => self::numero($linea->unit_price)]
+                : [...$i, 'price' => self::numero($linea->unit_price)];
+        }, array_values($t['items'] ?? []), array_keys(array_values($t['items'] ?? []))));
     }
 
     /** @param  array<string, mixed>  $t */
     private function copiarALaTarjeta(Message $m, Preorden $f, array $t): void
     {
-        $m->content = json_encode([
+        $items = $this->itemsDe($f, $t);
+        $subtotal = self::total($items);
+        $descuento = $this->descuentoDe($f, $items, $subtotal);
+        unset($t['subtotal'], $t['descuento']);
+        $m->content = (string) json_encode([
             ...$t,
             'preorden_id' => $f->id,
-            'status' => $f->status,
-            'items' => $f->items,
-            'total' => (float) $f->total,
-            'ajustada' => $f->ajustada,
-            ...($f->order_id ? ['order_id' => $f->order_id] : []),
+            'status' => $f->estado(),
+            'items' => $items,
+            ...($descuento > 0 ? ['subtotal' => $subtotal, 'descuento' => $descuento] : []),
+            'total' => round($subtotal - $descuento, 2),
+            'ajustada' => $f->is_adjusted,
+            ...($f->sale_id ? ['order_id' => $f->sale_id] : []),
         ]);
         $m->save();
+    }
+
+    // Decisión del dueño (2026-12-06): la tarjeta enseña la promoción que el pedido cobrará al pagarla.
+    /** @param  list<array<string, mixed>>  $items */
+    private function descuentoDe(Preorden $f, array $items, float $subtotal): float
+    {
+        if ($f->sale_id !== null) {
+            return round((float) DB::table('sales')->where('id', $f->sale_id)->value('discount'), 2);
+        }
+
+        $deLista = DB::table('business_products')->where('business_id', $f->business_id)
+            ->whereIn('product_id', array_map(fn (array $i) => (int) ($i['product_id'] ?? 0), $items))->pluck('price', 'product_id');
+        $aMano = self::preciosAMano($deLista, ['items' => $items]);
+        $conPromocion = array_filter($items, fn (array $i) => ! in_array((int) ($i['product_id'] ?? 0), $aMano, true));
+        $lineas = array_map(fn (array $i) => ['product_id' => (int) ($i['product_id'] ?? 0),
+            'amount' => (int) ($i['quantity'] ?? 0), 'pedido_por' => $i['pedido_por'] ?? null], array_values($conPromocion));
+        $precios = collect($items)->mapWithKeys(fn (array $i) => [(int) ($i['product_id'] ?? 0) => (float) ($i['price'] ?? 0)]);
+
+        return round(min($subtotal, (float) $this->promociones->paraElCarrito((int) $f->business_id, $lineas, $precios)['descuento']), 2);
     }
 
     /**
@@ -135,32 +237,37 @@ class PreordenDelChat
     private function anotar(Preorden $f, ?int $quien, string $accion, ?array $antes, ?array $despues): void
     {
         PreordenEvento::create([
-            'preorder_id' => $f->id, 'user_id' => $quien, 'accion' => $accion, 'antes' => $antes, 'despues' => $despues,
+            'preorder_id' => $f->id, 'user_id' => $quien, 'action' => $accion, 'before_data' => $antes, 'after_data' => $despues,
         ]);
     }
 
-    // Guarda la respuesta ya validada por `responder`: fila, historial y copia en la tarjeta.
+    // Guarda la respuesta ya validada por `responder`: líneas, estado, historial y copia en la tarjeta.
     /** @param  array<string, mixed>  $nueva */
     public function aplicar(Message $m, array $nueva, int $yo): void
     {
         $fila = $this->fila($m, true);
+
         if ($fila === null) {
             return;
         }
-        $antes = ['status' => $fila->status, 'items' => $fila->items, 'total' => (float) $fila->total];
+
+        $t = self::tarjeta((string) $m->content) ?? [];
+        $antes = ['status' => $fila->estado(), 'items' => $this->itemsDe($fila, $t), 'total' => $fila->total()];
         $confirmada = $nueva['status'] === self::CONFIRMADA;
 
+        if (isset($nueva['items'])) {
+            $this->guardarLineas($fila, array_values($nueva['items']));
+        }
+
         $fila->fill([
-            'status' => $nueva['status'],
-            'items' => array_values($nueva['items'] ?? $fila->items),
-            'total' => self::total($nueva['items'] ?? $fila->items),
-            'ajustada' => (bool) ($nueva['ajustada'] ?? $fila->ajustada),
+            'status' => $confirmada ? 'pending' : 'cancelled',
+            'is_adjusted' => (bool) ($nueva['ajustada'] ?? $fila->is_adjusted),
             'confirmed_at' => $confirmada ? now() : $fila->confirmed_at,
             'cancelled_at' => $confirmada ? $fila->cancelled_at : now(),
         ])->save();
 
-        $accion = $confirmada ? ($fila->ajustada ? 'ajustada' : 'confirmada') : 'cancelada';
-        $this->anotar($fila, $yo, $accion, $antes, ['status' => $fila->status, 'items' => $fila->items, 'total' => (float) $fila->total]);
+        $accion = $confirmada ? ($fila->is_adjusted ? 'ajustada' : 'confirmada') : 'cancelada';
+        $this->anotar($fila, $yo, $accion, $antes, ['status' => $fila->estado(), 'items' => $this->itemsDe($fila, $nueva), 'total' => $fila->total()]);
         $this->copiarALaTarjeta($m, $fila, $nueva);
     }
 
@@ -173,7 +280,7 @@ class PreordenDelChat
 
         return self::deQuien($t) === 'cliente'
             ? (int) $quien->rol === 1
-            : $this->negocios->administra((int) $quien->user_id, $negocioId);
+            : $this->negocios->administra((int) $quien->getKey(), $negocioId);
     }
 
     /**
@@ -184,35 +291,36 @@ class PreordenDelChat
     {
         $antes = self::tarjeta((string) $m->content);
         $fila = $antes === null ? null : $this->fila($m);
+
         if ($antes === null || $fila === null) {
             return 'no_es_preorden';
         }
+
         if (! ChatParticipant::where('chat_id', $m->chat_id)->where('user_id', $yo)->exists()) {
             return 'ajena';
         }
-        // Manda la fila, no lo que diga la tarjeta: la tarjeta es solo su copia.
-        if ($fila->status !== self::PENDIENTE) {
+
+        if ($fila->estado() !== self::PENDIENTE) {
             return 'cerrada';
         }
-        $antes = [...$antes, 'items' => $fila->items];
 
+        $antes = [...$antes, 'items' => $this->itemsDe($fila, $antes)];
         $estado = $despues['status'] ?? null;
+
         if (! in_array($estado, [self::CONFIRMADA, self::CANCELADA], true)) {
             return 'estado_invalido';
         }
 
-        $negocioId = Chat::whereKey($m->chat_id)->value('busines_id');
+        $negocioId = Chat::whereKey($m->chat_id)->value('business_id');
         $esDelNegocio = $negocioId !== null && $this->negocios->administra($yo, (int) $negocioId);
 
+        // La armó el negocio: solo el cliente la contesta, y tal cual.
         if (self::deQuien($antes) === 'negocio') {
-            // La del negocio la contesta el cliente, y solo cambia el estado.
-            return $esDelNegocio || ! $this->igualSinEstado($antes, $despues)
-                ? 'no_permitido'
-                : [...$antes, 'status' => $estado];
+            return $esDelNegocio || ! $this->igualSinEstado($antes, $despues) ? 'no_permitido' : [...$antes, 'status' => $estado];
         }
 
+        // La armó el cliente: él solo puede retirarla; el negocio la confirma, la ajusta o la rechaza.
         if ((int) $m->user_id === $yo) {
-            // Quien la armó solo puede retirarla mientras espera.
             return $estado === self::CANCELADA && $this->igualSinEstado($antes, $despues)
                 ? [...$antes, 'status' => $estado]
                 : 'no_permitido';
@@ -223,6 +331,7 @@ class PreordenDelChat
         }
 
         $items = $this->ajustar($antes['items'] ?? [], $despues['items'] ?? $antes['items'] ?? []);
+
         if (is_string($items)) {
             return $items;
         }
@@ -239,7 +348,7 @@ class PreordenDelChat
     /**
      * @param  array<int, array<string, mixed>>  $antes
      * @param  array<int, array<string, mixed>>  $despues
-     * @return array<int, array<string, mixed>>|string
+     * @return list<array<string, mixed>>|string
      */
     private function ajustar(array $antes, array $despues): array|string
     {
@@ -248,18 +357,23 @@ class PreordenDelChat
 
         foreach ($despues as $i) {
             $original = $pedidas->get((int) ($i['product_id'] ?? 0));
-            // Solo lo que el cliente pidió: el negocio no le agrega cosas que no pidió.
+
             if ($original === null) {
                 return 'producto_no_pedido';
             }
+
             $cantidad = (float) ($i['quantity'] ?? 0);
+
             if ($cantidad <= 0 || $cantidad > (float) ($original['quantity'] ?? 0)) {
                 return 'cantidad_invalida';
             }
+
             $precio = (float) ($i['price'] ?? 0);
+
             if ($precio <= 0) {
                 return 'precio_invalido';
             }
+
             $quedan[] = [...$original, 'quantity' => $i['quantity'], 'price' => $precio];
         }
 
@@ -272,7 +386,6 @@ class PreordenDelChat
      */
     private function igualSinEstado(array $a, array $b): bool
     {
-        // Lo que cuenta son productos, cantidades y precios; el resto lo pone el servidor.
         $lineas = fn (array $c) => collect($c['items'] ?? [])
             ->map(fn ($i) => [(int) ($i['product_id'] ?? 0), (float) ($i['quantity'] ?? 0), (float) ($i['price'] ?? 0)])
             ->sort()->values()->all();
@@ -281,63 +394,138 @@ class PreordenDelChat
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $productos
+     * @param  list<array<string, mixed>>  $productos
      * @return array{0: Message, 1: array<string, mixed>}|string
      */
     public function paraPagar(int $messageId, int $compradorId, int $negocioId, array $productos): array|string
     {
         $m = Message::whereKey($messageId)->lockForUpdate()->first();
         $t = $m ? self::tarjeta((string) $m->content) : null;
+
         if ($m === null || $t === null) {
             return 'preorden_ajena';
         }
 
         $chat = Chat::whereKey($m->chat_id)->first();
-        $esSuya = $chat && (int) $chat->busines_id === $negocioId
-            && ChatParticipant::where('chat_id', $chat->chat_id)->where('user_id', $compradorId)->exists();
-        if (! $esSuya) {
-            return 'preorden_ajena';
-        }
+        $esSuya = $chat && (int) $chat->business_id === $negocioId
+            && ChatParticipant::where('chat_id', $chat->id)->where('user_id', $compradorId)->exists();
+        $fila = $esSuya ? $this->fila($m, true) : null;
 
-        $fila = $this->fila($m, true);
         if ($fila === null) {
             return 'preorden_ajena';
         }
-        $t = [...$t, 'items' => $fila->items];
-        $estado = $fila->status;
-        // Un cobro en línea a medias se reintenta sobre el mismo pedido: eso no es pagar dos veces.
-        $pedido = $fila->order_id ? OrdersSales::find((int) $fila->order_id) : null;
-        if ($estado === self::PAGADA && ! $pedido?->esperandoPago()) {
+
+        $t = [...$t, 'items' => $this->itemsDe($fila, $t)];
+
+        // Una preorden pagada ya tiene su venta, salvo que su cobro en línea fallara y siga escondida.
+        if ($fila->estado() === self::PAGADA && ! $this->cobroFallido($fila->sale_id === null ? null : (int) $fila->sale_id)) {
             return 'preorden_pagada';
         }
-        if ($estado === self::PAGADA) {
-            return [$m, $t];
-        }
-        if ($estado !== self::CONFIRMADA) {
+
+        if (! in_array($fila->estado(), [self::CONFIRMADA, self::PAGADA], true)) {
             return 'preorden_sin_confirmar';
         }
 
-        // Se paga exactamente lo confirmado: ni más productos ni más cantidad.
-        $confirmadas = collect($t['items'] ?? [])->mapWithKeys(fn ($i) => [(int) $i['product_id'] => (int) ceil((float) $i['quantity'])]);
-        $pide = collect($productos)->mapWithKeys(fn ($p) => [(int) $p['product_id'] => (int) $p['amount']]);
-        if ($confirmadas->sortKeys()->all() !== $pide->sortKeys()->all()) {
+        if (! $this->esLoPactado(collect($t['items']), collect($productos), $this->pactadoPorProducto($fila, $t))) {
             return 'preorden_distinta';
         }
 
         return [$m, $t];
     }
 
+    // Lo que vale cada producto según `preorder_items`: al peso, la plata pactada y no precio × toques.
     /**
-     * @param  Collection<int|string, mixed>  $precios
      * @param  array<string, mixed>  $t
-     * @return Collection<int|string, mixed>
+     * @return array<int, float>
+     */
+    private function pactadoPorProducto(Preorden $fila, array $t): array
+    {
+        $lineas = $fila->lineas->values();
+        $importes = [];
+
+        foreach (array_values($t['items'] ?? []) as $n => $i) {
+            $id = (int) ($i['product_id'] ?? 0);
+            $alPeso = isset($lineas[$n]) && $lineas[$n]->requested_by_unit !== null;
+            // Una fila de antes de guardar el peso no lo tiene: ahí manda la tarjeta, como antes.
+            $importes[$id] = ($importes[$id] ?? 0.0) + ($alPeso ? $lineas[$n]->importe() : self::importe($i));
+        }
+
+        return $importes;
+    }
+
+    // Sumado por producto: repetir una línea no suma unidades ni peso al precio pactado.
+    /**
+     * @param  Collection<int, array<string, mixed>>  $pactado
+     * @param  Collection<int, array<string, mixed>>  $pide
+     * @param  array<int, float>  $importes
+     */
+    private function esLoPactado(Collection $pactado, Collection $pide, array $importes): bool
+    {
+        $pactado = $pactado->groupBy(fn ($i) => (int) $i['product_id']);
+        $pide = $pide->groupBy(fn ($p) => (int) $p['product_id']);
+
+        if ($pactado->keys()->sort()->values()->all() !== $pide->keys()->sort()->values()->all()) {
+            return false;
+        }
+
+        foreach ($pide as $id => $lineas) {
+            $items = $pactado[$id];
+
+            if ($lineas->sum(fn ($p) => (int) $p['amount']) !== $items->sum(fn ($i) => (int) ceil((float) $i['quantity']))) {
+                return false;
+            }
+
+            // Al peso se cobra lo pedido en plata o en peso, no las unidades: tampoco pasa de lo pactado.
+            $precio = (float) ($items->first()['price'] ?? 0);
+            $alPeso = $lineas->sum(fn ($p) => match (true) {
+                ($p['pedido_por'] ?? null) === 'valor' => (float) ($p['requested_value'] ?? 0),
+                isset($p['requested_qty']) => $precio * (float) $p['requested_qty'],
+                default => 0.0,
+            });
+
+            if ($alPeso > ($importes[$id] ?? 0.0) + 1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Como en el mostrador: el precio distinto al de lista lo puso el dueño y no lleva promoción.
+    /**
+     * @param  Collection<int, mixed>  $deLista  producto => precio de lista
+     * @param  array<string, mixed>  $t
+     * @return list<int>
+     */
+    public static function preciosAMano(Collection $deLista, array $t): array
+    {
+        $ids = [];
+
+        foreach ($t['items'] ?? [] as $i) {
+            $id = (int) ($i['product_id'] ?? 0);
+            $precio = round((float) ($i['price'] ?? 0), 2);
+
+            if ($precio > 0 && $deLista->has($id) && $precio !== round((float) $deLista[$id], 2)) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    // El precio pactado sale de `preorder_items` (ADR-005 §4), no del catálogo de hoy.
+    /**
+     * @param  Collection<int, mixed>  $precios
+     * @param  array<string, mixed>  $t
+     * @return Collection<int, mixed>
      */
     public static function conPreciosPactados(Collection $precios, array $t): Collection
     {
         $pactados = clone $precios;
+
         foreach ($t['items'] ?? [] as $i) {
             $id = (int) ($i['product_id'] ?? 0);
-            // Solo lo que el negocio sí vende: un precio pactado no revive un producto retirado.
+
             if ($pactados->has($id) && (float) ($i['price'] ?? 0) > 0) {
                 $pactados->put($id, (float) $i['price']);
             }
@@ -361,16 +549,33 @@ class PreordenDelChat
         ], 409);
     }
 
+    // Venta escondida sin pago vivo: el cobro con Bold falló o lo rechazó, y se puede volver a pagar.
+    private function cobroFallido(?int $ventaId): bool
+    {
+        return $ventaId !== null
+            && DB::table('sales')->where('id', $ventaId)->where('status', 'draft')->exists()
+            && ! DB::table('payments')->where('sale_id', $ventaId)->whereIn('status', ['pending', 'succeeded'])->exists();
+    }
+
     /** @param  array<string, mixed>  $t */
-    public function marcarPagada(Message $m, array $t, int $orderId): void
+    public function marcarPagada(Message $m, array $t, int $ventaId): void
     {
         $fila = $this->fila($m, true);
+
         if ($fila === null) {
             return;
         }
-        $antes = ['status' => $fila->status, 'order_id' => $fila->order_id];
-        $fila->fill(['status' => self::PAGADA, 'order_id' => $orderId, 'paid_at' => now()])->save();
-        $this->anotar($fila, $fila->buyer_user_id, 'pagada', $antes, ['status' => self::PAGADA, 'order_id' => $orderId]);
+
+        $antes = ['status' => $fila->estado(), 'order_id' => $fila->sale_id];
+        $fila->fill(['status' => 'confirmed', 'sale_id' => $ventaId, 'confirmed_at' => $fila->confirmed_at ?? now()])->save();
+        $this->anotar($fila, $fila->buyer_user_id, 'pagada', $antes, ['status' => self::PAGADA, 'order_id' => $ventaId]);
         $this->copiarALaTarjeta($m, $fila, $t);
+    }
+
+    private static function numero(mixed $valor): int|float
+    {
+        $n = (float) $valor;
+
+        return $n == floor($n) ? (int) $n : $n;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Marketing;
 
+use App\Models\Concerns\NombresDeAntes;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -11,7 +12,12 @@ use Illuminate\Database\Eloquent\Model;
  */
 class PushCampaign extends Model
 {
+    use NombresDeAntes;
+
     protected $table = 'push_campaigns';
+
+    /** @var array<string, array{0: string, 1: ?string}> */
+    protected array $nombresDeAntes = ['state' => ['status', 'int']];
 
     public const BORRADOR = 0;
 
@@ -51,7 +57,7 @@ class PushCampaign extends Model
         'scheduled_at' => 'datetime',
         'sent_at' => 'datetime',
         'recipients_count' => 'integer',
-        'state' => 'integer',
+        'status' => 'integer',
         'created_by' => 'integer',
     ];
 

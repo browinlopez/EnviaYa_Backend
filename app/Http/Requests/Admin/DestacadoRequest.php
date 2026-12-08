@@ -57,7 +57,7 @@ class DestacadoRequest extends FormRequest
         $regla = $parcial ? 'sometimes' : 'required';
 
         return [
-            'business_id' => "{$regla}|integer|exists:business,busines_id",
+            'business_id' => "{$regla}|integer|exists:businesses,id",
             'placement' => 'sometimes|in:home_top,category_top,search_top',
             'priority' => 'sometimes|integer|min:0|max:999',
             'starts_at' => "{$regla}|date",

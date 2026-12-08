@@ -14,13 +14,12 @@ use Database\Seeders\DemostracionQa\Pedidos;
 use Database\Seeders\DemostracionQa\Personas;
 use Database\Seeders\DemostracionQa\Purga;
 use Database\Seeders\DemostracionQa\Referencias;
-use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 
 // Demo autocontenida para QA: crea solo lo suyo. DEMO_QA_PASSWORD siembra; DEMO_PURGAR=1 retira.
-class DemostracionQaSeeder extends Seeder
+class DemostracionQaSeeder extends SemillaDeMysql
 {
     // Semilla fija: dos corridas el mismo día dan los mismos datos.
     private const SEMILLA = 20261127;

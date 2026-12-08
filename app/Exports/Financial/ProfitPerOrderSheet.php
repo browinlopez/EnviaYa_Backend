@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Exports\Financial;
 
 use App\Exports\Compartido\SinFormulas;
-use App\Models\Payment\Payment;
+use App\Queries\CobrosDeLosPedidos;
 use App\Support\SqlPortable;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -31,19 +31,16 @@ class ProfitPerOrderSheet extends SinFormulas implements FromCollection, WithHea
 
     public function collection()
     {
-        return Payment::query()
+        return CobrosDeLosPedidos::entre($this->date_start, $this->date_end)
+            ->join('businesses as b', 'b.id', '=', 'p.busines_id')
+            ->when($this->business_id, fn ($q) => $q->where('p.busines_id', $this->business_id))
             ->select(
-                DB::raw(SqlPortable::anioMes('payments.payment_date').' as mes'),
-                'payments.orderSales_id as pedido_id',
-                'business.name as negocio',
-                DB::raw('SUM(payments.total - payments.domicilio - payments.valor_promocion) as rentabilidad')
+                DB::raw(SqlPortable::anioMes('p.payment_date').' as mes'),
+                'p.orderSales_id as pedido_id',
+                'b.name as negocio',
+                DB::raw('SUM(p.total - p.domicilio - p.discount) as rentabilidad')
             )
-            ->join('orderssales', 'orderssales.orderSales_id', '=', 'payments.orderSales_id')
-            ->join('business', 'business.busines_id', '=', 'orderssales.busines_id')
-            ->when($this->business_id, fn ($q) => $q->where('orderssales.busines_id', $this->business_id)
-            )
-            ->whereBetween('payments.payment_date', [$this->date_start, $this->date_end])
-            ->groupBy('mes', 'payments.orderSales_id', 'business.name')
+            ->groupBy('mes', 'p.orderSales_id', 'b.name')
             ->orderBy('mes')
             ->get();
     }

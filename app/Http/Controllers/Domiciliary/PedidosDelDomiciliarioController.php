@@ -61,10 +61,10 @@ class PedidosDelDomiciliarioController extends Controller
          * Van con los datos del comprador porque tengo que llegar a su puerta
          * —y llamarlo si no encuentro el timbre—.
          */
-        $mios = OrdersSales::where('domiciliary_id', $domiciliary->domiciliary_id)
+        $mios = OrdersSales::queLleva($domiciliary->id)
             /* Y los que estoy DEVOLVIENDO: los llevo encima hasta que el
                negocio confirma que los recibió. */
-            ->whereIn('state', [OrdersSales::EN_CAMINO, OrdersSales::ENTREGADO, OrdersSales::DEVOLVIENDO])
+            ->enEstado([OrdersSales::EN_CAMINO, OrdersSales::ENTREGADO, OrdersSales::DEVOLVIENDO])
             ->confirmados()
             ->with($this->relaciones())
             ->get();
@@ -78,15 +78,15 @@ class PedidosDelDomiciliarioController extends Controller
          * lista de arriba y ahí sí llega la dirección.
          */
         $porTomar = $negocios
-            ? OrdersSales::whereIn('busines_id', $negocios)
-                ->where('state', self::POR_TOMAR)
-                ->whereNull('domiciliary_id')
+            ? OrdersSales::whereIn('sales.business_id', $negocios)
+                ->enEstado(self::POR_TOMAR)
+                ->whereDoesntHave('asignaciones', fn ($q) => $q->whereNull('ended_at'))
                 /*
                  * SIN LOS QUE SE RECOGEN EN LA TIENDA: ahí no hay nada que
                  * llevar. Se le ofrecían al domiciliario como «Sin nombre ·
                  * Dirección no registrada», porque no tienen dirección.
                  */
-                ->where(fn ($q) => $q->where('pickup', false)->orWhereNull('pickup'))
+                ->where('sales.fulfillment_type', 'delivery')
                 ->confirmados()
                 /*
                  * SIN LAS DEL COMPRADOR, porque esta mitad no las enseña.

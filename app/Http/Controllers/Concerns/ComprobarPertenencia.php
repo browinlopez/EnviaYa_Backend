@@ -87,4 +87,14 @@ trait ComprobarPertenencia
 
         return response()->json(['message' => 'Esa cuenta no es tuya.'], 403);
     }
+
+    // Lecturas: un `user_id` ajeno se trata como invitado en vez de 403, para no romper la app.
+    protected function cuentaDeQuienPregunta(Request $request, $userId): ?int
+    {
+        if (! $userId || $this->negarCuentaAjena($request, $userId)) {
+            return null;
+        }
+
+        return (int) $userId;
+    }
 }

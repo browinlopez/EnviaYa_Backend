@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Negocio;
 
 use App\Models\Business;
+use App\Services\Negocios\HorarioDelNegocio;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -95,7 +96,11 @@ class NegocioDelListadoResource extends JsonResource
             'NIT' => $b->NIT,
             'logo' => $b->logo ?? 'https://example.com/default-logo.png',
             'state' => (bool) $b->state,
-            'accepting_orders' => (bool) $b->accepting_orders,
+            // Estado efectivo (pausa y horario), no la columna: así no se arma un carrito que fallará.
+            'accepting_orders' => (bool) $b->recibiendo_ahora,
+            // Las cuatro formas lo llevan; aquí casi siempre nulo: el escaparate solo trae abiertas.
+            'abre_de_nuevo' => $b->recibiendo_ahora ? null
+                : app(HorarioDelNegocio::class)->proximaApertura($b)?->toIso8601String(),
             'type' => $b->type,
             'municipality' => $b->municipality ? [
                 'id' => $b->municipality->id,

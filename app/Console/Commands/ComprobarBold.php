@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
+use App\Models\Payment\PaymentTransaction;
 use Illuminate\Console\Command;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 /**
  * Dice si Bold está listo para cobrar, ANTES de que alguien pague de verdad.
@@ -116,13 +117,7 @@ class ComprobarBold extends Command
         return $this->simular($secreto);
     }
 
-    /**
-     * El ensayo: un pedido de prueba, un aviso firmado, y a ver si se marca.
-     *
-     * Todo dentro de una transacción que SIEMPRE se deshace. El comando se
-     * corre contra producción —es donde importa— y no puede dejar un pedido
-     * fantasma en la lista de nadie.
-     */
+    // El ensayo, en una transacción que siempre se deshace: se corre en producción y no deja rastro.
     private function simular(string $secreto): int
     {
         $this->line('  <options=bold>ENSAYO DEL AVISO</>');
@@ -133,36 +128,38 @@ class ComprobarBold extends Command
         DB::beginTransaction();
 
         try {
-            $pedido = OrdersSales::query()->latest('orderSales_id')->first();
+            $saldo = DB::table('v_sale_payment_totals as t')->join('sales as s', 's.id', '=', 't.sale_id')
+                ->whereIn('s.status', ['draft', 'pending', 'confirmed'])->where('s.channel', '!=', 'pos')
+                ->where('t.outstanding', '>', 0)->orderByDesc('s.id')->first(['s.id', 't.outstanding']);
 
-            if (! $pedido) {
-                $this->error('  No hay ningún pedido en la base con el que ensayar.');
+            if ($saldo === null) {
+                $this->error('  No hay ningún pedido abierto en la base con el que ensayar.');
                 DB::rollBack();
 
                 return self::FAILURE;
             }
 
+            $monto = min(1000.0, (float) $saldo->outstanding);
             $referencia = 'ensayo-'.uniqid();
-
-            PaymentIntent::create([
-                'orderSales_id' => $pedido->orderSales_id,
-                'provider' => 'bold',
-                'bold_reference_id' => $referencia,
-                'amount' => 1000,
-                'currency' => 'COP',
-                'status' => 'pending',
+            $intento = PaymentIntent::create([
+                'sale_id' => $saldo->id, 'provider' => 'bold', 'provider_reference' => $referencia,
+                'amount' => $monto, 'status' => 'active',
+            ]);
+            PaymentTransaction::create([
+                'payment_intent_id' => $intento->id, 'sale_id' => $saldo->id, 'method' => 'QR', 'status' => 'pending', 'amount' => $monto,
+            ]);
+            $pago = Payment::create([
+                'sale_id' => $saldo->id, 'business_id' => (int) DB::table('sales')->where('id', $saldo->id)->value('business_id'),
+                'payment_method_id' => 5, 'payment_intent_id' => $intento->id, 'provider' => 'bold', 'amount' => $monto,
+                'status' => 'pending', 'idempotency_key' => 'ensayo:'.$referencia,
             ]);
 
-            Payment::create([
-                'orderSales_id' => $pedido->orderSales_id,
-                'provider' => 'bold',
-                'amount' => 1000,
-                'total' => 1000,
-                'payment_status' => 0,
-                'status' => 'pending',
-            ]);
+            // La consulta de estado se simula: el ensayo prueba la firma y el cierre, no le cobra a nadie.
+            Http::fake(['*/v1/payment/'.$referencia => Http::response(['payload' => [
+                'status' => 'APPROVED', 'transaction_id' => 'ensayo-tx-'.uniqid(), 'amount' => ['total_amount' => $monto],
+            ]])]);
 
-            $cuerpo = json_encode([
+            $cuerpo = (string) json_encode([
                 'id' => 'ensayo-'.uniqid(),
                 'type' => 'SALE_APPROVED',
                 'subject' => 'ensayo-tx',
@@ -170,35 +167,22 @@ class ComprobarBold extends Command
             ]);
 
             // Se firma igual que Bold: base64 del cuerpo, HMAC-SHA256.
-            $firma = hash_hmac('sha256', base64_encode($cuerpo), $secreto);
-
-            $respuesta = app()->handle(
-                Request::create(
-                    '/v1/webhooks/bold',
-                    'POST',
-                    [],
-                    [],
-                    [],
-                    [
-                        'CONTENT_TYPE' => 'application/json',
-                        'HTTP_ACCEPT' => 'application/json',
-                        'HTTP_X_BOLD_SIGNATURE' => $firma,
-                    ],
-                    $cuerpo,
-                ),
-            );
+            $respuesta = app()->handle(Request::create('/v1/webhooks/bold', 'POST', [], [], [], [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_BOLD_SIGNATURE' => hash_hmac('sha256', base64_encode($cuerpo), $secreto),
+            ], $cuerpo));
 
             $estado = $respuesta->getStatusCode();
-            $marcado = OrdersSales::find($pedido->orderSales_id)->payment_state === 'paid';
+            $marcado = $pago->fresh()?->status === 'succeeded';
 
             $this->fila('El webhook acepta la firma', $estado === 200, "HTTP {$estado}");
-            $this->fila('El pedido queda pagado', $marcado, $marcado ? 'sí' : 'NO');
+            $this->fila('El pago queda cobrado', $marcado, $marcado ? 'sí' : 'NO');
 
             $ok = $estado === 200 && $marcado;
         } catch (\Throwable $e) {
             $this->error('  El ensayo reventó: '.$e->getMessage());
         } finally {
-            // Siempre. El ensayo no deja rastro.
             DB::rollBack();
         }
 

@@ -22,9 +22,8 @@ use App\Support\DominioPropio;
  * Los nombres sin sufijo siguen funcionando como respaldo: un despliegue que
  * todavia no tenga las nuevas no se cae el dia que esto suba.
  */
-$boldEntorno = env('BOLD_ENTORNO', 'prueba') === 'produccion'
-    ? 'produccion'
-    : 'prueba';
+// Falla cerrado: el sandbox solo si se escribe «prueba»; vacía o mal escrita es producción.
+$boldEntorno = env('BOLD_ENTORNO') === 'prueba' ? 'prueba' : 'produccion';
 
 if ($boldEntorno === 'produccion') {
     $boldIdentidad = env('BOLD_IDENTITY_KEY_PRODUCCION')
@@ -168,6 +167,10 @@ return [
         /* 'prueba' o 'produccion'. Ya no es solo una etiqueta: de aqui sale
            la pareja de llaves que se usa, arriba del archivo. */
         'entorno' => $boldEntorno,
+
+        // Firma con llave vacía solo si se pide a mano y nunca con BOLD_ENTORNO=produccion.
+        'modo_pruebas' => $boldEntorno !== 'produccion'
+            && filter_var(env('BOLD_MODO_PRUEBAS', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     // Tarifa de domicilio en COP. El total de la orden se calcula en el
@@ -194,6 +197,12 @@ return [
     'platform_commission' => (float) env('PLATFORM_COMMISSION', 0.03),
 
     'domiciliary_share' => env('DOMICILIARY_SHARE', 0.25),
+
+    // La última versión aprobada en cada tienda; la app ofrece actualizar a quien tenga una anterior.
+    'version_tienda' => [
+        'android' => (string) env('VERSION_TIENDA_ANDROID', ''),
+        'ios' => (string) env('VERSION_TIENDA_IOS', ''),
+    ],
 
     /*
      * Datos de la empresa que firma el acuerdo de vinculación con los

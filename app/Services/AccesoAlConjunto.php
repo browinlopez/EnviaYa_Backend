@@ -6,35 +6,17 @@ namespace App\Services;
 
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/**
- * La entrada de un domiciliario a un conjunto.
- *
- * DOS FORMAS DE IDENTIFICARSE, CON DISTINTA CONFIANZA:
- *
- *   · Un código de cinco minutos que genera su app. Prueba que quien está en
- *     la puerta tiene la sesión abierta en ese teléfono ahora mismo.
- *   · La cédula, escrita por el celador. Solo prueba que alguien dijo un
- *     número. Se admite porque un teléfono sin batería no puede dejar a nadie
- *     sin entregar, pero queda anotado cuál de las dos se usó.
- *
- * EL CÓDIGO VIVE EN CACHÉ, NO EN LA BASE. Es un dato que caduca solo y que
- * nadie va a consultar después: una tabla obligaría a limpiarla, y una fila
- * caducada olvidada es justo lo que convierte un código temporal en uno
- * permanente.
- */
+/* El código vive en la BASE: en caché, con Redis caído se emitía y no validaba. */
 class AccesoAlConjunto
 {
-    /** Cinco minutos: lo que se tarda en llegar de la moto a la portería. */
+    /* Cinco minutos: lo que se tarda en llegar de la moto a la portería. */
     public const VIGENCIA_SEGUNDOS = 300;
 
-    private function llave(string $codigo): string
-    {
-        return 'acceso_conjunto:'.$codigo;
-    }
+    private const TABLA = 'complex_access_codes';
 
     /**
      * Un código nuevo para este domiciliario.
@@ -44,76 +26,64 @@ class AccesoAlConjunto
      */
     public function generar(Domiciliary $domiciliario): array
     {
-        $previo = Cache::pull('acceso_conjunto_de:'.$domiciliario->domiciliary_id);
-
-        if ($previo) {
-            Cache::forget($this->llave($previo));
-        }
+        $vence = now()->addSeconds(self::VIGENCIA_SEGUNDOS);
 
         // Sin caracteres ambiguos: este código se dicta en voz alta cuando la
         // cámara del celador no lee bien.
         $codigo = strtoupper(Str::random(8));
 
-        Cache::put($this->llave($codigo), $domiciliario->domiciliary_id, self::VIGENCIA_SEGUNDOS);
-        Cache::put('acceso_conjunto_de:'.$domiciliario->domiciliary_id, $codigo, self::VIGENCIA_SEGUNDOS);
+        DB::transaction(function () use ($domiciliario, $codigo, $vence) {
+            // Marcado y no borrado: el índice parcial deja uno vivo por persona, y queda rastro.
+            DB::table(self::TABLA)
+                ->where('domiciliary_id', $domiciliario->domiciliary_id)
+                ->whereNull('used_at')
+                ->update(['used_at' => now()]);
+
+            DB::table(self::TABLA)->insert([
+                'domiciliary_id' => $domiciliario->domiciliary_id,
+                'code' => $codigo,
+                'expires_at' => $vence,
+            ]);
+        });
+
+        // Higiene, no seguridad: lo caducado ya no vale por `expires_at`.
+        DB::table(self::TABLA)->where('expires_at', '<', now()->subDay())->delete();
 
         return [
             'code' => $codigo,
             'expires_in' => self::VIGENCIA_SEGUNDOS,
-            'expires_at' => now()->addSeconds(self::VIGENCIA_SEGUNDOS)->toIso8601String(),
+            'expires_at' => $vence->toIso8601String(),
         ];
     }
 
-    /** El domiciliario detrás de un código vigente, o null. */
-    /**
-     * Quién es el dueño de este código. DE UN SOLO USO.
-     *
-     * `pull` y no `get`: lee y borra en la misma operación. Antes sólo leía, y
-     * el código servía todas las veces que hiciera falta durante sus cinco
-     * minutos. Dos problemas, y el segundo apareció al construir el tablero:
-     *
-     *  · Quien alcanzara a ver el QR por encima del hombro entraba también.
-     *    Los cinco minutos acotan cuánto dura el riesgo, no que exista.
-     *
-     *  · Cada verificación anotaba OTRA entrada. Verificar dos veces el mismo
-     *    código —porque el celador dudó, o porque se recargó la pantalla—
-     *    dejaba dos filas idénticas, y el conteo de entradas del conjunto
-     *    contaba visitas que no ocurrieron.
-     *
-     * Es el mismo argumento que ya justificaba invalidar el anterior al
-     * generar uno nuevo: si valieran varios a la vez, uno filtrado seguiría
-     * sirviendo. Que valga varias veces es la otra mitad del mismo agujero.
-     *
-     * También se olvida el índice inverso, o el próximo `generar()` intentaría
-     * borrar una llave que ya no está.
-     */
+    /** Quién es el dueño de este código, SIN gastarlo: al rechazado no se le quema. */
+    public function duenoDelCodigo(string $codigo): ?Domiciliary
+    {
+        $id = DB::table(self::TABLA)
+            ->where('code', strtoupper(trim($codigo)))
+            ->whereNull('used_at')
+            ->where('expires_at', '>', now())
+            ->value('domiciliary_id');
+
+        return $id ? Domiciliary::find($id) : null;
+    }
+
+    /* UPDATE condicionado y no leer-luego-escribir: dos celadores no anotan dos entradas. */
+    public function gastarCodigo(string $codigo): bool
+    {
+        return DB::table(self::TABLA)
+            ->where('code', strtoupper(trim($codigo)))
+            ->whereNull('used_at')
+            ->where('expires_at', '>', now())
+            ->update(['used_at' => now()]) === 1;
+    }
+
+    /** El dueño de un código vigente, gastándolo. */
     public function resolverCodigo(string $codigo): ?Domiciliary
     {
         $domiciliario = $this->duenoDelCodigo($codigo);
 
         return $domiciliario && $this->gastarCodigo($codigo) ? $domiciliario : null;
-    }
-
-    // Sin gastarlo: al rechazado no se le debe quemar el código.
-    public function duenoDelCodigo(string $codigo): ?Domiciliary
-    {
-        $id = Cache::get($this->llave(strtoupper(trim($codigo))));
-
-        return $id ? Domiciliary::find($id) : null;
-    }
-
-    // pull lee y borra a la vez: dos celadores con el mismo código no anotan dos entradas.
-    public function gastarCodigo(string $codigo): bool
-    {
-        $id = Cache::pull($this->llave(strtoupper(trim($codigo))));
-
-        if (! $id) {
-            return false;
-        }
-
-        Cache::forget('acceso_conjunto_de:'.$id);
-
-        return true;
     }
 
     /**
@@ -127,12 +97,12 @@ class AccesoAlConjunto
             return true;
         }
 
-        $cuenta = DB::table('user')->where('user_id', $domiciliario->user_id)->value('state');
+        $cuenta = DB::table('users')->where('id', $domiciliario->user_id)->value('status');
 
         return $cuenta !== null && ! (int) $cuenta;
     }
 
-    /** El domiciliario por su cédula, o null. */
+    /* Se admite porque un teléfono sin batería no puede dejar a nadie sin entregar. */
     public function resolverCedula(string $cedula): ?Domiciliary
     {
         return Domiciliary::where('document', trim($cedula))->first();
@@ -165,53 +135,36 @@ class AccesoAlConjunto
      * nunca cuánto pagó el vecino. `methods_id` sí va: «cobra al entregar» o
      * «ya pagado» le dice al celador si el domiciliario sale con efectivo.
      */
-    public function pedidosEnElConjunto(Domiciliary $domiciliario, int $complexId)
+    public function pedidosEnElConjunto(Domiciliary $domiciliario, int $complexId): Collection
     {
-        $pedidos = OrdersSales::query()
-            ->join('user_address as ua', 'ua.address_id', '=', 'orderssales.address_id')
-            ->leftJoin('business as b', 'b.busines_id', '=', 'orderssales.busines_id')
-            ->where('orderssales.domiciliary_id', $domiciliario->domiciliary_id)
-            // En camino: ya lo recogió y todavía no lo entregó.
-            ->where('orderssales.state', OrdersSales::EN_CAMINO)
-            ->where('ua.complex_id', $complexId)
-            ->get([
-                'orderssales.orderSales_id',
-                'orderssales.methods_id',
-                'ua.tower',
-                'ua.apartment',
-                'b.name as business_name',
-                'b.logo as business_logo',
-            ]);
+        // La puerta es la copia de la dirección en la venta; el conjunto, el de la dirección guardada.
+        return OrdersSales::query()
+            ->queLleva((int) $domiciliario->domiciliary_id)
+            ->enEstado(OrdersSales::EN_CAMINO)
+            ->whereHas('address', fn ($q) => $q->where('user_addresses.complex_id', $complexId))
+            ->with(['direccion', 'business:id,name,logo', 'details', 'pago'])
+            ->orderBy('sales.id')
+            ->get()
+            ->toBase()
+            ->map(function (OrdersSales $o): array {
+                $items = $o->details->map(fn ($i) => [
+                    'name' => $i->product_name,
+                    'amount' => $i->amount,
+                    'sale_unit' => $i->sale_unit,
+                    'qty_requested' => $i->qty_requested === null ? null : (float) $i->qty_requested,
+                    'qty_final' => $i->qty_final === null ? null : (float) $i->qty_final,
+                ])->values();
 
-        if ($pedidos->isEmpty()) {
-            return $pedidos;
-        }
-
-        $detalles = DB::table('orderssales_detail as d')
-            ->join('products as p', 'p.products_id', '=', 'd.product_id')
-            ->whereIn('d.orderSales_id', $pedidos->pluck('orderSales_id'))
-            ->get([
-                'd.orderSales_id', 'd.amount', 'p.name',
-                // Una linea al peso trae `amount` = 1: la cantidad real va en
-                // `qty_final` (o `qty_requested` si aun no se peso).
-                'd.sale_unit', 'd.qty_requested', 'd.qty_final',
-            ])
-            ->groupBy('orderSales_id');
-
-        return $pedidos->map(function ($o) use ($detalles) {
-            $items = $detalles->get($o->orderSales_id, collect());
-
-            $o->items = $items->map(fn ($i) => [
-                'name' => $i->name,
-                'amount' => (int) $i->amount,
-                'sale_unit' => $i->sale_unit ?? 'unidad',
-                'qty_requested' => $i->qty_requested === null ? null : (float) $i->qty_requested,
-                'qty_final' => $i->qty_final === null ? null : (float) $i->qty_final,
-            ])->values();
-
-            $o->items_count = $items->sum('amount');
-
-            return $o;
-        });
+                return [
+                    'orderSales_id' => (int) $o->id,
+                    'methods_id' => $o->methods_id,
+                    'tower' => $o->direccion?->tower,
+                    'apartment' => $o->direccion?->apartment,
+                    'business_name' => $o->business?->name,
+                    'business_logo' => $o->business?->logo,
+                    'items' => $items,
+                    'items_count' => $items->sum('amount'),
+                ];
+            });
     }
 }

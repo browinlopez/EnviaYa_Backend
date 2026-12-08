@@ -73,8 +73,8 @@ class ContratoService
             $adminId,
         );
 
-        DB::table('domiciliary')
-            ->where('domiciliary_id', $domiciliario->domiciliary_id)
+        DB::table('couriers')
+            ->where('id', $domiciliario->domiciliary_id)
             ->update([
                 'contract_media_id' => $archivo['id'],
                 'contract_signed_at' => $ahora,

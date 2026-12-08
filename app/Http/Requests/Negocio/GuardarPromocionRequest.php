@@ -33,7 +33,7 @@ class GuardarPromocionRequest extends FormRequest
         return [
             'texto' => 'required|string|min:5|max:'.PromocionesDeLaTienda::MAXIMO_CARACTERES,
             'productos' => 'sometimes|array|max:20',
-            'productos.*' => 'integer|exists:products,products_id',
+            'productos.*' => 'integer|exists:products,id',
             /*
              * `hasta` admite DOS cosas, y por eso no es un `in:` a secas.
              *

@@ -52,7 +52,7 @@ class PodarUbicaciones extends Command
         $tanda = max(100, (int) $this->option('tanda'));
         $corte = now()->subDays($dias);
 
-        $total = DB::table('order_geolocation')->where('created_at', '<', $corte)->count();
+        $total = DB::table('courier_location_history')->where('created_at', '<', $corte)->count();
 
         /*
          * SE DEJA CONSTANCIA DE QUE CORRIO, y esto no es telemetria.
@@ -77,7 +77,7 @@ class PodarUbicaciones extends Command
 
         $this->newLine();
         $this->line('  <fg=gray>Se conservan los últimos</>  '.$dias.' días (desde '.$corte->format('Y-m-d').')');
-        $this->line('  <fg=gray>Posiciones en total</>       '.number_format(DB::table('order_geolocation')->count(), 0, ',', '.'));
+        $this->line('  <fg=gray>Posiciones en total</>       '.number_format(DB::table('courier_location_history')->count(), 0, ',', '.'));
         $this->line('  <fg=gray>Anteriores al corte</>       '.number_format($total, 0, ',', '.'));
         $this->newLine();
 
@@ -96,7 +96,7 @@ class PodarUbicaciones extends Command
         $borradas = 0;
 
         do {
-            $n = DB::table('order_geolocation')
+            $n = DB::table('courier_location_history')
                 ->where('created_at', '<', $corte)
                 ->limit($tanda)
                 ->delete();
