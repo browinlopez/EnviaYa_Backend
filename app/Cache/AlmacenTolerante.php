@@ -111,6 +111,14 @@ final class AlmacenTolerante implements LockProvider, Store
         return $this->real->getPrefix();
     }
 
+    /* Con SESSION_DRIVER=redis, SessionManager:140 llama a esto sobre el almacen y antes no existia. */
+    public function setConnection($connection): void
+    {
+        if (method_exists($this->real, 'setConnection')) {
+            $this->real->setConnection($connection);
+        }
+    }
+
     /* Con Redis caido el cerrojo de memoria SIEMPRE se concede: no sirve para proteger dinero. */
     public function lock($name, $seconds = 0, $owner = null): Lock
     {
