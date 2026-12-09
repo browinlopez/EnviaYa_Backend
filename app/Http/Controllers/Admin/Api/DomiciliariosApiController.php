@@ -16,6 +16,7 @@ use App\Services\ContratoService;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\MediaService;
 use App\Services\VinculosDelRol;
+use App\Support\ErrorParaElCliente;
 use App\Support\SqlPortable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -211,7 +212,7 @@ class DomiciliariosApiController extends Controller
             // Gemela de la del acuerdo firmado desde la app.
             // `ContratoService::generar()` solo lanza `RuntimeException`, y
             // siempre con un mensaje para quien lo lee. Lo demas sube.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         if ($documentoNuevo) {

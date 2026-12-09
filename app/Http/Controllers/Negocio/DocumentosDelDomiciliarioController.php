@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Domiciliary;
 use App\Models\Operacion\DomiciliaryDocument;
 use App\Services\MediaService;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -88,7 +89,7 @@ class DocumentosDelDomiciliarioController extends Controller
         } catch (\RuntimeException $e) {
             // Sólo los fallos que MediaService explica en español; el resto
             // lo atiende el manejador general sin detalles internos.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         $tienda = DB::table('businesses')->where('id', $negocioId)->value('name');

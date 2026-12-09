@@ -38,8 +38,8 @@ use App\Services\RecordatorioDeProgramados;
 use App\Services\ReglasDeDespacho;
 use App\Services\TarifaPorDistancia;
 use App\Services\Ventas\CicloDeLaVenta;
+use App\Support\ErrorParaElCliente;
 use Carbon\Carbon;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -413,10 +413,13 @@ class OrderController extends Controller
             ], 422);
         }
 
-        // Es un RuntimeException, pero su mensaje lleva el SQL y los datos: no va al cliente.
-        if ($e instanceof \RuntimeException && ! $e instanceof QueryException) {
+        // QueryException y lo de vendor llevan datos en el mensaje: solo pasa lo nuestro.
+        if ($e instanceof \RuntimeException) {
             // Muchos cupones fallidos seguidos llegan como 429, igual que en la cotización.
-            return response()->json(['message' => $e->getMessage()], $e instanceof CuponQueNoAplica ? $e->estado : 422);
+            return response()->json(
+                ['message' => ErrorParaElCliente::mensaje($e, 'Error al crear la orden')],
+                $e instanceof CuponQueNoAplica ? $e->estado : 422,
+            );
         }
 
         report($e);
@@ -497,7 +500,7 @@ class OrderController extends Controller
                 return $this->moverPedido($request, $order, $ciclo, $reglas, $distancias, $plazos);
             });
         } catch (\RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         if (! $respuesta instanceof OrdersSales) {

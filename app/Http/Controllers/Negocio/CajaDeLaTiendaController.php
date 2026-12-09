@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Negocio;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\CerrarCajaRequest;
 use App\Services\Ventas\ArqueoDeCaja;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -31,7 +32,7 @@ class CajaDeLaTiendaController extends Controller
                 (float) $datos['contado'], $datos['notas'] ?? null,
             );
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json(['message' => 'Caja cerrada.', 'data' => $cierre]);

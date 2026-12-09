@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Domiciliary\SubirEvidenciaRequest;
 use App\Models\Order\OrdersSales;
 use App\Services\EvidenciaDeEntrega;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -56,7 +57,7 @@ class EvidenciaDeEntregaController extends Controller
              * errores del servidor que el domiciliario deba tragar como un
              * «algo salió mal».
              */
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json(['data' => $guardada], 201);

@@ -14,6 +14,7 @@ use App\Models\Operacion\StoreCreditMovement;
 use App\Models\User;
 use App\Services\CreditoDeTienda;
 use App\Services\MediaService;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -73,7 +74,7 @@ class CreditosDelNegocioController extends Controller
         try {
             $this->creditos->asignar($negocioId, $userId, (float) $datos['credit_limit'], $request->user()?->user_id);
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([
@@ -125,7 +126,7 @@ class CreditosDelNegocioController extends Controller
             } catch (RuntimeException $e) {
                 // MediaService explica sus fallos en español; cualquier otra
                 // excepción la atiende el manejador general sin detalles.
-                return response()->json(['message' => 'No se pudo guardar el comprobante. '.$e->getMessage()], 422);
+                return response()->json(['message' => 'No se pudo guardar el comprobante. '.ErrorParaElCliente::mensaje($e, 'Inténtalo de nuevo.')], 422);
             }
         }
 
@@ -139,7 +140,7 @@ class CreditosDelNegocioController extends Controller
                 $mediaId,
             );
         } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([

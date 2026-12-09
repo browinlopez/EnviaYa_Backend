@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Services\Ajustes;
 use App\Services\MediaService;
+use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -124,7 +125,7 @@ class MediosApiController extends Controller
             // Solo lo que el servicio lanza a proposito, con mensaje
             // escrito para quien lo lee. Una averia del almacenamiento
             // no es un 422: sube, sale 500 y queda en Sentry.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json([
@@ -151,7 +152,7 @@ class MediosApiController extends Controller
             // Solo lo que el servicio lanza a proposito, con mensaje
             // escrito para quien lo lee. Una averia del almacenamiento
             // no es un 422: sube, sale 500 y queda en Sentry.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json(['message' => 'Archivo eliminado.']);
@@ -170,7 +171,7 @@ class MediosApiController extends Controller
             // Solo lo que el servicio lanza a proposito, con mensaje
             // escrito para quien lo lee. Una averia del almacenamiento
             // no es un 422: sube, sale 500 y queda en Sentry.
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json(['message' => 'Imagen principal actualizada.']);
