@@ -98,6 +98,25 @@ migrar_v3() {
 migrar_si_toca() {
   [ "$ROL" = "api" ] || return 0
 
+  # La configuracion cacheada del arranque ANTERIOR se tira antes de migrar.
+  #
+  # Mas abajo se hace `unset DB_V3_MIGRATOR_PASSWORD` antes de `cachear`, a
+  # proposito: la clave del dueno del esquema no debe quedar congelada en el
+  # archivo que usa el proceso que atiende. El efecto no previsto es que ese
+  # archivo queda con la clave del migrador VACIA, y sobrevive en la capa
+  # escribible del contenedor.
+  #
+  # `restart: unless-stopped` reinicia el MISMO contenedor, no uno nuevo. En ese
+  # segundo arranque `migrate` carga el archivo viejo en vez del entorno, se
+  # encuentra la clave vacia y muere con "fe_sendauth: no password supplied".
+  # Como vuelve a morir cada vez, el contenedor queda en bucle para siempre y
+  # Traefik contesta 404 porque no hay a quien enrutar. Medido en produccion:
+  # la API estuvo asi once dias, del 28 de noviembre al 9 de diciembre de 2026.
+  #
+  # Un despliegue nuevo no lo destapaba porque crea un contenedor limpio: el
+  # fallo solo aparece al primer reinicio, que es cuando nadie esta mirando.
+  php artisan config:clear
+
   # Con la caché en la base —que es lo normal acá— la primera migración de un
   # servidor nuevo se muerde la cola: spatie/permission vacía su caché al
   # migrar, esa caché vive en la tabla `cache`, y esa tabla la crea justamente
