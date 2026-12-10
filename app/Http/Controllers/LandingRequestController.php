@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Landing\SolicitudDesdeLaWebRequest;
+use App\Jobs\AvisarDeSolicitudDeLaWeb;
 use App\Models\Operacion\LandingRequest;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -31,12 +32,6 @@ use Illuminate\Support\Facades\Log;
  *    esquivar la trampa; uno que recibe éxito, no.
  *  · Autorización obligatoria. Sin el consentimiento marcado no se guarda,
  *    porque la Ley 1581 de 2012 no admite consentimiento tácito.
- *
- * LO QUE NO HACE
- *
- * No responde correos ni notifica a nadie. Guardar es lo que faltaba; avisar
- * es otra decisión, y montarla acá de paso significaría elegir por el equipo
- * a qué buzón llega cada tipo de solicitud.
  */
 class LandingRequestController extends Controller
 {
@@ -109,6 +104,9 @@ class LandingRequestController extends Controller
         ]);
 
         $this->guardarAdjunto($request, $solicitud);
+
+        // Avisar primero: un SMTP caido se llevaria lo que este endpoint existe para no perder.
+        AvisarDeSolicitudDeLaWeb::dispatch((int) $solicitud->getKey());
 
         return response()->json([
             'message' => 'Solicitud recibida.',

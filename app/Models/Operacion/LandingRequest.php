@@ -225,6 +225,21 @@ class LandingRequest extends Model
         };
     }
 
+    // Acá y no en el correo: una tercera copia del mapa es la que nadie actualiza.
+    public static function etiquetaDeTipo(string $tipo): string
+    {
+        return match ($tipo) {
+            'comercio' => 'quiere poner su comercio',
+            'domiciliario' => 'quiere repartir',
+            'vecino' => 'es un vecino que escribe',
+            'conjunto' => 'escribe por un conjunto residencial',
+            'cobertura' => 'pide cobertura en su barrio',
+            'eliminacion' => 'pide eliminar su cuenta',
+            'pqrs' => 'radica una PQRS',
+            default => 'escribió por la web',
+        };
+    }
+
     /** Minúsculas y sin tildes, para comparar motivos sin sorpresas. */
     private static function normalizar(string $texto): string
     {
