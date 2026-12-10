@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Landing\SolicitudDesdeLaWebRequest;
+use App\Jobs\AvisarDeSolicitudDeLaWeb;
 use App\Models\Operacion\LandingRequest;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -32,11 +33,20 @@ use Illuminate\Support\Facades\Log;
  *  · Autorización obligatoria. Sin el consentimiento marcado no se guarda,
  *    porque la Ley 1581 de 2012 no admite consentimiento tácito.
  *
- * LO QUE NO HACE
+ * AVISA AL EQUIPO, Y NO LE RESPONDE A QUIEN ESCRIBE
  *
- * No responde correos ni notifica a nadie. Guardar es lo que faltaba; avisar
- * es otra decisión, y montarla acá de paso significaría elegir por el equipo
- * a qué buzón llega cada tipo de solicitud.
+ * `AvisarDeSolicitudDeLaWeb` manda un correo a `ALERTAS_CORREO` por cada
+ * solicitud que entra. Va en la cola y no acá: quien manda el formulario está
+ * esperando su radicado en pantalla, y el envío no puede cobrárselo a esa
+ * persona ni tumbar una solicitud que ya está guardada.
+ *
+ * Antes no avisaba a nadie, y la bandeja del panel sólo funciona si alguien se
+ * acuerda de abrirla. Dos de estos tipos tienen PLAZO PROMETIDO POR ESCRITO en
+ * la web —la eliminación de cuenta y la PQRS, quince días hábiles cada una—:
+ * ahí enterarse tarde es incumplir una promesa pública.
+ *
+ * LO QUE SIGUE SIN HACER es responderle a quien escribió. Eso es otra cosa:
+ * necesita una plantilla por tipo y decidir qué se promete en cada una.
  */
 class LandingRequestController extends Controller
 {
@@ -109,6 +119,16 @@ class LandingRequestController extends Controller
         ]);
 
         $this->guardarAdjunto($request, $solicitud);
+
+        /*
+         * El aviso al equipo, FUERA de la peticion.
+         *
+         * Se despacha con la fila ya escrita y el adjunto ya guardado: si el
+         * correo falla, la solicitud sigue ahi y en la bandeja del panel. Al
+         * contrario --avisar primero-- un SMTP caido se llevaria por delante
+         * justo lo que este endpoint existe para no perder.
+         */
+        AvisarDeSolicitudDeLaWeb::dispatch((int) $solicitud->getKey());
 
         return response()->json([
             'message' => 'Solicitud recibida.',

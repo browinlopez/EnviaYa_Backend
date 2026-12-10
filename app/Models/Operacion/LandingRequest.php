@@ -225,6 +225,27 @@ class LandingRequest extends Model
         };
     }
 
+    /**
+     * Cómo se lee cada tipo en una frase.
+     *
+     * Va acá y no en quien escribe el correo: el panel ya tiene su propio mapa
+     * para las etiquetas de la tabla, y una tercera copia en un trabajo de cola
+     * sería la que nadie actualiza al añadir un formulario a la web.
+     */
+    public static function etiquetaDeTipo(string $tipo): string
+    {
+        return match ($tipo) {
+            'comercio' => 'quiere poner su comercio',
+            'domiciliario' => 'quiere repartir',
+            'vecino' => 'es un vecino que escribe',
+            'conjunto' => 'escribe por un conjunto residencial',
+            'cobertura' => 'pide cobertura en su barrio',
+            'eliminacion' => 'pide eliminar su cuenta',
+            'pqrs' => 'radica una PQRS',
+            default => 'escribió por la web',
+        };
+    }
+
     /** Minúsculas y sin tildes, para comparar motivos sin sorpresas. */
     private static function normalizar(string $texto): string
     {
