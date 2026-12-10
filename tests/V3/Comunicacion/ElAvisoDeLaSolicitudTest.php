@@ -8,18 +8,7 @@ use App\Models\Operacion\LandingRequest;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 
-/*
- * El formulario de la web avisaba a NADIE.
- *
- * Guardaba la solicitud con su radicado y ahí se quedaba. La bandeja del panel
- * existe, pero sólo funciona si alguien se acuerda de abrirla, y dos de estos
- * tipos tienen plazo prometido por escrito en la web —eliminación de cuenta y
- * PQRS, quince días hábiles— donde enterarse tarde es incumplir una promesa
- * pública.
- *
- * Estas pruebas fijan las tres cosas que importan: que se despacha, que va en
- * la COLA y no en la petición, y que sin `ALERTAS_CORREO` no se cae nada.
- */
+// Fijan las tres que importan: que se despacha, que va en la cola, y que sin buzon no se cae.
 
 /** @param array<string, mixed> $extra */
 function comercioWeb(array $extra = []): array

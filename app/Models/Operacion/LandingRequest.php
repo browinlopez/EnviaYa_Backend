@@ -225,13 +225,7 @@ class LandingRequest extends Model
         };
     }
 
-    /**
-     * Cómo se lee cada tipo en una frase.
-     *
-     * Va acá y no en quien escribe el correo: el panel ya tiene su propio mapa
-     * para las etiquetas de la tabla, y una tercera copia en un trabajo de cola
-     * sería la que nadie actualiza al añadir un formulario a la web.
-     */
+    // Acá y no en el correo: una tercera copia del mapa es la que nadie actualiza.
     public static function etiquetaDeTipo(string $tipo): string
     {
         return match ($tipo) {

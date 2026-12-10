@@ -32,21 +32,6 @@ use Illuminate\Support\Facades\Log;
  *    esquivar la trampa; uno que recibe éxito, no.
  *  · Autorización obligatoria. Sin el consentimiento marcado no se guarda,
  *    porque la Ley 1581 de 2012 no admite consentimiento tácito.
- *
- * AVISA AL EQUIPO, Y NO LE RESPONDE A QUIEN ESCRIBE
- *
- * `AvisarDeSolicitudDeLaWeb` manda un correo a `ALERTAS_CORREO` por cada
- * solicitud que entra. Va en la cola y no acá: quien manda el formulario está
- * esperando su radicado en pantalla, y el envío no puede cobrárselo a esa
- * persona ni tumbar una solicitud que ya está guardada.
- *
- * Antes no avisaba a nadie, y la bandeja del panel sólo funciona si alguien se
- * acuerda de abrirla. Dos de estos tipos tienen PLAZO PROMETIDO POR ESCRITO en
- * la web —la eliminación de cuenta y la PQRS, quince días hábiles cada una—:
- * ahí enterarse tarde es incumplir una promesa pública.
- *
- * LO QUE SIGUE SIN HACER es responderle a quien escribió. Eso es otra cosa:
- * necesita una plantilla por tipo y decidir qué se promete en cada una.
  */
 class LandingRequestController extends Controller
 {
@@ -120,14 +105,7 @@ class LandingRequestController extends Controller
 
         $this->guardarAdjunto($request, $solicitud);
 
-        /*
-         * El aviso al equipo, FUERA de la peticion.
-         *
-         * Se despacha con la fila ya escrita y el adjunto ya guardado: si el
-         * correo falla, la solicitud sigue ahi y en la bandeja del panel. Al
-         * contrario --avisar primero-- un SMTP caido se llevaria por delante
-         * justo lo que este endpoint existe para no perder.
-         */
+        // Avisar primero: un SMTP caido se llevaria lo que este endpoint existe para no perder.
         AvisarDeSolicitudDeLaWeb::dispatch((int) $solicitud->getKey());
 
         return response()->json([
