@@ -41,9 +41,8 @@ it('cada uno de los siete roles entra y la app recibe su rol y la forma de siemp
         expect(array_keys($usuario[$relacion]))->toEqualCanonicalizing($claves);
     }
 
-    if (in_array($rol, [5, 6], true)) {
-        $esperadas[] = 'must_change_password';
-    }
+    // Para todos: también se le pone clave provisional al dueño de un negocio.
+    $esperadas[] = 'must_change_password';
 
     expect(array_keys($usuario))->toEqualCanonicalizing($esperadas)
         ->and($usuario['user_id'])->toBeInt()
@@ -131,3 +130,20 @@ it('el perfil nunca devuelve la huella del token de verificación (ADR-002)', fu
         ->and($r->getContent())->not->toContain($huella)
         ->and(User::find($u->getKey())->toJson())->not->toContain($huella);
 })->with(['comprador' => 1, 'negocio' => 2, 'domiciliario' => 3, 'admin' => 4]);
+
+// Nació sólo para el conjunto y dejó fuera al dueño del negocio, que es quien más la necesita.
+it('el dueño de un negocio con clave provisional lo sabe al entrar', function () {
+    $u = Personas::con(2);
+    $u->forceFill(['must_change_password' => true])->save();
+
+    entrar($u)->assertOk()->assertJsonPath('user.must_change_password', true);
+});
+
+it('quien ya puso la suya recibe la clave en false, no ausente', function (int $rol) {
+    $u = Personas::con($rol);
+
+    $r = entrar($u)->assertOk();
+
+    expect($r->json('user'))->toHaveKey('must_change_password')
+        ->and($r->json('user.must_change_password'))->toBeFalse();
+})->with([1, 2, 3]);

@@ -126,9 +126,9 @@ it('la forma de la respuesta NO cambio: las mismas claves que el modelo pelado',
     $esperadas = array_merge(array_keys($pelado), ['papeles_faltantes']);
 
     expect(array_keys($porResource))->toEqualCanonicalizing($esperadas);
-    // `rol` y `access_level` ya no son columnas en la V3: el Resource los repone como antes.
+    // `rol` y `access_level` ya no son columnas y el modelo oculta `must_change_password`.
     expect(array_keys($porResource['user']))
-        ->toEqualCanonicalizing([...array_keys($pelado['user']), 'rol', 'access_level']);
+        ->toEqualCanonicalizing([...array_keys($pelado['user']), 'rol', 'access_level', 'must_change_password']);
     expect($porResource['document'])->toBe($pelado['document']);
     expect($porResource['user']['email'])->toBe($pelado['user']['email']);
 });

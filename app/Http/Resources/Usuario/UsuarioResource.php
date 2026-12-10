@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Usuario;
 
-use App\Models\Conjunto\ComplexStaff;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
@@ -111,18 +110,8 @@ class UsuarioResource extends JsonResource
         $todo = $u->toArray() + ['rol' => $u->rol, 'access_level' => $u->access_level];
         $datos = array_replace(array_intersect_key(array_flip(self::CAMPOS), $todo), Arr::only($todo, self::CAMPOS));
 
-        /*
-         * Añadida a propósito el 26 de noviembre, y a mano porque el modelo
-         * la oculta (para que no salga en cada usuario serializado): el panel
-         * de aliados la lee para llevar al celador a «Crea tu clave».
-         *
-         * Solo para el personal de un conjunto (roles 5 y 6): a los demás
-         * no les aplica y su respuesta no cambia —las apps publicadas leen
-         * exactamente las claves de siempre—.
-         */
-        if (in_array((int) $u->rol, ComplexStaff::ROLES_DE_USUARIO, true)) {
-            $datos['must_change_password'] = (bool) $u->must_change_password;
-        }
+        // Va para todos los roles y SIEMPRE: una clave que aparece y desaparece se lee mal.
+        $datos['must_change_password'] = (bool) $u->must_change_password;
 
         /*
          * LAS TRES RELACIONES PASAN POR SU PROPIO RESOURCE, que es lo que
