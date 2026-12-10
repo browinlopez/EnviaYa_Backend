@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Usuario;
 
-use App\Models\Conjunto\ComplexStaff;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
@@ -112,17 +111,24 @@ class UsuarioResource extends JsonResource
         $datos = array_replace(array_intersect_key(array_flip(self::CAMPOS), $todo), Arr::only($todo, self::CAMPOS));
 
         /*
-         * Añadida a propósito el 26 de noviembre, y a mano porque el modelo
-         * la oculta (para que no salga en cada usuario serializado): el panel
-         * de aliados la lee para llevar al celador a «Crea tu clave».
+         * A mano porque el modelo la oculta, para que no salga en cada usuario
+         * serializado. El panel de aliados la lee para llevar al celador a
+         * «Crea tu clave», y la app para invitar a quien entró con una clave
+         * puesta por otra persona.
          *
-         * Solo para el personal de un conjunto (roles 5 y 6): a los demás
-         * no les aplica y su respuesta no cambia —las apps publicadas leen
-         * exactamente las claves de siempre—.
+         * PARA TODOS LOS ROLES desde el 9 de diciembre. Nació limitada al
+         * personal de un conjunto (roles 5 y 6) porque eran los únicos a los
+         * que se le creaba la cuenta con clave provisional. Dejó de ser cierto:
+         * también se le pone una al dueño de un negocio que se da de alta desde
+         * el panel, y a él la invitación no le llegaba —leía esta respuesta y
+         * la clave no venía—.
+         *
+         * Añadir una clave no rompe a las apps publicadas: ignoran lo que no
+         * conocen. Y va SIEMPRE, no sólo cuando es `true`: una clave que
+         * aparece y desaparece obliga a quien la lee a distinguir «no la
+         * tiene que cambiar» de «esta respuesta no la trae».
          */
-        if (in_array((int) $u->rol, ComplexStaff::ROLES_DE_USUARIO, true)) {
-            $datos['must_change_password'] = (bool) $u->must_change_password;
-        }
+        $datos['must_change_password'] = (bool) $u->must_change_password;
 
         /*
          * LAS TRES RELACIONES PASAN POR SU PROPIO RESOURCE, que es lo que

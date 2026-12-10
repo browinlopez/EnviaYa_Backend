@@ -41,9 +41,9 @@ it('cada uno de los siete roles entra y la app recibe su rol y la forma de siemp
         expect(array_keys($usuario[$relacion]))->toEqualCanonicalizing($claves);
     }
 
-    if (in_array($rol, [5, 6], true)) {
-        $esperadas[] = 'must_change_password';
-    }
+    // Va para todos los roles, no sólo para el personal de un conjunto: también
+    // se le pone clave provisional al dueño de un negocio dado de alta a mano.
+    $esperadas[] = 'must_change_password';
 
     expect(array_keys($usuario))->toEqualCanonicalizing($esperadas)
         ->and($usuario['user_id'])->toBeInt()
@@ -131,3 +131,31 @@ it('el perfil nunca devuelve la huella del token de verificación (ADR-002)', fu
         ->and($r->getContent())->not->toContain($huella)
         ->and(User::find($u->getKey())->toJson())->not->toContain($huella);
 })->with(['comprador' => 1, 'negocio' => 2, 'domiciliario' => 3, 'admin' => 4]);
+
+/*
+ * LA CLAVE PROVISIONAL, PARA TODOS LOS ROLES
+ *
+ * `must_change_password` nació sólo para el personal de un conjunto, y eso dejó
+ * sin invitación a quien más la necesita: al dueño de un negocio dado de alta
+ * desde el panel se le pone una clave provisional, entraba con ella, y la app
+ * no tenía forma de saberlo —leía esta misma respuesta y la clave no venía—.
+ *
+ * Va SIEMPRE y no sólo cuando es `true`: una clave que aparece y desaparece
+ * obliga a quien la lee a distinguir «no la tiene que cambiar» de «esta
+ * respuesta no la trae», y las dos se leen igual de mal.
+ */
+it('el dueño de un negocio con clave provisional lo sabe al entrar', function () {
+    $u = Personas::con(2);
+    $u->forceFill(['must_change_password' => true])->save();
+
+    entrar($u)->assertOk()->assertJsonPath('user.must_change_password', true);
+});
+
+it('quien ya puso la suya recibe la clave en false, no ausente', function (int $rol) {
+    $u = Personas::con($rol);
+
+    $r = entrar($u)->assertOk();
+
+    expect($r->json('user'))->toHaveKey('must_change_password')
+        ->and($r->json('user.must_change_password'))->toBeFalse();
+})->with([1, 2, 3]);
