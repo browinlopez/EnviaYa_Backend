@@ -55,7 +55,14 @@ class FacturasApiController extends Controller
             $q->where('i.busines_id', $negocio);
         }
 
-        if ($dias = (int) $request->query('days')) {
+        $desde = $request->query('desde');
+        $hasta = $request->query('hasta');
+        if ($desde && $hasta) {
+            $q->whereBetween('i.invoice_date', [
+                Carbon::parse($desde)->startOfDay(),
+                Carbon::parse($hasta)->endOfDay(),
+            ]);
+        } elseif ($dias = (int) $request->query('days')) {
             $q->where('i.invoice_date', '>=', Carbon::now()->subDays($dias));
         }
 
@@ -147,7 +154,14 @@ class FacturasApiController extends Controller
             $q->where('o.busines_id', $negocio);
         }
 
-        if ($dias = (int) $request->query('days')) {
+        $desde = $request->query('desde');
+        $hasta = $request->query('hasta');
+        if ($desde && $hasta) {
+            $q->whereBetween('o.delivery_date', [
+                Carbon::parse($desde)->startOfDay(),
+                Carbon::parse($hasta)->endOfDay(),
+            ]);
+        } elseif ($dias = (int) $request->query('days')) {
             // Contra la fecha de ENTREGA, que es la que llevaría el comprobante.
             $q->where('o.delivery_date', '>=', Carbon::now()->subDays($dias));
         }
