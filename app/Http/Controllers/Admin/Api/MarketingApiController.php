@@ -30,12 +30,22 @@ class MarketingApiController extends Controller
      */
     public function overview(Request $request)
     {
-        $dias = max(1, min(365, (int) $request->query('range', 30)));
-        $desde = now()->subDays($dias)->toDateString();
-        $hoy = now()->toDateString();
+        // Rango a medida (from/to del calendario) o ventana de `range` días.
+        $from = $request->query('from');
+        $to = $request->query('to');
+        if ($from && $to) {
+            $desde = CarbonImmutable::parse($from)->toDateString();
+            $hasta = CarbonImmutable::parse($to)->toDateString();
+            $dias = CarbonImmutable::parse($desde)->diffInDays($hasta) + 1;
+        } else {
+            $dias = max(1, min(365, (int) $request->query('range', 30)));
+            $desde = now()->subDays($dias)->toDateString();
+            $hasta = now()->toDateString();
+        }
 
         $eventos = DB::table('banner_events')
             ->where('event_date', '>=', $desde)
+            ->where('event_date', '<=', $hasta)
             ->selectRaw("SUM(CASE WHEN type = 'impression' THEN 1 ELSE 0 END) as impresiones")
             ->selectRaw("SUM(CASE WHEN type = 'click' THEN 1 ELSE 0 END) as clics")
             ->first();
@@ -53,13 +63,14 @@ class MarketingApiController extends Controller
             + (float) FeaturedBusiness::vigente()->sum('paid_amount');
 
         // Los canjes son los descuentos con cupón de las ventas que cuentan como uso (ADR-009).
-        $canjes = FiltroDeFechas::desde(
+        $canjesBase = FiltroDeFechas::desde(
             DescuentoDeLaVenta::soloLasQueCuentan(
                 DB::table('sale_discounts as d')->join('sales as s', 's.id', '=', 'd.sale_id')->where('d.type', 'coupon')
             ),
             'd.created_at',
             $desde,
-        )
+        );
+        $canjes = FiltroDeFechas::hasta($canjesBase, 'd.created_at', $hasta)
             ->selectRaw('COUNT(*) as total, COALESCE(SUM(d.amount), 0) as descontado')
             ->first();
 
@@ -81,7 +92,7 @@ class MarketingApiController extends Controller
             // Serie diaria para la gráfica. Se rellenan los días sin eventos:
             // una serie con huecos dibuja una línea que salta y miente sobre
             // la tendencia.
-            'series' => $this->serieDiaria($desde, $hoy),
+            'series' => $this->serieDiaria($desde, $hasta),
             'top_banners' => $this->mejoresBanners(5),
         ]);
     }
@@ -90,6 +101,7 @@ class MarketingApiController extends Controller
     {
         $filas = DB::table('banner_events')
             ->where('event_date', '>=', $desde)
+            ->where('event_date', '<=', $hasta)
             ->groupBy('event_date')
             ->orderBy('event_date')
             ->get([
