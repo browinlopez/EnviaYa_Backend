@@ -90,7 +90,16 @@ class PedidosApiController extends Controller
             $q->where('o.domiciliary_id', (int) $domiciliario);
         }
 
-        if ($dias = (int) $request->query('days')) {
+        // Rango de fechas del calendario del panel (desde/hasta, ISO). Incluye el
+        // día final completo. Si no llega el rango, se mantiene el «últimos N días».
+        $desde = $request->query('desde');
+        $hasta = $request->query('hasta');
+        if ($desde && $hasta) {
+            $q->whereBetween('o.sale_date', [
+                Carbon::parse($desde)->startOfDay(),
+                Carbon::parse($hasta)->endOfDay(),
+            ]);
+        } elseif ($dias = (int) $request->query('days')) {
             $q->where('o.sale_date', '>=', Carbon::now()->subDays($dias));
         }
 

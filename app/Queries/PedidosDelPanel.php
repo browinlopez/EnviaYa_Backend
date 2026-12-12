@@ -76,7 +76,11 @@ class PedidosDelPanel
                 '(EXISTS (SELECT 1 FROM payments pg WHERE pg.sale_id = o."orderSales_id"'
                 .' AND pg.status IN ('.implode(', ', array_fill(0, count(Payment::COBRADOS), '?')).')))::int as paid',
                 Payment::COBRADOS,
-            );
+            )
+            // Cuántos productos lleva y el primero, para la tarjeta del tablero
+            // («2 productos · Queso campesino y 1 más»), como en la app del tendero.
+            ->selectRaw('(SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = o."orderSales_id") as items_count')
+            ->selectRaw('(SELECT si.product_name FROM sale_items si WHERE si.sale_id = o."orderSales_id" ORDER BY si.id LIMIT 1) as first_item');
     }
 
     /** @return Collection<int, stdClass> */
