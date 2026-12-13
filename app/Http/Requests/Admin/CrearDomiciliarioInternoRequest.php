@@ -34,6 +34,9 @@ class CrearDomiciliarioInternoRequest extends FormRequest
             'phone' => 'nullable|string|max:20',
             'document' => 'nullable|string|max:50',
             'available' => 'sometimes|boolean',
+            // Negocios a los que queda asignado desde el alta.
+            'business_ids' => 'sometimes|array',
+            'business_ids.*' => 'integer|exists:businesses,id',
         ];
     }
 }
