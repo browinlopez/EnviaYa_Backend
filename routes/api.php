@@ -1221,6 +1221,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::put('invoices/anular-lote', [FacturasApiController::class, 'anularLote'])->middleware('modulo:facturas,gestionar');
 
         Route::get('businesses', [NegociosApiController::class, 'businesses'])->middleware('modulo:negocios');
+        // Propietarios para el selector «Dueño» del formulario de negocio.
+        Route::get('businesses/owner-options', [NegociosApiController::class, 'ownerOptions'])->middleware('modulo:negocios');
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');
         Route::get('businesses/{id}', [NegociosApiController::class, 'showBusiness'])->middleware('modulo:negocios');
         Route::put('businesses/{id}', [NegociosApiController::class, 'updateBusiness'])->middleware('modulo:negocios,gestionar');

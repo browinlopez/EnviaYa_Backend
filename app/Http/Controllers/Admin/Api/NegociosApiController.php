@@ -13,6 +13,7 @@ use App\Models\Order\OrdersSales;
 use App\Queries\NegociosDelPanel;
 use App\Services\BusinessMediaService;
 use App\Services\MediaService;
+use App\Services\Negocios\DuenosDelNegocio;
 use App\Support\ErrorParaElCliente;
 use App\Support\ImagenPrincipalEnLaFila;
 use Illuminate\Http\Request;
@@ -72,10 +73,33 @@ class NegociosApiController extends Controller
         );
     }
 
+    /**
+     * Los propietarios para el selector «Dueño» del formulario.
+     *
+     * Una sola instrucción, así que va en línea y no en una Query (AGENTS §5):
+     * el nombre que se ve es el del usuario, no el de la ficha `owner`. Bajo
+     * `modulo:negocios` y no `modulo:propietarios`: quien edita negocios tiene
+     * que poder llenar este campo aunque no administre propietarios.
+     */
+    public function ownerOptions()
+    {
+        return response()->json(
+            DB::table('owners as o')
+                ->join('users as u', 'u.id', '=', 'o.user_id')
+                ->orderBy('u.name')
+                ->get([DB::raw('o.id as owner_id'), 'u.name'])
+        );
+    }
+
     /** Campos editables de un negocio, compartidos por crear y actualizar. */
-    public function storeBusiness(NegocioRequest $request)
+    public function storeBusiness(NegocioRequest $request, DuenosDelNegocio $duenos)
     {
         $datos = $request->validated();
+
+        // El dueño no vive en `businesses`: se sincroniza aparte, así que se
+        // saca antes de crear para que `fill` no lo vea (no está en fillable,
+        // igual lo descartaría, pero así queda explícito).
+        unset($datos['owner_id']);
 
         $datos['state'] = $datos['state'] ?? 1;
         $datos['qualification'] = 0;
@@ -83,13 +107,15 @@ class NegociosApiController extends Controller
         // Por el modelo y no por DB::table: así nace con su organización (ADR-003).
         $negocio = Business::create($datos);
 
+        $this->sincronizarDueno($duenos, $negocio, $request);
+
         return response()->json([
             'message' => 'Negocio creado.',
             'busines_id' => (int) $negocio->getKey(),
         ], 201);
     }
 
-    public function updateBusiness(Request $request, $id)
+    public function updateBusiness(Request $request, $id, DuenosDelNegocio $duenos)
     {
         $negocio = Business::find($id);
         abort_if(! $negocio, 404, 'El negocio no existe.');
@@ -101,9 +127,14 @@ class NegociosApiController extends Controller
          */
         $datos = $request->validate(NegocioRequest::reglas(creando: false));
 
+        // El dueño no es columna de `businesses`: se sincroniza aparte.
+        unset($datos['owner_id']);
+
         if ($datos) {
             $negocio->fill($datos)->save();
         }
+
+        $this->sincronizarDueno($duenos, $negocio, $request);
 
         // Valores de los campos a medida del tipo. Van fuera de NegocioRequest
         // porque dependen del tipo y se guardan en su propia tabla, no en
@@ -111,6 +142,36 @@ class NegociosApiController extends Controller
         $this->guardarCamposExtra($negocio, $request->input('extra_fields'));
 
         return $this->showBusiness($id);
+    }
+
+    /**
+     * Fija el dueño del negocio. Vínculo DIRECTO (sin paso de aceptación: es
+     * una decisión de administración).
+     *
+     * Pasa por `DuenosDelNegocio::sincronizar` —NO por `owners()->sync()`—
+     * porque vincular un dueño es más que una fila en `business_owners`:
+     * también le da la membresía y el rol 2, y al quitarlo apaga la membresía
+     * (ADR-003). Un pivote suelto dejaría al dueño sin rol y sin ver el negocio
+     * en su login.
+     *
+     * Solo actúa si el formulario ENVIÓ `owner_id`: un guardado que no toca el
+     * campo deja el vínculo como estaba, para no borrar el dueño sin querer.
+     * El editor modela UN dueño; `owner_id` vacío lo quita («Sin dueño»).
+     */
+    private function sincronizarDueno(DuenosDelNegocio $duenos, Business $negocio, Request $request): void
+    {
+        if (! $request->has('owner_id')) {
+            return;
+        }
+
+        $ownerId = $request->input('owner_id');
+        $ownerId = ($ownerId === '' || $ownerId === null) ? null : (int) $ownerId;
+
+        // Varias escrituras dependientes (pivote + membresía + rol): en una
+        // transacción para no dejar un vínculo a medias si algo falla.
+        DB::transaction(
+            fn () => $duenos->sincronizar($negocio->getKey(), $ownerId === null ? [] : [$ownerId])
+        );
     }
 
     /**

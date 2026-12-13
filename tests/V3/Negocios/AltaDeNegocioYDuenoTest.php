@@ -107,6 +107,50 @@ it('vincular un dueño desde el panel le da la membresía owner, el rol 2 y su n
         ->assertJsonFragment(['owner_id' => $ownerId, 'business_ids' => [(int) $negocio->getKey()]]);
 });
 
+it('el editor del negocio asigna el dueño: pivote, membresía y rol 2, y lo quita al vaciar', function () {
+    Sanctum::actingAs(Personas::con(4));
+    $negocio = Tiendas::crear();
+
+    // Un propietario que todavía no administra ningún negocio.
+    $ownerId = $this->postJson('/v1/admin/owners', [
+        'name' => 'Dueño Desde Negocio', 'email' => 'dueno-desde-negocio-v3@vecipaya.test', 'password' => Personas::CLAVE,
+    ])->assertCreated()->json('owner_id');
+    $userId = (int) DB::table('owners')->where('id', $ownerId)->value('user_id');
+    expect(User::find($userId)->rol)->toBeNull();
+
+    // Se asigna desde el editor del negocio (owner_id), no desde el de propietarios.
+    $this->putJson("/v1/admin/businesses/{$negocio->getKey()}", ['owner_id' => $ownerId])
+        ->assertOk()->assertJsonPath('owner_id', $ownerId);
+
+    expect(DB::table('business_owners')
+        ->where(['business_id' => $negocio->getKey(), 'owner_id' => $ownerId, 'status' => 1])->exists())->toBeTrue()
+        ->and(User::find($userId)->rol)->toBe(2);
+
+    // Vaciar el dueño quita el pivote y apaga la membresía (deja el rastro).
+    $this->putJson("/v1/admin/businesses/{$negocio->getKey()}", ['owner_id' => null])
+        ->assertOk()->assertJsonPath('owner_id', null);
+
+    expect(DB::table('business_owners')->where('business_id', $negocio->getKey())->count())->toBe(0)
+        ->and(User::find($userId)->rol)->toBeNull();
+});
+
+it('guardar el negocio sin enviar owner_id no toca al dueño', function () {
+    Sanctum::actingAs(Personas::con(4));
+    $negocio = Tiendas::crear();
+
+    $ownerId = $this->postJson('/v1/admin/owners', [
+        'name' => 'Dueño Intacto', 'email' => 'dueno-intacto-v3@vecipaya.test', 'password' => Personas::CLAVE,
+        'business_ids' => [$negocio->getKey()],
+    ])->assertCreated()->json('owner_id');
+
+    // Un guardado que no menciona owner_id deja el vínculo como estaba.
+    $this->putJson("/v1/admin/businesses/{$negocio->getKey()}", ['phone' => '3009998877'])
+        ->assertOk()->assertJsonPath('owner_id', $ownerId);
+
+    expect(DB::table('business_owners')
+        ->where(['business_id' => $negocio->getKey(), 'owner_id' => $ownerId])->exists())->toBeTrue();
+});
+
 it('una cuenta de negocio sin tienda queda sin rol, y al quitarle la tienda lo pierde', function () {
     Sanctum::actingAs(Personas::con(4));
 
