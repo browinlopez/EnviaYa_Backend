@@ -54,9 +54,10 @@ class NegociosApiController extends Controller
         abort_if(! $negocio, 404, 'El negocio no existe.');
 
         // Campos a medida del tipo de negocio, con el valor ya puesto en esta
-        // tienda (null si todavía no lo llenó).
+        // tienda (null si todavía no lo llenó). La ficha publica el tipo como
+        // `type` (nombre de antes); se deja business_category_id como respaldo.
         $negocio->extra_fields = $this->camposDelTipo(
-            $negocio->business_category_id ?? null,
+            $negocio->type ?? $negocio->business_category_id ?? null,
             (int) $id,
         );
 
