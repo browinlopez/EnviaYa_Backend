@@ -52,12 +52,20 @@ class EfectivoDeLaOperacion
 
     // Quién debe cuánto ahora mismo, de la vista de saldos; los que están en cero no salen.
     /** @return Collection<int, stdClass> */
-    public function saldos(): Collection
+    public function saldos(?int $negocio = null): Collection
     {
         return DB::table('v_courier_cash_balances as s')
             ->join('couriers as d', 'd.id', '=', 's.courier_id')
             ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->where('s.balance', '<>', 0)
+            // Filtro por negocio: solo los domiciliarios asignados a esa tienda
+            // (pivote business_couriers activo). El saldo sigue siendo su bolsa
+            // completa —una sola para todas las tiendas—, no un desglose.
+            ->when($negocio, fn ($q) => $q->whereExists(fn ($sub) => $sub
+                ->from('business_couriers as bc')
+                ->whereColumn('bc.courier_id', 's.courier_id')
+                ->where('bc.business_id', $negocio)
+                ->where('bc.status', 1)))
             ->orderByDesc('s.balance')
             ->get(['s.courier_id as domiciliary_id', 'u.name', 's.balance']);
     }

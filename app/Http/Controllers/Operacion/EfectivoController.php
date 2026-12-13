@@ -126,9 +126,10 @@ class EfectivoController extends Controller
     }
 
     /** Quien debe cuanto, ahora mismo. Es la pregunta que antes no se podia hacer. */
-    public function saldos()
+    public function saldos(Request $request)
     {
-        $saldos = (new EfectivoDeLaOperacion)->saldos();
+        $negocio = ((int) $request->query('business_id')) ?: null;
+        $saldos = (new EfectivoDeLaOperacion)->saldos($negocio);
 
         return response()->json([
             'data' => $saldos,
