@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\Api\CuadreConBoldApiController;
 use App\Http\Controllers\Admin\Api\CuponesApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosApiController;
+use App\Http\Controllers\Admin\Api\DocumentosDomiciliarioApiController;
 use App\Http\Controllers\Admin\Api\DomiciliariosApiController;
 use App\Http\Controllers\Admin\Api\FacturasApiController;
 use App\Http\Controllers\Admin\Api\FallosDeLaAppApiController;
@@ -1247,6 +1248,14 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('domiciliaries/{id}', [DomiciliariosApiController::class, 'showDomiciliary'])->middleware('modulo:domiciliarios');
         Route::put('domiciliaries/{id}', [DomiciliariosApiController::class, 'updateDomiciliary'])->middleware('modulo:domiciliarios,gestionar');
         Route::post('domiciliaries/{id}/contrato', [DomiciliariosApiController::class, 'signContract'])->middleware('modulo:domiciliarios,gestionar');
+
+        // Papeles tipados del domiciliario (cédula, licencia, SOAT…) con su vencimiento.
+        Route::get('domiciliaries/{id}/documentos', [DocumentosDomiciliarioApiController::class, 'index'])
+            ->whereNumber('id')->middleware('modulo:domiciliarios');
+        Route::post('domiciliaries/{id}/documentos', [DocumentosDomiciliarioApiController::class, 'store'])
+            ->whereNumber('id')->middleware('modulo:domiciliarios,gestionar');
+        Route::delete('domiciliaries/{id}/documentos/{docId}', [DocumentosDomiciliarioApiController::class, 'destroy'])
+            ->whereNumber(['id', 'docId'])->middleware('modulo:domiciliarios,gestionar');
 
         Route::get('payments', [PagosApiController::class, 'payments'])->middleware('modulo:pagos');
         // Cobros que Bold hizo sin pedido que los esperara: mueven plata, así que piden `gestionar`.
