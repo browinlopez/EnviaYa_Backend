@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Operacion;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Operacion\FiltrarDepositosRequest;
+use App\Http\Requests\Operacion\RegistrarDepositoRequest;
 use App\Http\Requests\Operacion\ResolverDepositoRequest;
 use App\Http\Resources\Operacion\DepositoResource;
 use App\Models\Domiciliary;
@@ -133,6 +134,50 @@ class EfectivoController extends Controller
             'data' => $saldos,
             'total' => round((float) $saldos->sum('balance'), 2),
         ]);
+    }
+
+    /**
+     * El equipo registra un pago del domiciliario desde el panel: lo crea y lo
+     * confirma de una, así que baja el saldo al instante.
+     *
+     * Es lo contrario de `declararDeposito`: ahí el domiciliario declara y queda
+     * pendiente; aquí alguien del equipo ya recibió la plata y la asienta. Crear
+     * y confirmar van en una sola transacción para que no quede un depósito sin
+     * su apunte si algo falla a la mitad.
+     */
+    public function registrar(RegistrarDepositoRequest $request)
+    {
+        $datos = $request->validated();
+        $courierId = (int) $datos['domiciliary_id'];
+        $usuarioId = (int) $request->user()->user_id;
+
+        // Con los dos roles, registrar y confirmar su propio pago sería saldar
+        // su deuda con un clic.
+        $courierUserId = (int) DB::table('couriers')->where('id', $courierId)->value('user_id');
+        if ($courierUserId === $usuarioId) {
+            return response()->json(['message' => 'No puedes registrar tus propios pagos.'], 403);
+        }
+
+        try {
+            $deposito = DB::transaction(function () use ($datos, $courierId, $usuarioId) {
+                $dep = $this->custodia->declararDeposito($courierId, [
+                    'amount' => $datos['amount'],
+                    'reference' => $datos['reference'] ?? null,
+                    'deposited_at' => $datos['deposited_at'] ?? now(),
+                    'notes' => $datos['notes'] ?? null,
+                ]);
+
+                return $this->custodia->confirmarDeposito($dep, $usuarioId, $datos['notes'] ?? null);
+            });
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
+        }
+
+        return response()->json([
+            'message' => 'Pago registrado y confirmado. El saldo bajó.',
+            'deposit' => (new DepositoResource($deposito))->resolve(),
+            'balance' => $this->custodia->saldo($courierId),
+        ], 201);
     }
 
     /** Confirma o rechaza un depósito. Confirmar es lo que baja el saldo. */

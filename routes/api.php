@@ -1406,6 +1406,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('cash-balances', [EfectivoController::class, 'saldos']);
         });
 
+        // El equipo registra un pago del domiciliario (lo crea y lo confirma).
+        Route::post('cash-deposits', [EfectivoController::class, 'registrar'])
+            ->middleware('modulo:efectivo,gestionar');
+
         Route::put('cash-deposits/{id}', [EfectivoController::class, 'resolver'])
             ->middleware('modulo:efectivo,gestionar');
 
