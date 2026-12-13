@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NegocioRequest;
 use App\Models\Business;
+use App\Models\Business\BusinessCategoryField;
+use App\Models\Business\BusinessFieldValue;
 use App\Models\Order\OrdersSales;
 use App\Queries\NegociosDelPanel;
 use App\Services\BusinessMediaService;
@@ -50,6 +52,13 @@ class NegociosApiController extends Controller
     {
         $negocio = (new NegociosDelPanel(OrdersSales::ENTREGADO))->ficha($id);
         abort_if(! $negocio, 404, 'El negocio no existe.');
+
+        // Campos a medida del tipo de negocio, con el valor ya puesto en esta
+        // tienda (null si todavía no lo llenó).
+        $negocio->extra_fields = $this->camposDelTipo(
+            $negocio->business_category_id ?? null,
+            (int) $id,
+        );
 
         return response()->json($negocio);
     }
@@ -95,7 +104,76 @@ class NegociosApiController extends Controller
             $negocio->fill($datos)->save();
         }
 
+        // Valores de los campos a medida del tipo. Van fuera de NegocioRequest
+        // porque dependen del tipo y se guardan en su propia tabla, no en
+        // businesses.
+        $this->guardarCamposExtra($negocio, $request->input('extra_fields'));
+
         return $this->showBusiness($id);
+    }
+
+    /**
+     * Definiciones de los campos del tipo con su valor en esta tienda.
+     */
+    private function camposDelTipo($tipoId, int $negocioId): array
+    {
+        if (! $tipoId) {
+            return [];
+        }
+
+        $valores = BusinessFieldValue::where('business_id', $negocioId)
+            ->pluck('value', 'field_id');
+
+        return BusinessCategoryField::where('business_category_id', $tipoId)
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get(['id', 'name', 'data_type', 'options', 'required'])
+            ->map(fn ($f) => [
+                'id' => $f->id,
+                'name' => $f->name,
+                'data_type' => $f->data_type,
+                'options' => $f->options,
+                'required' => $f->required,
+                'value' => $valores[$f->id] ?? null,
+            ])
+            ->all();
+    }
+
+    /**
+     * Guarda (o borra) los valores enviados, aceptando solo los campos que
+     * pertenecen al tipo de este negocio: un field_id ajeno se ignora.
+     */
+    private function guardarCamposExtra(Business $negocio, $valores): void
+    {
+        if (! is_array($valores)) {
+            return;
+        }
+
+        $permitidos = BusinessCategoryField::where('business_category_id', $negocio->business_category_id)
+            ->pluck('id')
+            ->all();
+
+        foreach ($valores as $fieldId => $valor) {
+            $fid = (int) $fieldId;
+            if (! in_array($fid, $permitidos, true)) {
+                continue;
+            }
+
+            $limpio = is_string($valor) ? trim($valor) : $valor;
+
+            if ($limpio === '' || $limpio === null) {
+                BusinessFieldValue::where('business_id', $negocio->id)
+                    ->where('field_id', $fid)
+                    ->delete();
+
+                continue;
+            }
+
+            BusinessFieldValue::updateOrCreate(
+                ['business_id' => $negocio->id, 'field_id' => $fid],
+                ['value' => is_bool($limpio) ? ($limpio ? '1' : '0') : (string) $limpio],
+            );
+        }
     }
 
     /**

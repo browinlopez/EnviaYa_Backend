@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\Api\AreasApiController;
 use App\Http\Controllers\Admin\Api\AuditoriaApiController;
 use App\Http\Controllers\Admin\Api\BannersApiController;
 use App\Http\Controllers\Admin\Api\CampanasApiController;
+use App\Http\Controllers\Admin\Api\CamposDeTipoDeNegocioController;
 use App\Http\Controllers\Admin\Api\CategoriasApiController;
 use App\Http\Controllers\Admin\Api\ChatsApiController;
 use App\Http\Controllers\Admin\Api\CobrosSinPedidoApiController;
@@ -1296,6 +1297,20 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::put('categories', [CategoriasApiController::class, 'updateCategory']);
             Route::delete('categories', [CategoriasApiController::class, 'deleteCategory']);
         });
+
+        /*
+         * Campos a medida por tipo de negocio: la definición vive en el tipo
+         * (business_categories) y el valor en cada negocio (lo guarda la ficha
+         * del negocio). Se administran desde "Cat. de negocio".
+         */
+        Route::get('business-categories/{id}/fields', [CamposDeTipoDeNegocioController::class, 'index'])
+            ->whereNumber('id')->middleware('modulo:categorias-negocio');
+        Route::post('business-categories/{id}/fields', [CamposDeTipoDeNegocioController::class, 'store'])
+            ->whereNumber('id')->middleware('modulo:categorias-negocio,gestionar');
+        Route::put('business-category-fields/{field}', [CamposDeTipoDeNegocioController::class, 'update'])
+            ->whereNumber('field')->middleware('modulo:categorias-negocio,gestionar');
+        Route::delete('business-category-fields/{field}', [CamposDeTipoDeNegocioController::class, 'destroy'])
+            ->whereNumber('field')->middleware('modulo:categorias-negocio,gestionar');
 
         Route::get('complexes', [ConjuntosApiController::class, 'complexes'])->middleware('modulo:conjuntos');
         Route::post('complexes', [ConjuntosApiController::class, 'storeComplex'])->middleware('modulo:conjuntos,gestionar');
