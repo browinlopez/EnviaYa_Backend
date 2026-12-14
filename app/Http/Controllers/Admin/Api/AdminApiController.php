@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order\OrdersSales;
 use App\Queries\PedidosComoAntes;
 use App\Queries\PedidosDelPanel;
+use App\Queries\VentasDeMostrador;
 use App\Services\Ajustes;
 use App\Services\ResumenDelPanel;
 use Carbon\Carbon;
@@ -42,6 +43,14 @@ class AdminApiController extends Controller
             'delivery_fees' => round($actual->sum('domicilio'), 2),
             'courier_earnings' => round($actual->sum('domiciliary_fee'), 2),
         ];
+
+        // Las ventas de mostrador (POS), que el resto del tablero ignora: van
+        // aparte para no mezclarse con los ingresos de la app.
+        $pos = VentasDeMostrador::resumen($desde, Carbon::now(), []);
+        $posPrevio = VentasDeMostrador::resumen($desdePrevio, $desde, []);
+        $totales['pos_revenue'] = $pos->revenue;
+        $totales['pos_orders'] = $pos->orders;
+        $totales['pos_revenue_prev'] = $posPrevio->revenue;
 
         /*
          * Conteos globales: no dependen del rango, describen el estado actual.
