@@ -208,6 +208,19 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/businesses/{id}/finanzas",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
         "verbo": "DELETE",
         "uri": "v1/admin/businesses/{id}/media",
         "nombre": null,

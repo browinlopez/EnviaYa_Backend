@@ -10,6 +10,7 @@ use App\Models\Business;
 use App\Models\Business\BusinessCategoryField;
 use App\Models\Business\BusinessFieldValue;
 use App\Models\Order\OrdersSales;
+use App\Queries\FinanzasDelNegocio;
 use App\Queries\NegociosDelPanel;
 use App\Services\BusinessMediaService;
 use App\Services\MediaService;
@@ -63,6 +64,32 @@ class NegociosApiController extends Controller
         );
 
         return response()->json($negocio);
+    }
+
+    /**
+     * La salud financiera del negocio, de SOLO LECTURA: caja, fiado, gastos y
+     * margen de lo entregado. Es la operación del tendero; el admin la supervisa
+     * para decidir, no la edita. El cálculo vive en la Query.
+     */
+    public function finanzas(Request $request, $id)
+    {
+        abort_if(! Business::query()->whereKey($id)->exists(), 404, 'El negocio no existe.');
+
+        $dias = max(1, min(365, (int) $request->query('days', 30)));
+        $hasta = now();
+        $desde = now()->subDays($dias);
+
+        return response()->json([
+            'caja' => FinanzasDelNegocio::caja((int) $id),
+            'fiado' => FinanzasDelNegocio::fiado((int) $id),
+            'gastos' => FinanzasDelNegocio::gastos((int) $id),
+            'margen' => FinanzasDelNegocio::margen((int) $id, $desde, $hasta),
+            'periodo' => [
+                'desde' => $desde->toDateString(),
+                'hasta' => $hasta->toDateString(),
+                'dias' => $dias,
+            ],
+        ]);
     }
 
     /** El catalogo para los selectores encadenados del formulario. */
