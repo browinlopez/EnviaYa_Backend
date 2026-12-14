@@ -1039,6 +1039,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/orders/torre-de-control",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/orders/{id}",
         "nombre": null,
         "middleware": [

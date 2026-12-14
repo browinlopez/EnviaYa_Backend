@@ -9,6 +9,7 @@ use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
 use App\Queries\PedidosDelPanel;
+use App\Queries\TorreDeControl;
 use App\Services\Ajustes;
 use App\Services\Avisos;
 use App\Services\ReglasDeDespacho;
@@ -282,6 +283,38 @@ class PedidosApiController extends Controller
         return response()->json([
             'message' => 'Estado del pedido actualizado.',
             'order' => $this->filaDelPanel((int) $id),
+        ]);
+    }
+
+    /**
+     * TORRE DE CONTROL: las entregas en ruta que comparten ubicación ahora mismo.
+     *
+     * Lo que la central necesita mirar en vivo, no el directorio de domiciliarios.
+     * Se refresca por sondeo desde el panel; devuelve también el centro del mapa
+     * (el promedio de las motos) para encuadrar sin que el panel lo calcule.
+     */
+    public function torre(Request $request, TorreDeControl $torre)
+    {
+        $enRuta = $torre->enRuta(
+            $request->integer('business_id') ?: null,
+            $request->integer('municipality_id') ?: null,
+        )->map(function ($p) {
+            // Cuánto lleva el pedido abierto, para el semáforo del que va tarde.
+            $p->minutes = (int) Carbon::parse($p->sale_date)->diffInMinutes(now());
+
+            return $p;
+        });
+
+        $conPos = $enRuta->filter(fn ($p) => $p->courier_lat !== null);
+        $centro = $conPos->isEmpty() ? null : [
+            'lat' => round($conPos->avg(fn ($p) => (float) $p->courier_lat), 6),
+            'lng' => round($conPos->avg(fn ($p) => (float) $p->courier_lng), 6),
+        ];
+
+        return response()->json([
+            'orders' => $enRuta->values(),
+            'center' => $centro,
+            'as_of' => now()->toIso8601String(),
         ]);
     }
 

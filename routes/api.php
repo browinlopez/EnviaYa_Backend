@@ -1244,6 +1244,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('products/{id}/catalogo-general', [ProductosApiController::class, 'catalogoGeneral'])->middleware('modulo:productos,gestionar');
 
         Route::get('orders', [PedidosApiController::class, 'orders'])->middleware('modulo:ordenes');
+        // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se
+        // comería «torre-de-control».
+        Route::get('orders/torre-de-control', [PedidosApiController::class, 'torre'])->middleware('modulo:ordenes');
         Route::get('orders/{id}', [PedidosApiController::class, 'showOrder'])->middleware('modulo:ordenes');
         // La central interviene el despacho: reasignar domiciliario y mover el
         // estado. Mueven dinero y estado, así que piden gestión del módulo.
