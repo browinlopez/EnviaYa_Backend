@@ -92,6 +92,58 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/business-categories/{id}/fields",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:categorias-negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/business-categories/{id}/fields",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:categorias-negocio,gestionar"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/business-category-fields/{field}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:categorias-negocio,gestionar"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/business-category-fields/{field}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:categorias-negocio,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/businesses",
         "nombre": null,
         "middleware": [
@@ -114,6 +166,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/businesses/owner-options",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
         ]
     },
     {
@@ -1152,6 +1217,45 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:propietarios,gestionar"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/payment-forms/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ajustes,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/payment-methods",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ajustes"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/payment-methods/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ajustes,gestionar"
         ]
     },
     {

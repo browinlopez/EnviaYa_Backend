@@ -24,6 +24,7 @@ use App\Http\Controllers\Admin\Api\ImpulsoresApiController;
 use App\Http\Controllers\Admin\Api\IncidentesApiController;
 use App\Http\Controllers\Admin\Api\MarketingApiController;
 use App\Http\Controllers\Admin\Api\MediosApiController;
+use App\Http\Controllers\Admin\Api\MetodosDePagoApiController;
 use App\Http\Controllers\Admin\Api\NegociosApiController;
 use App\Http\Controllers\Admin\Api\OperacionApiController;
 use App\Http\Controllers\Admin\Api\PagosApiController;
@@ -1190,6 +1191,16 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('settings', [AjustesApiController::class, 'index'])->middleware('modulo:ajustes');
         Route::put('settings', [AjustesApiController::class, 'update'])->middleware('modulo:ajustes,gestionar');
         Route::put('settings/restablecer', [AjustesApiController::class, 'restablecer'])->middleware('modulo:ajustes,gestionar');
+
+        /*
+        | Métodos de pago de la app. La misma puerta que los ajustes: prender o
+        | apagar un medio cambia lo que ve el comprador, y queda auditado.
+        */
+        Route::get('payment-methods', [MetodosDePagoApiController::class, 'index'])->middleware('modulo:ajustes');
+        Route::put('payment-methods/{id}', [MetodosDePagoApiController::class, 'update'])
+            ->whereNumber('id')->middleware('modulo:ajustes,gestionar');
+        Route::put('payment-forms/{id}', [MetodosDePagoApiController::class, 'updateForm'])
+            ->whereNumber('id')->middleware('modulo:ajustes,gestionar');
         // `medios` traduce la entidad de la URL a su módulo y exige `ver` para
         // consultar y `gestionar` para tocar. Sin esto eran las únicas rutas de
         // /admin sin puerta: cualquiera del equipo podía borrar el logo de un
