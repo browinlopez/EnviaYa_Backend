@@ -90,6 +90,75 @@ class CicloDeLaVenta
         $venta->unsetRelation('domiciliary');
     }
 
+    /**
+     * La central asigna o reasigna el domiciliario de un pedido.
+     *
+     * Resuelve los tres casos que el flujo tienda/domiciliario deja colgados:
+     * el primer despacho que la tienda no hizo, el cambio de repartidor en
+     * plena calle, y recolocar el pedido que quedó huérfano porque a su
+     * domiciliario lo bloquearon. A diferencia de `despachar`, NO marca
+     * «recogido»: el repartidor nuevo lo recoge desde su app como siempre.
+     *
+     * Cierra la asignación activa, si la hay, con `reassigned`; abre una nueva
+     * y deja la entrega despachada con un PIN nuevo —el del viaje anterior ya
+     * no vale—. Las reglas de integridad (papeles, cupo, efectivo, vínculo) las
+     * comprueba quien llama con `ReglasDeDespacho`; acá solo se mueve el estado.
+     */
+    public function asignarDomiciliario(OrdersSales $venta, Domiciliary $nuevo, ?int $autor, ?int $minutos): void
+    {
+        if ($venta->pickup) {
+            throw new RuntimeException('Este pedido lo recoge el cliente en el negocio: no lleva domiciliario.');
+        }
+
+        $entrega = $this->entrega($venta);
+
+        // Entregado, cancelado o fallado ya no admiten repartidor.
+        if (! in_array($entrega->status, ['pending', 'ready', 'dispatched', 'arrived'], true)) {
+            throw new RuntimeException('Este pedido ya no admite domiciliario.');
+        }
+
+        // Reasignar o recolocar: se cierra la asignación que estuviera viva.
+        $previa = $this->asignacionActiva($venta);
+
+        if ($previa !== null) {
+            if ((int) $previa->courier_id === (int) $nuevo->id) {
+                throw new RuntimeException('El pedido ya está asignado a ese domiciliario.');
+            }
+
+            // El pedido vuelve a la tienda y sale con otro: el evento es el mismo
+            // `returned_to_store` del catálogo, pero el motivo lo marca como
+            // reasignación para distinguirlo de una devolución de verdad.
+            $this->evento($previa, AsignacionDeEntrega::DEVUELTO, $autor);
+            $previa->forceFill(['ended_at' => now(), 'end_reason' => 'reassigned'])->save();
+        }
+
+        // Los triggers no saltan de pendiente a despachada: la entrega pasa por «lista».
+        if ($entrega->status === 'pending') {
+            $this->marcarLista($venta);
+            $entrega->refresh();
+        }
+
+        $asignacion = AsignacionDeEntrega::create([
+            'sale_id' => $venta->id,
+            'business_id' => $venta->business_id,
+            'courier_id' => $nuevo->id,
+            'assigned_by' => $autor,
+            'assigned_at' => now(),
+        ]);
+        $this->evento($asignacion, 'assigned', $autor);
+
+        $entrega->forceFill([
+            'status' => 'dispatched',
+            'dispatched_at' => now(),
+            'arrived_at' => null,
+            'promised_minutes' => $minutos !== null && $minutos > 0 ? $minutos : null,
+            'delivery_pin_hash' => null,
+            'pin_attempts' => 0,
+        ])->save();
+        PinDeEntrega::emitir($entrega);
+        $venta->unsetRelation('domiciliary');
+    }
+
     public function llegar(OrdersSales $venta, ?int $autor): void
     {
         $entrega = $this->entrega($venta);

@@ -4059,6 +4059,100 @@
                 ]
             }
         },
+        "/v1/admin/orders/{id}/asignar-domiciliario": {
+            "post": {
+                "operationId": "post_v1_admin_orders_id_asignar_domiciliario",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\PedidosApiController@asignarDomiciliario",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:ordenes,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/admin/orders/{id}/mover-estado": {
+            "post": {
+                "operationId": "post_v1_admin_orders_id_mover_estado",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\PedidosApiController@moverEstado",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:ordenes,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/admin/overview": {
             "get": {
                 "operationId": "get_v1_admin_overview",
@@ -11715,7 +11809,7 @@
                 "summary": "App\\Http\\Controllers\\Auth\\AuthController@login",
                 "x-middleware": [
                     "api",
-                    "throttle:10,1"
+                    "throttle:200,1"
                 ],
                 "security": [],
                 "responses": {
@@ -17544,7 +17638,7 @@
                 "summary": "App\\Http\\Controllers\\Auth\\RegistroController@register",
                 "x-middleware": [
                     "api",
-                    "throttle:10,1"
+                    "throttle:200,1"
                 ],
                 "security": [],
                 "responses": {

@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
 use App\Queries\PedidosDelPanel;
 use App\Services\Ajustes;
+use App\Services\Avisos;
+use App\Services\ReglasDeDespacho;
+use App\Services\Ventas\CicloDeLaVenta;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class PedidosApiController extends Controller
 {
@@ -163,6 +169,137 @@ class PedidosApiController extends Controller
     }
 
     /* ==================================================================
-       DOMICILIARIOS
+       INTERVENCIÓN DE LA CENTRAL
+
+       El panel NO era un espejo por capricho: la Policy del pedido deja
+       mover el estado solo al negocio y al domiciliario. Pero el sistema se
+       contradecía —al bloquear a un repartidor avisaba de los pedidos que le
+       quedaban colgados y no daba forma de recolocarlos—. Estos dos endpoints
+       le dan a la central la palanca que faltaba: reasignar el domiciliario y
+       mover el estado. Saltan la regla de PROPIEDAD (por eso no pasan por el
+       Gate `moverA`, que solo conoce tienda y domiciliario), pero respetan las
+       de INTEGRIDAD: las transiciones legales y las reglas de despacho
+       (papeles, cupo, efectivo, vínculo). La puerta es el permiso de gestión
+       del módulo, no la propiedad del pedido.
        ================================================================== */
+
+    /**
+     * Asignar o reasignar el domiciliario de un pedido (primer despacho,
+     * cambio en la calle o recolocar un huérfano).
+     */
+    public function asignarDomiciliario(Request $request, $id, CicloDeLaVenta $ciclo, ReglasDeDespacho $reglas)
+    {
+        $datos = $request->validate([
+            'domiciliary_id' => ['required', 'integer'],
+            'minutos' => ['nullable', 'integer', 'min:1', 'max:1440'],
+        ]);
+
+        $domiciliario = Domiciliary::find((int) $datos['domiciliary_id']);
+        abort_if(! $domiciliario, 422, 'Ese domiciliario no existe.');
+
+        $autor = (int) $request->user()?->user_id ?: null;
+
+        try {
+            $resultado = DB::transaction(function () use ($id, $domiciliario, $ciclo, $reglas, $autor, $datos) {
+                $order = OrdersSales::lockForUpdate()->sinBorrador()->find((int) $id);
+                abort_if(! $order, 404, 'El pedido no existe.');
+
+                // La central salta la PROPIEDAD, no la INTEGRIDAD: papeles, cupo,
+                // efectivo y vínculo del domiciliario siguen mandando.
+                if ($impedimento = $reglas->impedimento($order, $domiciliario)) {
+                    return $impedimento;
+                }
+
+                $ciclo->asignarDomiciliario($order, $domiciliario, $autor, $datos['minutos'] ?? null);
+
+                return $order;
+            });
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        // ReglasDeDespacho devolvió el impedimento con su motivo y sus cifras.
+        if (! $resultado instanceof OrdersSales) {
+            return response()->json($resultado, 422);
+        }
+
+        $nombre = $domiciliario->user?->name ?: 'un domiciliario';
+
+        if ($comprador = $resultado->buyer?->user_id) {
+            Avisos::para($comprador, 'pedido_reasignado', "Tu pedido de {$resultado->business->name} va en camino con {$nombre}.", ['order_id' => $resultado->id]);
+        }
+
+        return response()->json([
+            'message' => "Pedido asignado a {$nombre}.",
+            'order' => $this->filaDelPanel((int) $id),
+        ]);
+    }
+
+    /**
+     * Mover el estado del pedido respetando las transiciones legales. El
+     * despacho (→ en camino) necesita domiciliario: va por `asignarDomiciliario`.
+     */
+    public function moverEstado(Request $request, $id, CicloDeLaVenta $ciclo)
+    {
+        $datos = $request->validate([
+            'state' => ['required', 'integer', Rule::in([OrdersSales::PREPARANDO, OrdersSales::ENTREGADO, OrdersSales::CANCELADO])],
+            'motivo' => ['nullable', 'string', 'max:500'],
+            'paga_con' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $autor = (int) $request->user()?->user_id ?: null;
+        $destino = (int) $datos['state'];
+
+        try {
+            DB::transaction(function () use ($id, $destino, $datos, $ciclo, $autor) {
+                $order = OrdersSales::lockForUpdate()->sinBorrador()->find((int) $id);
+                abort_if(! $order, 404, 'El pedido no existe.');
+
+                $estado = (int) $order->state;
+
+                if ($estado === OrdersSales::NUEVO && $destino === OrdersSales::PREPARANDO) {
+                    $ciclo->aceptar($order);
+                } elseif ($estado === OrdersSales::EN_CAMINO && $destino === OrdersSales::PREPARANDO) {
+                    $ciclo->devolverALaTienda($order, $autor, trim((string) ($datos['motivo'] ?? '')) ?: 'Devuelto por la central');
+                } elseif ($destino === OrdersSales::ENTREGADO && in_array($estado, [OrdersSales::PREPARANDO, OrdersSales::EN_CAMINO], true)) {
+                    $pagaCon = isset($datos['paga_con']) ? (float) $datos['paga_con'] : null;
+
+                    if ($pagaCon !== null && $pagaCon < (float) $order->total) {
+                        throw new \RuntimeException('Con eso no alcanza: el pedido es de $'.number_format((float) $order->total, 0, ',', '.').'.');
+                    }
+
+                    $ciclo->entregar($order, $autor, $pagaCon, 'manual');
+                } elseif ($destino === OrdersSales::CANCELADO && in_array($estado, OrdersSales::ACTIVOS, true)) {
+                    $ciclo->cancelar($order, $autor, $datos['motivo'] ?? null);
+                } else {
+                    throw new \RuntimeException('No se puede pasar de '.$this->nombreEstado($estado).' a '.$this->nombreEstado($destino).'.');
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'message' => 'Estado del pedido actualizado.',
+            'order' => $this->filaDelPanel((int) $id),
+        ]);
+    }
+
+    /** La fila del pedido tal como la pinta el listado, para refrescar la pantalla. */
+    private function filaDelPanel(int $id): ?object
+    {
+        return (new PedidosDelPanel)->ordenesBase()->where('o.orderSales_id', $id)->first();
+    }
+
+    private function nombreEstado(int $estado): string
+    {
+        return [
+            OrdersSales::NUEVO => 'nuevo',
+            OrdersSales::PREPARANDO => 'en preparación',
+            OrdersSales::EN_CAMINO => 'en camino',
+            OrdersSales::ENTREGADO => 'entregado',
+            OrdersSales::CANCELADO => 'cancelado',
+            OrdersSales::DEVOLVIENDO => 'en devolución',
+        ][$estado] ?? "estado {$estado}";
+    }
 }

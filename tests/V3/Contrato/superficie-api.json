@@ -1051,6 +1051,32 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/orders/{id}/asignar-domiciliario",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/orders/{id}/mover-estado",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/overview",
         "nombre": null,

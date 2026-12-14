@@ -1245,6 +1245,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         Route::get('orders', [PedidosApiController::class, 'orders'])->middleware('modulo:ordenes');
         Route::get('orders/{id}', [PedidosApiController::class, 'showOrder'])->middleware('modulo:ordenes');
+        // La central interviene el despacho: reasignar domiciliario y mover el
+        // estado. Mueven dinero y estado, así que piden gestión del módulo.
+        Route::post('orders/{id}/asignar-domiciliario', [PedidosApiController::class, 'asignarDomiciliario'])
+            ->whereNumber('id')->middleware('modulo:ordenes,gestionar');
+        Route::post('orders/{id}/mover-estado', [PedidosApiController::class, 'moverEstado'])
+            ->whereNumber('id')->middleware('modulo:ordenes,gestionar');
 
         Route::get('domiciliaries', [DomiciliariosApiController::class, 'domiciliaries'])->middleware('modulo:domiciliarios');
         Route::post('domiciliaries', [DomiciliariosApiController::class, 'storeDomiciliary'])->middleware('modulo:domiciliarios,gestionar');
