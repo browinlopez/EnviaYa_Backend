@@ -78,7 +78,7 @@ class DomiciliarioDeLaFlotaResource extends JsonResource
              * cuadra con la Torre de control y el tablero de Pedidos.
              */
             'en_camino_tuyos' => (int) ($d->en_camino_tuyos ?? 0),
-            'max_active_orders' => $this->maxSimultaneos,
+            'max_active_orders' => $this->maxSimultaneos > 0 ? $this->maxSimultaneos : null,
             // Mismas condiciones que valida orders/update al despachar.
             'can_take' => $this->puedeTomar,
             'papeles_faltantes' => $this->papelesFaltantes,

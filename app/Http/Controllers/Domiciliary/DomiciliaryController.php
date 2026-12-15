@@ -81,7 +81,7 @@ class DomiciliaryController extends Controller
                 enCurso: $enCurso,
                 maxSimultaneos: $maxSimultaneos,
                 // Mismas condiciones que valida orders/update al despachar.
-                puedeTomar: $disponible && $enCurso < $maxSimultaneos && ! $faltan,
+                puedeTomar: $disponible && ($maxSimultaneos <= 0 || $enCurso < $maxSimultaneos) && ! $faltan,
                 papelesFaltantes: $faltan,
                 efectivo: $efectivo,
                 tope: $tope,

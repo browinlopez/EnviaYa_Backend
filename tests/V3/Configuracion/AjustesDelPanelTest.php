@@ -40,16 +40,28 @@ it('lo que se guarda desde el panel se lee con su tipo, no como texto', function
         ->and(Ajustes::valor('app.mantenimiento'))->toBeTrue();
 });
 
-it('rechaza un reparto de más del 100 % y un tope de cero entregas', function () {
+it('rechaza un reparto de más del 100 % y un tope negativo de entregas', function () {
     quienAjustaLaPlataforma();
     $antes = Ajustes::valor('operacion.entregas_simultaneas');
 
     $this->putJson('/v1/admin/settings', ['operacion' => ['reparto_domiciliario' => 1.4]])->assertStatus(422);
-    $this->putJson('/v1/admin/settings', ['operacion' => ['entregas_simultaneas' => 0]])->assertStatus(422);
+    $this->putJson('/v1/admin/settings', ['operacion' => ['entregas_simultaneas' => -1]])->assertStatus(422);
 
     Ajustes::olvidar();
     expect(Ajustes::valor('operacion.entregas_simultaneas'))->toBe($antes)
         ->and(DB::table('platform_settings')->count())->toBe(0);
+});
+
+it('acepta cero en entregas y promociones como sin límite', function () {
+    quienAjustaLaPlataforma();
+
+    $this->putJson('/v1/admin/settings', [
+        'operacion' => ['entregas_simultaneas' => 0, 'promociones_por_dia' => 0],
+    ])->assertOk();
+
+    Ajustes::olvidar();
+    expect(Ajustes::valor('operacion.entregas_simultaneas'))->toBe(0)
+        ->and(Ajustes::valor('operacion.promociones_por_dia'))->toBe(0);
 });
 
 it('una clave inventada no se guarda', function () {

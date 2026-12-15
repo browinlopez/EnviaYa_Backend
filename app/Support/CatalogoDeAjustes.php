@@ -170,9 +170,9 @@ class CatalogoDeAjustes
                 'grupo' => 'operacion',
                 'etiqueta' => 'Entregas a la vez por domiciliario',
                 'tipo' => 'entero',
-                'ayuda' => 'Tope de pedidos activos que puede llevar una misma persona. Subirlo aumenta la capacidad y empeora los tiempos; bajarlo hace lo contrario.',
+                'ayuda' => 'Tope de pedidos activos que puede llevar una misma persona. Subirlo aumenta la capacidad y empeora los tiempos; bajarlo hace lo contrario. En 0 no hay límite.',
                 'defecto' => (int) config('services.max_active_deliveries', 3),
-                'reglas' => 'required|integer|min:1|max:20',
+                'reglas' => 'required|integer|min:0|max:20',
             ],
 
             /*
@@ -191,9 +191,9 @@ class CatalogoDeAjustes
                 'grupo' => 'operacion',
                 'etiqueta' => 'Promociones que puede enviar un negocio al día',
                 'tipo' => 'entero',
-                'ayuda' => 'Cuántas veces al día puede un negocio avisar a sus clientes afiliados. Subirlo mucho hace que la gente silencie los avisos de la app, y entonces se pierden también los de sus pedidos.',
+                'ayuda' => 'Cuántas veces al día puede un negocio avisar a sus clientes afiliados. Subirlo mucho hace que la gente silencie los avisos de la app, y entonces se pierden también los de sus pedidos. En 0 no hay límite.',
                 'defecto' => 2,
-                'reglas' => 'required|integer|min:1|max:10',
+                'reglas' => 'required|integer|min:0|max:10',
             ],
 
             'operacion.horas_estancado' => [

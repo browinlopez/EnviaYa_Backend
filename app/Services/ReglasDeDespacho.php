@@ -86,7 +86,7 @@ class ReglasDeDespacho
             ->distinct()
             ->count('a.sale_id');
 
-        if ($enCurso >= $maxSimultaneos) {
+        if ($maxSimultaneos > 0 && $enCurso >= $maxSimultaneos) {
             return [
                 'message' => "Ya hay {$enCurso} pedidos en curso. Se debe entregar alguno antes de aceptar otro.",
                 'reason' => 'limit_reached',
