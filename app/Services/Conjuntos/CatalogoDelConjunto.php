@@ -7,6 +7,7 @@ namespace App\Services\Conjuntos;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexTower;
 use App\Models\Conjunto\ComplexUnit;
+use Illuminate\Http\JsonResponse;
 
 // Lo que la app ofrece al guardar la dirección en un conjunto: solo códigos, nada de quién vive.
 class CatalogoDelConjunto
@@ -56,6 +57,39 @@ class CatalogoDelConjunto
             'apartments_per_tower' => $conjunto->apartments_per_tower !== null ? (int) $conjunto->apartments_per_tower : null,
             'towers' => $this->armar($porTorre, $nombres, $conjunto->towers_count !== null ? (int) $conjunto->towers_count : null),
         ];
+    }
+
+    // La torre ya tiene todos los apartamentos que el conjunto declaró: uno más sería inventado.
+    public function admite(int $complexId, ?string $torre, ?string $apartamento): bool
+    {
+        $codigoTorre = UnidadDelConjunto::codigoDeTorre($torre);
+        $codigoApto = UnidadDelConjunto::codigoDeApartamento($apartamento);
+        $porTorre = ResidentialComplex::query()->whereKey($complexId)->value('apartments_per_tower');
+
+        if ($codigoTorre === null || $codigoApto === null || $porTorre === null) {
+            return true;
+        }
+
+        $torreId = ComplexTower::query()->where('complex_id', $complexId)->where('code', $codigoTorre)->value('id');
+
+        if ($torreId === null) {
+            return true;
+        }
+
+        $unidades = ComplexUnit::query()->where('tower_id', $torreId)->where('is_active', true);
+
+        return (clone $unidades)->where('unit_code', $codigoApto)->exists()
+            || $unidades->count() < (int) $porTorre;
+    }
+
+    // El apartamento que no está en una torre ya completa: así nació «Torre 2 · Apto 3» del registro.
+    public static function apartamentoInventado(ResidentialComplex $c, ?string $torre): JsonResponse
+    {
+        return response()->json([
+            'message' => "Ese apartamento no está en la torre {$torre} de {$c->name}: elígelo de la lista.",
+            'errors' => ['apartment' => ['Ese apartamento no existe en esa torre.']],
+            'reason' => 'apartamento_inexistente',
+        ], 422);
     }
 
     /**

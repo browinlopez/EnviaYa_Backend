@@ -9,6 +9,7 @@ use App\Models\Buyer\Buyer;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\User;
 use App\Models\User\UserAddress;
+use App\Services\Conjuntos\CatalogoDelConjunto;
 use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -101,6 +102,9 @@ class RegistroController extends Controller
                     'message' => "{$c->name} tiene {$c->towers_count} torres: revisa el número de la torre.",
                     'errors' => ['tower' => ['Esa torre no existe en el conjunto.']],
                 ], 422);
+            }
+            if ($c && ! app(CatalogoDelConjunto::class)->admite((int) $c->id, $validated['tower'] ?? null, $validated['apartment'] ?? null)) {
+                return CatalogoDelConjunto::apartamentoInventado($c, $validated['tower'] ?? null);
             }
         }
 

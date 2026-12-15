@@ -13,6 +13,7 @@ use App\Http\Resources\Usuario\DireccionResource;
 use App\Models\Buyer\Buyer;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\User\UserAddress;
+use App\Services\Conjuntos\CatalogoDelConjunto;
 use App\Services\MunicipioPorNombre;
 use App\Services\ResidenciaDelConjunto;
 
@@ -86,6 +87,10 @@ class DireccionesController extends Controller
                     'message' => "{$c->name} tiene {$c->towers_count} torres: revisa el número de la torre.",
                     'errors' => ['tower' => ['Esa torre no existe en el conjunto.']],
                 ], 422);
+            }
+            // Solo cuando la app eligió el conjunto: la heredada por cercanía ya es una unidad que existe.
+            if ($c && $request->complex_id && ! app(CatalogoDelConjunto::class)->admite((int) $c->id, $conjunto['tower'], $conjunto['apartment'])) {
+                return CatalogoDelConjunto::apartamentoInventado($c, $conjunto['tower']);
             }
         }
 
