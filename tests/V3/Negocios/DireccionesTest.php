@@ -100,3 +100,28 @@ it('registrarse en un conjunto crea la cuenta, su primera dirección y la unidad
         ->and($direccion->address)->toBe('Cra 50 # 10-10')
         ->and(DB::table('complex_units')->where('id', $direccion->complex_unit_id)->value('unit_code'))->toBe('101');
 });
+
+it('con «en_conjunto» en falso la casa cerca del conjunto no hereda su torre; sin el campo, sí', function () {
+    $conjunto = Personas::conjunto();
+    DB::table('residential_complexes')->where('id', $conjunto)->update(['latitude' => 4.65, 'longitude' => -74.1]);
+    $vecina = Personas::con(1);
+    Sanctum::actingAs($vecina);
+
+    $this->postJson('/v1/users/addresses/add', [
+        'user_id' => $vecina->getKey(), 'address' => 'Conjunto', 'complex_id' => $conjunto, 'tower' => '2', 'apartment' => '302',
+    ])->assertCreated();
+
+    $casa = $this->postJson('/v1/users/addresses/add', [
+        'user_id' => $vecina->getKey(), 'address' => 'Carrera 44 # 76-160', 'alias_id' => 1,
+        'latitude' => 4.6501, 'longitude' => -74.1001, 'en_conjunto' => false,
+    ])->assertCreated();
+
+    expect($casa->json('complex_id'))->toBeNull()->and($casa->json('tower'))->toBeNull()
+        ->and($casa->json('apartment'))->toBeNull();
+
+    $deApp = $this->postJson('/v1/users/addresses/add', [
+        'user_id' => $vecina->getKey(), 'address' => 'Mi ubicación', 'latitude' => 4.6501, 'longitude' => -74.1001,
+    ])->assertCreated();
+
+    expect((int) $deApp->json('complex_id'))->toBe($conjunto);
+});
