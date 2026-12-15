@@ -9,6 +9,7 @@ use App\Models\Owner\Owner;
 use App\Models\Reviews\BusinessReview;
 use App\Models\Reviews\UserReview;
 use App\Models\User\UserAddress;
+use App\Notifications\RestablecerContrasena;
 use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Builder;
@@ -277,6 +278,12 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
     public function domiciliary(): HasOne
     {
         return $this->hasOne(Domiciliary::class, 'user_id', 'id');
+    }
+
+    // El enlace para cambiar la contraseña, en español y con la marca (la de Laravel venía en inglés).
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new RestablecerContrasena($token));
     }
 
     /** @return HasOne<Buyer, $this> */

@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\RestablecerContrasena;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Tests\V3\Identidad\Personas;
@@ -68,7 +68,7 @@ it('quien SI tiene cuenta recibe el aviso, aunque la respuesta sea generica', fu
     $this->postJson('/v1/forgot-password', ['email' => 'recibe@ejemplo.test'])
         ->assertOk();
 
-    Notification::assertSentTo($u, ResetPassword::class);
+    Notification::assertSentTo($u, RestablecerContrasena::class);
 
     Notification::assertCount(1);
 });
