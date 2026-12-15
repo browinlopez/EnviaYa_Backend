@@ -18328,6 +18328,9 @@
                                     "apartment": {
                                         "type": "string"
                                     },
+                                    "en_conjunto": {
+                                        "type": "boolean"
+                                    },
                                     "municipality": {
                                         "type": "string"
                                     },

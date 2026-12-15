@@ -46,6 +46,8 @@ class AgregarDireccionRequest extends FormRequest
             // La V3 no guarda una dirección de conjunto sin su torre y su apartamento (ADR-003).
             'tower' => 'nullable|required_with:complex_id|string|max:40',
             'apartment' => 'nullable|required_with:complex_id|string|max:40',
+            // Falso cuando la persona apagó «¿Es en un conjunto?»: no se le adivina uno por cercanía.
+            'en_conjunto' => 'nullable|boolean',
             /*
              * El municipio llega por NOMBRE, no por identificador.
              *

@@ -49,6 +49,11 @@ class PromocionDeLaFichaResource extends JsonResource
             'texto' => (string) $promocion->description,
             'regla' => $promocion->reglaEnPalabras(),
             'hasta_texto' => $promocion->hastaEnPalabras(),
+            // Con el porcentaje la ficha pinta el precio rebajado que cobra el carrito, no solo la etiqueta.
+            'tipo' => $promocion->descuenta() ? (string) $promocion->tipo : Promotion::SIN_DESCUENTO,
+            'porcentaje' => $promocion->tipo === Promotion::PORCENTAJE && $promocion->percentage_discount !== null
+                ? (int) round((float) $promocion->percentage_discount * 100)
+                : null,
         ];
     }
 }
