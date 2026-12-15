@@ -184,6 +184,15 @@ class CatalogoDeAjustes
                 'reglas' => 'required|boolean',
             ],
 
+            'operacion.comision_impulsador' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión por descarga de impulsador',
+                'tipo' => 'entero',
+                'ayuda' => 'Lo que se le acredita a un impulsador por cada descarga atribuida a su código.',
+                'defecto' => 2500,
+                'reglas' => 'required|integer|min:0',
+            ],
+
             /*
              * El tope existe para proteger al CLIENTE, no al servidor.
              *

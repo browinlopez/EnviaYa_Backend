@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\Api\DocumentosApiController;
 use App\Http\Controllers\Admin\Api\DomiciliariosApiController;
 use App\Http\Controllers\Admin\Api\FacturasApiController;
 use App\Http\Controllers\Admin\Api\FallosDeLaAppApiController;
+use App\Http\Controllers\Admin\Api\ImpulsoresApiController;
 use App\Http\Controllers\Admin\Api\IncidentesApiController;
 use App\Http\Controllers\Admin\Api\MarketingApiController;
 use App\Http\Controllers\Admin\Api\MediosApiController;
@@ -1151,6 +1152,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('users', [UsuariosApiController::class, 'storeUser'])->middleware('modulo:usuarios,gestionar');
         Route::get('users/{id}', [UsuariosApiController::class, 'showUser'])->middleware('modulo:usuarios');
         Route::put('users/{id}', [UsuariosApiController::class, 'updateUser'])->middleware('modulo:usuarios,gestionar');
+
+        Route::get('impulsadores', [ImpulsoresApiController::class, 'index'])->middleware('modulo:marketing.impulsadores');
+        Route::post('impulsadores', [ImpulsoresApiController::class, 'store'])->middleware('modulo:marketing.impulsadores,gestionar');
 
         /*
          * Dar por bueno un correo sin que su dueño abra el enlace.

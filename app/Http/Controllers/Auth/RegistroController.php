@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\Buyer;
 use App\Models\Buyer\ResidentialComplex;
+use App\Models\Marketing\Promoter;
 use App\Models\User;
 use App\Models\User\UserAddress;
 use App\Services\Conjuntos\CatalogoDelConjunto;
@@ -90,6 +91,7 @@ class RegistroController extends Controller
              */
             'consentimiento' => 'accepted',
             'politica_version' => 'nullable|string|max:20',
+            'promoter_code' => 'nullable|string|max:20',
         ], [
             'consentimiento.accepted' => 'Falta la autorizacion de tratamiento de datos.',
         ]);
@@ -189,6 +191,11 @@ class RegistroController extends Controller
                             'state' => true,
                         ]);
                     }
+                }
+
+                // Si llegó un código de impulsador válido, queda atribuida la descarga.
+                if (! empty($validated['promoter_code'])) {
+                    Promoter::atribuir($validated['promoter_code'], $user->user_id);
                 }
 
                 return $user;
