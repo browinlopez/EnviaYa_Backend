@@ -195,12 +195,9 @@ class OrderController extends Controller
 
         if ($isScheduled) {
             $deliveryDate = Carbon::parse($request->delivery_date);
-            $hour = (int) $deliveryDate->format('G');
 
-            if ($hour < 7 || $hour > 20) {
-                return response()->json([
-                    'message' => 'Los pedidos programados solo se aceptan entre 7:00 AM y 9:00 PM',
-                ], 422);
+            if ($fuera = $this->fueraDeHorario($business, $deliveryDate)) {
+                return $fuera;
             }
         }
 
@@ -677,5 +674,33 @@ class OrderController extends Controller
                 Log::warning('No se pudo emitir el comprobante del pedido '.$order->id, ['error' => $e->getMessage()]);
             }
         }
+    }
+
+    // La app manda la hora en UTC: se mira en la zona de la tienda y con su horario, si lo tiene.
+    private function fueraDeHorario(Business $negocio, Carbon $cuando): ?JsonResponse
+    {
+        $horario = app(HorarioDelNegocio::class);
+
+        if ($horario->tieneHorario((int) $negocio->getKey())) {
+            if ($horario->abiertoAhora($negocio, $cuando)) {
+                return null;
+            }
+
+            return response()->json([
+                'message' => 'La tienda no atiende a esa hora. Elige una hora dentro de su horario.',
+                'reason' => 'fuera_de_horario',
+                'abre_de_nuevo' => $horario->abreDespuesDe($negocio, $cuando)?->toIso8601String(),
+            ], 422);
+        }
+
+        $hora = (int) $cuando->copy()->setTimezone($negocio->timezone ?: config('app.timezone'))->format('G');
+
+        if ($hora < 7 || $hora > 20) {
+            return response()->json([
+                'message' => 'Los pedidos programados solo se aceptan entre 7:00 AM y 9:00 PM',
+            ], 422);
+        }
+
+        return null;
     }
 }
