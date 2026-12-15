@@ -195,3 +195,24 @@ it('la preorden con el precio a mano no gasta el tope de usos de la promoción',
     $otra = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
     expect((float) DB::table('sales')->where('id', $otra)->value('discount'))->toBe(700.0);
 });
+
+// El carrito de la preorden no traía la promoción y su línea salía sin tachar aunque el total la restara.
+it('cotizar dice lo que rebaja cada producto; lo puesto a mano no rebaja nada', function () {
+    $e = Pedidos::armar();
+    $pan = Surtido::oferta($e->negocio, 2000, 10);
+    promoDelArroz($e, ['productos' => [$e->arroz->product_id, $pan->product_id]]);
+    $mensaje = preordenAjustada($e, [
+        ['product_id' => $e->arroz->product_id, 'name' => 'Arroz', 'quantity' => 2, 'price' => 3500],
+        ['product_id' => $pan->product_id, 'name' => 'Pan', 'quantity' => 2, 'price' => 2000],
+    ], [$e->arroz->product_id => 3000]);
+
+    Sanctum::actingAs($e->vecino);
+    $this->postJson('/v1/orders/cotizar', ['busines_id' => $e->negocio->id, 'pickup' => true, 'preorder_message_id' => $mensaje,
+        'products' => [Pedidos::unidades($e->arroz->product_id, 2), Pedidos::unidades($pan->product_id, 2)]])
+        ->assertOk()->assertJsonPath('descuento_promo', 800)
+        ->assertJsonPath('ahorros', [['product_id' => $pan->product_id, 'ahorro' => 800]]);
+
+    $this->postJson('/v1/orders/cotizar', ['busines_id' => $e->negocio->id, 'pickup' => true,
+        'products' => [Pedidos::unidades($e->arroz->product_id, 2)]])
+        ->assertOk()->assertJsonPath('ahorros', [['product_id' => $e->arroz->product_id, 'ahorro' => 1400]]);
+});
