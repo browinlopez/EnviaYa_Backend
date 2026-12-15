@@ -103,7 +103,11 @@
  <p>Tu correo electrónico fue verificado correctamente.<br>
  Ya puedes disfrutar de todas las funcionalidades de <strong>VeciPa’Ya</strong>.</p>
 
- <a href="{{ config('services.sitio.url') }}" class="button">
+ @if ($enElCelular ?? false)
+ <p>Vuelve a la app e inicia sesión.</p>
+ @endif
+
+ <a href="{{ $irA ?? config('services.sitio.url') }}" class="button">
  Ir a VeciPa’Ya
  </a>
 
