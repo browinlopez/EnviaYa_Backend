@@ -35,6 +35,18 @@ class PapelesDelDomiciliario
         return $d->registrado_por_negocio !== null;
     }
 
+    /** Si hoy se exige tener los papeles para poder recibir pedidos. */
+    public function exige(): bool
+    {
+        return (bool) Ajustes::valor('operacion.exigir_documentos_domiciliario');
+    }
+
+    /** Lo que BLOQUEA recibir pedidos: los faltantes, solo si hoy se exigen. */
+    public function bloquea(Domiciliary $d): array
+    {
+        return $this->exige() ? $this->faltantes($d) : [];
+    }
+
     /** Las claves de lo que falta: 'acuerdo', 'cedula', 'licencia', 'soat'. */
     public function faltantes(Domiciliary $d): array
     {
