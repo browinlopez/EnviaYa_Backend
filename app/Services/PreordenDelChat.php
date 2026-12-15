@@ -192,12 +192,13 @@ class PreordenDelChat
     }
 
     /** @param  array<string, mixed>  $t */
-    private function copiarALaTarjeta(Message $m, Preorden $f, array $t): void
+    private function copiarALaTarjeta(Message $m, Preorden $f, array $t, ?string $canceladaPor = null): void
     {
         $items = $this->itemsDe($f, $t);
         $subtotal = self::total($items);
         $descuento = $this->descuentoDe($f, $items, $subtotal);
-        unset($t['subtotal'], $t['descuento']);
+        // `cancelada_por` lo pone solo el servidor: el que manda la tarjeta no lo puede traer escrito.
+        unset($t['subtotal'], $t['descuento'], $t['cancelada_por']);
         $m->content = (string) json_encode([
             ...$t,
             'preorden_id' => $f->id,
@@ -207,6 +208,7 @@ class PreordenDelChat
             'total' => round($subtotal - $descuento, 2),
             'ajustada' => $f->is_adjusted,
             ...($f->sale_id ? ['order_id' => $f->sale_id] : []),
+            ...($canceladaPor !== null ? ['cancelada_por' => $canceladaPor] : []),
         ]);
         $m->save();
     }
@@ -268,7 +270,9 @@ class PreordenDelChat
 
         $accion = $confirmada ? ($fila->is_adjusted ? 'ajustada' : 'confirmada') : 'cancelada';
         $this->anotar($fila, $yo, $accion, $antes, ['status' => $fila->estado(), 'items' => $this->itemsDe($fila, $nueva), 'total' => $fila->total()]);
-        $this->copiarALaTarjeta($m, $fila, $nueva);
+        // Sin esto el vecino que la retiraba leía «El negocio no pudo atenderlo».
+        $quien = $yo === (int) $fila->buyer_user_id ? 'cliente' : 'negocio';
+        $this->copiarALaTarjeta($m, $fila, $nueva, $confirmada ? null : $quien);
     }
 
     /** @param  array<string, mixed>  $t */
