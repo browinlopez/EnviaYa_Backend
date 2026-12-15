@@ -100,10 +100,10 @@ it('cuando pasa la hora, la tienda vuelve a recibir sin que nadie la toque', fun
         ->assertJsonPath('business.accepting_orders', true)->assertJsonPath('business.accepting_until', null);
 });
 
-it('una pausa vencida no esconde la tienda ni rechaza el pedido; una vigente sí', function () {
+it('una pausa vigente deja la tienda en la lista pero rechaza el pedido; una vencida no', function () {
     $e = Pedidos::armar();
     pausarTienda($e->negocio, now()->addHour());
-    expect(idsDelEscaparate())->not->toContain($e->negocio->id);
+    expect(idsDelEscaparate())->toContain($e->negocio->id);
     $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)])->assertStatus(422);
 
     pausarTienda($e->negocio, now()->subMinute());
