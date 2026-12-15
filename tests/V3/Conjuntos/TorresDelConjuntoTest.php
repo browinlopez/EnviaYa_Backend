@@ -98,3 +98,51 @@ it('la torre «Administración» sale con su nombre y el registro la enlaza sin 
     expect(Conjunto::residencias($vecina)[0])->toMatchArray(['torre' => 'ADMINISTRACION', 'apto' => '1'])
         ->and(DB::table('complex_towers')->where('complex_id', $c->id)->count())->toBe(2);
 });
+
+// O10: el registro caía a la lista numerada y creaba «Torre 2 · Apto 3» en una torre ya completa.
+function conjuntoCompleto(): Conjunto
+{
+    $c = Conjunto::armar(['towers_count' => 2, 'apartments_per_tower' => 2]);
+    $c->vecino('2', '201');
+    $c->vecino('2', '202');
+
+    return $c;
+}
+
+it('el registro no inventa un apartamento en una torre que ya tiene todos los declarados', function () {
+    $c = conjuntoCompleto();
+    $unidades = DB::table('complex_units')->where('complex_id', $c->id)->count();
+
+    $this->postJson('/v1/register', [
+        'name' => 'Vecina', 'email' => 'v3-registro-inventado@vecipaya.test', 'password' => 'clave-larga-1',
+        'belongs_to_complex' => true, 'complex_id' => $c->id, 'tower' => '2', 'apartment' => '3',
+        'consentimiento' => true,
+    ])->assertStatus(422)->assertJsonPath('reason', 'apartamento_inexistente');
+
+    expect(DB::table('complex_units')->where('complex_id', $c->id)->count())->toBe($unidades)
+        ->and(User::where('email', 'v3-registro-inventado@vecipaya.test')->exists())->toBeFalse();
+
+    $this->postJson('/v1/register', [
+        'name' => 'Vecina', 'email' => 'v3-registro-real@vecipaya.test', 'password' => 'clave-larga-1',
+        'belongs_to_complex' => true, 'complex_id' => $c->id, 'tower' => 'Torre 2', 'apartment' => 'Apto 202',
+        'consentimiento' => true,
+    ])->assertSuccessful();
+});
+
+it('mientras la torre no está completa, el vecino nuevo sigue pudiendo abrir su apartamento', function () {
+    $c = Conjunto::armar(['towers_count' => 2, 'apartments_per_tower' => 4]);
+    $c->vecino('1', '101');
+    $vecino = Personas::con(1);
+    Sanctum::actingAs($vecino);
+
+    $this->postJson('/v1/users/addresses/add', [
+        'user_id' => $vecino->getKey(), 'address' => 'Calle 80 # 10-20', 'complex_id' => $c->id,
+        'tower' => '1', 'apartment' => '102', 'latitude' => 4.65, 'longitude' => -74.05,
+    ])->assertCreated();
+
+    $c2 = conjuntoCompleto();
+    $this->postJson('/v1/users/addresses/add', [
+        'user_id' => $vecino->getKey(), 'address' => 'Calle 80 # 10-20', 'complex_id' => $c2->id,
+        'tower' => '2', 'apartment' => '3', 'latitude' => 4.65, 'longitude' => -74.05,
+    ])->assertStatus(422)->assertJsonPath('errors.apartment.0', 'Ese apartamento no existe en esa torre.');
+});
