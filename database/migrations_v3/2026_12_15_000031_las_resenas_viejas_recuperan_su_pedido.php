@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'
-            -- Tienda: el comprador tiene UNA reseña sin pedido en esa tienda y UN pedido entregado antes de ella.
+            -- Tienda: UNA reseña sin pedido del comprador ahí y UN pedido suyo entregado antes de ella.
             WITH resenas AS (
                 SELECT r.id, r.buyer_id, r.business_id, r.created_at,
                        count(*) OVER (PARTITION BY r.buyer_id, r.business_id) AS sin_pedido

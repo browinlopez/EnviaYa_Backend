@@ -8,7 +8,7 @@ use Laravel\Sanctum\Sanctum;
 use Tests\V3\Logistica\Flota;
 use Tests\V3\Ventas\Pedidos;
 
-// Las reseñas de antes de 000030 no tenían pedido y `has_review` seguía en 0: se atan si no hay duda.
+// Las reseñas de antes de 000030 no tenían pedido y `has_review` seguía en 0: se atan sin duda.
 beforeEach(fn () => Queue::fake());
 
 function rellenarResenasViejas(): void
