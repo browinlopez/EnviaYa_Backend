@@ -84,6 +84,33 @@ final class HorarioDelNegocio
         return $this->abiertoAhora($negocio, $vuelve) ? $vuelve : $this->abreDespuesDe($negocio, $vuelve);
     }
 
+    // Los días ya resueltos para el comprador: la app no repite la regla de excepción sobre semana.
+    /** @return list<array{fecha: string, franjas: list<array{abre: string, cierra: string}>|null, motivo: ?string}> */
+    public function diasResueltos(Business $negocio, ?CarbonInterface $desde = null): array
+    {
+        $configurado = $this->tieneHorario((int) $negocio->getKey());
+        $hoy = $this->enSuZona($negocio, $desde)->startOfDay();
+        $motivos = collect($this->excepciones((int) $negocio->getKey(), $hoy))->pluck('motivo', 'fecha');
+        $dias = [];
+
+        for ($salto = 0; $salto < self::DIAS_QUE_SE_MIRAN; $salto++) {
+            $dia = $hoy->addDays($salto);
+            $fecha = $dia->toDateString();
+
+            $dias[] = [
+                'fecha' => $fecha,
+                // Nula es «abierta siempre»: sin horario tampoco cierra un festivo apuntado.
+                'franjas' => $configurado ? array_map(fn (array $f) => [
+                    'abre' => $this->hhmm($f[0]),
+                    'cierra' => $this->hhmm($f[1]),
+                ], $this->franjasDelDia($negocio, $dia)) : null,
+                'motivo' => $motivos->get($fecha),
+            ];
+        }
+
+        return $dias;
+    }
+
     // Los siete días siempre presentes y los cruces de medianoche vueltos a unir.
     /** @return array<int, list<array{abre: string, cierra: string}>> */
     public function semana(int $negocioId): array

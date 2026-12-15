@@ -81,6 +81,8 @@ class HorarioDelNegocioController extends Controller
             'semana' => $this->horario->semana($id),
             'excepciones' => $this->horario->excepciones($id),
             'abre_de_nuevo' => $this->horario->abreDespuesDe($negocio)?->toIso8601String(),
+            // Sin esto la hoja de programar caía a 7:00–21:00 y ofrecía horas que el cobro rechaza.
+            'dias' => $this->horario->diasResueltos($negocio),
         ]);
     }
 
