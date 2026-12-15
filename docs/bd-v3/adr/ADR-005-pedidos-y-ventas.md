@@ -125,7 +125,10 @@ la 8 y la 10 cambiaron (ver abajo) y el resto quedó aprobado tal como se implem
     [MR-20261202_009](../migraciones/MR-20261202_009-motivo-y-autor-de-la-cancelacion.md)). Se escriben
     en todos los caminos (comprador, tienda y devolución de una entrega fallida); la API sigue
     respondiendo el motivo igual que hoy.
-11. **`has_review` sale en 0**: en la V3 la reseña no apunta a la venta.
+11. **Resuelto: `has_review` dice si el pedido ya tiene reseña.** `business_reviews.sale_id` y
+    `courier_reviews.sale_id` (migración 000030,
+    [MR-20261215_030](../migraciones/MR-20261215_030-la-resena-recuerda-su-pedido.md)), con un índice
+    único parcial: una reseña de la tienda y una del domiciliario por pedido; la segunda responde 409.
 12. **Soltar un pedido en camino no se puede**: `guard_fulfillment` no deja volver de `dispatched` a
     `ready`. Responde 422 hasta que lo decida logística (3.6).
 13. **La reserva vence a las 48 horas** (hecho 13 de ADR-004, confirmado); la de un programado vence un

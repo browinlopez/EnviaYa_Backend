@@ -7,10 +7,13 @@ namespace App\Http\Controllers\Review;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\Buyer;
+use App\Models\Order\OrdersSales;
 use App\Models\Reviews\BusinessReview;
 use App\Models\Reviews\DomiciliaryReview;
 use App\Models\Reviews\UserReview;
 use App\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ReviewController extends Controller
@@ -47,39 +50,21 @@ class ReviewController extends Controller
                     ], 422);
                 }
 
-                if ($request->type === 'business') {
-                    // La columna real es busines_id (una sola "s"); con
-                    // business_id el campo se descartaba del fillable y el
-                    // INSERT reventaba con 500.
-                    $review = BusinessReview::create([
-                        'busines_id' => $request->id,
-                        'buyer_id' => $user->buyer->buyer_id,
-                        'qualification' => $request->qualification,
-                        'comment' => $request->comment,
-                        'state' => 1,
-                    ]);
+                $pedido = $this->pedidoQueSeCalifica($request, (int) $user->buyer->buyer_id);
 
-                    /*
-                     * Y se vuelve a promediar.
-                     *
-                     * Este es el endpoint que usa la APP —el modal de "califica
-                     * tu pedido" pega acá— y era el único camino de creación
-                     * que no recalculaba. La reseña se guardaba y la estrella
-                     * del negocio no se movía nunca: comprobado sobre la base
-                     * local, siete reseñas activas con promedio real 4,00 y la
-                     * ficha anclada en el 3,83 de antes.
-                     */
-                    BusinessReview::recalcularPromedio((int) $request->id);
-                } else {
-                    $review = DomiciliaryReview::create([
-                        'domiciliary_id' => $request->id,
-                        'buyer_id' => $user->buyer->buyer_id,
-                        'qualification' => $request->qualification,
-                        'comment' => $request->comment,
-                        'state' => 1,
-                    ]);
+                if ($pedido !== null && $this->yaCalificado($pedido, (string) $request->type)) {
+                    return $this->yaCalificadoRespuesta();
+                }
 
-                    DomiciliaryReview::recalcularPromedio((int) $request->id);
+                try {
+                    $review = $this->guardarDelComprador($request, (int) $user->buyer->buyer_id, $pedido);
+                } catch (QueryException $e) {
+                    // Dos toques a la vez: el índice único de la base deja pasar solo uno.
+                    if (($e->errorInfo[0] ?? null) === '23505') {
+                        return $this->yaCalificadoRespuesta();
+                    }
+
+                    throw $e;
                 }
                 break;
 
@@ -102,8 +87,6 @@ class ReviewController extends Controller
                 return response()->json(['message' => 'Este rol no puede crear reviews'], 403);
         }
 
-        // La V3 no ata la reseña a la venta: el `has_review` del pedido sale en 0 (ADR-005).
-
         // 🔹 Cargar solo las relaciones existentes según tipo de review
         $relations = [];
         if ($review instanceof BusinessReview) {
@@ -125,6 +108,68 @@ class ReviewController extends Controller
             'message' => 'Review creada',
             'review' => $review,
         ], 201);
+    }
+
+    private function guardarDelComprador(Request $request, int $buyerId, ?OrdersSales $pedido): BusinessReview|DomiciliaryReview
+    {
+        if ($request->type === 'business') {
+            // La columna es busines_id (una «s»): con business_id salía del fillable y daba 500.
+            $review = BusinessReview::create([
+                'busines_id' => $request->id,
+                'buyer_id' => $buyerId,
+                'sale_id' => $pedido?->getKey(),
+                'qualification' => $request->qualification,
+                'comment' => $request->comment,
+                'state' => 1,
+            ]);
+
+            // Y se vuelve a promediar: era el único camino de creación que no movía la estrella.
+            BusinessReview::recalcularPromedio((int) $request->id);
+        } else {
+            $review = DomiciliaryReview::create([
+                'domiciliary_id' => $request->id,
+                'buyer_id' => $buyerId,
+                'sale_id' => $pedido?->getKey(),
+                'qualification' => $request->qualification,
+                'comment' => $request->comment,
+                'state' => 1,
+            ]);
+
+            DomiciliaryReview::recalcularPromedio((int) $request->id);
+        }
+
+        return $review;
+    }
+
+    // Solo se ata el pedido propio y de esa tienda o domiciliario; si no, la reseña queda como antes.
+    private function pedidoQueSeCalifica(Request $request, int $buyerId): ?OrdersSales
+    {
+        $id = filter_var($request->input('order_id'), FILTER_VALIDATE_INT);
+
+        $pedido = $id === false ? null : OrdersSales::query()
+            ->whereKey($id)
+            ->where('sales.buyer_id', $buyerId)
+            ->first();
+
+        if ($pedido === null) {
+            return null;
+        }
+
+        $deQuien = $request->type === 'business' ? (int) $pedido->getAttribute('business_id') : $pedido->domiciliary_id;
+
+        return $deQuien === (int) $request->id ? $pedido : null;
+    }
+
+    private function yaCalificado(OrdersSales $pedido, string $tipo): bool
+    {
+        return ($tipo === 'business' ? BusinessReview::query() : DomiciliaryReview::query())
+            ->where('sale_id', $pedido->getKey())
+            ->exists();
+    }
+
+    private function yaCalificadoRespuesta(): JsonResponse
+    {
+        return response()->json(['message' => 'Ya calificaste este pedido.', 'reason' => 'ya_calificado'], 409);
     }
 
     // ----------------- BUSINESS REVIEWS -----------------
