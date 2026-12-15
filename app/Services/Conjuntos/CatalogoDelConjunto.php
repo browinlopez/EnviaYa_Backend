@@ -16,7 +16,7 @@ class CatalogoDelConjunto
     private const TOPE_UNIDADES = 5000;
 
     /**
-     * @return array{complex_id: int, towers_count: int|null, apartments_per_tower: int|null, towers: list<array{code: string, units: list<string>}>}|null
+     * @return array{complex_id: int, towers_count: int|null, apartments_per_tower: int|null, towers: list<array{code: string, name: string, units: list<string>}>}|null
      */
     public function de(int $complexId): ?array
     {
@@ -30,36 +30,40 @@ class CatalogoDelConjunto
             ->where('complex_id', $complexId)
             ->where('is_active', true)
             ->limit(self::TOPE_TORRES)
-            ->pluck('code', 'id');
+            ->get(['id', 'code', 'name']);
 
         $porTorre = [];
-        foreach ($torres as $codigo) {
-            $porTorre[(string) $codigo] = [];
+        $nombres = [];
+        foreach ($torres as $t) {
+            $porTorre[(string) $t->code] = [];
+            $nombres[(string) $t->code] = trim((string) $t->name) !== '' ? trim((string) $t->name) : (string) $t->code;
         }
+        $codigoDe = $torres->pluck('code', 'id');
 
         ComplexUnit::query()
             ->where('complex_id', $complexId)
             ->where('is_active', true)
-            ->whereIn('tower_id', $torres->keys())
+            ->whereIn('tower_id', $codigoDe->keys())
             ->limit(self::TOPE_UNIDADES)
             ->get(['tower_id', 'unit_code'])
-            ->each(function (ComplexUnit $u) use (&$porTorre, $torres) {
-                $porTorre[(string) $torres[$u->tower_id]][(string) $u->unit_code] = true;
+            ->each(function (ComplexUnit $u) use (&$porTorre, $codigoDe) {
+                $porTorre[(string) $codigoDe[$u->tower_id]][(string) $u->unit_code] = true;
             });
 
         return [
             'complex_id' => $complexId,
             'towers_count' => $conjunto->towers_count !== null ? (int) $conjunto->towers_count : null,
             'apartments_per_tower' => $conjunto->apartments_per_tower !== null ? (int) $conjunto->apartments_per_tower : null,
-            'towers' => $this->armar($porTorre, $conjunto->towers_count !== null ? (int) $conjunto->towers_count : null),
+            'towers' => $this->armar($porTorre, $nombres, $conjunto->towers_count !== null ? (int) $conjunto->towers_count : null),
         ];
     }
 
     /**
      * @param  array<string, array<string, true>>  $porTorre
-     * @return list<array{code: string, units: list<string>}>
+     * @param  array<string, string>  $nombres
+     * @return list<array{code: string, name: string, units: list<string>}>
      */
-    private function armar(array $porTorre, ?int $torresDeclaradas): array
+    private function armar(array $porTorre, array $nombres, ?int $torresDeclaradas): array
     {
         // Si las torres reales son números, las declaradas por el administrador completan las que faltan.
         $soloNumeros = array_filter(array_keys($porTorre), fn ($c) => ! ctype_digit((string) $c)) === [];
@@ -73,11 +77,11 @@ class CatalogoDelConjunto
         $codigos = array_map('strval', array_keys($porTorre));
         natcasesort($codigos);
 
-        return array_values(array_map(function (string $codigo) use ($porTorre) {
+        return array_values(array_map(function (string $codigo) use ($porTorre, $nombres) {
             $unidades = array_map('strval', array_keys($porTorre[$codigo]));
             natcasesort($unidades);
 
-            return ['code' => $codigo, 'units' => array_values($unidades)];
+            return ['code' => $codigo, 'name' => $nombres[$codigo] ?? $codigo, 'units' => array_values($unidades)];
         }, $codigos));
     }
 }
