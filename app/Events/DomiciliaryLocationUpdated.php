@@ -93,6 +93,19 @@ class DomiciliaryLocationUpdated implements ShouldBroadcastNow
             $canales[] = new PrivateChannel('negocio.'.$this->businessId.'.torre');
         }
 
+        /*
+         * LA TORRE DEL ADMIN, una sola para TODA la operación.
+         *
+         * El canal del negocio es por tienda; el admin vigila la flota de todos
+         * los negocios a la vez, así que preguntar por HTTP cada pocos segundos
+         * escalaba mal. Este canal lleva cada posición a la torre de la central,
+         * autorizado solo para administración (ver routes/channels.php). Viaja
+         * siempre que haya un domiciliario que ubicar.
+         */
+        if ((int) $this->geolocation->domiciliary_id > 0) {
+            $canales[] = new PrivateChannel('admin.torre');
+        }
+
         return $canales;
     }
 
