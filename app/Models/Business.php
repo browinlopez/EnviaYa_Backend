@@ -172,6 +172,16 @@ class Business extends Audit
         return $this->interruptor_encendido && $this->abierto_por_horario;
     }
 
+    // `pausa` si la apagó el dueño, `horario` si está fuera de hora; así la app sabe qué decir.
+    public function motivoCerrado(): ?string
+    {
+        if ($this->recibiendo_ahora) {
+            return null;
+        }
+
+        return $this->interruptor_encendido ? 'horario' : 'pausa';
+    }
+
     // Solo la pausa del mostrador: se arregla distinto que el horario y el panel dice cuál fue.
     public function getInterruptorEncendidoAttribute(): bool
     {

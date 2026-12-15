@@ -107,6 +107,7 @@ class NegocioFavoritoResource extends JsonResource
             'accepting_orders' => (bool) $b->recibiendo_ahora,
             'abre_de_nuevo' => $b->recibiendo_ahora ? null
                 : app(HorarioDelNegocio::class)->proximaApertura($b)?->toIso8601String(),
+            'motivo_cerrado' => $b->motivoCerrado(),
             'type' => $b->type,
             'municipality' => $b->municipality ? [
                 'id' => $b->municipality->id,

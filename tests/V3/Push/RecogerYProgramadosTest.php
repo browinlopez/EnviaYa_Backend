@@ -8,6 +8,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
+use Tests\V3\Tiempo\Fechas;
 use Tests\V3\Ventas\Pedidos;
 
 // Para recoger: «ya está listo» avisa al cliente; programados: se recuerdan antes de la hora.
@@ -33,9 +34,9 @@ function paraRecoger(Pedidos $e, bool $aceptado = true): int
 
 function programadoParaLas10(Pedidos $e): int
 {
-    Carbon::setTestNow(Carbon::parse('2026-12-10 08:00:00', config('app.timezone')));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 08:00:00', config('app.timezone')));
     $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], [
-        'is_scheduled' => true, 'delivery_date' => '2026-12-10 10:00:00',
+        'is_scheduled' => true, 'delivery_date' => Fechas::manana().' 10:00:00',
     ])->assertCreated()->json('order.order_id');
     $e->mover($e->dueno, $id, 2)->assertOk();
 
@@ -101,14 +102,14 @@ it('media hora antes le recuerda el programado a la tienda y al cliente, una vez
     programadoParaLas10($e);
     expect(avisosDeTipo($e->domi->getKey(), 'pedido_para_tomar'))->toBe(0);
 
-    Carbon::setTestNow(Carbon::parse('2026-12-10 09:35:00', config('app.timezone')));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 09:35:00', config('app.timezone')));
     expect(RecordatorioDeProgramados::recordar())->toBe(1)
         ->and(avisosDeTipo($e->dueno->getKey(), 'pedido_programado_pronto'))->toBe(1)
         ->and(avisosDeTipo($e->vecino->getKey(), 'recordatorio_programado'))->toBe(1)
         ->and(avisosDeTipo($e->domi->getKey(), 'pedido_para_tomar'))->toBe(1)
         ->and(RecordatorioDeProgramados::recordar())->toBe(0);
 
-    Carbon::setTestNow(Carbon::parse('2026-12-10 09:46:00', config('app.timezone')));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 09:46:00', config('app.timezone')));
     expect(RecordatorioDeProgramados::recordar())->toBe(1)
         ->and(avisosDeTipo($e->dueno->getKey(), 'pedido_programado_15'))->toBe(1)
         ->and(RecordatorioDeProgramados::recordar())->toBe(0);
@@ -122,21 +123,21 @@ it('no recuerda los que todavía faltan horas', function () {
 
 it('también recuerda el programado para recoger, a la tienda y al cliente con su código, sin domiciliarios', function () {
     $e = Pedidos::armar();
-    Carbon::setTestNow(Carbon::parse('2026-12-10 08:00:00', config('app.timezone')));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 08:00:00', config('app.timezone')));
     // Así lo manda la app: la hora va en `pickup_time` y en `delivery_date`.
     $pedido = $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], [
         'pickup' => true, 'address_id' => null, 'is_scheduled' => true,
-        'delivery_date' => '2026-12-10 10:00:00', 'pickup_time' => '2026-12-10 10:00:00',
+        'delivery_date' => Fechas::manana().' 10:00:00', 'pickup_time' => Fechas::manana().' 10:00:00',
     ])->assertCreated()->assertJsonPath('order.is_scheduled', true)->json('order');
     $id = (int) $pedido['order_id'];
     $e->mover($e->dueno, $id, 2)->assertOk();
 
     // La app muestra «Programado para…» con `delivery_date`: llega igual que la hora de recoger.
-    $hora = Carbon::parse('2026-12-10 10:00:00', config('app.timezone'));
+    $hora = Carbon::parse(Fechas::manana().' 10:00:00', config('app.timezone'));
     expect(Carbon::parse($pedido['delivery_date'])->equalTo($hora))->toBeTrue()
         ->and(Carbon::parse(DB::table('sale_fulfillments')->where('sale_id', $id)->value('scheduled_at'))->equalTo($hora))->toBeTrue();
 
-    Carbon::setTestNow(Carbon::parse('2026-12-10 09:35:00', config('app.timezone')));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 09:35:00', config('app.timezone')));
     expect(RecordatorioDeProgramados::recordar())->toBe(1)
         ->and(avisosDeTipo($e->dueno->getKey(), 'pedido_programado_pronto'))->toBe(1)
         ->and(avisosDeTipo($e->vecino->getKey(), 'recordatorio_programado'))->toBe(1)
@@ -145,17 +146,17 @@ it('también recuerda el programado para recoger, a la tienda y al cliente con s
         ->and(avisosDeTipo($e->domi->getKey(), 'pedido_para_tomar'))->toBe(0)
         ->and(RecordatorioDeProgramados::recordar())->toBe(0);
 
-    Carbon::setTestNow(Carbon::parse('2026-12-10 09:46:00', config('app.timezone')));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 09:46:00', config('app.timezone')));
     expect(RecordatorioDeProgramados::recordar())->toBe(1)
         ->and(avisosDeTipo($e->dueno->getKey(), 'pedido_programado_15'))->toBe(1);
 });
 
 it('el pedido para recoger sin hora no es programado ni se recuerda', function () {
     $e = Pedidos::armar();
-    Carbon::setTestNow(Carbon::parse('2026-12-10 08:00:00', config('app.timezone')));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 08:00:00', config('app.timezone')));
     $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['pickup' => true, 'address_id' => null])
         ->assertCreated()->assertJsonPath('order.is_scheduled', false)->assertJsonPath('order.delivery_date', null);
 
-    Carbon::setTestNow(Carbon::parse('2026-12-10 08:10:00', config('app.timezone')));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 08:10:00', config('app.timezone')));
     expect(RecordatorioDeProgramados::recordar())->toBe(0);
 });
