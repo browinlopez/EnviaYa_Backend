@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\V3\Logistica\Flota;
+use Tests\V3\Tiempo\Fechas;
 use Tests\V3\Ventas\Pedidos;
 
 // El plazo se congela al despachar: subir el estándar no vuelve «a tiempo» lo que llegó tarde.
@@ -32,9 +33,9 @@ function plazoDeEntregaEn(?float $km): int
 function entregadoTras(int $tardo): OrdersSales
 {
     $e = Pedidos::armar();
-    Carbon::setTestNow(Carbon::parse('2026-12-10 10:00:00'));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 10:00:00'));
     $id = Flota::despachado($e);
-    Carbon::setTestNow(Carbon::parse('2026-12-10 10:00:00')->addMinutes($tardo));
+    Carbon::setTestNow(Carbon::parse(Fechas::manana().' 10:00:00')->addMinutes($tardo));
     Flota::entregar($e, $id, $e->domi);
     Carbon::setTestNow();
 
@@ -123,7 +124,7 @@ it('una entrega sin plazo prometido tampoco se juzga', function () {
 
 it('una entrega anterior a su despacho no se juzga', function () {
     $pedido = entregadoTras(30);
-    $pedido->entrega->dispatched_at = Carbon::parse('2026-12-10 11:00:00');
+    $pedido->entrega->dispatched_at = Carbon::parse(Fechas::manana().' 11:00:00');
 
     expect($pedido->delivery_minutes)->toBeNull()->and($pedido->on_time)->toBeNull();
 });
