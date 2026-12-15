@@ -8931,6 +8931,36 @@
                 }
             }
         },
+        "/v1/complexes-free/{id}/towers": {
+            "get": {
+                "operationId": "get_v1_complexes_free_id_towers",
+                "tags": [
+                    "complexes-free"
+                ],
+                "summary": "\\App\\Http\\Controllers\\Buyer\\ResidentialComplexController@towers",
+                "x-middleware": [
+                    "api",
+                    "throttle:300,1",
+                    "throttle:60,1"
+                ],
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/v1/complexes/{id}/towers": {
             "get": {
                 "operationId": "get_v1_complexes_id_towers",
