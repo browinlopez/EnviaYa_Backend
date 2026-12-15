@@ -2279,6 +2279,16 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/complexes-free/{id}/towers",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "throttle:300,1",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/complexes/{id}/towers",
         "nombre": null,
         "middleware": [

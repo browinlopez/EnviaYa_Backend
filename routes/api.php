@@ -192,6 +192,9 @@ Route::middleware('throttle:300,1')->group(function () {
      * justo para elegir uno.
      */
     Route::get('complexes-free', [ResidentialComplexController::class, 'index']);
+    // El registro aún no tiene sesión y necesita las torres reales; solo códigos y nombres.
+    Route::middleware('throttle:60,1')->get('complexes-free/{id}/towers', [ResidentialComplexController::class, 'towers'])
+        ->whereNumber('id');
     Route::get('top-businesses-free', [ConsultaDeNegociosController::class, 'indexByQualification'])->middleware('sesion:cuenta,invitado,user_id');
     /*
      * Los puntos del mapa de cobertura de la web pública. Va acá y no bajo
