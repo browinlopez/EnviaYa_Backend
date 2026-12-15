@@ -132,7 +132,7 @@ it('«cuánto te queda» resta costo, comisión y gastos a lo vendido en la app 
     gastoV3($e->negocio->id, ['starts_at' => $mes]);
     gastoV3($e->negocio->id, ['type' => 'other', 'name' => 'Nevera', 'amount' => 1000, 'frequency' => 'one_time', 'starts_at' => $mes]);
     $comision = (float) DB::table('sales')->where('id', $id)->value('platform_fee');
-    $gastos = round(3000 * now()->day / now()->daysInMonth, 2) + 1000;
+    $gastos = round(round(3000 * now()->day / now()->daysInMonth, 2) + 1000, 2);
 
     $r = $this->getJson('/v1/negocio/cuanto-te-queda?periodo=mes')->assertOk();
 
