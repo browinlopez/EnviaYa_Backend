@@ -1,39 +1,52 @@
-<x-guest-layout>
-    <form method="POST" action="{{ route('password.store') }}">
-        @csrf
+{{-- La de Breeze salía con el logo de Laravel y en inglés; esta sigue a «¡Correo verificado!». --}}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+ <meta charset="UTF-8">
+ <title>Crea tu contraseña nueva | VeciPa’Ya</title>
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ @include('auth.partials.estilo-de-la-cuenta')
+</head>
+<body>
 
-        <!-- Password Reset Token -->
-        <input type="hidden" name="token" value="{{ $request->route('token') }}">
+ <main class="container">
+ <div class="logo">
+ <img src="{{ rtrim(config('services.sitio.url'), '/') }}/logotipo.png" alt="VeciPa’Ya">
+ </div>
 
-        <!-- Email Address -->
-        <div>
-            <x-input-label for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email', $request->email)" required autofocus autocomplete="username" />
-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
-        </div>
+ <h1>Crea tu contraseña nueva</h1>
 
-        <!-- Password -->
-        <div class="mt-4">
-            <x-input-label for="password" :value="__('Password')" />
-            <x-text-input id="password" class="block mt-1 w-full" type="password" name="password" required autocomplete="new-password" />
-            <x-input-error :messages="$errors->get('password')" class="mt-2" />
-        </div>
+ <p>Escríbela dos veces para confirmar que quedó bien.</p>
 
-        <!-- Confirm Password -->
-        <div class="mt-4">
-            <x-input-label for="password_confirmation" :value="__('Confirm Password')" />
+ <form method="POST" action="{{ route('password.store') }}" novalidate>
+ @csrf
+ <input type="hidden" name="token" value="{{ $request->route('token') }}">
 
-            <x-text-input id="password_confirmation" class="block mt-1 w-full"
-                                type="password"
-                                name="password_confirmation" required autocomplete="new-password" />
+ <label for="email">Correo electrónico</label>
+ <input id="email" type="email" name="email" value="{{ old('email', $request->email) }}" required autocomplete="username">
+ @foreach ($errors->get('email') as $mensaje)
+ <p class="error" role="alert">{{ $mensaje }}</p>
+ @endforeach
 
-            <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
-        </div>
+ <label for="password">Contraseña nueva</label>
+ <input id="password" type="password" name="password" required autofocus autocomplete="new-password">
+ @foreach ($errors->get('password') as $mensaje)
+ <p class="error" role="alert">{{ $mensaje }}</p>
+ @endforeach
 
-        <div class="flex items-center justify-end mt-4">
-            <x-primary-button>
-                {{ __('Reset Password') }}
-            </x-primary-button>
-        </div>
-    </form>
-</x-guest-layout>
+ <label for="password_confirmation">Repite la contraseña nueva</label>
+ <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password">
+ @foreach ($errors->get('password_confirmation') as $mensaje)
+ <p class="error" role="alert">{{ $mensaje }}</p>
+ @endforeach
+
+ <button type="submit" class="button">Guardar contraseña</button>
+ </form>
+
+ <div class="footer">
+ © {{ date('Y') }} VeciPa’Ya. Todos los derechos reservados.
+ </div>
+ </main>
+
+</body>
+</html>
