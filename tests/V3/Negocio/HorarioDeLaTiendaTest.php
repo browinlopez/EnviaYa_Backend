@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
 use Tests\V3\Negocios\Tiendas;
+use Tests\V3\Tiempo\Fechas;
 use Tests\V3\Ventas\Pedidos;
 
 // El miércoles 2026-12-09 a las 10:00 de Bogotá (ISO 3), fijado en la zona del negocio.
@@ -251,6 +252,7 @@ it('fuera del horario no se le puede pedir aunque se tenga su número', function
 });
 
 it('dentro del horario el pedido entra', function () {
+    Carbon::setTestNow(Carbon::parse(Fechas::proximo('wednesday').' 10:00', 'America/Bogota'));
     $e = Pedidos::armar();
     horarioDeLunesASabado($e->negocio, '07:00', '20:00');
 
