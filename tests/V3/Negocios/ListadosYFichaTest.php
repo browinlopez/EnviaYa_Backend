@@ -10,10 +10,11 @@ use Tests\V3\Negocios\Tiendas;
 const CLAVES_DEL_LISTADO = [
     'business_id', 'latitude', 'longitude', 'distance_km', 'delivery_fee', 'delivery_time_minutes', 'in_range',
     'name', 'phone', 'address', 'qualification', 'razon_social', 'NIT', 'logo', 'state', 'accepting_orders',
-    'abre_de_nuevo', 'type', 'municipality', 'owner_count', 'owners', 'products', 'reviews', 'is_affiliated',
+    'abre_de_nuevo', 'motivo_cerrado', 'type', 'municipality', 'owner_count', 'owners', 'products', 'reviews',
+    'is_affiliated',
 ];
 
-it('los negocios cercanos salen del más cerca al más lejos, sin inactivos ni en pausa', function () {
+it('los negocios cercanos salen del más cerca al más lejos, sin inactivos y la pausada al final', function () {
     $cerca = Tiendas::crear(['name' => 'Cerca V3']);
     $lejos = Tiendas::crear(['name' => 'Lejos V3', 'latitude' => 4.70, 'longitude' => -74.05, 'type' => 3]);
     $apagada = Tiendas::crear(['name' => 'Apagada V3', 'state' => false]);
@@ -26,7 +27,8 @@ it('los negocios cercanos salen del más cerca al más lejos, sin inactivos ni e
         $cerca->getKey(), $lejos->getKey(), $apagada->getKey(), $pausada->getKey(),
     ])->values();
 
-    expect($mios->pluck('business_id')->all())->toBe([(int) $cerca->getKey(), (int) $lejos->getKey()])
+    expect($mios->pluck('business_id')->all())
+        ->toBe([(int) $cerca->getKey(), (int) $lejos->getKey(), (int) $pausada->getKey()])
         ->and($mios[0]['distance_km'])->toEqual(0)
         ->and($mios[1]['type'])->toBe(3)
         ->and(array_keys($mios[0]))->toEqualCanonicalizing(CLAVES_DEL_LISTADO)
@@ -83,8 +85,8 @@ it('la ficha de la tienda trae sus datos legales, sus dueños y la marca de afil
 
     expect(array_keys($r->json()))->toEqualCanonicalizing([
         'business_id', 'name', 'phone', 'address', 'qualification', 'razon_social', 'NIT', 'logo', 'type', 'state',
-        'accepting_orders', 'abre_de_nuevo', 'municipality', 'owner_count', 'owners', 'is_affiliated', 'products',
-        'promociones', 'reviews',
+        'accepting_orders', 'abre_de_nuevo', 'motivo_cerrado', 'municipality', 'owner_count', 'owners',
+        'is_affiliated', 'products', 'promociones', 'reviews',
     ]);
 
     $negocio->update(['state' => false]);

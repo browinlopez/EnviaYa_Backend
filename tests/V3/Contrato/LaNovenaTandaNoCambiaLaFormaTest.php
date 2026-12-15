@@ -38,6 +38,8 @@ it('la promocion de la ficha da la misma forma que las dos copias que habia', fu
         'texto' => (string) $p->description,
         'regla' => $p->reglaEnPalabras(),
         'hasta_texto' => $p->hastaEnPalabras(),
+        'tipo' => $p->descuenta() ? (string) $p->tipo : Promotion::SIN_DESCUENTO,
+        'porcentaje' => null,
     ];
 
     // toEqual por las fechas (toBe compara identidad); el orden de las claves va aparte.
@@ -61,7 +63,7 @@ it('la del comprador NO es la del panel, que es el motivo de que haya dos', func
     $panel = array_keys((new PromocionResource($p))->resolve());
 
     // Con la del panel, el comprador vería usos y destinatarios de la tienda.
-    expect($comprador)->toHaveCount(4);
+    expect($comprador)->toHaveCount(6);
     expect(count($panel))->toBeGreaterThan(count($comprador));
 
     foreach (['usos', 'max_usos', 'destinatarios', 'busines_id'] as $delPanel) {
@@ -164,4 +166,17 @@ it('la consignacion no publica una columna que la lista no tiene', function () {
 
     // Control: el crudo sí la saca; un Resource vacío pasaría la de arriba.
     expect($dep->toArray())->toHaveKey('columna_recien_migrada');
+});
+
+it('la promoción de la ficha dice su porcentaje entero para pintar el precio rebajado', function () {
+    $p = new Promotion;
+    $p->setRawAttributes([
+        'promotion_id' => 7, 'busines_id' => 3, 'description' => 'Arroz al 20 %',
+        'type' => 'percentage', 'percentage_discount' => 20, 'state' => 1, 'usos' => 0, 'recipients_count' => 0,
+    ], true);
+
+    $ficha = (new PromocionDeLaFichaResource($p))->resolve();
+
+    expect($ficha['tipo'])->toBe(Promotion::PORCENTAJE)->and($ficha['porcentaje'])->toBe(20)
+        ->and($ficha['regla'])->toBe('20% de descuento');
 });

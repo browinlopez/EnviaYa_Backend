@@ -300,12 +300,12 @@ class PreordenDelChat
             return 'ajena';
         }
 
-        if ($fila->estado() !== self::PENDIENTE) {
-            return 'cerrada';
-        }
-
         $antes = [...$antes, 'items' => $this->itemsDe($fila, $antes)];
         $estado = $despues['status'] ?? null;
+
+        if ($fila->estado() !== self::PENDIENTE) {
+            return $this->retiraLaConfirmada($fila, $yo, $antes, $despues) ? [...$antes, 'status' => self::CANCELADA] : 'cerrada';
+        }
 
         if (! in_array($estado, [self::CONFIRMADA, self::CANCELADA], true)) {
             return 'estado_invalido';
@@ -343,6 +343,22 @@ class PreordenDelChat
             'total' => self::total($items),
             'ajustada' => $items != ($antes['items'] ?? []),
         ];
+    }
+
+    // Confirmada y sin pagar se quedaba para siempre si el pago fallaba: el comprador la puede retirar.
+    /**
+     * @param  array<string, mixed>  $antes
+     * @param  array<string, mixed>  $despues
+     */
+    private function retiraLaConfirmada(Preorden $fila, int $yo, array $antes, array $despues): bool
+    {
+        if ($fila->estado() !== self::CONFIRMADA || ($despues['status'] ?? null) !== self::CANCELADA) {
+            return false;
+        }
+
+        $esDelNegocio = $this->negocios->administra($yo, (int) $fila->business_id);
+
+        return ! $esDelNegocio && (int) $fila->buyer_user_id === $yo && $this->igualSinEstado($antes, $despues);
     }
 
     /**

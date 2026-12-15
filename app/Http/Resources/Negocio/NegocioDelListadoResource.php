@@ -98,9 +98,10 @@ class NegocioDelListadoResource extends JsonResource
             'state' => (bool) $b->state,
             // Estado efectivo (pausa y horario), no la columna: así no se arma un carrito que fallará.
             'accepting_orders' => (bool) $b->recibiendo_ahora,
-            // Las cuatro formas lo llevan; aquí casi siempre nulo: el escaparate solo trae abiertas.
+            // Nula si está abierta; con ella la tarjeta dice «Cerrado · abre mañana 7:00 a. m.».
             'abre_de_nuevo' => $b->recibiendo_ahora ? null
                 : app(HorarioDelNegocio::class)->proximaApertura($b)?->toIso8601String(),
+            'motivo_cerrado' => $b->motivoCerrado(),
             'type' => $b->type,
             'municipality' => $b->municipality ? [
                 'id' => $b->municipality->id,

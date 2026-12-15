@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
 use Tests\V3\Negocios\Tiendas;
+use Tests\V3\Tiempo\Fechas;
 use Tests\V3\Ventas\Pedidos;
 
 // El miércoles 2026-12-09 a las 10:00 de Bogotá (ISO 3), fijado en la zona del negocio.
@@ -228,16 +229,17 @@ it('un cruce de medianoche junto a un día entero abierto no se come el día ent
         ->and($semana[(string) JUEVES])->toBe([['abre' => '02:00', 'cierra' => '24:00']]);
 });
 
-it('fuera del horario la tienda no sale en el escaparate', function () {
-    [, $abierta] = Tiendas::conDueno();
+it('fuera del horario la tienda sale en el escaparate, detrás de las abiertas', function () {
     [, $cerrada] = Tiendas::conDueno();
+    [, $abierta] = Tiendas::conDueno();
     horarioDeLunesASabado($abierta, '07:00', '20:00');
     horarioDeLunesASabado($cerrada, '07:00', '09:00'); // Son las 10.
 
     $ids = horarioIdsDelEscaparate();
 
-    expect($ids)->toContain((int) $abierta->getKey())
-        ->and($ids)->not->toContain((int) $cerrada->getKey());
+    expect($ids)->toContain((int) $abierta->getKey())->toContain((int) $cerrada->getKey())
+        ->and(array_search((int) $abierta->getKey(), $ids, true))
+        ->toBeLessThan(array_search((int) $cerrada->getKey(), $ids, true));
 });
 
 it('fuera del horario no se le puede pedir aunque se tenga su número', function () {
@@ -251,6 +253,7 @@ it('fuera del horario no se le puede pedir aunque se tenga su número', function
 });
 
 it('dentro del horario el pedido entra', function () {
+    Carbon::setTestNow(Carbon::parse(Fechas::proximo('wednesday').' 10:00', 'America/Bogota'));
     $e = Pedidos::armar();
     horarioDeLunesASabado($e->negocio, '07:00', '20:00');
 

@@ -128,6 +128,11 @@ class DireccionesController extends Controller
 
         $nada = ['complex_id' => null, 'tower' => null, 'apartment' => null];
 
+        // La casa junto al conjunto quedaba con la torre del registro aunque dijera que no era ahí.
+        if ($request->has('en_conjunto') && $request->en_conjunto !== null && ! $request->boolean('en_conjunto')) {
+            return $nada;
+        }
+
         if ($request->latitude === null || $request->longitude === null) {
             return $nada;
         }

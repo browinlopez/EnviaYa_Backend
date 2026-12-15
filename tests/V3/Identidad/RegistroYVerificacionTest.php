@@ -98,3 +98,20 @@ it('un correo repetido no crea otra cuenta', function () {
 
     expect(User::where('email', 'repetido-v3@vecipaya.test')->count())->toBe(1);
 });
+
+it('«Ir a VeciPa’Ya» abre la app en el celular y el sitio en el computador', function () {
+    $token = registrar('abre-la-app@vecipaya.test');
+    $android = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36';
+    $iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+    $pc = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
+
+    $this->withHeader('User-Agent', $android)->get('/verify-email?token='.$token)
+        ->assertViewHas('irA', fn ($a) => str_starts_with($a, 'intent://inicio#Intent;scheme=vecipaya;package=com.browinlopez.EnviaYa;'))
+        ->assertSee('Vuelve a la app e inicia sesión.');
+
+    $this->withHeader('User-Agent', $iphone)->get('/verify-email?token='.$token)->assertViewHas('irA', 'vecipaya://');
+
+    $this->withHeader('User-Agent', $pc)->get('/verify-email?token='.$token)
+        ->assertViewHas('irA', (string) config('services.sitio.url'))
+        ->assertViewHas('enElCelular', false);
+});

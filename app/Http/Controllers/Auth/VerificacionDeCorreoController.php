@@ -35,7 +35,7 @@ class VerificacionDeCorreoController extends Controller
         }
 
         if ($user->email_verified_at) {
-            return view('auth.verify-success');
+            return view('auth.verify-success', $this->irALaApp((string) $request->userAgent()));
         }
 
         if (
@@ -74,7 +74,7 @@ class VerificacionDeCorreoController extends Controller
             'email_verification_expires_at' => null,
         ]);
 
-        return view('auth.verify-success');
+        return view('auth.verify-success', $this->irALaApp((string) $request->userAgent()));
     }
 
     public function resendVerificationEmail(ReenviarVerificacionRequest $request)
@@ -190,6 +190,27 @@ class VerificacionDeCorreoController extends Controller
         }
 
         return view('auth.verify-reenviado', ['email' => $datos['email']]);
+    }
+
+    /** @return array{irA: string, enElCelular: bool} */
+    private function irALaApp(string $navegador): array
+    {
+        $sitio = (string) config('services.sitio.url');
+
+        // Quien verifica desde el celular quedaba en la web: el botón abre la app y, sin ella, el sitio.
+        if (preg_match('/android/i', $navegador)) {
+            return [
+                'irA' => 'intent://inicio#Intent;scheme=vecipaya;package=com.browinlopez.EnviaYa;'
+                    .'S.browser_fallback_url='.rawurlencode($sitio).';end',
+                'enElCelular' => true,
+            ];
+        }
+
+        if (preg_match('/iphone|ipad|ipod/i', $navegador)) {
+            return ['irA' => 'vecipaya://', 'enElCelular' => true];
+        }
+
+        return ['irA' => $sitio, 'enElCelular' => false];
     }
 
     /**

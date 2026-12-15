@@ -151,6 +151,9 @@ class FavoriteController extends Controller
             ))->resolve();
         });
 
+        // Las abiertas primero, como en el inicio: lo que se puede pedir ya queda arriba.
+        $formatted = $formatted->sortBy(fn ($n) => $n['accepting_orders'] ? 0 : 1)->values();
+
         return response()->json([
             'favorites' => $formatted,
         ]);
