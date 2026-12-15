@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -28,7 +27,7 @@ function ventaConPromo(array $lineas, array $extra = []): TestResponse
 }
 
 it('la venta de mostrador cobra con la promoción y la caja y la cuenta ven lo rebajado', function () {
-    Carbon::setTestNow(Carbon::parse('2026-12-06 10:00:00', 'America/Bogota'));
+    // Con la hora real: la base mira la vigencia de la promoción con su propio reloj.
     $e = Pedidos::armar();
     $id = promoDelArroz($e);
     $lineas = [['products_id' => $e->arroz->product_id, 'amount' => 2]];
