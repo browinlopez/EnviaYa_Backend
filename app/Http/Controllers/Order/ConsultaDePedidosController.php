@@ -50,6 +50,7 @@ class ConsultaDePedidosController extends Controller
             ->orderBy('sales.id')
             ->with('details.product.category', 'business.municipality', 'promotions', 'payments', 'address.municipality.department.country', 'address.department', 'address.alias', 'domiciliary.user')
             ->get();
+        OrdersSales::precargarResenas($orders);
 
         $formattedOrders = $orders->map(
             fn ($order) => (new PedidoDelCompradorResource($order))->resolve(),

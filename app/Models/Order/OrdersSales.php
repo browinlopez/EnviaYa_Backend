@@ -424,10 +424,39 @@ class OrdersSales extends Audit
         return (int) ($this->entrega->pin_attempts ?? 0);
     }
 
-    // La V3 no ata la reseña a la venta: sale en 0 como un pedido sin calificar.
+    // Lo pone `precargarResenas` para que el historial no consulte pedido por pedido.
+    public ?bool $resenaPrecargada = null;
+
     public function getHasReviewAttribute(): int
     {
-        return 0;
+        if ($this->resenaPrecargada !== null) {
+            return $this->resenaPrecargada ? 1 : 0;
+        }
+
+        return $this->exists && self::conResena([(int) $this->getKey()]) !== [] ? 1 : 0;
+    }
+
+    /** @param  iterable<self>  $pedidos */
+    public static function precargarResenas(iterable $pedidos): void
+    {
+        $pedidos = collect($pedidos);
+        $con = array_flip(self::conResena($pedidos->map(fn (self $p) => (int) $p->getKey())->all()));
+        $pedidos->each(fn (self $p) => $p->resenaPrecargada = isset($con[(int) $p->getKey()]));
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    private static function conResena(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return DB::table('business_reviews')->whereIn('sale_id', $ids)->select('sale_id')
+            ->union(DB::table('courier_reviews')->whereIn('sale_id', $ids)->select('sale_id'))
+            ->pluck('sale_id')->map(fn ($id) => (int) $id)->values()->all();
     }
 
     public function getCouponIdAttribute(): ?int

@@ -45,7 +45,11 @@ class DomiciliaryReview extends Audit
         'qualification',
         'comment',
         'state',
+        'sale_id',
     ];
+
+    // El pedido solo sirve para no calificarlo dos veces: la reseña publicada no lo lleva.
+    protected $hidden = ['sale_id'];
 
     /*
      * `qualification` es `decimal(3,2)`, y PDO de MySQL devuelve DECIMAL como
