@@ -14,6 +14,7 @@ class Promoter extends Model
 
     protected $fillable = ['name', 'phone', 'email', 'code', 'status', 'created_by'];
 
+    /** @return HasMany<PromoterDownload, $this> */
     public function downloads(): HasMany
     {
         return $this->hasMany(PromoterDownload::class, 'promoter_id');

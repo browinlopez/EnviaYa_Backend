@@ -286,6 +286,19 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/cash-deposits",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:efectivo,gestionar"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/admin/cash-deposits/{id}",
         "nombre": null,
@@ -521,6 +534,45 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/domiciliaries/{id}/documentos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:domiciliarios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/domiciliaries/{id}/documentos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:domiciliarios,gestionar"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/domiciliaries/{id}/documentos/{docId}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:domiciliarios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/fallos",
         "nombre": null,
         "middleware": [
@@ -543,6 +595,32 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:fallos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/impulsadores",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.impulsadores"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/impulsadores",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.impulsadores,gestionar"
         ]
     },
     {
