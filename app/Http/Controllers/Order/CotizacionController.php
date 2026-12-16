@@ -189,6 +189,7 @@ class CotizacionController extends Controller
             'descuento' => $cifras['descuento'],
             'descuento_cupon' => $cifras['descuentoCupon'],
             'descuento_promo' => $cifras['descuentoPromo'],
+            'descuento_bienvenida' => $cifras['descuentoBienvenida'],
             'promociones' => $cifras['promociones'],
             'promociones_cerca' => $cifras['promocionesCerca'],
             // Lo que rebaja cada producto: la pre-orden no trae la promoción y su línea no se tachaba.
