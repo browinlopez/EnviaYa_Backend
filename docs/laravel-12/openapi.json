@@ -1013,6 +1013,73 @@
                         "description": "La sesion no alcanza este recurso."
                     }
                 }
+            },
+            "post": {
+                "operationId": "post_v1_admin_cash_deposits",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Operacion\\EfectivoController@registrar",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:efectivo,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "domiciliary_id": {
+                                        "type": "integer"
+                                    },
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "reference": {
+                                        "type": "string"
+                                    },
+                                    "deposited_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "notes": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "domiciliary_id",
+                                    "amount"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Operacion\\RegistrarDepositoRequest"
             }
         },
         "/v1/admin/cash-deposits/{id}": {
@@ -1881,6 +1948,12 @@
                                     },
                                     "available": {
                                         "type": "boolean"
+                                    },
+                                    "business_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
                                     }
                                 }
                             }
@@ -2050,6 +2123,149 @@
                 "x-form-request": "App\\Http\\Requests\\Admin\\FirmarAcuerdoDelDomiciliarioRequest"
             }
         },
+        "/v1/admin/domiciliaries/{id}/documentos": {
+            "get": {
+                "operationId": "get_v1_admin_domiciliaries_id_documentos",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\DocumentosDomiciliarioApiController@index",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:domiciliarios"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_v1_admin_domiciliaries_id_documentos",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\DocumentosDomiciliarioApiController@store",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:domiciliarios,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/admin/domiciliaries/{id}/documentos/{docId}": {
+            "delete": {
+                "operationId": "delete_v1_admin_domiciliaries_id_documentos_docId_",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\DocumentosDomiciliarioApiController@destroy",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:domiciliarios,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "docId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/admin/fallos": {
             "get": {
                 "operationId": "get_v1_admin_fallos",
@@ -2114,6 +2330,99 @@
                         "description": "La sesion no alcanza este recurso."
                     }
                 }
+            }
+        },
+        "/v1/admin/impulsadores": {
+            "get": {
+                "operationId": "get_v1_admin_impulsadores",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\ImpulsoresApiController@index",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:marketing.impulsadores"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_admin_impulsadores",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\ImpulsoresApiController@store",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:marketing.impulsadores,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "phone": {
+                                        "type": "string"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email"
+                                    }
+                                },
+                                "required": [
+                                    "name"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\CrearImpulsorRequest"
             }
         },
         "/v1/admin/invoices": {
@@ -3998,6 +4307,39 @@
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
+        "/v1/admin/marketing/referidos": {
+            "get": {
+                "operationId": "get_v1_admin_marketing_referidos",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\ReferidosApiController@index",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:marketing.referidos"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
         "/v1/admin/me/permissions": {
             "get": {
                 "operationId": "get_v1_admin_me_permissions",
@@ -4395,7 +4737,28 @@
                         }
                     }
                 ],
-                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "domiciliary_id": {
+                                        "type": "integer"
+                                    },
+                                    "minutos": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "domiciliary_id"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\AsignarDomiciliarioAlPedidoRequest"
             }
         },
         "/v1/admin/orders/{id}/mover-estado": {
@@ -4442,7 +4805,31 @@
                         }
                     }
                 ],
-                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "state": {
+                                        "type": "integer"
+                                    },
+                                    "motivo": {
+                                        "type": "string"
+                                    },
+                                    "paga_con": {
+                                        "type": "number"
+                                    }
+                                },
+                                "required": [
+                                    "state"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\MoverEstadoDelPedidoRequest"
             }
         },
         "/v1/admin/overview": {
@@ -4728,7 +5115,25 @@
                         }
                     }
                 ],
-                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "status"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\CambiarEstadoDeMetodoDePagoRequest"
             }
         },
         "/v1/admin/payment-methods": {
@@ -4808,7 +5213,25 @@
                         }
                     }
                 ],
-                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "status"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\CambiarEstadoDeMetodoDePagoRequest"
             }
         },
         "/v1/admin/payments": {
@@ -18041,6 +18464,34 @@
                                 }
                             }
                         }
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            }
+        },
+        "/v1/referidos/mio": {
+            "get": {
+                "operationId": "get_v1_referidos_mio",
+                "tags": [
+                    "referidos"
+                ],
+                "summary": "App\\Http\\Controllers\\Referidos\\ReferidosController@mio",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
                     },
                     "401": {
                         "description": "Sin token, o token invalido."

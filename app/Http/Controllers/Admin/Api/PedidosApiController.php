@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AsignarDomiciliarioAlPedidoRequest;
+use App\Http\Requests\Admin\MoverEstadoDelPedidoRequest;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
@@ -18,7 +20,6 @@ use App\Support\ListadoPaginado;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 class PedidosApiController extends Controller
 {
@@ -188,12 +189,9 @@ class PedidosApiController extends Controller
      * Asignar o reasignar el domiciliario de un pedido (primer despacho,
      * cambio en la calle o recolocar un huérfano).
      */
-    public function asignarDomiciliario(Request $request, $id, CicloDeLaVenta $ciclo, ReglasDeDespacho $reglas)
+    public function asignarDomiciliario(AsignarDomiciliarioAlPedidoRequest $request, $id, CicloDeLaVenta $ciclo, ReglasDeDespacho $reglas)
     {
-        $datos = $request->validate([
-            'domiciliary_id' => ['required', 'integer'],
-            'minutos' => ['nullable', 'integer', 'min:1', 'max:1440'],
-        ]);
+        $datos = $request->validated();
 
         $domiciliario = Domiciliary::find((int) $datos['domiciliary_id']);
         abort_if(! $domiciliario, 422, 'Ese domiciliario no existe.');
@@ -240,13 +238,9 @@ class PedidosApiController extends Controller
      * Mover el estado del pedido respetando las transiciones legales. El
      * despacho (→ en camino) necesita domiciliario: va por `asignarDomiciliario`.
      */
-    public function moverEstado(Request $request, $id, CicloDeLaVenta $ciclo)
+    public function moverEstado(MoverEstadoDelPedidoRequest $request, $id, CicloDeLaVenta $ciclo)
     {
-        $datos = $request->validate([
-            'state' => ['required', 'integer', Rule::in([OrdersSales::PREPARANDO, OrdersSales::ENTREGADO, OrdersSales::CANCELADO])],
-            'motivo' => ['nullable', 'string', 'max:500'],
-            'paga_con' => ['nullable', 'numeric', 'min:0'],
-        ]);
+        $datos = $request->validated();
 
         $autor = (int) $request->user()?->user_id ?: null;
         $destino = (int) $datos['state'];

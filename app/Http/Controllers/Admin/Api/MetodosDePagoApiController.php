@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\CambiarEstadoDeMetodoDePagoRequest;
 use App\Models\Payment\PaymentForms;
 use App\Models\Payment\PaymentMethods;
 use App\Services\PagoEnLinea;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /*
 | Métodos de pago de la app.
@@ -62,11 +62,9 @@ class MetodosDePagoApiController extends Controller
         ]);
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(CambiarEstadoDeMetodoDePagoRequest $request, int $id): JsonResponse
     {
-        $datos = $request->validate([
-            'status' => ['required', 'integer', 'in:0,1'],
-        ]);
+        $datos = $request->validated();
 
         $metodo = PaymentMethods::query()->findOrFail($id);
         $metodo->status = (int) $datos['status'];
@@ -79,11 +77,9 @@ class MetodosDePagoApiController extends Controller
         ]);
     }
 
-    public function updateForm(Request $request, int $id): JsonResponse
+    public function updateForm(CambiarEstadoDeMetodoDePagoRequest $request, int $id): JsonResponse
     {
-        $datos = $request->validate([
-            'status' => ['required', 'integer', 'in:0,1'],
-        ]);
+        $datos = $request->validated();
 
         $forma = PaymentForms::query()->findOrFail($id);
         $forma->status = (int) $datos['status'];
