@@ -130,7 +130,14 @@ class PagosApiController extends Controller
             $q->where('p.business_id', $negocio);
         }
 
-        if ($dias = (int) $request->query('days')) {
+        $desde = $request->query('desde');
+        $hasta = $request->query('hasta');
+        if ($desde && $hasta) {
+            $q->whereBetween('p.payment_date', [
+                Carbon::parse($desde)->startOfDay(),
+                Carbon::parse($hasta)->endOfDay(),
+            ]);
+        } elseif ($dias = (int) $request->query('days')) {
             $q->where('p.payment_date', '>=', Carbon::now()->subDays($dias));
         }
 

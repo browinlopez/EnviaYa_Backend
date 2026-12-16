@@ -61,6 +61,31 @@ it('el financiero suma solo el pedido entregado: ni el cancelado ni el mostrador
         ->and($r['filters'][0]['value'])->toBe($d->e->negocio->name);
 });
 
+it('el financiero saca el mostrador como su propio canal, sin mezclarlo con la app', function () {
+    $d = datosDeLosReportes();
+    $r = reporteDelPanel($d, 'reports/financial');
+
+    // La venta de mostrador que armó el helper (3 unidades), por su total real.
+    $posTotal = (float) DB::table('sales')
+        ->where('business_id', $d->e->negocio->id)->where('channel', 'pos')->where('status', 'completed')
+        ->sum('total');
+
+    $app = collect($r['channels'])->firstWhere('channel', 'app');
+    $pos = collect($r['channels'])->firstWhere('channel', 'pos');
+
+    expect($posTotal)->toBeGreaterThan(0.0)
+        // El mostrador aparece como canal, con su plata y su conteo.
+        ->and($pos['orders'])->toBe(1)
+        ->and((float) $pos['revenue'])->toEqual($posTotal)
+        ->and((float) $r['pos']['revenue'])->toEqual($posTotal)
+        ->and((float) $r['pos']['revenue_prev'])->toEqual(0.0)
+        // La app sigue intacta: su canal y el titular `totals` cuentan solo el pedido entregado.
+        ->and((float) $app['revenue'])->toEqual((float) $d->venta->total)
+        ->and((float) $r['totals']['revenue'])->toEqual((float) $d->venta->total)
+        // La serie diaria lleva el mostrador aparte y suma lo mismo.
+        ->and(array_sum(array_column($r['series'], 'pos_revenue')))->toEqual($posTotal);
+});
+
 it('el comercial cuenta unidades y productos de sale_items con los nombres de antes', function () {
     $d = datosDeLosReportes();
     $r = reporteDelPanel($d, 'reports/commercial');

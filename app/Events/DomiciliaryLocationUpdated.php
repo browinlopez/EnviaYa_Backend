@@ -93,6 +93,11 @@ class DomiciliaryLocationUpdated implements ShouldBroadcastNow
             $canales[] = new PrivateChannel('negocio.'.$this->businessId.'.torre');
         }
 
+        // Un canal global para la torre: sondear por HTTP la flota de todos los negocios escalaba mal.
+        if ((int) $this->geolocation->domiciliary_id > 0) {
+            $canales[] = new PrivateChannel('admin.torre');
+        }
+
         return $canales;
     }
 

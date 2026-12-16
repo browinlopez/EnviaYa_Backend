@@ -6,6 +6,7 @@ use App\Models\Area;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\ResumenDeArea;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
 use Tests\V3\Logistica\Flota;
@@ -40,6 +41,31 @@ it('el inicio cuenta ventas, pedidos, flota y bloques desde la V3', function () 
         ->and($r->json('blocks'))->toHaveKeys(['contabilidad', 'sst', 'comercial'])
         ->and($r->json('blocks.sst.couriers_active'))->toBeGreaterThanOrEqual(1)
         ->and($r->json('blocks.contabilidad'))->toHaveKeys(['settlements_draft', 'payable', 'unpaid_orders']);
+});
+
+it('el inicio saca las ventas de mostrador aparte, sin sumarlas a los ingresos de la app', function () {
+    $e = Pedidos::armar();
+    $entregado = Flota::despachado($e);
+    Flota::entregar($e, $entregado, $e->domi);
+    $appTotal = (float) DB::table('sales')->where('id', $entregado)->value('total');
+
+    // Una venta de mostrador de la misma tienda: plata que el tablero ignoraba.
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/negocio/ventas-mostrador', [
+        'lineas' => [['products_id' => $e->arroz->product_id, 'amount' => 2]],
+        'forma_de_pago' => 'efectivo',
+    ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+    $posTotal = (float) DB::table('sales')
+        ->where('business_id', $e->negocio->id)->where('channel', 'pos')->where('status', 'completed')->sum('total');
+
+    Sanctum::actingAs(Personas::con(4, ['area' => 'gerencia']));
+    $r = $this->getJson('/v1/admin/overview?range=7')->assertOk();
+
+    expect($posTotal)->toBeGreaterThan(0.0)
+        ->and((float) $r->json('totals.pos_revenue'))->toEqual($posTotal)
+        ->and($r->json('totals.pos_orders'))->toBe(1)
+        // El ingreso de la app no se contamina con el mostrador.
+        ->and((float) $r->json('totals.revenue'))->toEqual($appTotal);
 });
 
 it('la lista de pedidos sale con las claves de antes, filtra y resume en el servidor', function () {

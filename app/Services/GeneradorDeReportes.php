@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Order\OrdersSales;
 use App\Queries\PedidosComoAntes;
+use App\Queries\VentasDeMostrador;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -209,6 +210,11 @@ class GeneradorDeReportes
 
         $porDia = $actual->groupBy(fn ($o) => Carbon::parse($o->sale_date)->toDateString());
 
+        // Mostrador aparte para que el desglose por negocio siga cuadrando con las cifras de la app.
+        $pos = VentasDeMostrador::resumen($v['desde'], $v['hasta'], $f);
+        $posPrevio = VentasDeMostrador::resumen($v['desde_antes'], $v['hasta_antes'], $f);
+        $posPorDia = VentasDeMostrador::seriePorDia($v['desde'], $v['hasta'], $f);
+
         $serie = [];
         for ($d = $v['desde']->copy(); $d->lte($v['hasta']); $d->addDay()) {
             $delDia = $porDia[$d->toDateString()] ?? collect();
@@ -218,13 +224,27 @@ class GeneradorDeReportes
                 'revenue' => round($delDia->sum('total'), 2),
                 'delivery' => round($delDia->sum('domicilio'), 2),
                 'orders' => $delDia->count(),
+                'pos_revenue' => $posPorDia[$d->toDateString()] ?? 0,
             ];
         }
 
+        $app = $this->cifrasFinancieras($actual);
+
         return [
-            'totals' => $this->cifrasFinancieras($actual),
+            'totals' => $app,
             'previous' => $totales(true),
             'series' => $serie,
+            // App vs Mostrador, para el desglose por canal de la pantalla.
+            'channels' => [
+                ['channel' => 'app', 'label' => 'App', 'revenue' => $app['revenue'], 'orders' => $app['orders']],
+                ['channel' => 'pos', 'label' => 'Mostrador', 'revenue' => $pos->revenue, 'orders' => $pos->orders],
+            ],
+            'pos' => [
+                'revenue' => $pos->revenue,
+                'orders' => $pos->orders,
+                'revenue_prev' => $posPrevio->revenue,
+                'orders_prev' => $posPrevio->orders,
+            ],
         ];
     }
 

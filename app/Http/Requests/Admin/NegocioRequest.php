@@ -76,6 +76,8 @@ class NegocioRequest extends FormRequest
              * tienda no vende a crédito.
              */
             'credit_debt_cap' => 'sometimes|nullable|numeric|min:0|max:999999999',
+            // Se valida aquí pero no va en `businesses`: vive en `business_owners`; vacío = sin dueño.
+            'owner_id' => 'sometimes|nullable|integer|exists:owners,id',
         ];
 
     }

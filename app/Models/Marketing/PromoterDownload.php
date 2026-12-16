@@ -13,6 +13,7 @@ class PromoterDownload extends Model
 
     protected $fillable = ['promoter_id', 'user_id', 'amount'];
 
+    /** @return BelongsTo<Promoter, $this> */
     public function promoter(): BelongsTo
     {
         return $this->belongsTo(Promoter::class, 'promoter_id');

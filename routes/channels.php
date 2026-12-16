@@ -144,3 +144,8 @@ Broadcast::channel('business.{businessId}', function ($user, $businessId) {
 Broadcast::channel('negocio.{businessId}.torre', function ($user, $businessId) {
     return app(NegocioDelUsuario::class)->administra((int) $user->user_id, (int) $businessId);
 });
+
+// Solo rol 4 (como EnsureAdmin): por aquí viaja la posición de la flota de todos los negocios.
+Broadcast::channel('admin.torre', function ($user) {
+    return (int) $user->rol === 4;
+});

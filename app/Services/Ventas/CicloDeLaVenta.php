@@ -90,6 +90,60 @@ class CicloDeLaVenta
         $venta->unsetRelation('domiciliary');
     }
 
+    // No marca «recogido» como `despachar`: el repartidor nuevo lo recoge desde su app como siempre.
+    public function asignarDomiciliario(OrdersSales $venta, Domiciliary $nuevo, ?int $autor, ?int $minutos): void
+    {
+        if ($venta->pickup) {
+            throw new RuntimeException('Este pedido lo recoge el cliente en el negocio: no lleva domiciliario.');
+        }
+
+        $entrega = $this->entrega($venta);
+
+        // Entregado, cancelado o fallado ya no admiten repartidor.
+        if (! in_array($entrega->status, ['pending', 'ready', 'dispatched', 'arrived'], true)) {
+            throw new RuntimeException('Este pedido ya no admite domiciliario.');
+        }
+
+        // Reasignar o recolocar: se cierra la asignación que estuviera viva.
+        $previa = $this->asignacionActiva($venta);
+
+        if ($previa !== null) {
+            if ((int) $previa->courier_id === (int) $nuevo->id) {
+                throw new RuntimeException('El pedido ya está asignado a ese domiciliario.');
+            }
+
+            // Reusa `returned_to_store`; el motivo `reassigned` lo distingue de una devolución real.
+            $this->evento($previa, AsignacionDeEntrega::DEVUELTO, $autor);
+            $previa->forceFill(['ended_at' => now(), 'end_reason' => 'reassigned'])->save();
+        }
+
+        // Los triggers no saltan de pendiente a despachada: la entrega pasa por «lista».
+        if ($entrega->status === 'pending') {
+            $this->marcarLista($venta);
+            $entrega->refresh();
+        }
+
+        $asignacion = AsignacionDeEntrega::create([
+            'sale_id' => $venta->id,
+            'business_id' => $venta->business_id,
+            'courier_id' => $nuevo->id,
+            'assigned_by' => $autor,
+            'assigned_at' => now(),
+        ]);
+        $this->evento($asignacion, 'assigned', $autor);
+
+        $entrega->forceFill([
+            'status' => 'dispatched',
+            'dispatched_at' => now(),
+            'arrived_at' => null,
+            'promised_minutes' => $minutos !== null && $minutos > 0 ? $minutos : null,
+            'delivery_pin_hash' => null,
+            'pin_attempts' => 0,
+        ])->save();
+        PinDeEntrega::emitir($entrega);
+        $venta->unsetRelation('domiciliary');
+    }
+
     public function llegar(OrdersSales $venta, ?int $autor): void
     {
         $entrega = $this->entrega($venta);

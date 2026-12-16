@@ -69,7 +69,17 @@ class DomiciliariosApiController extends Controller
             app(RolesDelUsuario::class)->cambiar((int) $userId, RolesDelUsuario::DOMICILIARIO);
             DB::table('couriers')->where('user_id', $userId)->update(['is_available' => (bool) ($datos['available'] ?? false)]);
 
-            return (int) DB::table('couriers')->where('user_id', $userId)->value('id');
+            $courierId = (int) DB::table('couriers')->where('user_id', $userId)->value('id');
+
+            // Negocios asignados desde el alta (status 1 = activo en el pivote).
+            foreach (array_unique(array_map('intval', $datos['business_ids'] ?? [])) as $bid) {
+                DB::table('business_couriers')->updateOrInsert(
+                    ['business_id' => $bid, 'courier_id' => $courierId],
+                    ['status' => 1],
+                );
+            }
+
+            return $courierId;
         });
 
         return response()->json(['message' => 'Domiciliario creado.', 'domiciliary_id' => $id], 201);
@@ -97,10 +107,11 @@ class DomiciliariosApiController extends Controller
             ->orderBy('o.sale_date')
             ->get();
 
+        // Las últimas 20 entregas; el panel las pagina de a 10 (dos páginas).
         $d->recent_deliveries = $pedidos()
             ->where('o.state', OrdersSales::ENTREGADO)
             ->orderByDesc('o.delivery_date')
-            ->limit(10)
+            ->limit(20)
             ->get();
 
         $d->reviews = DB::table('courier_reviews as r')
@@ -237,6 +248,11 @@ class DomiciliariosApiController extends Controller
             // Bloqueo de la CUENTA: impide entrar a la app. No es lo mismo
             // que `available`, que solo dice si hoy acepta pedidos.
             'blocked' => 'sometimes|boolean',
+            // Datos de la cuenta y negocios asignados (edición desde el panel).
+            'name' => 'sometimes|string|max:255',
+            'phone' => 'sometimes|nullable|string|max:20',
+            'business_ids' => 'sometimes|array',
+            'business_ids.*' => 'integer|exists:businesses,id',
         ]);
 
         if (array_key_exists('blocked', $datos)) {
@@ -301,6 +317,32 @@ class DomiciliariosApiController extends Controller
 
         if (array_key_exists('document', $datos)) {
             $columnas['document'] = $datos['document'];
+        }
+
+        // Nombre y teléfono viven en `users`, no en `couriers`.
+        $cuenta = [];
+        if (array_key_exists('name', $datos)) {
+            $cuenta['name'] = $datos['name'];
+        }
+        if (array_key_exists('phone', $datos)) {
+            $cuenta['phone'] = $datos['phone'];
+        }
+        if ($cuenta) {
+            DB::table('users')->where('id', $domiciliario->user_id)->update($cuenta);
+        }
+
+        // Lo que no venga en la lista se apaga (status 0) en vez de borrar la fila; lo enviado se reactiva.
+        if (array_key_exists('business_ids', $datos)) {
+            $ids = array_values(array_unique(array_map('intval', $datos['business_ids'])));
+            DB::transaction(function () use ($id, $ids) {
+                DB::table('business_couriers')->where('courier_id', (int) $id)->update(['status' => 0]);
+                foreach ($ids as $bid) {
+                    DB::table('business_couriers')->updateOrInsert(
+                        ['business_id' => $bid, 'courier_id' => (int) $id],
+                        ['status' => 1],
+                    );
+                }
+            });
         }
 
         if ($columnas) {

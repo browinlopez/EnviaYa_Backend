@@ -96,19 +96,21 @@ class NegociosDelPanel
 
     public function ficha(int|string $id): ?object
     {
-        $negocio = Business::with('municipality.department', 'category')->find($id);
+        $negocio = Business::with('municipality.department', 'category', 'owners')->find($id);
 
         if (! $negocio) {
             return null;
         }
 
         // La fila de antes (`b.*` de MySQL): el modelo ya publica los nombres de entonces.
-        return (object) array_merge($negocio->makeHidden(['municipality', 'category'])->toArray(), [
+        return (object) array_merge($negocio->makeHidden(['municipality', 'category', 'owners'])->toArray(), [
             'accepting_orders' => (int) $negocio->accepting_orders,
             'municipality_name' => $negocio->municipality?->name,
             'department_id' => $negocio->municipality?->department?->id,
             'department_name' => $negocio->municipality?->department?->name,
             'type_name' => $negocio->category?->name,
+            // El editor maneja un solo dueño; con varios vínculos toma el primero, como el listado.
+            'owner_id' => $negocio->owners->first()?->id,
         ]);
     }
 
