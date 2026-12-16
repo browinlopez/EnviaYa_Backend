@@ -78,6 +78,11 @@ class OrderController extends Controller
                 'requested_value' => $p['requested_value'] ?? null,
             ])->all()]);
 
+        // La app nueva no manda user_id; lo tomamos del token (negarCuentaAjena exige que coincida).
+        if (! $request->filled('user_id') && $request->user()) {
+            $request->merge(['user_id' => $request->user()->user_id]);
+        }
+
         $request->validate([
             'user_id' => 'required|integer|exists:users,id',
             'busines_id' => 'required|integer|exists:businesses,id',
