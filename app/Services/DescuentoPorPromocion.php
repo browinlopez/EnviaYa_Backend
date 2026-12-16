@@ -39,12 +39,7 @@ class DescuentoPorPromocion
     /**
      * @param  iterable  $lineas  Lo pedido: [{product_id, amount}, ...]
      * @param  Collection  $precios  products_id => precio del servidor
-     * @return array{
-     *   descuento: float,
-     *   aplicadas: list<array{promotion_id:int,texto:string,regla:?string,ahorro:float}>,
-     *   cerca: list<array{promotion_id:int,texto:string,faltan:int,producto:string}>,
-     *   porProducto: array<int, float>
-     * }
+     * @return array{descuento: float, aplicadas: list<array{promotion_id:int,texto:string,regla:?string,ahorro:float}>, cerca: list<array{promotion_id:int,texto:string,faltan:int,producto:string}>, porProducto: array<int, float>}
      */
     public function paraElCarrito(int $negocioId, iterable $lineas, $precios): array
     {

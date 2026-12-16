@@ -196,7 +196,7 @@ it('la preorden con el precio a mano no gasta el tope de usos de la promoción',
     expect((float) DB::table('sales')->where('id', $otra)->value('discount'))->toBe(700.0);
 });
 
-// El carrito de la preorden no traía la promoción y su línea salía sin tachar aunque el total la restara.
+// El carrito de la preorden no traía la promoción: la línea no se tachaba aunque el total bajaba.
 it('cotizar dice lo que rebaja cada producto; lo puesto a mano no rebaja nada', function () {
     $e = Pedidos::armar();
     $pan = Surtido::oferta($e->negocio, 2000, 10);
