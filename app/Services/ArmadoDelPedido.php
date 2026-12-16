@@ -27,6 +27,7 @@ class ArmadoDelPedido
         private readonly CreditoDeTienda $credito,
         private readonly DescuentosDeLaVenta $descuentos,
         private readonly BonoDeBienvenida $bienvenida,
+        private readonly ComisionDelConjunto $conjunto,
     ) {}
 
     /**
@@ -52,8 +53,13 @@ class ArmadoDelPedido
         Collection $surtido,
         string $canal = 'app',
     ): OrdersSales {
+        // Congela el conjunto y su comisión sobre la tarifa base, si está activo.
+        $comision = $this->conjunto->para($direccion?->complex_id, (float) $cifras['tarifaBase']);
+
         $venta = OrdersSales::create([
             'business_id' => $negocioId,
+            'complex_id' => $comision['complex_id'],
+            'complex_fee' => $comision['fee'],
             'buyer_id' => $comprador->id,
             'created_by' => $compradorUserId,
             'channel' => $canal,

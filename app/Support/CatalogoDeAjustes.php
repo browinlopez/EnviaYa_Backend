@@ -165,6 +165,72 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:1|max:365',
             ],
 
+            'operacion.comision_conjunto_activa' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión del conjunto activa',
+                'tipo' => 'booleano',
+                'ayuda' => 'Interruptor maestro de la comisión del conjunto. Apagado, los pedidos no congelan ninguna comisión de conjunto y nada cambia. Encendido, cada pedido entregado dentro de un conjunto congela un porcentaje de la tarifa base del domicilio como comisión para ese conjunto.',
+                'defecto' => false,
+                'reglas' => 'required|boolean',
+            ],
+
+            'operacion.comision_conjunto_ventana_dias' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Ventana de volumen del conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'días',
+                'ayuda' => 'Cuántos días hacia atrás se promedian los pedidos de un conjunto para decidir su tramo de comisión (3, 4 o 5%).',
+                'defecto' => 30,
+                'reglas' => 'required|integer|min:1|max:365',
+            ],
+
+            'operacion.comision_conjunto_umbral_medio' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Umbral del 4% del conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'pedidos/día',
+                'ayuda' => 'Promedio diario de pedidos a partir del cual el conjunto pasa del 3% al 4%.',
+                'defecto' => 100,
+                'reglas' => 'required|integer|min:0',
+            ],
+
+            'operacion.comision_conjunto_umbral_alto' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Umbral del 5% del conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'pedidos/día',
+                'ayuda' => 'Promedio diario de pedidos a partir del cual el conjunto pasa del 4% al 5%.',
+                'defecto' => 200,
+                'reglas' => 'required|integer|min:0',
+            ],
+
+            'operacion.comision_conjunto_pct_bajo' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión del conjunto · tramo bajo',
+                'tipo' => 'porcentaje',
+                'ayuda' => 'Porcentaje de la tarifa base que gana el conjunto por debajo del umbral del 4%.',
+                'defecto' => 0.03,
+                'reglas' => 'required|numeric|min:0|max:1',
+            ],
+
+            'operacion.comision_conjunto_pct_medio' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión del conjunto · tramo medio',
+                'tipo' => 'porcentaje',
+                'ayuda' => 'Porcentaje de la tarifa base que gana el conjunto entre los dos umbrales.',
+                'defecto' => 0.04,
+                'reglas' => 'required|numeric|min:0|max:1',
+            ],
+
+            'operacion.comision_conjunto_pct_alto' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión del conjunto · tramo alto',
+                'tipo' => 'porcentaje',
+                'ayuda' => 'Porcentaje de la tarifa base que gana el conjunto por encima del umbral del 5%.',
+                'defecto' => 0.05,
+                'reglas' => 'required|numeric|min:0|max:1',
+            ],
+
             'operacion.tiempo_entrega_min' => [
                 'grupo' => 'operacion',
                 'etiqueta' => 'Plazo base de entrega',
