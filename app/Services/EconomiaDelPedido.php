@@ -301,7 +301,16 @@ class EconomiaDelPedido
         $conPromocion = collect($lineas)->reject(fn ($p) => in_array((int) ($p['product_id'] ?? 0), $sinPromocion, true))->values();
         $promo = $this->promociones->paraElCarrito($negocioId, $conPromocion, $precios);
 
-        $descuento = min($subtotal, $descuentoCupon + $promo['descuento']);
+        // Bono de bienvenida: en la primera compra, un % del subtotal con tope, lo pone la plataforma.
+        $bono = $this->bienvenida->evaluar($compradorId, $esRecogida);
+        $descuentoBienvenida = $bono['primera']
+            ? min(
+                (float) Ajustes::valor('operacion.bono_bienvenida_tope'),
+                round($subtotal * (float) Ajustes::valor('operacion.bono_bienvenida_porcentaje'), 2),
+            )
+            : 0.0;
+
+        $descuento = min($subtotal, $descuentoCupon + $promo['descuento'] + $descuentoBienvenida);
 
         /*
          * EL DOMICILIO SE PARTE EN TRES.
@@ -320,9 +329,7 @@ class EconomiaDelPedido
          */
         $rebajaDomicilio = $this->domicilios->rebajaPara($tarifaBase, $cupon);
 
-        // Bono de bienvenida: el domicilio gratis sale del subsidio, igual que
-        // el de un cupón; el reparto del domiciliario se queda en la tarifa base.
-        $bono = $this->bienvenida->evaluar($compradorId, $esRecogida);
+        // El domicilio gratis del bono sale del subsidio, no del reparto del domiciliario.
         if ($bono['gratis']) {
             $rebajaDomicilio = $tarifaBase;
         }
@@ -358,6 +365,7 @@ class EconomiaDelPedido
             // «Cupón −$2.000» y «Promoción −$2.500» no son lo mismo.
             'descuentoCupon' => round($descuentoCupon, 2),
             'descuentoPromo' => $promo['descuento'],
+            'descuentoBienvenida' => round($descuentoBienvenida, 2),
             'promociones' => $promo['aplicadas'],
             // «Te falta una para que el tercero salga gratis».
             'promocionesCerca' => $promo['cerca'],

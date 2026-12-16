@@ -58,3 +58,34 @@ it('encendido, el segundo pedido gasta un crédito y queda gratis', function () 
     expect(ultimoDomicilio(buyerIdDe($p->vecino->getKey())))->toBe(0.0)
         ->and(saldoDomicilios($p->vecino->getKey()))->toBe(2);
 });
+
+it('apagado, la primera compra no lleva descuento de bienvenida', function () {
+    $p = Pedidos::armar();
+    $p->pedir([Pedidos::unidades($p->arroz->product_id, 2)])->assertCreated();
+
+    $buyerId = buyerIdDe($p->vecino->getKey());
+    $discount = (float) DB::table('sales')->where('buyer_id', $buyerId)->orderByDesc('id')->value('discount');
+
+    expect($discount)->toBe(0.0)
+        ->and(DB::table('sale_discounts')->where('type', 'welcome')->exists())->toBeFalse();
+});
+
+it('encendido, la primera compra descuenta el 20% como welcome de plataforma', function () {
+    Ajustes::guardar(['operacion.bono_bienvenida_activo' => true], null);
+
+    $p = Pedidos::armar();
+    $p->pedir([Pedidos::unidades($p->arroz->product_id, 2)])->assertCreated();
+
+    $buyerId = buyerIdDe($p->vecino->getKey());
+    $venta = DB::table('sales')->where('buyer_id', $buyerId)->orderByDesc('id')
+        ->first(['id', 'subtotal', 'discount']);
+    $esperado = min(4000.0, round((float) $venta->subtotal * 0.20, 2));
+
+    $fila = DB::table('sale_discounts')->where('sale_id', $venta->id)->where('type', 'welcome')
+        ->first(['amount', 'funding_source']);
+
+    expect((float) $venta->discount)->toEqual($esperado)
+        ->and($fila)->not->toBeNull()
+        ->and((float) $fila->amount)->toEqual($esperado)
+        ->and($fila->funding_source)->toBe('platform');
+});

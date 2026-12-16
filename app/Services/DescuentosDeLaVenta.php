@@ -31,6 +31,12 @@ class DescuentosDeLaVenta
                 'amount' => (float) $promo['ahorro'], 'funding_source' => 'business', 'texto' => $promo['texto'] ?? null];
         }
 
+        // El bono de bienvenida lo paga la plataforma: no se le cobra a la tienda.
+        if ((float) ($cifras['descuentoBienvenida'] ?? 0) > 0) {
+            $filas[] = ['type' => 'welcome', 'amount' => (float) $cifras['descuentoBienvenida'],
+                'funding_source' => 'platform', 'texto' => null];
+        }
+
         // Cupón y promoción juntos no pasan del subtotal: la última fila se recorta al tope ya calculado.
         $queda = round((float) $cifras['descuento'], 2);
         $total = 0.0;

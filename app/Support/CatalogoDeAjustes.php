@@ -145,6 +145,25 @@ class CatalogoDeAjustes
                 'reglas' => 'required|boolean',
             ],
 
+            'operacion.bono_bienvenida_porcentaje' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Descuento de bienvenida',
+                'tipo' => 'porcentaje',
+                'ayuda' => 'Qué porción del subtotal se le descuenta al comprador en su primera compra. Lo pone la plataforma, no se le cobra a la tienda. Tiene tope.',
+                'defecto' => 0.20,
+                'reglas' => 'required|numeric|min:0|max:1',
+            ],
+
+            'operacion.bono_bienvenida_tope' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Tope del descuento de bienvenida',
+                'tipo' => 'entero',
+                'sufijo' => 'COP',
+                'ayuda' => 'El máximo que puede descontar el bono de bienvenida en la primera compra, por grande que sea el carrito.',
+                'defecto' => 4000,
+                'reglas' => 'required|integer|min:0',
+            ],
+
             'operacion.bono_bienvenida_domicilios_gratis' => [
                 'grupo' => 'operacion',
                 'etiqueta' => 'Domicilios gratis de bienvenida',
