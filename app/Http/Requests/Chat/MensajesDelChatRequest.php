@@ -26,6 +26,14 @@ class MensajesDelChatRequest extends FormRequest
         return true;
     }
 
+    // La app no manda user_id (lo quita sinIdentidadPropia): lo tomamos del token.
+    protected function prepareForValidation(): void
+    {
+        if (! $this->filled('user_id') && $this->user()) {
+            $this->merge(['user_id' => $this->user()->user_id]);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
