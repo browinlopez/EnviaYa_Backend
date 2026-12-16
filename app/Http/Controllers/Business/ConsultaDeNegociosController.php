@@ -38,7 +38,8 @@ class ConsultaDeNegociosController extends Controller
     // Listar todos los negocios con dueños y municipio
     public function index(Request $request)
     {
-        $userId = $request->input('user_id');
+        // La app quita user_id del cuerpo: si no viene, usamos el de la sesión para cargar afiliaciones.
+        $userId = $request->input('user_id') ?? $request->user()?->user_id;
         $affiliatedIds = [];
         $userAuthenticated = false;
 
@@ -220,7 +221,8 @@ class ConsultaDeNegociosController extends Controller
 
     public function indexByQualification(Request $request)
     {
-        $userId = $request->input('user_id');
+        // La app quita user_id del cuerpo: si no viene, usamos el de la sesión para cargar afiliaciones.
+        $userId = $request->input('user_id') ?? $request->user()?->user_id;
         $affiliatedIds = [];
         $userAuthenticated = false;
 

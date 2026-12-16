@@ -74,6 +74,7 @@ class ReportesApiController extends Controller
             'commercial' => $this->reportes->reporteComercial($ventana, $filtros),
             'operational' => $this->reportes->reporteOperacional($ventana, $filtros),
             'businesses' => $this->reportes->reportePorNegocio($ventana, $filtros),
+            'complexes' => $this->reportes->reportePorConjunto($ventana, $filtros),
             default => null,
         };
 

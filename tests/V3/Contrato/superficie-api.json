@@ -949,6 +949,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/marketing/referidos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.referidos"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/me/permissions",
         "nombre": null,
         "middleware": [
@@ -4275,6 +4288,17 @@
     {
         "verbo": "GET",
         "uri": "v1/pse/bancos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/referidos/mio",
         "nombre": null,
         "middleware": [
             "api",

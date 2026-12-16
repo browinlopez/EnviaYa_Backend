@@ -79,7 +79,7 @@ class AreasApiController extends Controller
              */
             'rules' => [
                 'domiciliary_share' => (float) Ajustes::valor('operacion.reparto_domiciliario'),
-                'max_active_deliveries' => (int) Ajustes::valor('operacion.entregas_simultaneas'),
+                'max_active_deliveries' => ((int) Ajustes::valor('operacion.entregas_simultaneas')) ?: null,
                 'stalled_hours' => (int) Ajustes::valor('operacion.horas_estancado'),
             ],
         ]);

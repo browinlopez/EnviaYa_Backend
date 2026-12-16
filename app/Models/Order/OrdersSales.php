@@ -110,8 +110,8 @@ class OrdersSales extends Audit
     ];
 
     protected $fillable = [
-        'business_id', 'buyer_id', 'created_by', 'channel', 'fulfillment_type', 'status', 'currency',
-        'subtotal', 'delivery_fee', 'discount', 'tax_total', 'courier_fee', 'platform_fee',
+        'business_id', 'complex_id', 'buyer_id', 'created_by', 'channel', 'fulfillment_type', 'status', 'currency',
+        'subtotal', 'delivery_fee', 'discount', 'tax_total', 'courier_fee', 'platform_fee', 'complex_fee',
         'delivery_subsidy', 'cash_register_session_id', 'accepted_at', 'confirmed_at', 'completed_at',
         'cancelled_at', 'cancellation_reason', 'cancelled_by',
     ];
@@ -123,6 +123,7 @@ class OrdersSales extends Audit
         'delivery_fee' => 'decimal:2',
         'courier_fee' => 'decimal:2',
         'platform_fee' => 'decimal:2',
+        'complex_fee' => 'decimal:2',
         'delivery_subsidy' => 'decimal:2',
         'tax_total' => 'decimal:2',
         'accepted_at' => 'datetime',

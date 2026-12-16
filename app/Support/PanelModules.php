@@ -60,6 +60,8 @@ class PanelModules
         'marketing.cupones' => ['Cupones', 'Marketing'],
         'marketing.destacados' => ['Destacados', 'Marketing'],
         'marketing.notificaciones' => ['Notificaciones', 'Marketing'],
+        'marketing.impulsadores' => ['Impulsadores', 'Marketing'],
+        'marketing.referidos' => ['Referidos', 'Marketing'],
 
         'usuarios' => ['Usuarios', 'Comunidad'],
         'propietarios' => ['Propietarios', 'Comunidad'],

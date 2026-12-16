@@ -107,7 +107,7 @@ class TorreDeControlController extends Controller
             'busines_id' => (int) $negocio->busines_id,
             'actualizado' => now()->toIso8601String(),
             'tope_efectivo' => $tope,
-            'maximo_simultaneos' => $simultaneos,
+            'maximo_simultaneos' => $simultaneos > 0 ? $simultaneos : null,
             /*
              * La pantalla no tiene que saber cuántas horas atrás se buscó: se
              * le dice, y así el texto de «sin posición» puede ser concreto en

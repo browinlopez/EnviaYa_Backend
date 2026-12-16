@@ -234,7 +234,7 @@ class PromocionesController extends Controller
             return $malas;
         }
 
-        if ($this->promociones->leQuedanHoy($businessId) < 1) {
+        if (! $this->promociones->puedeEnviar($businessId)) {
             return response()->json([
                 'message' => 'Ya enviaste tus promociones de hoy. Puedes mandar otra mañana.',
                 'reason' => 'limite_diario',

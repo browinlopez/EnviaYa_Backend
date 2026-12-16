@@ -7,10 +7,12 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\Buyer;
 use App\Models\Buyer\ResidentialComplex;
+use App\Models\Marketing\Promoter;
 use App\Models\User;
 use App\Models\User\UserAddress;
 use App\Services\Conjuntos\CatalogoDelConjunto;
 use App\Services\Identidad\RolesDelUsuario;
+use App\Services\ProgramaDeReferidos;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +92,9 @@ class RegistroController extends Controller
              */
             'consentimiento' => 'accepted',
             'politica_version' => 'nullable|string|max:20',
+            'promoter_code' => 'nullable|string|max:20',
+            // El código de quien lo invitó (P14). Código inválido no bloquea el registro.
+            'referral_code' => 'nullable|string|max:16',
         ], [
             'consentimiento.accepted' => 'Falta la autorizacion de tratamiento de datos.',
         ]);
@@ -159,6 +164,9 @@ class RegistroController extends Controller
                     'belongs_to_complex' => ! empty($validated['belongs_to_complex']) ? 1 : 0,
                 ]);
 
+                // Si vino con el código de otro Veci, queda atado como referido pendiente (P14).
+                app(ProgramaDeReferidos::class)->registrarInvitacion($user->user_id, $validated['referral_code'] ?? null);
+
                 // Con torre y apartamento, la dirección abre su residencia en el conjunto (ADR-008 §1).
                 if (! empty($validated['belongs_to_complex']) && ! empty($validated['complex_id'])) {
                     /*
@@ -189,6 +197,13 @@ class RegistroController extends Controller
                             'state' => true,
                         ]);
                     }
+                }
+
+                // Si llegó un código de impulsador válido, queda atribuida la descarga.
+                // La app manda el único código como referral_code; sirve para ambos caminos.
+                $codigoImpulsor = $validated['promoter_code'] ?? $validated['referral_code'] ?? null;
+                if (! empty($codigoImpulsor)) {
+                    Promoter::atribuir($codigoImpulsor, $user->user_id);
                 }
 
                 return $user;

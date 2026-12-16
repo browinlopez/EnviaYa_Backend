@@ -136,6 +136,139 @@ class CatalogoDeAjustes
                 'reglas' => 'required|numeric|min:0|max:1',
             ],
 
+            'operacion.bono_bienvenida_activo' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Bono de bienvenida activo',
+                'tipo' => 'booleano',
+                'ayuda' => 'Interruptor maestro del bono de bienvenida al comprador. Apagado, la economía del pedido se comporta igual que siempre y nadie recibe domicilios gratis. Encendido, la primera compra lleva el domicilio gratis y suma unos cuantos más por unos días.',
+                'defecto' => false,
+                'reglas' => 'required|boolean',
+            ],
+
+            'operacion.bono_bienvenida_porcentaje' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Descuento de bienvenida',
+                'tipo' => 'porcentaje',
+                'ayuda' => 'Qué porción del subtotal se le descuenta al comprador en su primera compra. Lo pone la plataforma, no se le cobra a la tienda. Tiene tope.',
+                'defecto' => 0.20,
+                'reglas' => 'required|numeric|min:0|max:1',
+            ],
+
+            'operacion.bono_bienvenida_tope' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Tope del descuento de bienvenida',
+                'tipo' => 'entero',
+                'sufijo' => 'COP',
+                'ayuda' => 'El máximo que puede descontar el bono de bienvenida en la primera compra, por grande que sea el carrito.',
+                'defecto' => 4000,
+                'reglas' => 'required|integer|min:0',
+            ],
+
+            'operacion.bono_bienvenida_domicilios_gratis' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Domicilios gratis de bienvenida',
+                'tipo' => 'entero',
+                'sufijo' => 'domicilios',
+                'ayuda' => 'Cuántos domicilios gratis se le abonan al comprador en su primera compra, además del de esa misma compra. Caducan a los días que diga el ajuste de abajo.',
+                'defecto' => 3,
+                'reglas' => 'required|integer|min:0|max:50',
+            ],
+
+            'operacion.bono_bienvenida_dias' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Días de vigencia del bono',
+                'tipo' => 'entero',
+                'sufijo' => 'días',
+                'ayuda' => 'Cuántos días duran los domicilios gratis de bienvenida antes de caducar. Se cuentan desde la primera compra.',
+                'defecto' => 7,
+                'reglas' => 'required|integer|min:1|max:365',
+            ],
+
+            'operacion.referidos_activo' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Programa de referidos activo',
+                'tipo' => 'booleano',
+                'ayuda' => 'Interruptor maestro de «Veci invita Veci». Apagado, se sigue guardando quién invitó a quién pero no se reparte ningún premio. Encendido, cuando un referido completa su primera compra, el que lo invitó gana domicilios gratis al llegar a cada meta de amigos.',
+                'defecto' => false,
+                'reglas' => 'required|boolean',
+            ],
+
+            'operacion.referidos_vigencia_dias' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Vigencia de los domicilios de referido',
+                'tipo' => 'entero',
+                'sufijo' => 'días',
+                'ayuda' => 'Cuántos días duran los domicilios gratis que gana quien invita antes de caducar. Se cuentan desde que se gana el premio.',
+                'defecto' => 30,
+                'reglas' => 'required|integer|min:1|max:365',
+            ],
+
+            'operacion.comision_conjunto_activa' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión del conjunto activa',
+                'tipo' => 'booleano',
+                'ayuda' => 'Interruptor maestro de la comisión del conjunto. Apagado, los pedidos no congelan ninguna comisión de conjunto y nada cambia. Encendido, cada pedido entregado dentro de un conjunto congela un porcentaje de la tarifa base del domicilio como comisión para ese conjunto.',
+                'defecto' => false,
+                'reglas' => 'required|boolean',
+            ],
+
+            'operacion.comision_conjunto_ventana_dias' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Ventana de volumen del conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'días',
+                'ayuda' => 'Cuántos días hacia atrás se promedian los pedidos de un conjunto para decidir su tramo de comisión (3, 4 o 5%).',
+                'defecto' => 30,
+                'reglas' => 'required|integer|min:1|max:365',
+            ],
+
+            'operacion.comision_conjunto_umbral_medio' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Umbral del 4% del conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'pedidos/día',
+                'ayuda' => 'Promedio diario de pedidos a partir del cual el conjunto pasa del 3% al 4%.',
+                'defecto' => 100,
+                'reglas' => 'required|integer|min:0',
+            ],
+
+            'operacion.comision_conjunto_umbral_alto' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Umbral del 5% del conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'pedidos/día',
+                'ayuda' => 'Promedio diario de pedidos a partir del cual el conjunto pasa del 4% al 5%.',
+                'defecto' => 200,
+                'reglas' => 'required|integer|min:0',
+            ],
+
+            'operacion.comision_conjunto_pct_bajo' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión del conjunto · tramo bajo',
+                'tipo' => 'porcentaje',
+                'ayuda' => 'Porcentaje de la tarifa base que gana el conjunto por debajo del umbral del 4%.',
+                'defecto' => 0.03,
+                'reglas' => 'required|numeric|min:0|max:1',
+            ],
+
+            'operacion.comision_conjunto_pct_medio' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión del conjunto · tramo medio',
+                'tipo' => 'porcentaje',
+                'ayuda' => 'Porcentaje de la tarifa base que gana el conjunto entre los dos umbrales.',
+                'defecto' => 0.04,
+                'reglas' => 'required|numeric|min:0|max:1',
+            ],
+
+            'operacion.comision_conjunto_pct_alto' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión del conjunto · tramo alto',
+                'tipo' => 'porcentaje',
+                'ayuda' => 'Porcentaje de la tarifa base que gana el conjunto por encima del umbral del 5%.',
+                'defecto' => 0.05,
+                'reglas' => 'required|numeric|min:0|max:1',
+            ],
+
             'operacion.tiempo_entrega_min' => [
                 'grupo' => 'operacion',
                 'etiqueta' => 'Plazo base de entrega',
@@ -170,9 +303,27 @@ class CatalogoDeAjustes
                 'grupo' => 'operacion',
                 'etiqueta' => 'Entregas a la vez por domiciliario',
                 'tipo' => 'entero',
-                'ayuda' => 'Tope de pedidos activos que puede llevar una misma persona. Subirlo aumenta la capacidad y empeora los tiempos; bajarlo hace lo contrario.',
+                'ayuda' => 'Tope de pedidos activos que puede llevar una misma persona. Subirlo aumenta la capacidad y empeora los tiempos; bajarlo hace lo contrario. En 0 no hay límite.',
                 'defecto' => (int) config('services.max_active_deliveries', 3),
-                'reglas' => 'required|integer|min:1|max:20',
+                'reglas' => 'required|integer|min:0|max:20',
+            ],
+
+            'operacion.exigir_documentos_domiciliario' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Exigir documentos al domiciliario',
+                'tipo' => 'booleano',
+                'ayuda' => 'Encendido, un domiciliario dado de alta por una tienda no recibe pedidos hasta tener el acuerdo firmado y la cédula, la licencia y el SOAT vigentes. Apagado, recibe pedidos sin ellos y la carga de documentos sigue disponible.',
+                'defecto' => false,
+                'reglas' => 'required|boolean',
+            ],
+
+            'operacion.comision_impulsador' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comisión por descarga de impulsador',
+                'tipo' => 'entero',
+                'ayuda' => 'Lo que se le acredita a un impulsador por cada descarga atribuida a su código.',
+                'defecto' => 2500,
+                'reglas' => 'required|integer|min:0',
             ],
 
             /*
@@ -191,9 +342,9 @@ class CatalogoDeAjustes
                 'grupo' => 'operacion',
                 'etiqueta' => 'Promociones que puede enviar un negocio al día',
                 'tipo' => 'entero',
-                'ayuda' => 'Cuántas veces al día puede un negocio avisar a sus clientes afiliados. Subirlo mucho hace que la gente silencie los avisos de la app, y entonces se pierden también los de sus pedidos.',
+                'ayuda' => 'Cuántas veces al día puede un negocio avisar a sus clientes afiliados. Subirlo mucho hace que la gente silencie los avisos de la app, y entonces se pierden también los de sus pedidos. En 0 no hay límite.',
                 'defecto' => 2,
-                'reglas' => 'required|integer|min:1|max:10',
+                'reglas' => 'required|integer|min:0|max:10',
             ],
 
             'operacion.horas_estancado' => [

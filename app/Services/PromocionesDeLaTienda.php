@@ -175,12 +175,24 @@ class PromocionesDeLaTienda
         return FiltroDeFechas::unDia($q, 'sent_at', now())->count();
     }
 
-    /** Lo que le queda por enviar hoy. Cero significa que ya no puede. */
-    public function leQuedanHoy(int $businessId): int
+    /** Lo que le queda por enviar hoy. Null es sin límite; cero, que ya no puede. */
+    public function leQuedanHoy(int $businessId): ?int
     {
         $tope = (int) Ajustes::valor('operacion.promociones_por_dia');
 
+        if ($tope <= 0) {
+            return null;
+        }
+
         return max(0, $tope - $this->enviadasHoy($businessId));
+    }
+
+    /** Si todavía puede enviar: sin tope, o le queda cupo. */
+    public function puedeEnviar(int $businessId): bool
+    {
+        $quedan = $this->leQuedanHoy($businessId);
+
+        return $quedan === null || $quedan > 0;
     }
 
     /**

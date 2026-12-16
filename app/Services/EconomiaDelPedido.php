@@ -30,6 +30,7 @@ class EconomiaDelPedido
         private readonly PoliticaDeDomicilio $domicilios,
         private readonly TarifaPorDistancia $distancias,
         private readonly DescuentoPorPromocion $promociones,
+        private readonly BonoDeBienvenida $bienvenida,
     ) {}
 
     /**
@@ -300,7 +301,16 @@ class EconomiaDelPedido
         $conPromocion = collect($lineas)->reject(fn ($p) => in_array((int) ($p['product_id'] ?? 0), $sinPromocion, true))->values();
         $promo = $this->promociones->paraElCarrito($negocioId, $conPromocion, $precios);
 
-        $descuento = min($subtotal, $descuentoCupon + $promo['descuento']);
+        // Bono de bienvenida: en la primera compra, un % del subtotal con tope, lo pone la plataforma.
+        $bono = $this->bienvenida->evaluar($compradorId, $esRecogida);
+        $descuentoBienvenida = $bono['primera']
+            ? min(
+                (float) Ajustes::valor('operacion.bono_bienvenida_tope'),
+                round($subtotal * (float) Ajustes::valor('operacion.bono_bienvenida_porcentaje'), 2),
+            )
+            : 0.0;
+
+        $descuento = min($subtotal, $descuentoCupon + $promo['descuento'] + $descuentoBienvenida);
 
         /*
          * EL DOMICILIO SE PARTE EN TRES.
@@ -318,6 +328,12 @@ class EconomiaDelPedido
          * columna para poder medir cuánto cuesta la campaña.
          */
         $rebajaDomicilio = $this->domicilios->rebajaPara($tarifaBase, $cupon);
+
+        // El domicilio gratis del bono sale del subsidio, no del reparto del domiciliario.
+        if ($bono['gratis']) {
+            $rebajaDomicilio = $tarifaBase;
+        }
+
         $domicilio = $tarifaBase - $rebajaDomicilio;
 
         $total = $subtotal + $domicilio - $descuento;
@@ -349,6 +365,7 @@ class EconomiaDelPedido
             // «Cupón −$2.000» y «Promoción −$2.500» no son lo mismo.
             'descuentoCupon' => round($descuentoCupon, 2),
             'descuentoPromo' => $promo['descuento'],
+            'descuentoBienvenida' => round($descuentoBienvenida, 2),
             'promociones' => $promo['aplicadas'],
             // «Te falta una para que el tercero salga gratis».
             'promocionesCerca' => $promo['cerca'],
@@ -362,6 +379,9 @@ class EconomiaDelPedido
             'cupon' => $cupon,
             // Con que distancia se calculo, para poder decirlo en pantalla.
             'km' => $kmDeEntrega,
+            // Para que el armado otorgue o gaste créditos de domicilio.
+            'bonoPrimera' => $bono['primera'],
+            'bonoConsumirCredito' => $bono['gratis'] && ! $bono['primera'],
         ];
     }
 

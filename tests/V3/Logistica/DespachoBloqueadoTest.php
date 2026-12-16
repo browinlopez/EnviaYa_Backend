@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\Ajustes;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -21,6 +22,7 @@ it('el que dio de alta la tienda no recibe pedidos sin acuerdo ni papeles vigent
     $e = Pedidos::armar();
     $domi = Flota::domiId($e->domi);
     DB::table('couriers')->where('id', $domi)->update(['registered_by_business_id' => $e->negocio->id]);
+    Ajustes::guardar(['operacion.exigir_documentos_domiciliario' => true], null);
     $id = Flota::aceptado($e);
 
     $e->mover($e->dueno, $id, 3, ['user_id' => $e->domi->getKey()])->assertStatus(422)
@@ -50,6 +52,22 @@ it('el que dio de alta la tienda no recibe pedidos sin acuerdo ni papeles vigent
 
     papelVigente($domi, 'soat');
     $e->mover($e->dueno, $id, 3, ['user_id' => $e->domi->getKey()])->assertOk()->assertJsonPath('order.state', 3);
+});
+
+it('apagada la exigencia (por defecto), el de alta por tienda recibe pedidos sin papeles', function () {
+    Ajustes::guardar(['operacion.exigir_documentos_domiciliario' => false], null);
+    $e = Pedidos::armar();
+    $domi = Flota::domiId($e->domi);
+    DB::table('couriers')->where('id', $domi)->update(['registered_by_business_id' => $e->negocio->id]);
+    $id = Flota::aceptado($e);
+
+    $e->mover($e->dueno, $id, 3, ['user_id' => $e->domi->getKey()])
+        ->assertOk()->assertJsonPath('order.state', 3);
+
+    Flota::como($e->dueno);
+    $this->getJson("/v1/negocio/domiciliarios/{$domi}")->assertOk()
+        ->assertJsonPath('despacho.bloqueado', false)
+        ->assertJsonPath('despacho.faltan', ['acuerdo', 'cedula', 'licencia', 'soat']);
 });
 
 it('con el tope de efectivo lleno no se despacha contra entrega hasta que entregue la plata', function () {

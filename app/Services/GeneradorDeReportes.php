@@ -496,4 +496,48 @@ class GeneradorDeReportes
             'businesses' => $filas,
         ];
     }
+
+    /**
+     * LO QUE GANA CADA CONJUNTO POR LOS PEDIDOS ENTREGADOS EN ÉL (P11).
+     *
+     * Agrupa los pedidos entregados por el conjunto de la dirección de entrega
+     * y suma la comisión que cada pedido congeló (`complex_fee`). Si la comisión
+     * del conjunto está apagada, las cifras salen en cero: el conjunto aparece
+     * con su volumen pero sin comisión.
+     */
+    public function reportePorConjunto(array $v, array $f): array
+    {
+        $filas = $this->pedidosDelPeriodo($v, $f)
+            ->join('residential_complexes as rc', 'rc.id', '=', 'o.complex_id')
+            ->where('o.state', OrdersSales::ENTREGADO)
+            ->groupBy('rc.id', 'rc.name')
+            ->get([
+                'rc.id as complex_id',
+                'rc.name',
+                DB::raw('COUNT(*) as delivered'),
+                DB::raw('COUNT(DISTINCT o.buyer_id) as buyers'),
+                DB::raw('COALESCE(SUM(o.complex_fee), 0) as commission'),
+                DB::raw('COALESCE(SUM(o.domicilio), 0) as delivery_revenue'),
+            ])
+            ->map(function ($c) {
+                $c->delivered = (int) $c->delivered;
+                $c->buyers = (int) $c->buyers;
+                $c->commission = round((float) $c->commission, 2);
+                $c->delivery_revenue = round((float) $c->delivery_revenue, 2);
+
+                return $c;
+            })
+            ->sortByDesc('commission')
+            ->values();
+
+        return [
+            'totals' => [
+                'complexes' => $filas->count(),
+                'delivered' => (int) $filas->sum('delivered'),
+                'commission' => round($filas->sum('commission'), 2),
+                'delivery_revenue' => round($filas->sum('delivery_revenue'), 2),
+            ],
+            'complexes' => $filas,
+        ];
+    }
 }

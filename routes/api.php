@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\Api\DocumentosApiController;
 use App\Http\Controllers\Admin\Api\DomiciliariosApiController;
 use App\Http\Controllers\Admin\Api\FacturasApiController;
 use App\Http\Controllers\Admin\Api\FallosDeLaAppApiController;
+use App\Http\Controllers\Admin\Api\ImpulsoresApiController;
 use App\Http\Controllers\Admin\Api\IncidentesApiController;
 use App\Http\Controllers\Admin\Api\MarketingApiController;
 use App\Http\Controllers\Admin\Api\MediosApiController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Admin\Api\PedidosApiController;
 use App\Http\Controllers\Admin\Api\PqrsApiController;
 use App\Http\Controllers\Admin\Api\ProductosApiController;
 use App\Http\Controllers\Admin\Api\PropietariosApiController;
+use App\Http\Controllers\Admin\Api\ReferidosApiController;
 use App\Http\Controllers\Admin\Api\ReportesApiController;
 use App\Http\Controllers\Admin\Api\ReportesExcelController;
 use App\Http\Controllers\Admin\Api\ResenasApiController;
@@ -110,6 +112,7 @@ use App\Http\Controllers\Payment\PaymentController;
 use App\Http\Controllers\Product\DestacadosDeProductoController;
 use App\Http\Controllers\Product\EsquemaDeProductoController;
 use App\Http\Controllers\Product\ProductController;
+use App\Http\Controllers\Referidos\ReferidosController;
 use App\Http\Controllers\Review\ResenasDeDomiciliarioController;
 use App\Http\Controllers\Review\ResenasDeNegocioController;
 use App\Http\Controllers\Review\ReviewController;
@@ -607,6 +610,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('toggle', [FavoriteController::class, 'toggleFavorite'])->middleware('sesion:cuenta,rechazar,user_id');
         Route::post('index', [FavoriteController::class, 'myFavorites'])->middleware('sesion:cuenta,rechazar,user_id');
     });
+
+    // «Veci invita Veci» (P14): el usuario ve su código y su progreso de metas.
+    Route::get('referidos/mio', [ReferidosController::class, 'mio']);
 
     /*
      * PANEL DE ALIADOS: el inversionista (rol 7).
@@ -1152,6 +1158,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('users/{id}', [UsuariosApiController::class, 'showUser'])->middleware('modulo:usuarios');
         Route::put('users/{id}', [UsuariosApiController::class, 'updateUser'])->middleware('modulo:usuarios,gestionar');
 
+        Route::get('impulsadores', [ImpulsoresApiController::class, 'index'])->middleware('modulo:marketing.impulsadores');
+        Route::post('impulsadores', [ImpulsoresApiController::class, 'store'])->middleware('modulo:marketing.impulsadores,gestionar');
+
         /*
          * Dar por bueno un correo sin que su dueño abra el enlace.
          *
@@ -1416,6 +1425,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::prefix('marketing')->group(function () {
             Route::get('overview', [MarketingApiController::class, 'overview'])
                 ->middleware('modulo:marketing');
+
+            // «Veci invita Veci» (P14): monitor de quién invitó a quién y premios dados.
+            Route::get('referidos', [ReferidosApiController::class, 'index'])->middleware('modulo:marketing.referidos');
 
             Route::get('advertisers', [AnunciantesApiController::class, 'advertisers'])->middleware('modulo:marketing.anunciantes');
             Route::post('advertisers', [AnunciantesApiController::class, 'storeAdvertiser'])->middleware('modulo:marketing.anunciantes,gestionar');

@@ -12,6 +12,7 @@ use App\Services\CobroContraEntrega;
 use App\Services\ExistenciasDelPedido;
 use App\Services\Logistica\PruebasDeEntrega;
 use App\Services\PinDeEntrega;
+use App\Services\ProgramaDeReferidos;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -22,6 +23,7 @@ class CicloDeLaVenta
         private readonly ExistenciasDelPedido $existencias,
         private readonly CobroContraEntrega $cobros,
         private readonly PruebasDeEntrega $pruebas,
+        private readonly ProgramaDeReferidos $referidos,
     ) {}
 
     // 1 → 2. Si algo falta por pesar la venta sigue `pending`: sus líneas todavía cambian.
@@ -163,6 +165,9 @@ class CicloDeLaVenta
         $entrega->forceFill(['status' => 'fulfilled', 'fulfilled_at' => now()])->save();
         $venta->forceFill(['status' => 'completed', 'completed_at' => now()])->save();
         $venta->unsetRelation('payments')->unsetRelation('pago');
+
+        // Primera compra completada: si el comprador fue referido, su padrino cobra la meta (P14).
+        $this->referidos->calificarPorVenta($venta);
     }
 
     // 3 → 6: no se pudo entregar; el domiciliario lo lleva de vuelta.

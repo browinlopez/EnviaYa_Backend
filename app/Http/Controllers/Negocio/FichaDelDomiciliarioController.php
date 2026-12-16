@@ -119,7 +119,7 @@ class FichaDelDomiciliarioController extends Controller
 
                 return [
                     'exige_papeles' => $papeles->leAplica($d),
-                    'bloqueado' => (bool) $faltan,
+                    'bloqueado' => $papeles->exige() && (bool) $faltan,
                     'faltan' => $faltan,
                     'texto' => $faltan ? 'Le falta '.$papeles->enPalabras($faltan).'.' : null,
                 ];

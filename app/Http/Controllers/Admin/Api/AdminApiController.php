@@ -70,9 +70,10 @@ class AdminApiController extends Controller
         $repartidores = $panel->resumenDomiciliarios();
         $totales['couriers_total'] = $repartidores->count();
         $totales['couriers_available'] = $repartidores->where('available', 1)->count();
-        $totales['couriers_at_limit'] = $repartidores
-            ->where('active_deliveries', '>=', (int) Ajustes::valor('operacion.entregas_simultaneas'))
-            ->count();
+        $topeSimultaneo = (int) Ajustes::valor('operacion.entregas_simultaneas');
+        $totales['couriers_at_limit'] = $topeSimultaneo > 0
+            ? $repartidores->where('active_deliveries', '>=', $topeSimultaneo)->count()
+            : 0;
 
         return response()->json([
             'range' => $dias,
