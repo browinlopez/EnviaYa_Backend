@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\SubirDocumentoDeDomiciliarioRequest;
 use App\Models\Domiciliary;
 use App\Models\Operacion\DomiciliaryDocument;
 use App\Services\MediaService;
 use App\Support\ErrorParaElCliente;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -102,26 +102,11 @@ class DocumentosDomiciliarioApiController extends Controller
     /**
      * Sube (o reemplaza) un documento tipado del domiciliario.
      */
-    public function store(Request $request, MediaService $medios, int $id)
+    public function store(SubirDocumentoDeDomiciliarioRequest $request, MediaService $medios, int $id)
     {
         $d = Domiciliary::with('user')->findOrFail($id);
 
-        $datos = $request->validate([
-            'type' => 'required|in:'.implode(',', self::TIPOS),
-            'file' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
-            'number' => 'nullable|string|max:60',
-            'issued_at' => 'nullable|date|before_or_equal:today',
-            /* `required_if` y no una regla a mano: Laravel no corre las reglas
-               propias sobre un campo que no llegó, y así un SOAT sin fecha
-               entraba igual. */
-            'expires_at' => 'nullable|required_if:type,'.implode(',', self::CON_VENCIMIENTO).'|date|after:today',
-        ], [
-            'expires_at.required_if' => 'Ponle la fecha en que se vence.',
-            'expires_at.after' => 'Esa fecha ya pasó: así el documento ya está vencido.',
-            'issued_at.before_or_equal' => 'La fecha de expedición no puede ser futura.',
-            'file.mimes' => 'Sube una foto (JPG, PNG o WEBP) o un PDF.',
-            'file.max' => 'El archivo pesa más de 8 MB.',
-        ]);
+        $datos = $request->validated();
 
         if (! $medios->configurado()) {
             return response()->json([

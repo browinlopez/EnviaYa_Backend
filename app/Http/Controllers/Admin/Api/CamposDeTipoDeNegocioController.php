@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\CampoDeTipoDeNegocioRequest;
 use App\Models\Business\BusinessCategoryField;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Definición de los campos a medida de cada tipo de negocio (business_categories).
@@ -17,8 +16,6 @@ use Illuminate\Validation\Rule;
  */
 class CamposDeTipoDeNegocioController extends Controller
 {
-    private const TIPOS = ['text', 'number', 'boolean', 'select'];
-
     /** GET business-categories/{id}/fields */
     public function index($id): JsonResponse
     {
@@ -31,9 +28,9 @@ class CamposDeTipoDeNegocioController extends Controller
     }
 
     /** POST business-categories/{id}/fields */
-    public function store(Request $request, $id): JsonResponse
+    public function store(CampoDeTipoDeNegocioRequest $request, $id): JsonResponse
     {
-        $datos = $this->validar($request);
+        $datos = $request->campo();
         $datos['business_category_id'] = (int) $id;
         // Al final de la lista del tipo.
         $datos['position'] = (int) BusinessCategoryField::where('business_category_id', (int) $id)
@@ -45,10 +42,10 @@ class CamposDeTipoDeNegocioController extends Controller
     }
 
     /** PUT business-category-fields/{field} */
-    public function update(Request $request, $field): JsonResponse
+    public function update(CampoDeTipoDeNegocioRequest $request, $field): JsonResponse
     {
         $campo = BusinessCategoryField::findOrFail((int) $field);
-        $campo->update($this->validar($request));
+        $campo->update($request->campo());
 
         return response()->json($campo);
     }
@@ -59,24 +56,5 @@ class CamposDeTipoDeNegocioController extends Controller
         BusinessCategoryField::where('id', (int) $field)->delete();
 
         return response()->json(['ok' => true]);
-    }
-
-    private function validar(Request $request): array
-    {
-        $datos = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'data_type' => ['required', Rule::in(self::TIPOS)],
-            'options' => ['nullable', 'array'],
-            'options.*' => ['string', 'max:120'],
-            'required' => ['sometimes', 'boolean'],
-        ]);
-
-        // Las opciones solo tienen sentido en un desplegable.
-        if (($datos['data_type'] ?? null) !== 'select') {
-            $datos['options'] = null;
-        }
-        $datos['required'] = (bool) ($datos['required'] ?? false);
-
-        return $datos;
     }
 }
