@@ -91,6 +91,11 @@ trait ComprobarPertenencia
     // Lecturas: un `user_id` ajeno se trata como invitado en vez de 403, para no romper la app.
     protected function cuentaDeQuienPregunta(Request $request, $userId): ?int
     {
+        // La app quita user_id del cuerpo: si no viene, usamos el de la sesión.
+        if (! $userId) {
+            $userId = $request->user()?->user_id;
+        }
+
         if (! $userId || $this->negarCuentaAjena($request, $userId)) {
             return null;
         }
