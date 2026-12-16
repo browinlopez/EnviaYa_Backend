@@ -26,6 +26,7 @@ class ArmadoDelPedido
         private readonly EconomiaDelPedido $economia,
         private readonly CreditoDeTienda $credito,
         private readonly DescuentosDeLaVenta $descuentos,
+        private readonly BonoDeBienvenida $bienvenida,
     ) {}
 
     /**
@@ -96,6 +97,14 @@ class ArmadoDelPedido
         $venta->refresh();
         $this->dejarPagoPendiente($venta, $metodoId, $conCuantoPaga, $compradorUserId);
         $this->existencias->descontar($venta, $programada ? Carbon::parse($programada) : null);
+
+        // Otorga los domicilios gratis de la primera compra o gasta uno de la billetera.
+        $this->bienvenida->registrar(
+            $compradorUserId,
+            (int) $venta->id,
+            (bool) ($cifras['bonoPrimera'] ?? false),
+            (bool) ($cifras['bonoConsumirCredito'] ?? false),
+        );
 
         return $venta->fresh() ?? $venta;
     }

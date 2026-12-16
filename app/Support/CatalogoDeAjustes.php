@@ -136,6 +136,35 @@ class CatalogoDeAjustes
                 'reglas' => 'required|numeric|min:0|max:1',
             ],
 
+            'operacion.bono_bienvenida_activo' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Bono de bienvenida activo',
+                'tipo' => 'booleano',
+                'ayuda' => 'Interruptor maestro del bono de bienvenida al comprador. Apagado, la economía del pedido se comporta igual que siempre y nadie recibe domicilios gratis. Encendido, la primera compra lleva el domicilio gratis y suma unos cuantos más por unos días.',
+                'defecto' => false,
+                'reglas' => 'required|boolean',
+            ],
+
+            'operacion.bono_bienvenida_domicilios_gratis' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Domicilios gratis de bienvenida',
+                'tipo' => 'entero',
+                'sufijo' => 'domicilios',
+                'ayuda' => 'Cuántos domicilios gratis se le abonan al comprador en su primera compra, además del de esa misma compra. Caducan a los días que diga el ajuste de abajo.',
+                'defecto' => 3,
+                'reglas' => 'required|integer|min:0|max:50',
+            ],
+
+            'operacion.bono_bienvenida_dias' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Días de vigencia del bono',
+                'tipo' => 'entero',
+                'sufijo' => 'días',
+                'ayuda' => 'Cuántos días duran los domicilios gratis de bienvenida antes de caducar. Se cuentan desde la primera compra.',
+                'defecto' => 7,
+                'reglas' => 'required|integer|min:1|max:365',
+            ],
+
             'operacion.tiempo_entrega_min' => [
                 'grupo' => 'operacion',
                 'etiqueta' => 'Plazo base de entrega',

@@ -30,6 +30,7 @@ class EconomiaDelPedido
         private readonly PoliticaDeDomicilio $domicilios,
         private readonly TarifaPorDistancia $distancias,
         private readonly DescuentoPorPromocion $promociones,
+        private readonly BonoDeBienvenida $bienvenida,
     ) {}
 
     /**
@@ -318,6 +319,14 @@ class EconomiaDelPedido
          * columna para poder medir cuánto cuesta la campaña.
          */
         $rebajaDomicilio = $this->domicilios->rebajaPara($tarifaBase, $cupon);
+
+        // Bono de bienvenida: el domicilio gratis sale del subsidio, igual que
+        // el de un cupón; el reparto del domiciliario se queda en la tarifa base.
+        $bono = $this->bienvenida->evaluar($compradorId, $esRecogida);
+        if ($bono['gratis']) {
+            $rebajaDomicilio = $tarifaBase;
+        }
+
         $domicilio = $tarifaBase - $rebajaDomicilio;
 
         $total = $subtotal + $domicilio - $descuento;
@@ -362,6 +371,9 @@ class EconomiaDelPedido
             'cupon' => $cupon,
             // Con que distancia se calculo, para poder decirlo en pantalla.
             'km' => $kmDeEntrega,
+            // Para que el armado otorgue o gaste créditos de domicilio.
+            'bonoPrimera' => $bono['primera'],
+            'bonoConsumirCredito' => $bono['gratis'] && ! $bono['primera'],
         ];
     }
 
