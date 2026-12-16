@@ -32,7 +32,10 @@ class ConfirmacionDePago
     // Estados finales de Bold en que el cobro no se logró.
     public const FALLIDOS = ['REJECTED', 'FAILED', 'VOIDED', 'EXPIRED'];
 
-    public function __construct(private readonly InventarioV3 $inventario) {}
+    public function __construct(
+        private readonly InventarioV3 $inventario,
+        private readonly ProgramaDeReferidos $referidos,
+    ) {}
 
     /** @param array<string, mixed> $consulta lo que respondió `BoldService::checkPayment` */
     public function aplicar(PaymentIntent $intento, array $consulta, bool $avisarRechazo = true): string
@@ -144,6 +147,9 @@ class ConfirmacionDePago
             'gateway_fee' => round((float) $pago->amount * (float) config('operacion.comision_qr', 0.0289), 2),
         ])->save();
         $venta->forceFill(['status' => 'completed', 'completed_at' => now()])->save();
+
+        // Primera compra completada: si el comprador fue referido, su padrino cobra la meta (P14).
+        $this->referidos->calificarPorVenta($venta);
 
         return self::COBRADO;
     }

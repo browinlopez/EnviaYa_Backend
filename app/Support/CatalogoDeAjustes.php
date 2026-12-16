@@ -184,6 +184,25 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:1|max:365',
             ],
 
+            'operacion.referidos_activo' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Programa de referidos activo',
+                'tipo' => 'booleano',
+                'ayuda' => 'Interruptor maestro de «Veci invita Veci». Apagado, se sigue guardando quién invitó a quién pero no se reparte ningún premio. Encendido, cuando un referido completa su primera compra, el que lo invitó gana domicilios gratis al llegar a cada meta de amigos.',
+                'defecto' => false,
+                'reglas' => 'required|boolean',
+            ],
+
+            'operacion.referidos_vigencia_dias' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Vigencia de los domicilios de referido',
+                'tipo' => 'entero',
+                'sufijo' => 'días',
+                'ayuda' => 'Cuántos días duran los domicilios gratis que gana quien invita antes de caducar. Se cuentan desde que se gana el premio.',
+                'defecto' => 30,
+                'reglas' => 'required|integer|min:1|max:365',
+            ],
+
             'operacion.comision_conjunto_activa' => [
                 'grupo' => 'operacion',
                 'etiqueta' => 'Comisión del conjunto activa',
