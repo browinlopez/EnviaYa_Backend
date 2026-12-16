@@ -14,9 +14,7 @@ it('el panel ve las finanzas de solo lectura de un negocio: caja, fiado, gastos 
 
     $r = $this->getJson("/v1/admin/businesses/{$id}/finanzas")->assertOk();
 
-    // La forma del contrato: cuatro bloques y el periodo. Un negocio recién
-    // nacido no tiene caja ni fiado ni gastos, y su margen es cero; lo que se
-    // verifica acá es que la pantalla recibe la estructura completa sin romper.
+    // Un negocio recién nacido no tiene datos: se verifica que la estructura llega completa igual.
     $r->assertJsonStructure([
         'caja' => ['sesion_abierta', 'cierres'],
         'fiado' => ['total', 'deudores', 'lista'],

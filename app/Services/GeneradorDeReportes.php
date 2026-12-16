@@ -210,8 +210,7 @@ class GeneradorDeReportes
 
         $porDia = $actual->groupBy(fn ($o) => Carbon::parse($o->sale_date)->toDateString());
 
-        // El mostrador va aparte, como su propio canal: no se mezcla con las
-        // cifras de la app para que el desglose por negocio siga cuadrando.
+        // Mostrador aparte para que el desglose por negocio siga cuadrando con las cifras de la app.
         $pos = VentasDeMostrador::resumen($v['desde'], $v['hasta'], $f);
         $posPrevio = VentasDeMostrador::resumen($v['desde_antes'], $v['hasta_antes'], $f);
         $posPorDia = VentasDeMostrador::seriePorDia($v['desde'], $v['hasta'], $f);

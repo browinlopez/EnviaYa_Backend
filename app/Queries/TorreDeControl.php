@@ -7,28 +7,14 @@ namespace App\Queries;
 use App\Models\Order\OrdersSales;
 use Illuminate\Support\Collection;
 
-/**
- * LA TORRE DE CONTROL: LAS ENTREGAS QUE IMPORTAN AHORA.
- *
- * No son «todos los domiciliarios». Son los que de verdad hay que mirar: los que
- * llevan una entrega ACTIVA y están compartiendo su ubicación. Por eso el cruce
- * con `v_courier_current_locations` es un JOIN (no un left): un domiciliario en
- * turno pero sin entrega, o uno repartiendo con el GPS apagado, no pinta un pin
- * que no se puede seguir.
- *
- * Trae, por pedido en ruta, dónde está el domiciliario y a dónde va, para pintar
- * la moto, el destino y la línea entre ambos; y cuánto lleva el pedido, para el
- * semáforo del que va tarde. Se puede acotar a una ciudad o a un negocio.
- */
+// Solo entregas activas con GPS: sin entrega o sin ubicación no hay pin que se pueda seguir.
 class TorreDeControl
 {
     public function enRuta(?int $negocio = null, ?int $municipio = null): Collection
     {
         return PedidosComoAntes::tabla('o')
             ->whereIn('o.state', OrdersSales::ACTIVOS)
-            // El que comparte ubicación: la vista trae la ÚLTIMA posición por
-            // domiciliario, así que se cruza por domiciliario (no por venta) para
-            // que cada pedido suyo en ruta herede dónde está ahora.
+            // JOIN y no left; por domiciliario para que cada pedido suyo herede su última posición.
             ->join('v_courier_current_locations as cl', 'cl.courier_id', '=', 'o.domiciliary_id')
             ->join('businesses as b', 'b.id', '=', 'o.busines_id')
             ->leftJoin('couriers as d', 'd.id', '=', 'o.domiciliary_id')

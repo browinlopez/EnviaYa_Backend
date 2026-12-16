@@ -6,13 +6,8 @@ namespace App\Models\Business;
 
 use Illuminate\Database\Eloquent\Model;
 
+// La definición vive en el tipo de negocio para que todas sus tiendas pidan los mismos campos.
 /**
- * Un campo a medida que un tipo de negocio (business_categories) pide a sus
- * tiendas: "Mesas" en Restaurante, "Factura electrónica" en Tienda, etc.
- *
- * data_type: text | number | boolean | select. Para 'select', `options` lleva
- * las opciones del desplegable.
- *
  * @property int $id
  * @property int $business_category_id
  * @property string $name

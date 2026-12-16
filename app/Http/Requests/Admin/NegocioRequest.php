@@ -76,13 +76,7 @@ class NegocioRequest extends FormRequest
              * tienda no vende a crédito.
              */
             'credit_debt_cap' => 'sometimes|nullable|numeric|min:0|max:999999999',
-            /*
-             * El dueño del negocio. Va aquí para que valide en crear y
-             * actualizar, pero NO se escribe en `businesses` (no está en
-             * `fillable`): el controlador lo sincroniza aparte en
-             * `business_owners`. Vacío = quitar el dueño. Ver
-             * `NegociosApiController::sincronizarDueno`.
-             */
+            // Se valida aquí pero no va en `businesses`: vive en `business_owners`; vacío = sin dueño.
             'owner_id' => 'sometimes|nullable|integer|exists:owners,id',
         ];
 

@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
-    // El descuento de bienvenida es un origen válido de sale_discounts, sin cupón ni promoción. Mismo nombre que tuvo en database/migrations: producción ya la registró y no la repite.
+    // La bienvenida es un descuento válido sin cupón. Mismo nombre que en database/migrations.
     public function up(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'

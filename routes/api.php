@@ -1192,10 +1192,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::put('settings', [AjustesApiController::class, 'update'])->middleware('modulo:ajustes,gestionar');
         Route::put('settings/restablecer', [AjustesApiController::class, 'restablecer'])->middleware('modulo:ajustes,gestionar');
 
-        /*
-        | Métodos de pago de la app. La misma puerta que los ajustes: prender o
-        | apagar un medio cambia lo que ve el comprador, y queda auditado.
-        */
+        // Misma puerta que los ajustes: prender o apagar un medio cambia lo que ve el comprador.
         Route::get('payment-methods', [MetodosDePagoApiController::class, 'index'])->middleware('modulo:ajustes');
         Route::put('payment-methods/{id}', [MetodosDePagoApiController::class, 'update'])
             ->whereNumber('id')->middleware('modulo:ajustes,gestionar');
@@ -1258,12 +1255,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('products/{id}/catalogo-general', [ProductosApiController::class, 'catalogoGeneral'])->middleware('modulo:productos,gestionar');
 
         Route::get('orders', [PedidosApiController::class, 'orders'])->middleware('modulo:ordenes');
-        // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se
-        // comería «torre-de-control».
+        // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se comería «torre-de-control».
         Route::get('orders/torre-de-control', [PedidosApiController::class, 'torre'])->middleware('modulo:ordenes');
         Route::get('orders/{id}', [PedidosApiController::class, 'showOrder'])->middleware('modulo:ordenes');
-        // La central interviene el despacho: reasignar domiciliario y mover el
-        // estado. Mueven dinero y estado, así que piden gestión del módulo.
+        // Intervenir el despacho mueve dinero y estado, así que pide gestión del módulo.
         Route::post('orders/{id}/asignar-domiciliario', [PedidosApiController::class, 'asignarDomiciliario'])
             ->whereNumber('id')->middleware('modulo:ordenes,gestionar');
         Route::post('orders/{id}/mover-estado', [PedidosApiController::class, 'moverEstado'])
@@ -1323,11 +1318,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::delete('categories', [CategoriasApiController::class, 'deleteCategory']);
         });
 
-        /*
-         * Campos a medida por tipo de negocio: la definición vive en el tipo
-         * (business_categories) y el valor en cada negocio (lo guarda la ficha
-         * del negocio). Se administran desde "Cat. de negocio".
-         */
+        // La definición vive en el tipo y el valor en cada negocio; se administran desde «Cat. de negocio».
         Route::get('business-categories/{id}/fields', [CamposDeTipoDeNegocioController::class, 'index'])
             ->whereNumber('id')->middleware('modulo:categorias-negocio');
         Route::post('business-categories/{id}/fields', [CamposDeTipoDeNegocioController::class, 'store'])

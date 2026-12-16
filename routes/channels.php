@@ -145,15 +145,7 @@ Broadcast::channel('negocio.{businessId}.torre', function ($user, $businessId) {
     return app(NegocioDelUsuario::class)->administra((int) $user->user_id, (int) $businessId);
 });
 
-/*
- * LA TORRE DE CONTROL DE LA CENTRAL
- *
- * Una sola suscripción para ver la flota de TODOS los negocios en vivo, en vez
- * de un canal por tienda. Por acá viaja la posición de cualquier domiciliario
- * en ruta, así que se autoriza solo a administración —el mismo criterio que la
- * puerta del panel (`EnsureAdmin`: rol 4)—, nunca a un tendero ni a un
- * domiciliario, que verían la operación entera.
- */
+// Solo rol 4 (como EnsureAdmin): por aquí viaja la posición de la flota de todos los negocios.
 Broadcast::channel('admin.torre', function ($user) {
     return (int) $user->rol === 4;
 });

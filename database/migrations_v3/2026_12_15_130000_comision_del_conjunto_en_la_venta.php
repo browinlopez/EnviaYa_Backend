@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
-    // La venta recuerda su conjunto y la comisión que le toca, congelada al crear el pedido. Mismo nombre que tuvo en database/migrations: producción ya la registró y no la repite.
+    // La venta congela su conjunto y su comisión. Mismo nombre que en database/migrations.
     public function up(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'

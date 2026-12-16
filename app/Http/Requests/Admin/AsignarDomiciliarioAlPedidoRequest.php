@@ -9,7 +9,7 @@ use Illuminate\Foundation\Http\FormRequest;
 /** La central asigna o reasigna el domiciliario de un pedido, con el tiempo estimado opcional. */
 class AsignarDomiciliarioAlPedidoRequest extends FormRequest
 {
-    // El permiso lo resuelve el middleware de la ruta; repetirlo aquí sería una segunda fuente de verdad.
+    // El permiso lo da el middleware de la ruta: repetirlo aquí sería otra fuente de verdad.
     public function authorize(): bool
     {
         return true;

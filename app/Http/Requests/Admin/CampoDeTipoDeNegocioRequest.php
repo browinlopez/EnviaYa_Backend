@@ -12,7 +12,7 @@ class CampoDeTipoDeNegocioRequest extends FormRequest
 {
     public const TIPOS = ['text', 'number', 'boolean', 'select'];
 
-    // El permiso lo resuelve el middleware de la ruta; repetirlo aquí sería una segunda fuente de verdad.
+    // El permiso lo da el middleware de la ruta: repetirlo aquí sería otra fuente de verdad.
     public function authorize(): bool
     {
         return true;

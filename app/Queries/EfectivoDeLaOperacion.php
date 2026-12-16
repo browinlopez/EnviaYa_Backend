@@ -58,9 +58,7 @@ class EfectivoDeLaOperacion
             ->join('couriers as d', 'd.id', '=', 's.courier_id')
             ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->where('s.balance', '<>', 0)
-            // Filtro por negocio: solo los domiciliarios asignados a esa tienda
-            // (pivote business_couriers activo). El saldo sigue siendo su bolsa
-            // completa —una sola para todas las tiendas—, no un desglose.
+            // El saldo sigue siendo la bolsa completa: es una sola para todas las tiendas, no se desglosa.
             ->when($negocio, fn ($q) => $q->whereExists(fn ($sub) => $sub
                 ->from('business_couriers as bc')
                 ->whereColumn('bc.courier_id', 's.courier_id')

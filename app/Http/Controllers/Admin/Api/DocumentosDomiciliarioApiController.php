@@ -12,24 +12,7 @@ use App\Services\MediaService;
 use App\Support\ErrorParaElCliente;
 use Illuminate\Support\Facades\DB;
 
-/**
- * EL EQUIPO GESTIONA LOS PAPELES TIPADOS DE UN DOMICILIARIO DESDE EL PANEL.
- *
- * La tienda ya podía subir la cédula, el SOAT, etc. de SU domiciliario
- * (ver Negocio\DocumentosDelDomiciliarioController). Esto es lo mismo pero
- * desde administración, sin atarlo a una tienda: el panel ve y mantiene los
- * documentos de cualquier domiciliario, con su tipo, su número y su
- * vencimiento cuando lo lleva.
- *
- * REEMPLAZAR NO BORRA: subir uno del mismo tipo archiva el anterior
- * (`status = 0`), igual que en la tienda; el historial de papeles es lo que
- * se mira cuando algo sale mal en la calle. Eliminar también archiva: el
- * archivo queda en la carpeta de la persona, solo deja de estar vigente.
- *
- * El `{id}` de la ruta es el del domiciliario (`domiciliary_id`), igual que en
- * la ficha. El archivo se guarda en la carpeta de la PERSONA (`usuarios/<id>`),
- * que es donde vive toda su papelería.
- */
+// Reemplazar o eliminar archiva (status 0): el historial de papeles se mira si algo sale mal.
 class DocumentosDomiciliarioApiController extends Controller
 {
     /** Los tipos estandarizados que admite la plataforma. */
@@ -48,12 +31,7 @@ class DocumentosDomiciliarioApiController extends Controller
         'eps' => 'EPS',
     ];
 
-    /**
-     * El catálogo de tipos y los documentos vigentes del domiciliario.
-     *
-     * Devuelve el catálogo completo para que el panel pinte una fila por tipo
-     * aunque todavía no se haya subido nada, y marque cuáles faltan.
-     */
+    // Todo el catálogo, para pintar una fila por tipo y marcar los que faltan aunque no haya nada.
     public function index(MediaService $medios, int $id)
     {
         Domiciliary::findOrFail($id);
@@ -99,9 +77,7 @@ class DocumentosDomiciliarioApiController extends Controller
         ]);
     }
 
-    /**
-     * Sube (o reemplaza) un documento tipado del domiciliario.
-     */
+    // Subir uno del mismo tipo archiva el anterior en vez de borrarlo, igual que en la tienda.
     public function store(SubirDocumentoDeDomiciliarioRequest $request, MediaService $medios, int $id)
     {
         $d = Domiciliary::with('user')->findOrFail($id);
@@ -148,10 +124,7 @@ class DocumentosDomiciliarioApiController extends Controller
         return response()->json(['message' => 'Documento guardado.'], 201);
     }
 
-    /**
-     * Archiva un documento vigente (no lo borra: el archivo queda en la
-     * carpeta de la persona, solo deja de estar vigente).
-     */
+    // Archiva y no borra: el archivo queda en la carpeta de la persona, solo deja de estar vigente.
     public function destroy(int $id, int $docId)
     {
         $doc = DomiciliaryDocument::where('courier_id', $id)

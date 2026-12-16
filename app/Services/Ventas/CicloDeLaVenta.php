@@ -90,20 +90,7 @@ class CicloDeLaVenta
         $venta->unsetRelation('domiciliary');
     }
 
-    /**
-     * La central asigna o reasigna el domiciliario de un pedido.
-     *
-     * Resuelve los tres casos que el flujo tienda/domiciliario deja colgados:
-     * el primer despacho que la tienda no hizo, el cambio de repartidor en
-     * plena calle, y recolocar el pedido que quedó huérfano porque a su
-     * domiciliario lo bloquearon. A diferencia de `despachar`, NO marca
-     * «recogido»: el repartidor nuevo lo recoge desde su app como siempre.
-     *
-     * Cierra la asignación activa, si la hay, con `reassigned`; abre una nueva
-     * y deja la entrega despachada con un PIN nuevo —el del viaje anterior ya
-     * no vale—. Las reglas de integridad (papeles, cupo, efectivo, vínculo) las
-     * comprueba quien llama con `ReglasDeDespacho`; acá solo se mueve el estado.
-     */
+    // No marca «recogido» como `despachar`: el repartidor nuevo lo recoge desde su app como siempre.
     public function asignarDomiciliario(OrdersSales $venta, Domiciliary $nuevo, ?int $autor, ?int $minutos): void
     {
         if ($venta->pickup) {
@@ -125,9 +112,7 @@ class CicloDeLaVenta
                 throw new RuntimeException('El pedido ya está asignado a ese domiciliario.');
             }
 
-            // El pedido vuelve a la tienda y sale con otro: el evento es el mismo
-            // `returned_to_store` del catálogo, pero el motivo lo marca como
-            // reasignación para distinguirlo de una devolución de verdad.
+            // Reusa `returned_to_store`; el motivo `reassigned` lo distingue de una devolución real.
             $this->evento($previa, AsignacionDeEntrega::DEVUELTO, $autor);
             $previa->forceFill(['ended_at' => now(), 'end_reason' => 'reassigned'])->save();
         }

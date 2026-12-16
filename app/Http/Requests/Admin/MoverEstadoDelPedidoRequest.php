@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 /** La central mueve un pedido a preparando, entregado o cancelado. */
 class MoverEstadoDelPedidoRequest extends FormRequest
 {
-    // El permiso lo resuelve el middleware de la ruta; repetirlo aquí sería una segunda fuente de verdad.
+    // El permiso lo da el middleware de la ruta: repetirlo aquí sería otra fuente de verdad.
     public function authorize(): bool
     {
         return true;

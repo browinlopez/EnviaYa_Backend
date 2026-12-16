@@ -331,9 +331,7 @@ class DomiciliariosApiController extends Controller
             DB::table('users')->where('id', $domiciliario->user_id)->update($cuenta);
         }
 
-        // Negocios asignados: se sincroniza el pivote. Lo que no venga en la
-        // lista se desactiva (status 0) sin borrar la fila; lo que venga se
-        // (re)activa (status 1).
+        // Lo que no venga en la lista se apaga (status 0) en vez de borrar la fila; lo enviado se reactiva.
         if (array_key_exists('business_ids', $datos)) {
             $ids = array_values(array_unique(array_map('intval', $datos['business_ids'])));
             DB::transaction(function () use ($id, $ids) {

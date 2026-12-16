@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
-    // Créditos de domicilio gratis (bienvenida y referidos) que el comprador gasta en un pedido. Mismo nombre que tuvo en database/migrations: producción ya la registró y no la repite.
+    // Domicilios gratis que gasta el comprador. Mismo nombre que en database/migrations.
     public function up(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'

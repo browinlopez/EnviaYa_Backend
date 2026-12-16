@@ -55,9 +55,7 @@ class NegociosApiController extends Controller
         $negocio = (new NegociosDelPanel(OrdersSales::ENTREGADO))->ficha($id);
         abort_if(! $negocio, 404, 'El negocio no existe.');
 
-        // Campos a medida del tipo de negocio, con el valor ya puesto en esta
-        // tienda (null si todavía no lo llenó). La ficha publica el tipo como
-        // `type` (nombre de antes); se deja business_category_id como respaldo.
+        // La ficha publica el tipo como `type` (nombre de antes); business_category_id queda de respaldo.
         $negocio->extra_fields = $this->camposDelTipo(
             $negocio->type ?? $negocio->business_category_id ?? null,
             (int) $id,
@@ -66,11 +64,7 @@ class NegociosApiController extends Controller
         return response()->json($negocio);
     }
 
-    /**
-     * La salud financiera del negocio, de SOLO LECTURA: caja, fiado, gastos y
-     * margen de lo entregado. Es la operación del tendero; el admin la supervisa
-     * para decidir, no la edita. El cálculo vive en la Query.
-     */
+    // Solo lectura: es la operación del tendero; el admin la supervisa para decidir, no la edita.
     public function finanzas(Request $request, $id)
     {
         abort_if(! Business::query()->whereKey($id)->exists(), 404, 'El negocio no existe.');
@@ -100,14 +94,7 @@ class NegociosApiController extends Controller
         );
     }
 
-    /**
-     * Los propietarios para el selector «Dueño» del formulario.
-     *
-     * Una sola instrucción, así que va en línea y no en una Query (AGENTS §5):
-     * el nombre que se ve es el del usuario, no el de la ficha `owner`. Bajo
-     * `modulo:negocios` y no `modulo:propietarios`: quien edita negocios tiene
-     * que poder llenar este campo aunque no administre propietarios.
-     */
+    // Va en modulo:negocios: quien edita negocios llena el dueño aunque no gestione propietarios.
     public function ownerOptions()
     {
         return response()->json(
@@ -123,9 +110,7 @@ class NegociosApiController extends Controller
     {
         $datos = $request->validated();
 
-        // El dueño no vive en `businesses`: se sincroniza aparte, así que se
-        // saca antes de crear para que `fill` no lo vea (no está en fillable,
-        // igual lo descartaría, pero así queda explícito).
+        // El dueño no vive en `businesses`: se sincroniza aparte, así que se saca antes de `fill`.
         unset($datos['owner_id']);
 
         $datos['state'] = $datos['state'] ?? 1;
@@ -163,28 +148,13 @@ class NegociosApiController extends Controller
 
         $this->sincronizarDueno($duenos, $negocio, $request);
 
-        // Valores de los campos a medida del tipo. Van fuera de NegocioRequest
-        // porque dependen del tipo y se guardan en su propia tabla, no en
-        // businesses.
+        // Van fuera de NegocioRequest porque dependen del tipo y se guardan en su propia tabla.
         $this->guardarCamposExtra($negocio, $request->input('extra_fields'));
 
         return $this->showBusiness($id);
     }
 
-    /**
-     * Fija el dueño del negocio. Vínculo DIRECTO (sin paso de aceptación: es
-     * una decisión de administración).
-     *
-     * Pasa por `DuenosDelNegocio::sincronizar` —NO por `owners()->sync()`—
-     * porque vincular un dueño es más que una fila en `business_owners`:
-     * también le da la membresía y el rol 2, y al quitarlo apaga la membresía
-     * (ADR-003). Un pivote suelto dejaría al dueño sin rol y sin ver el negocio
-     * en su login.
-     *
-     * Solo actúa si el formulario ENVIÓ `owner_id`: un guardado que no toca el
-     * campo deja el vínculo como estaba, para no borrar el dueño sin querer.
-     * El editor modela UN dueño; `owner_id` vacío lo quita («Sin dueño»).
-     */
+    // Por DuenosDelNegocio, no owners()->sync(): el dueño también necesita membresía y rol 2.
     private function sincronizarDueno(DuenosDelNegocio $duenos, Business $negocio, Request $request): void
     {
         if (! $request->has('owner_id')) {
@@ -194,16 +164,13 @@ class NegociosApiController extends Controller
         $ownerId = $request->input('owner_id');
         $ownerId = ($ownerId === '' || $ownerId === null) ? null : (int) $ownerId;
 
-        // Varias escrituras dependientes (pivote + membresía + rol): en una
-        // transacción para no dejar un vínculo a medias si algo falla.
+        // Pivote, membresía y rol dependen entre sí: en transacción para no dejar un vínculo a medias.
         DB::transaction(
             fn () => $duenos->sincronizar($negocio->getKey(), $ownerId === null ? [] : [$ownerId])
         );
     }
 
-    /**
-     * Definiciones de los campos del tipo con su valor en esta tienda.
-     */
+    // Definición y valor juntos para que la ficha pinte cada campo ya lleno en una sola llamada.
     private function camposDelTipo($tipoId, int $negocioId): array
     {
         if (! $tipoId) {
@@ -228,10 +195,7 @@ class NegociosApiController extends Controller
             ->all();
     }
 
-    /**
-     * Guarda (o borra) los valores enviados, aceptando solo los campos que
-     * pertenecen al tipo de este negocio: un field_id ajeno se ignora.
-     */
+    // Solo campos del tipo de este negocio, para que un field_id ajeno no se cuele en la ficha.
     private function guardarCamposExtra(Business $negocio, $valores): void
     {
         if (! is_array($valores)) {

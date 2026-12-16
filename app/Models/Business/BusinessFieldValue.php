@@ -6,11 +6,8 @@ namespace App\Models\Business;
 
 use Illuminate\Database\Eloquent\Model;
 
+// Se guarda como texto porque el tipo varía por campo; quien lo lee lo interpreta por data_type.
 /**
- * El valor de un campo a medida para un negocio concreto. Se guarda como texto;
- * quien lo lee lo reinterpreta según el data_type del campo (número, sí/no,
- * opción).
- *
  * @property int $id
  * @property int $business_id
  * @property int $field_id

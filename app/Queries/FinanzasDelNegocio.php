@@ -9,13 +9,7 @@ use App\Services\Ajustes;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
-/*
-| La salud de la plata de UN negocio, para que la central supervise sin editar.
-|
-| Todo es de solo lectura y sale de lo que el tendero ya mueve en su panel:
-| caja y cierres, fiado a clientes, gastos y el margen de lo entregado. El admin
-| no toca nada de esto —es la operación del tendero—, solo lo mira para decidir.
-*/
+// Solo lectura: la plata la opera el tendero; la central solo la mira para decidir.
 class FinanzasDelNegocio
 {
     /** Caja: la sesión abierta (si hay) y los últimos cierres con su descuadre. */
@@ -96,13 +90,7 @@ class FinanzasDelNegocio
         ];
     }
 
-    /**
-     * Margen de lo ENTREGADO por domicilio en el periodo: ventas, costo, margen
-     * y la comisión de la plataforma. El estado «entregado» es computado, así
-     * que se filtra sobre la vista de pedidos (`PedidosComoAntes`), no sobre la
-     * columna cruda `sales.status`. El mostrador (POS) no entra acá: vive en
-     * Reportes por su propio canal.
-     */
+    // «Entregado» es computado: se filtra en `PedidosComoAntes`, no en `sales.status`; POS va aparte.
     public static function margen(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): array
     {
         $fila = PedidosComoAntes::tabla('o')

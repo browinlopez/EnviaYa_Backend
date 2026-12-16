@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
-    // Impulsadores: quien reparte el código de descarga y lo que se le acredita por cada descarga atribuida. Mismo nombre que tuvo en database/migrations: producción ya la registró y no la repite.
+    // Impulsadores y sus descargas. Mismo nombre que en database/migrations: no se repite.
     public function up(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'

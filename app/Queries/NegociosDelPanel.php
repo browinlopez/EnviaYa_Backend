@@ -109,9 +109,7 @@ class NegociosDelPanel
             'department_id' => $negocio->municipality?->department?->id,
             'department_name' => $negocio->municipality?->department?->name,
             'type_name' => $negocio->category?->name,
-            // El dueño actual, para sembrar el selector «Dueño». El editor
-            // maneja uno; si hubiera varios vínculos, toma el primero (igual
-            // que el listado con su `limit(1)`).
+            // El editor maneja un solo dueño; con varios vínculos toma el primero, como el listado.
             'owner_id' => $negocio->owners->first()?->id,
         ]);
     }

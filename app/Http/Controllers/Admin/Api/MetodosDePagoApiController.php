@@ -11,19 +11,7 @@ use App\Models\Payment\PaymentMethods;
 use App\Services\PagoEnLinea;
 use Illuminate\Http\JsonResponse;
 
-/*
-| Métodos de pago de la app.
-|
-| La app lee de `payment_methods`/`payment_forms` (status = 1) a través de
-| `MediosDePagoController`. Antes, prender o apagar un medio era tocar la base
-| a mano: desde acá se hace con puerta (`ajustes`), validación y queda auditado
-| (ambos modelos extienden Audit).
-|
-| `se_cobra` dice si el medio está REALMENTE cableado al cobro
-| (`PagoEnLinea::metodosQueSeCobran()`). Un medio activo pero no cableado
-| aparece en la app y no cobra: por eso se muestra, para no prender algo que
-| miente. La puerta es la misma de la plataforma, no se inventa un módulo.
-*/
+// Expone `se_cobra` porque un medio activo pero no cableado al cobro sale en la app y no cobra.
 class MetodosDePagoApiController extends Controller
 {
     public function index(): JsonResponse

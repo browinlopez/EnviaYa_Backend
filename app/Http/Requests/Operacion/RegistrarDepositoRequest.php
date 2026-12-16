@@ -6,14 +6,7 @@ namespace App\Http\Requests\Operacion;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/**
- * El equipo registra un pago/consignación de un domiciliario desde el panel.
- *
- * A diferencia de `declararDeposito` (que lo hace el domiciliario desde su app y
- * nace pendiente), este lo registra alguien del equipo que ya recibió la plata,
- * así que se crea y se confirma de una. El permiso lo resuelve el middleware de
- * la ruta, que es donde vive en este backend.
- */
+// Lo registra el equipo que ya recibió la plata: nace confirmado, no pendiente como en la app.
 class RegistrarDepositoRequest extends FormRequest
 {
     public function authorize(): bool

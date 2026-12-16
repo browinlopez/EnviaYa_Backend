@@ -9,11 +9,7 @@ use App\Http\Requests\Admin\CampoDeTipoDeNegocioRequest;
 use App\Models\Business\BusinessCategoryField;
 use Illuminate\Http\JsonResponse;
 
-/**
- * Definición de los campos a medida de cada tipo de negocio (business_categories).
- * El valor de cada campo en un negocio concreto lo guarda NegociosApiController
- * al editar la ficha.
- */
+// Solo la definición por tipo; el valor de cada negocio lo guarda NegociosApiController.
 class CamposDeTipoDeNegocioController extends Controller
 {
     /** GET business-categories/{id}/fields */

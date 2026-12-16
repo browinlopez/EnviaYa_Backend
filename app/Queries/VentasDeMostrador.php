@@ -8,21 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
-/**
- * LAS VENTAS DE MOSTRADOR (POS) PARA EL PANEL.
- *
- * El tendero cobra en su local y registra la venta: son filas de `sales` con
- * `channel = 'pos'`. El resto del panel las ignora a propósito —`PedidosComoAntes`
- * filtra `channel IN ('app','chat')`, así que los reportes y el tablero solo
- * cuentan los pedidos de la app—. Eso dejaba invisible la plata del mostrador.
- *
- * Esta consulta la saca aparte, para SUMARLA como su propio canal sin tocar las
- * cifras de la app: así el desglose por negocio sigue cuadrando con la cifra de
- * la app, y el mostrador aparece al lado, no mezclado.
- *
- * Solo cuenta lo COBRADO (`status = 'completed'`); una venta de mostrador a
- * crédito todavía pendiente no es plata que entró.
- */
+// POS aparte para no descuadrar la app; solo lo cobrado: el crédito pendiente aún no entró.
 class VentasDeMostrador
 {
     private static function base(): Builder
@@ -51,10 +37,7 @@ class VentasDeMostrador
             }
         }
 
-        // Por el comprador que vive o vivió en el conjunto, igual que los pedidos
-        // (ADR-008). Una venta de mostrador a quien pasa por la calle no tiene
-        // comprador y, con el filtro de conjunto puesto, queda fuera —que es lo
-        // correcto: no es de nadie del conjunto.
+        // Como los pedidos (ADR-008); la venta sin comprador queda fuera: no es de nadie del conjunto.
         if (! empty($f['complex_id'])) {
             $q->whereExists(function ($sub) use ($f) {
                 $sub->from('complex_unit_memberships as mx')
@@ -83,10 +66,8 @@ class VentasDeMostrador
         ];
     }
 
+    // Solo días con ventas: rellenar huecos con 0 le toca a quien llama, que conoce el rango.
     /**
-     * Ingresos de mostrador por día, indexados por fecha (YYYY-MM-DD). Solo los
-     * días con ventas; el que llama rellena los huecos con 0.
-     *
      * @return array<string, float>
      */
     public static function seriePorDia(Carbon $desde, Carbon $hasta, array $f = []): array

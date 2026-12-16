@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
-    // Programa «Veci invita Veci»: código por usuario y quién invitó a quién. Mismo nombre que tuvo en database/migrations: producción ya la registró y no la repite.
+    // «Veci invita Veci»: código y quién invitó a quién. Mismo nombre que en database/migrations.
     public function up(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'

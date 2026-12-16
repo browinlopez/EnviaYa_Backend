@@ -6,9 +6,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-// Campos a medida que cada tipo de negocio (business_categories) puede pedir a
-// sus tiendas: "Mesas" en Restaurante, "Factura electrónica" en Tienda, etc.
-// La definición vive en el tipo; el valor, en cada negocio.
+// La definición vive en el tipo para que sus tiendas compartan campos; el valor, en cada negocio.
 return new class extends Migration
 {
     public function up(): void
@@ -32,8 +30,7 @@ return new class extends Migration
             $t->index('business_category_id');
         });
 
-        // Valor de un campo para un negocio concreto. Se guarda como texto y el
-        // tipo lo reinterpreta quien lo lee (número, sí/no, opción).
+        // Texto porque el tipo varía por campo; quien lo lee lo interpreta según data_type.
         Schema::create('business_field_values', function (Blueprint $t) {
             $t->bigIncrements('id');
             $t->unsignedBigInteger('business_id');

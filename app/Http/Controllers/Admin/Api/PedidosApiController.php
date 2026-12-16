@@ -98,8 +98,7 @@ class PedidosApiController extends Controller
             $q->where('o.domiciliary_id', (int) $domiciliario);
         }
 
-        // Rango de fechas del calendario del panel (desde/hasta, ISO). Incluye el
-        // día final completo. Si no llega el rango, se mantiene el «últimos N días».
+        // Sin rango del calendario se mantiene el «últimos N días»; el día final se incluye completo.
         $desde = $request->query('desde');
         $hasta = $request->query('hasta');
         if ($desde && $hasta) {
@@ -170,25 +169,9 @@ class PedidosApiController extends Controller
         return response()->json($orden);
     }
 
-    /* ==================================================================
-       INTERVENCIÓN DE LA CENTRAL
+    // La central salta la PROPIEDAD (por eso no pasa por el Gate moverA) pero respeta la INTEGRIDAD.
 
-       El panel NO era un espejo por capricho: la Policy del pedido deja
-       mover el estado solo al negocio y al domiciliario. Pero el sistema se
-       contradecía —al bloquear a un repartidor avisaba de los pedidos que le
-       quedaban colgados y no daba forma de recolocarlos—. Estos dos endpoints
-       le dan a la central la palanca que faltaba: reasignar el domiciliario y
-       mover el estado. Saltan la regla de PROPIEDAD (por eso no pasan por el
-       Gate `moverA`, que solo conoce tienda y domiciliario), pero respetan las
-       de INTEGRIDAD: las transiciones legales y las reglas de despacho
-       (papeles, cupo, efectivo, vínculo). La puerta es el permiso de gestión
-       del módulo, no la propiedad del pedido.
-       ================================================================== */
-
-    /**
-     * Asignar o reasignar el domiciliario de un pedido (primer despacho,
-     * cambio en la calle o recolocar un huérfano).
-     */
+    // Sirve al primer despacho, al cambio en la calle y a recolocar el huérfano de un bloqueado.
     public function asignarDomiciliario(AsignarDomiciliarioAlPedidoRequest $request, $id, CicloDeLaVenta $ciclo, ReglasDeDespacho $reglas)
     {
         $datos = $request->validated();
@@ -203,8 +186,7 @@ class PedidosApiController extends Controller
                 $order = OrdersSales::lockForUpdate()->sinBorrador()->find((int) $id);
                 abort_if(! $order, 404, 'El pedido no existe.');
 
-                // La central salta la PROPIEDAD, no la INTEGRIDAD: papeles, cupo,
-                // efectivo y vínculo del domiciliario siguen mandando.
+                // La central salta la PROPIEDAD, no la INTEGRIDAD: papeles, cupo, efectivo y vínculo mandan.
                 if ($impedimento = $reglas->impedimento($order, $domiciliario)) {
                     return $impedimento;
                 }
@@ -234,10 +216,7 @@ class PedidosApiController extends Controller
         ]);
     }
 
-    /**
-     * Mover el estado del pedido respetando las transiciones legales. El
-     * despacho (→ en camino) necesita domiciliario: va por `asignarDomiciliario`.
-     */
+    // El despacho (→ en camino) necesita domiciliario, así que va por `asignarDomiciliario`.
     public function moverEstado(MoverEstadoDelPedidoRequest $request, $id, CicloDeLaVenta $ciclo)
     {
         $datos = $request->validated();
@@ -280,13 +259,7 @@ class PedidosApiController extends Controller
         ]);
     }
 
-    /**
-     * TORRE DE CONTROL: las entregas en ruta que comparten ubicación ahora mismo.
-     *
-     * Lo que la central necesita mirar en vivo, no el directorio de domiciliarios.
-     * Se refresca por sondeo desde el panel; devuelve también el centro del mapa
-     * (el promedio de las motos) para encuadrar sin que el panel lo calcule.
-     */
+    // Devuelve el centro del mapa (promedio de las motos) para que el panel encuadre sin calcularlo.
     public function torre(Request $request, TorreDeControl $torre)
     {
         $enRuta = $torre->enRuta(

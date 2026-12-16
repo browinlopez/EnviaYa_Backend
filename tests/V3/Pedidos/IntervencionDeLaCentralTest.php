@@ -9,15 +9,7 @@ use Tests\V3\Identidad\Personas;
 use Tests\V3\Logistica\Flota;
 use Tests\V3\Ventas\Pedidos;
 
-/**
- * LA CENTRAL INTERVIENE EL PEDIDO.
- *
- * El flujo normal deja mover el estado solo al negocio y al domiciliario. Estos
- * endpoints le dan al panel la palanca que faltaba —reasignar y mover estado—
- * saltando la regla de PROPIEDAD pero no las de INTEGRIDAD. Es lo que resuelve
- * la contradicción vieja: al bloquear a un repartidor quedaban pedidos huérfanos
- * que el sistema avisaba y nadie podía recolocar.
- */
+// La central salta la regla de propiedad pero no las de integridad, para recolocar huérfanos.
 
 // Un domiciliario disponible y NO vinculado a la tienda.
 function domiSuelto(): int

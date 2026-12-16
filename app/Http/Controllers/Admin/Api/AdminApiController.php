@@ -44,8 +44,7 @@ class AdminApiController extends Controller
             'courier_earnings' => round($actual->sum('domiciliary_fee'), 2),
         ];
 
-        // Las ventas de mostrador (POS), que el resto del tablero ignora: van
-        // aparte para no mezclarse con los ingresos de la app.
+        // El POS va aparte para no mezclarse con los ingresos de la app que mide el resto del tablero.
         $pos = VentasDeMostrador::resumen($desde, Carbon::now(), []);
         $posPrevio = VentasDeMostrador::resumen($desdePrevio, $desde, []);
         $totales['pos_revenue'] = $pos->revenue;

@@ -5,10 +5,10 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
-    // Quitar un campo o vaciar su valor borra la fila; `PermisosDeBorrarTest` exige declarar aquí todo GRANT DELETE.
+    // Quitar un campo o vaciarlo borra la fila; PermisosDeBorrarTest exige declarar el DELETE.
     public const CON_BORRADO = ['business_category_fields', 'business_field_values'];
 
-    // Campos a medida por tipo de negocio («Mesas» en Restaurante…). Mismo nombre que en database/migrations para no repetirse donde ya corrió.
+    // Campos a medida por tipo de negocio. Mismo nombre que en database/migrations: no se repite.
     public function up(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'

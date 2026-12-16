@@ -9,7 +9,7 @@ use Illuminate\Foundation\Http\FormRequest;
 /** Encender o apagar un método o una forma de pago desde el panel. */
 class CambiarEstadoDeMetodoDePagoRequest extends FormRequest
 {
-    // El permiso lo resuelve el middleware de la ruta; repetirlo aquí sería una segunda fuente de verdad.
+    // El permiso lo da el middleware de la ruta: repetirlo aquí sería otra fuente de verdad.
     public function authorize(): bool
     {
         return true;
