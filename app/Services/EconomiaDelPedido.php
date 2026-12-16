@@ -352,6 +352,7 @@ class EconomiaDelPedido
             'promociones' => $promo['aplicadas'],
             // «Te falta una para que el tercero salga gratis».
             'promocionesCerca' => $promo['cerca'],
+            'ahorroPorProducto' => $promo['porProducto'],
             'tarifaBase' => $tarifaBase,
             'rebajaDomicilio' => $rebajaDomicilio,
             'domicilio' => $domicilio,

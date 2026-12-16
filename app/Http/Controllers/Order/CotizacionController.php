@@ -191,6 +191,9 @@ class CotizacionController extends Controller
             'descuento_promo' => $cifras['descuentoPromo'],
             'promociones' => $cifras['promociones'],
             'promociones_cerca' => $cifras['promocionesCerca'],
+            // Lo que rebaja cada producto: la pre-orden no trae la promoción y su línea no se tachaba.
+            'ahorros' => collect($cifras['ahorroPorProducto'])
+                ->map(fn (float $ahorro, int $id) => ['product_id' => $id, 'ahorro' => $ahorro])->values(),
             'domicilio' => round($cifras['domicilio'], 2),
             'total' => round($cifras['total'], 2),
             'distancia_km' => $cifras['km'],

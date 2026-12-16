@@ -39,11 +39,7 @@ class DescuentoPorPromocion
     /**
      * @param  iterable  $lineas  Lo pedido: [{product_id, amount}, ...]
      * @param  Collection  $precios  products_id => precio del servidor
-     * @return array{
-     *   descuento: float,
-     *   aplicadas: list<array{promotion_id:int,texto:string,regla:?string,ahorro:float}>,
-     *   cerca: list<array{promotion_id:int,texto:string,faltan:int,producto:string}>
-     * }
+     * @return array{descuento: float, aplicadas: list<array{promotion_id:int,texto:string,regla:?string,ahorro:float}>, cerca: list<array{promotion_id:int,texto:string,faltan:int,producto:string}>, porProducto: array<int, float>}
      */
     public function paraElCarrito(int $negocioId, iterable $lineas, $precios): array
     {
@@ -54,7 +50,7 @@ class DescuentoPorPromocion
             ->filter(fn (Promotion $p) => $p->vigente() && $p->descuenta());
 
         if ($promociones->isEmpty()) {
-            return ['descuento' => 0.0, 'aplicadas' => [], 'cerca' => []];
+            return ['descuento' => 0.0, 'aplicadas' => [], 'cerca' => [], 'porProducto' => []];
         }
 
         /*
@@ -67,6 +63,7 @@ class DescuentoPorPromocion
          * donde se cuela un doble descuento.
          */
         $ahorroPorPromocion = [];
+        $ahorroPorProducto = [];
         $cerca = [];
         $total = 0.0;
 
@@ -128,6 +125,7 @@ class DescuentoPorPromocion
             }
 
             $total += $mejorAhorro;
+            $ahorroPorProducto[$productoId] = round(($ahorroPorProducto[$productoId] ?? 0) + $mejorAhorro, 2);
 
             $id = (int) $mejor->promotion_id;
             $ahorroPorPromocion[$id] = [
@@ -143,6 +141,8 @@ class DescuentoPorPromocion
             'aplicadas' => array_values($ahorroPorPromocion),
             // Solo se avisa de lo que NO se aplicó ya por otra vía.
             'cerca' => array_values(array_diff_key($cerca, $ahorroPorPromocion)),
+            // Para tachar cada línea en el carrito con lo mismo que suma el descuento.
+            'porProducto' => $ahorroPorProducto,
         ];
     }
 
