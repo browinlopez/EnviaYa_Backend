@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\CrearImpulsorRequest;
 use App\Models\Marketing\Promoter;
 use App\Services\Ajustes;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class ImpulsoresApiController extends Controller
 {
@@ -37,13 +37,9 @@ class ImpulsoresApiController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(CrearImpulsorRequest $request): JsonResponse
     {
-        $datos = $request->validate([
-            'name' => 'required|string|max:255',
-            'phone' => 'nullable|string|max:30',
-            'email' => 'nullable|string|email|max:255',
-        ]);
+        $datos = $request->validated();
 
         $impulsador = Promoter::create([
             'name' => $datos['name'],
