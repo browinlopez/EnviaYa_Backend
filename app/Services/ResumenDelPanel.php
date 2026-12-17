@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Area;
+use App\Models\Marketing\Banner;
 use App\Models\Operacion\DomiciliaryDocument;
 use App\Models\Operacion\SafetyIncident;
 use App\Models\Order\OrdersSales;
@@ -369,12 +370,8 @@ class ResumenDelPanel
                 ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'starts_at', $hoy))
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
                 ->count(),
-            'banners_live' => DB::table('banners as b')
-                ->join('ad_campaigns as c', 'c.id', '=', 'b.campaign_id')
-                ->where('b.status', 1)->where('c.status', 1)
-                ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'c.starts_at', $hoy))
-                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'c.ends_at', $hoy))
-                ->count(),
+            // La misma regla con la que la app los entrega: incluye los avisos sin campaña.
+            'banners_live' => Banner::entregable()->count(),
             // Una pieza sin imagen se guarda bien y no se muestra: el fallo
             // más fácil de cometer y el más difícil de notar.
             'banners_without_image' => DB::table('banners as b')

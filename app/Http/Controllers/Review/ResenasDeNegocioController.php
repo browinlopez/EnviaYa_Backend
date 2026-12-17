@@ -30,6 +30,7 @@ class ResenasDeNegocioController extends Controller
         $reviews = BusinessReview::with('business.municipality', 'buyer.user')
             ->where('business_id', $request->business_id)
             ->where('status', 1)
+            ->whereNull('hidden_at')
             ->orderByRaw('created_at IS NULL, created_at DESC')
             ->get();
 

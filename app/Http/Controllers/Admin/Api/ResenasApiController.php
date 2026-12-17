@@ -7,11 +7,15 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BorrarResenaRequest;
 use App\Http\Requests\Admin\BorrarResenasEnLoteRequest;
+use App\Http\Requests\Admin\OcultarResenasRequest;
+use App\Http\Requests\Admin\RestaurarResenasRequest;
 use App\Models\Reviews\BusinessReview;
 use App\Models\Reviews\DomiciliaryReview;
 use App\Models\User;
 use App\Queries\ResenasDelPanel;
+use App\Services\ModeracionDeResenas;
 use App\Support\ListadoPaginado;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -40,6 +44,7 @@ class ResenasApiController extends Controller
             $scope,
             negocio: ((int) $request->query('business_id')) ?: null,
             puntaje: $request->query('score'),
+            visibilidad: $request->query('visibilidad'),
         );
 
         $r = ListadoPaginado::responder(
@@ -48,7 +53,7 @@ class ResenasApiController extends Controller
             buscables: ['r.comment', 'au.name'],
             ordenables: $resenas->ordenables($scope),
             ordenPorDefecto: 'reviews_id',
-            resumen: fn ($f) => $resenas->resumen($f),
+            resumen: fn ($f) => $resenas->resumen($f, $scope !== 'user'),
         );
 
         // `user_reviews` no tiene created_at en el esquema; se envía nulo en
@@ -155,6 +160,45 @@ class ResenasApiController extends Controller
                 : "Se eliminaron {$borradas} de {$pedidas}: el resto ya no existía.",
             'deleted' => $borradas,
             'requested' => $pedidas,
+        ]);
+    }
+
+    public function ocultar(OcultarResenasRequest $request, ModeracionDeResenas $moderacion): JsonResponse
+    {
+        $r = $moderacion->ocultar(
+            (string) $request->validated('scope'),
+            $request->ids(),
+            (int) $request->user()->getKey(),
+            (string) $request->validated('motivo'),
+        );
+
+        return $this->resultadoDelLote($r, count($request->ids()), 'ocultaron');
+    }
+
+    public function restaurar(RestaurarResenasRequest $request, ModeracionDeResenas $moderacion): JsonResponse
+    {
+        $r = $moderacion->restaurar((string) $request->validated('scope'), $request->ids());
+
+        return $this->resultadoDelLote($r, count($request->ids()), 'restauraron');
+    }
+
+    /** @param array{aplicados: list<int>, fallidos: list<array{id: int, motivo: string}>} $r */
+    private function resultadoDelLote(array $r, int $pedidas, string $verbo): JsonResponse
+    {
+        $hechas = count($r['aplicados']);
+
+        // Una sola pedida que no se pudo es un error de la fila, no un lote a medias.
+        if ($pedidas === 1 && $hechas === 0) {
+            $motivo = $r['fallidos'][0]['motivo'];
+
+            return response()->json(['message' => $motivo], $motivo === 'La reseña no existe.' ? 404 : 409);
+        }
+
+        return response()->json([
+            'message' => "Se {$verbo} {$hechas} de {$pedidas}.",
+            'applied' => $hechas,
+            'applied_ids' => $r['aplicados'],
+            'failed' => $r['fallidos'],
         ]);
     }
 

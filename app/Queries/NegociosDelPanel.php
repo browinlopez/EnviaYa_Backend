@@ -78,6 +78,9 @@ class NegociosDelPanel
                 'b.municipality_id', 'm.name as municipality_name',
                 'dp.id as department_id', 'dp.name as department_name',
                 'cb.name as type_name',
+                // La revisión de la central: el panel cuenta y filtra las pendientes con esto.
+                'b.approval_status', 'b.approval_reviewed_at', 'b.approval_rejection_reason',
+                'b.created_at',
                 // Productos y pedidos siguen en MySQL hasta sus módulos (3.3 y ventas): en la V3 van en cero.
                 DB::raw('0 as products_count'), DB::raw('0 as orders_count'), DB::raw('0 as revenue'),
             ])
@@ -90,6 +93,10 @@ class NegociosDelPanel
                     ->whereColumn('ob.business_id', 'b.id')
                     ->limit(1),
                 'owner_name',
+            )
+            ->selectSub(
+                DB::table('users as ur')->select('ur.name')->whereColumn('ur.id', 'b.approval_reviewed_by'),
+                'approval_reviewed_by_name',
             )
             ->get();
     }
@@ -111,6 +118,13 @@ class NegociosDelPanel
             'type_name' => $negocio->category?->name,
             // El editor maneja un solo dueño; con varios vínculos toma el primero, como el listado.
             'owner_id' => $negocio->owners->first()?->id,
+            // El modelo las oculta para la app; la ficha del panel sí necesita saber quién revisó.
+            'approval_status' => $negocio->approval_status,
+            'approval_reviewed_at' => $negocio->approval_reviewed_at?->toIso8601String(),
+            'approval_reviewed_by_name' => $negocio->approval_reviewed_by
+                ? DB::table('users')->where('id', $negocio->approval_reviewed_by)->value('name')
+                : null,
+            'approval_rejection_reason' => $negocio->approval_rejection_reason,
         ]);
     }
 

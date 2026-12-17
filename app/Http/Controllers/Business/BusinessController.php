@@ -23,7 +23,7 @@ class BusinessController extends Controller
         DB::beginTransaction();
 
         try {
-            $business = Business::create([
+            $business = new Business([
                 'name' => $request->name,
                 'phone' => $request->phone,
                 'address' => $request->address,
@@ -34,13 +34,17 @@ class BusinessController extends Controller
                 'razonSocial_DCD' => $request->razonSocial_DCD,
                 'logo' => $request->logo,
                 'type' => $request->type,
-                'state' => true,
+                // Nace apagado: la app de compradores no lo lista hasta que la central lo apruebe.
+                'state' => false,
             ]);
+            $business->approval_status = Business::PENDIENTE;
+            $business->save();
 
             DB::commit();
 
             return response()->json([
-                'message' => 'Negocio creado correctamente',
+                'message' => 'Negocio creado: queda en revisión hasta que la central lo apruebe.',
+                'en_revision' => true,
                 'business' => $business->load('municipality'),
             ], 201);
         } catch (\Exception $e) {

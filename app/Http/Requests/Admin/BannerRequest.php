@@ -57,7 +57,8 @@ class BannerRequest extends FormRequest
         $regla = $parcial ? 'sometimes' : 'required';
 
         return [
-            'campaign_id' => "{$regla}|integer|exists:ad_campaigns,id",
+            // Opcional: un aviso de la central no tiene campaña; si la trae, la campaña también lo gobierna.
+            'campaign_id' => 'sometimes|nullable|integer|exists:ad_campaigns,id',
             'title' => "{$regla}|string|max:150",
             'subtitle' => 'sometimes|nullable|string|max:255',
             'placement' => 'sometimes|in:home_hero,home_strip,listing_inline,splash,web_home',

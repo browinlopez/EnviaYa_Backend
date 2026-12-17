@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\Api\AdminApiController;
 use App\Http\Controllers\Admin\Api\AjustesApiController;
 use App\Http\Controllers\Admin\Api\AnunciantesApiController;
+use App\Http\Controllers\Admin\Api\AprobacionDeNegociosController;
 use App\Http\Controllers\Admin\Api\AreasApiController;
 use App\Http\Controllers\Admin\Api\AuditoriaApiController;
 use App\Http\Controllers\Admin\Api\BannersApiController;
@@ -1252,6 +1253,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('businesses/{id}/finanzas', [NegociosApiController::class, 'finanzas'])
             ->whereNumber('id')->middleware('modulo:negocios');
         Route::put('businesses/{id}', [NegociosApiController::class, 'updateBusiness'])->middleware('modulo:negocios,gestionar');
+        // Lo que llega de la app de aliados nace pendiente; publicarlo es decisión de la central.
+        Route::post('businesses/aprobar-lote', [AprobacionDeNegociosController::class, 'aprobarVarios'])->middleware('modulo:negocios,gestionar');
+        Route::post('businesses/{id}/aprobar', [AprobacionDeNegociosController::class, 'aprobar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
+        Route::post('businesses/{id}/rechazar', [AprobacionDeNegociosController::class, 'rechazar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
 
         // Medios en Cloudflare R2. La subida pasa por el backend porque las
         // llaves del bucket no pueden salir del servidor.
@@ -1266,12 +1271,15 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('products', [ProductosApiController::class, 'storeProduct'])->middleware('modulo:productos,gestionar');
         Route::get('products/{id}', [ProductosApiController::class, 'showProduct'])->middleware('modulo:productos');
         Route::put('products/{id}', [ProductosApiController::class, 'updateProduct'])->middleware('modulo:productos,gestionar');
+        Route::post('products/estado-lote', [ProductosApiController::class, 'estadoEnLote'])->middleware('modulo:productos,gestionar');
         // La bandeja de productos de tenderos: al catálogo general o solo en su tienda.
         Route::post('products/{id}/catalogo-general', [ProductosApiController::class, 'catalogoGeneral'])->middleware('modulo:productos,gestionar');
 
         Route::get('orders', [PedidosApiController::class, 'orders'])->middleware('modulo:ordenes');
         // Novedades de la calle y evidencia de la entrega, para resolver reclamos.
         Route::get('delivery-issues', [NovedadesYEvidenciaController::class, 'index'])->middleware('modulo:ordenes');
+        Route::post('delivery-issues/{id}/gestionar', [NovedadesYEvidenciaController::class, 'gestionar'])
+            ->whereNumber('id')->middleware('modulo:ordenes,gestionar');
         Route::get('orders/{id}/evidencia', [NovedadesYEvidenciaController::class, 'evidencia'])
             ->whereNumber('id')->middleware('modulo:ordenes');
         // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se comería «torre-de-control».
@@ -1322,6 +1330,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // En lote: moderar es un trabajo por tandas, y de a una son cuatro clics
         // por reseña. Con tope de 100 por petición.
         Route::delete('reviews/lote', [ResenasApiController::class, 'deleteReviews'])->middleware('modulo:resenas,gestionar');
+        // Ocultar se deshace y deja quién y por qué; una o varias por petición (tope 100).
+        Route::post('reviews/ocultar', [ResenasApiController::class, 'ocultar'])->middleware('modulo:resenas,gestionar');
+        Route::post('reviews/restaurar', [ResenasApiController::class, 'restaurar'])->middleware('modulo:resenas,gestionar');
 
         /*
          * Las cuatro van detrás de `categorias`, que NO es `modulo:categorias`:
@@ -1417,6 +1428,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // `ErrorBoundary` de la app a `POST /v1/app/errores`.
         Route::get('fallos', [FallosDeLaAppApiController::class, 'fallos'])->middleware('modulo:fallos');
         Route::get('fallos/resumen', [FallosDeLaAppApiController::class, 'resumen'])->middleware('modulo:fallos');
+        // Resuelto o ignorado (con nota), por filas o por el grupo mensaje + pantalla.
+        Route::post('fallos/marcar', [FallosDeLaAppApiController::class, 'marcar'])->middleware('modulo:fallos,gestionar');
 
         /*
          * Va ANTES que `reports/{kind}`: si fuera después, `{kind}` se comería

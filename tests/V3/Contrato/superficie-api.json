@@ -169,6 +169,19 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/businesses/aprobar-lote",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/businesses/owner-options",
         "nombre": null,
@@ -197,6 +210,19 @@
     {
         "verbo": "PUT",
         "uri": "v1/admin/businesses/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/businesses/{id}/aprobar",
         "nombre": null,
         "middleware": [
             "admin",
@@ -249,6 +275,19 @@
     {
         "verbo": "POST",
         "uri": "v1/admin/businesses/{id}/media",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/businesses/{id}/rechazar",
         "nombre": null,
         "middleware": [
             "admin",
@@ -612,6 +651,19 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/delivery-issues/{id}/gestionar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/domiciliaries",
         "nombre": null,
@@ -726,6 +778,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:fallos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/fallos/marcar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:fallos,gestionar"
         ]
     },
     {
@@ -1798,6 +1863,19 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/products/estado-lote",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:productos,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/products/{id}",
         "nombre": null,
@@ -1930,6 +2008,32 @@
     {
         "verbo": "DELETE",
         "uri": "v1/admin/reviews/lote",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:resenas,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/reviews/ocultar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:resenas,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/reviews/restaurar",
         "nombre": null,
         "middleware": [
             "admin",

@@ -22,6 +22,7 @@ class NovedadesDeEntregaRequest extends FormRequest
             'hasta' => ['sometimes', 'nullable', 'date', 'after_or_equal:desde'],
             'motivo' => ['sometimes', 'nullable', 'in:'.implode(',', array_keys(NovedadesDeEntrega::MOTIVOS))],
             'estado' => ['sometimes', 'nullable', 'in:devolviendo,recibida'],
+            'gestion' => ['sometimes', 'nullable', 'in:pendientes,gestionadas'],
         ];
     }
 }

@@ -48,8 +48,8 @@ class DomiciliaryReview extends Audit
         'sale_id',
     ];
 
-    // El pedido solo sirve para no calificarlo dos veces: la reseña publicada no lo lleva.
-    protected $hidden = ['sale_id'];
+    // El pedido solo evita calificarlo dos veces y la moderación es de la central: nada sale a la app.
+    protected $hidden = ['sale_id', 'hidden_at', 'hidden_by', 'hidden_reason'];
 
     /*
      * `qualification` es `decimal(3,2)`, y PDO de MySQL devuelve DECIMAL como
@@ -87,7 +87,7 @@ class DomiciliaryReview extends Audit
      */
     public static function recalcularPromedio(int $domiciliaryId): float
     {
-        $promedio = static::where('courier_id', $domiciliaryId)
+        $promedio = static::whereNull('hidden_at')->where('courier_id', $domiciliaryId)
             ->where('status', 1)
             ->avg('qualification');
 

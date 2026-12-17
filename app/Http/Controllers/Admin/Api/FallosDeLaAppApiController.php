@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\MarcarFallosRequest;
+use App\Services\AtencionDeFallos;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -32,11 +35,18 @@ class FallosDeLaAppApiController extends Controller
     {
         $q = DB::table('client_errors as e')
             ->leftJoin('users as u', 'u.id', '=', 'e.user_id')
+            ->leftJoin('users as su', 'su.id', '=', 'e.status_by')
             ->select([
                 'e.id', 'e.platform', 'e.app_version', 'e.screen as pantalla',
                 'e.message as mensaje', 'e.stack_trace as traza', 'e.created_at',
                 'u.name as user_name', 'u.email as user_email',
+                'e.status as estado', 'e.status_note as nota', 'e.status_at as estado_at',
+                'su.name as estado_por',
             ]);
+
+        if ($estado = $this->estado($request)) {
+            $q->where('e.status', $estado);
+        }
 
         if ($plataforma = trim((string) $request->query('platform', ''))) {
             $q->where('e.platform', $plataforma);
@@ -74,8 +84,11 @@ class FallosDeLaAppApiController extends Controller
     public function resumen(Request $request)
     {
         $desde = Carbon::now()->subDays((int) $request->query('days', 7));
+        $estado = $this->estado($request);
+        $semana = fn () => DB::table('client_errors')->where('created_at', '>=', $desde);
 
-        $filas = DB::table('client_errors')
+        // El filtro de estado solo toca los grupos: las cifras de la semana siguen contando todo.
+        $filas = $semana()->when($estado, fn ($q) => $q->where('status', $estado))
             ->select([
                 'message as mensaje',
                 'screen as pantalla',
@@ -83,8 +96,10 @@ class FallosDeLaAppApiController extends Controller
                 DB::raw('COUNT(DISTINCT user_id) as personas'),
                 DB::raw('MAX(created_at) as ultimo'),
                 DB::raw('MIN(created_at) as primero'),
+                // Un grupo sin abiertos ya se atendió; si vuelve a pasar, la fila nueva lo reabre.
+                DB::raw("SUM(CASE WHEN status = 'abierto' THEN 1 ELSE 0 END) as abiertos"),
+                DB::raw('MAX(status_note) as nota'),
             ])
-            ->where('created_at', '>=', $desde)
             ->groupBy('message', 'screen')
             ->orderByDesc('veces')
             ->limit(50)
@@ -92,18 +107,42 @@ class FallosDeLaAppApiController extends Controller
 
         return response()->json([
             'desde' => $desde->toIso8601String(),
-            'total' => DB::table('client_errors')->where('created_at', '>=', $desde)->count(),
+            'total' => $semana()->count(),
+            'abiertos' => $semana()->where('status', 'abierto')->count(),
             'grupos' => $filas,
             /*
              * Por version, para responder «¿esto lo trajo la ultima entrega?».
              * Es la primera pregunta despues de publicar.
              */
-            'por_version' => DB::table('client_errors')
+            'por_version' => $semana()
                 ->select('app_version', DB::raw('COUNT(*) as veces'))
-                ->where('created_at', '>=', $desde)
                 ->groupBy('app_version')
                 ->orderByDesc('veces')
                 ->get(),
         ]);
+    }
+
+    public function marcar(MarcarFallosRequest $request, AtencionDeFallos $atencion): JsonResponse
+    {
+        $d = $request->validated();
+        $ids = isset($d['ids']) ? array_values(array_map('intval', $d['ids'])) : null;
+
+        $cambiados = $atencion->marcar(
+            $d['estado'], $d['nota'] ?? null, (int) $request->user()->getKey(),
+            $ids, $d['mensaje'] ?? null, $d['pantalla'] ?? null,
+        );
+
+        return response()->json([
+            'message' => $cambiados === 0 ? 'No había nada que cambiar.' : "Se marcaron {$cambiados} fallo(s).",
+            'applied' => $cambiados,
+        ]);
+    }
+
+    // Lista blanca: un estado desconocido no filtra en vez de devolver vacío sin explicación.
+    private function estado(Request $request): ?string
+    {
+        $estado = (string) $request->query('estado', '');
+
+        return in_array($estado, AtencionDeFallos::ESTADOS, true) ? $estado : null;
     }
 }
