@@ -25,7 +25,8 @@ it('un user_id ajeno no da precios de afiliado ni en la ficha ni en los listados
     foreach (['/v1/businesses/index', '/v1/businesses/top-businesses'] as $ruta) {
         $r = $this->getJson("{$ruta}?user_id={$afiliado->getKey()}")->assertOk();
         $fila = collect($r->json('businesses'))->firstWhere('business_id', (int) $negocio->id);
-        expect($r->json('user_authenticated'))->toBeFalse()
+        // Cuenta la sesión (la app ya no manda user_id), y quien pregunta no es el afiliado.
+        expect($r->json('user_authenticated'))->toBeTrue()
             ->and($fila['is_affiliated'])->toBeFalse()->and((float) $fila['products'][0]['price'])->toBe(0.0);
     }
 

@@ -21,14 +21,7 @@ class AlternarAfiliacionRequest extends FormRequest
         return true;
     }
 
-    // La app no manda user_id (lo quita sinIdentidadPropia): lo tomamos del token.
-    protected function prepareForValidation(): void
-    {
-        if (! $this->filled('user_id') && $this->user()) {
-            $this->merge(['user_id' => $this->user()->user_id]);
-        }
-    }
-
+    // Aquí user_id es el CLIENTE que el negocio afilia: rellenarlo con la sesión afiliaba al dueño.
     public function rules(): array
     {
         return [
