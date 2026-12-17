@@ -6829,6 +6829,39 @@
                 "x-form-request": "App\\Http\\Requests\\Admin\\CrearPqrsRequest"
             }
         },
+        "/v1/admin/pqrs/responsables": {
+            "get": {
+                "operationId": "get_v1_admin_pqrs_responsables",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\PqrsApiController@responsables",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:pqrs,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
         "/v1/admin/pqrs/{id}": {
             "get": {
                 "operationId": "get_v1_admin_pqrs_id_",
@@ -8521,6 +8554,39 @@
                     "auth:sanctum",
                     "cuenta.habilitada",
                     "modulo:solicitudes"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
+        "/v1/admin/solicitudes/responsables": {
+            "get": {
+                "operationId": "get_v1_admin_solicitudes_responsables",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\PqrsApiController@responsables",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:solicitudes,gestionar"
                 ],
                 "security": [
                     {

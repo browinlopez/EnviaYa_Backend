@@ -49,8 +49,10 @@ class OperacionApiController extends Controller
         return response()->json([
             'data' => $q->get(),
             'summary' => [
-                'por_pagar' => round((float) DB::table('settlements')->whereIn('status', ['draft', 'approved'])
+                // Un borrador todavía no es deuda: se reporta aparte para no inflar lo que hay que girar.
+                'por_pagar' => round((float) DB::table('settlements')->where('status', 'approved')
                     ->selectRaw('COALESCE(SUM(settlements.net_payable - '.self::PAGADO_SQL.'), 0) as s')->value('s'), 2),
+                'en_borrador' => round((float) DB::table('settlements')->where('status', 'draft')->sum('net_payable'), 2),
                 'pagado_mes' => round((float) FiltroDeFechas::elMes(
                     DB::table('payouts')->where('status', 'paid'), 'paid_at', (int) now()->year, (int) now()->month,
                 )->sum('amount'), 2),

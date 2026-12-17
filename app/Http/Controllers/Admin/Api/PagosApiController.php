@@ -44,7 +44,7 @@ class PagosApiController extends Controller
             ->select([
                 'p.id as payments_id', 'p.sale_id as orderSales_id', 'p.provider_payment_id', 'p.amount',
                 's.subtotal', 's.total', 's.delivery_fee as domicilio', 's.courier_fee as domiciliary_fee',
-                'p.created_at', 'p.payment_method_id', 's.business_id', 's.buyer_id',
+                's.discount as descuento', 's.tax_total as impuestos', 'p.created_at', 'p.payment_method_id', 's.business_id', 's.buyer_id',
                 'pr.id as refund_id', 'pr.status as refund_v3', 'pr.provider_refund_id',
                 // El buscador compara texto: el número del pedido se busca como texto.
                 DB::raw('p.sale_id::text as pedido_texto'),
@@ -70,7 +70,7 @@ class PagosApiController extends Controller
             ->leftJoinSub(PedidosComoAntes::consulta(), 'o', 'o.orderSales_id', '=', 'p.orderSales_id')
             ->select([
                 'p.payments_id', 'p.orderSales_id', 'p.provider', 'p.provider_payment_id',
-                'p.amount', 'p.subtotal', 'p.total', 'p.domicilio', 'p.domiciliary_fee',
+                'p.amount', 'p.subtotal', 'p.total', 'p.domicilio', 'p.domiciliary_fee', 'p.descuento', 'p.impuestos',
                 'p.payment_status', 'p.status', 'p.payment_date', 'p.created_at',
                 'bu.name as buyer_name', 'pm.name as method_name',
                 'b.id as busines_id', 'b.name as business_name', 'b.logo as business_logo',

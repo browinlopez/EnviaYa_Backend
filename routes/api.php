@@ -1452,6 +1452,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::prefix('pqrs')->group(function () {
             Route::get('/', [PqrsApiController::class, 'pqrs'])->middleware('modulo:pqrs');
             Route::post('/', [PqrsApiController::class, 'storePqrs'])->middleware('modulo:pqrs,gestionar');
+            Route::get('responsables', [PqrsApiController::class, 'responsables'])->middleware('modulo:pqrs,gestionar');
             Route::get('{id}', [PqrsApiController::class, 'showPqrs'])->middleware('modulo:pqrs');
             Route::put('{id}', [PqrsApiController::class, 'updatePqrs'])->middleware('modulo:pqrs,gestionar');
             Route::post('{id}/notes', [PqrsApiController::class, 'addPqrsNote'])->middleware('modulo:pqrs,gestionar');
@@ -1464,6 +1465,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::prefix('solicitudes')->group(function () {
             Route::get('/', [SolicitudesApiController::class, 'solicitudes'])->middleware('modulo:solicitudes');
+            Route::get('responsables', [PqrsApiController::class, 'responsables'])->middleware('modulo:solicitudes,gestionar');
             Route::get('{id}', [SolicitudesApiController::class, 'showSolicitud'])->middleware('modulo:solicitudes');
             Route::get('{id}/adjunto', [SolicitudesApiController::class, 'adjuntoSolicitud'])->middleware('modulo:solicitudes');
             Route::put('{id}', [SolicitudesApiController::class, 'updateSolicitud'])->middleware('modulo:solicitudes,gestionar');

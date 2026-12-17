@@ -11,7 +11,10 @@ use App\Http\Requests\Admin\CrearPqrsRequest;
 use App\Http\Requests\Admin\FiltrarPqrsRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\PqrsNote;
+use App\Services\Identidad\RolesDelUsuario;
 use App\Support\FiltroDeFechas;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class PqrsApiController extends Controller
 {
@@ -82,6 +85,18 @@ class PqrsApiController extends Controller
             'id' => $p->id,
             'code' => $p->code,
         ], 201);
+    }
+
+    /** Quién del equipo puede quedar a cargo: la lista completa de áreas solo la ve Tecnología. */
+    public function responsables(): JsonResponse
+    {
+        return response()->json(
+            DB::table('users as u')
+                ->whereRaw(RolesDelUsuario::sqlDelRol('u.id').' = 4')
+                ->whereNotNull('u.area_id')->where('u.status', 1)
+                ->orderBy('u.name')
+                ->get(['u.id', 'u.name'])
+        );
     }
 
     public function updatePqrs(ActualizarPqrsRequest $request, $id)
