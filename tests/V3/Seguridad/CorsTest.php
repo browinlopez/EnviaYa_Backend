@@ -76,3 +76,7 @@ test('no se puede abrir con comodín', function () {
     expect(config('cors.supports_credentials'))->toBeTrue()
         ->and(config('cors.allowed_origins'))->not->toContain('*');
 });
+
+test('el navegador recuerda la consulta previa en vez de repetirla en cada petición', function () {
+    preflight('https://admin.vecipaya.com')->assertNoContent()->assertHeader('Access-Control-Max-Age', '7200');
+});
