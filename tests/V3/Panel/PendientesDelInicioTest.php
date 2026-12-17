@@ -67,5 +67,7 @@ it('cierra de una vez las sesiones elegidas, nunca la actual ni las de otro', fu
 it('las reglas del panel traen el plazo máximo de entrega para la Torre', function () {
     Sanctum::actingAs(Personas::con(4));
 
-    expect($this->getJson('/v1/admin/me/permissions')->assertOk()->json('rules.max_delivery_minutes'))->toBe(60);
+    Ajustes::guardar(['operacion.tiempo_entrega_max' => 75], null);
+
+    expect($this->getJson('/v1/admin/me/permissions')->assertOk()->json('rules.max_delivery_minutes'))->toBe(75);
 });
