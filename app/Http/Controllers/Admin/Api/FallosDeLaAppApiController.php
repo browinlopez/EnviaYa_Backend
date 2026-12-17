@@ -85,10 +85,10 @@ class FallosDeLaAppApiController extends Controller
     {
         $desde = Carbon::now()->subDays((int) $request->query('days', 7));
         $estado = $this->estado($request);
-        $base = fn () => DB::table('client_errors')->where('created_at', '>=', $desde)
-            ->when($estado, fn ($q) => $q->where('status', $estado));
+        $semana = fn () => DB::table('client_errors')->where('created_at', '>=', $desde);
 
-        $filas = $base()
+        // El filtro de estado solo toca los grupos: las cifras de la semana siguen contando todo.
+        $filas = $semana()->when($estado, fn ($q) => $q->where('status', $estado))
             ->select([
                 'message as mensaje',
                 'screen as pantalla',
@@ -107,15 +107,14 @@ class FallosDeLaAppApiController extends Controller
 
         return response()->json([
             'desde' => $desde->toIso8601String(),
-            'total' => $base()->count(),
-            'abiertos' => DB::table('client_errors')->where('created_at', '>=', $desde)
-                ->where('status', 'abierto')->count(),
+            'total' => $semana()->count(),
+            'abiertos' => $semana()->where('status', 'abierto')->count(),
             'grupos' => $filas,
             /*
              * Por version, para responder «¿esto lo trajo la ultima entrega?».
              * Es la primera pregunta despues de publicar.
              */
-            'por_version' => $base()
+            'por_version' => $semana()
                 ->select('app_version', DB::raw('COUNT(*) as veces'))
                 ->groupBy('app_version')
                 ->orderByDesc('veces')
