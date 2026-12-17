@@ -3128,6 +3128,27 @@
                                     "email": {
                                         "type": "string",
                                         "format": "email"
+                                    },
+                                    "data_consent": {
+                                        "type": "string"
+                                    },
+                                    "document_type": {
+                                        "type": "string"
+                                    },
+                                    "document_number": {
+                                        "type": "string"
+                                    },
+                                    "payout_method": {
+                                        "type": "string"
+                                    },
+                                    "payout_bank": {
+                                        "type": "string"
+                                    },
+                                    "payout_account_type": {
+                                        "type": "string"
+                                    },
+                                    "payout_account": {
+                                        "type": "string"
                                     }
                                 },
                                 "required": [
@@ -3203,6 +3224,24 @@
                                     },
                                     "status": {
                                         "type": "boolean"
+                                    },
+                                    "document_type": {
+                                        "type": "string"
+                                    },
+                                    "document_number": {
+                                        "type": "string"
+                                    },
+                                    "payout_method": {
+                                        "type": "string"
+                                    },
+                                    "payout_bank": {
+                                        "type": "string"
+                                    },
+                                    "payout_account_type": {
+                                        "type": "string"
+                                    },
+                                    "payout_account": {
+                                        "type": "string"
                                     }
                                 },
                                 "required": [

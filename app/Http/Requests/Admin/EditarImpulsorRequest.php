@@ -21,6 +21,11 @@ class EditarImpulsorRequest extends FormRequest
             'phone' => 'sometimes|nullable|string|max:30',
             'email' => 'sometimes|nullable|string|email|max:255',
             'status' => 'sometimes|boolean',
-        ];
+        ] + ReglasDelImpulsador::documentoYPago((int) $this->route('id'));
+    }
+
+    public function messages(): array
+    {
+        return ReglasDelImpulsador::mensajes();
     }
 }

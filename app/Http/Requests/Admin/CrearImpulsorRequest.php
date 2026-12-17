@@ -6,9 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/**
- * Alta de un impulsador desde el panel: nombre y, opcional, teléfono y correo.
- */
+// Documento y cuenta de pago pueden llegar después; sin la autorización de datos no se registra.
 class CrearImpulsorRequest extends FormRequest
 {
     public function authorize(): bool
@@ -22,6 +20,12 @@ class CrearImpulsorRequest extends FormRequest
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:30',
             'email' => 'nullable|string|email|max:255',
-        ];
+            'data_consent' => 'accepted',
+        ] + ReglasDelImpulsador::documentoYPago();
+    }
+
+    public function messages(): array
+    {
+        return ReglasDelImpulsador::mensajes();
     }
 }
