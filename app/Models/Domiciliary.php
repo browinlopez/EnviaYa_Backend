@@ -69,7 +69,8 @@ class Domiciliary extends Audit
     /** @return HasMany<DomiciliaryReview, $this> */
     public function reviews(): HasMany
     {
-        return $this->hasMany(DomiciliaryReview::class, 'courier_id');
+        // Las ocultas por la central no salen en ninguna lectura de la app que pase por aquí.
+        return $this->hasMany(DomiciliaryReview::class, 'courier_id')->whereNull('hidden_at');
     }
 
     /**

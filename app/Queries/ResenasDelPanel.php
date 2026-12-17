@@ -64,7 +64,7 @@ class ResenasDelPanel
      *
      * @param  string|null  $puntaje  `negativas`, `positivas` o `comentadas`
      */
-    public function listado(string $scope, ?int $negocio = null, ?string $puntaje = null): Builder
+    public function listado(string $scope, ?int $negocio = null, ?string $puntaje = null, ?string $visibilidad = null): Builder
     {
         $m = $this->mapa($scope);
 
@@ -98,6 +98,18 @@ class ResenasDelPanel
                 ->leftJoin('users as au', 'au.id', '=', 'ad.user_id');
         }
         $cols[] = DB::raw('au.name as author_name');
+
+        // Solo negocios y domiciliarios se moderan; `user_reviews` no tiene estas columnas.
+        if ($scope !== 'user') {
+            $q->leftJoin('users as hu', 'hu.id', '=', 'r.hidden_by');
+            array_push($cols, 'r.hidden_at', 'r.hidden_reason', DB::raw('hu.name as hidden_by_name'));
+
+            match ($visibilidad) {
+                'visibles' => $q->whereNull('r.hidden_at'),
+                'ocultas' => $q->whereNotNull('r.hidden_at'),
+                default => null,
+            };
+        }
 
         $q->select($cols);
 
@@ -140,9 +152,11 @@ class ResenasDelPanel
     }
 
     /** Indicadores sobre todo lo filtrado. */
-    public function resumen($q): array
+    public function resumen($q, bool $moderable = false): array
     {
+        $ocultas = $moderable ? 'SUM(CASE WHEN r.hidden_at IS NOT NULL THEN 1 ELSE 0 END)' : '0';
         $r = ListadoPaginado::soloAgregados($q, "
+            {$ocultas} as ocultas,
             COUNT(*) as total,
             AVG(r.qualification) as promedio,
             SUM(CASE WHEN r.qualification BETWEEN 1 AND 2 THEN 1 ELSE 0 END) as negativas,
@@ -156,6 +170,7 @@ class ResenasDelPanel
             'promedio' => $r && $r->total > 0 ? round((float) $r->promedio, 2) : null,
             'negativas' => (int) ($r->negativas ?? 0),
             'comentadas' => (int) ($r->comentadas ?? 0),
+            'ocultas' => (int) ($r->ocultas ?? 0),
         ];
     }
 }

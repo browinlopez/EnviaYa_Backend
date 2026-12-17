@@ -1327,6 +1327,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // En lote: moderar es un trabajo por tandas, y de a una son cuatro clics
         // por reseña. Con tope de 100 por petición.
         Route::delete('reviews/lote', [ResenasApiController::class, 'deleteReviews'])->middleware('modulo:resenas,gestionar');
+        // Ocultar se deshace y deja quién y por qué; una o varias por petición (tope 100).
+        Route::post('reviews/ocultar', [ResenasApiController::class, 'ocultar'])->middleware('modulo:resenas,gestionar');
+        Route::post('reviews/restaurar', [ResenasApiController::class, 'restaurar'])->middleware('modulo:resenas,gestionar');
 
         /*
          * Las cuatro van detrás de `categorias`, que NO es `modulo:categorias`:

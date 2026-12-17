@@ -346,7 +346,8 @@ class Business extends Audit
     /** @return HasMany<BusinessReview, $this> */
     public function reviews(): HasMany
     {
-        return $this->hasMany(BusinessReview::class, 'business_id');
+        // Las ocultas por la central no salen en ninguna lectura de la app que pase por aquí.
+        return $this->hasMany(BusinessReview::class, 'business_id')->whereNull('hidden_at');
     }
 
     /** @return HasMany<ProductBusiness, $this> */
