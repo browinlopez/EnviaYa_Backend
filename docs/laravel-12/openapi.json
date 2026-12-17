@@ -4192,7 +4192,6 @@
                                     }
                                 },
                                 "required": [
-                                    "campaign_id",
                                     "title"
                                 ]
                             }

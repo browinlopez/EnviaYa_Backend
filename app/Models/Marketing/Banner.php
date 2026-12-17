@@ -86,7 +86,10 @@ class Banner extends Model
         // en cuanto esta consulta se combine con un join, `state` deja de ser
         // resoluble por sí solo.
         return $q->where($q->qualifyColumn('status'), 1)
-            ->whereHas('campaign', fn (Builder $c) => $c->vigente())
+            // Sin campaña mandan solo sus fechas; con campaña, la campaña también tiene que estar vigente.
+            ->where(fn (Builder $w) => $w
+                ->whereNull($w->qualifyColumn('campaign_id'))
+                ->orWhereHas('campaign', fn (Builder $c) => $c->vigente()))
             ->where(fn (Builder $s) => $s
                 ->whereNull($s->qualifyColumn('starts_at'))
                 ->orWhereDate($s->qualifyColumn('starts_at'), '<=', $hoy))
