@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\Api\AdminApiController;
 use App\Http\Controllers\Admin\Api\AjustesApiController;
 use App\Http\Controllers\Admin\Api\AnunciantesApiController;
+use App\Http\Controllers\Admin\Api\AprobacionDeNegociosController;
 use App\Http\Controllers\Admin\Api\AreasApiController;
 use App\Http\Controllers\Admin\Api\AuditoriaApiController;
 use App\Http\Controllers\Admin\Api\BannersApiController;
@@ -1252,6 +1253,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('businesses/{id}/finanzas', [NegociosApiController::class, 'finanzas'])
             ->whereNumber('id')->middleware('modulo:negocios');
         Route::put('businesses/{id}', [NegociosApiController::class, 'updateBusiness'])->middleware('modulo:negocios,gestionar');
+        // Lo que llega de la app de aliados nace pendiente; publicarlo es decisión de la central.
+        Route::post('businesses/aprobar-lote', [AprobacionDeNegociosController::class, 'aprobarVarios'])->middleware('modulo:negocios,gestionar');
+        Route::post('businesses/{id}/aprobar', [AprobacionDeNegociosController::class, 'aprobar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
+        Route::post('businesses/{id}/rechazar', [AprobacionDeNegociosController::class, 'rechazar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
 
         // Medios en Cloudflare R2. La subida pasa por el backend porque las
         // llaves del bucket no pueden salir del servidor.

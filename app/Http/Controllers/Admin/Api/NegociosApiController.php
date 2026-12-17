@@ -142,6 +142,13 @@ class NegociosApiController extends Controller
         // El dueño no es columna de `businesses`: se sincroniza aparte.
         unset($datos['owner_id']);
 
+        // Encenderlo sin aprobar saltaría la revisión; la base también lo impide (CHECK).
+        abort_if(
+            ! empty($datos['state']) && $negocio->approval_status !== Business::APROBADO,
+            422,
+            'Este negocio no está aprobado: apruébalo antes de activarlo.',
+        );
+
         if ($datos) {
             $negocio->fill($datos)->save();
         }

@@ -44,7 +44,8 @@ it('sin NIT la organización toma el nombre del negocio y la API sigue viendo la
         ->and($negocio->organization->tax_id)->toBeNull()
         ->and($r->json('business.NIT'))->toBeNull()
         ->and($r->json('business.razonSocial_DCD'))->toBeNull()
-        ->and($r->json('business.state'))->toBe(1);
+        // Por la app nace apagado y pendiente: lo publica la central al aprobarlo.
+        ->and($r->json('business.state'))->toBe(0)->and($r->json('en_revision'))->toBeTrue();
 
     // Cambiar el nombre arrastra la razón social por defecto; poner NIT y razón los guarda.
     $negocio->update(['name' => 'Tienda Doña Pepa']);

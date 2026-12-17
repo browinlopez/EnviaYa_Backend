@@ -58,6 +58,10 @@ use Illuminate\Support\Carbon;
  * @property bool $accepting_orders
  * @property string|null $NIT
  * @property string|null $razonSocial_DCD
+ * @property string $approval_status
+ * @property int|null $approval_reviewed_by
+ * @property Carbon|null $approval_reviewed_at
+ * @property string|null $approval_rejection_reason
  * @property-read Organization|null $organization
  */
 class Business extends Audit
@@ -80,7 +84,17 @@ class Business extends Audit
 
     protected $appends = ['NIT', 'razonSocial_DCD'];
 
-    protected $hidden = ['organization_id', 'timezone', 'currency', 'organization'];
+    // La aprobación es de la central: la forma que lee la app no cambia (la congeló la reseña).
+    protected $hidden = [
+        'organization_id', 'timezone', 'currency', 'organization',
+        'approval_status', 'approval_reviewed_by', 'approval_reviewed_at', 'approval_rejection_reason',
+    ];
+
+    public const PENDIENTE = 'pendiente';
+
+    public const APROBADO = 'aprobado';
+
+    public const RECHAZADO = 'rechazado';
 
     /** @var array{legal_name?: string|null, tax_id?: string|null} */
     private array $organizacionPorGuardar = [];
@@ -145,6 +159,7 @@ class Business extends Audit
             'is_active' => 'boolean',
             'accepting_changed_at' => 'datetime',
             'accepting_until' => 'datetime',
+            'approval_reviewed_at' => 'datetime',
 
             /*
              * `qualification` es `decimal(3,2)`: MySQL la devuelve como cadena
