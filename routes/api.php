@@ -33,6 +33,7 @@ use App\Http\Controllers\Admin\Api\PagosApiController;
 use App\Http\Controllers\Admin\Api\PedidosApiController;
 use App\Http\Controllers\Admin\Api\PqrsApiController;
 use App\Http\Controllers\Admin\Api\ProductosApiController;
+use App\Http\Controllers\Admin\Api\PromocionesDelPanelController;
 use App\Http\Controllers\Admin\Api\PropietariosApiController;
 use App\Http\Controllers\Admin\Api\ReferidosApiController;
 use App\Http\Controllers\Admin\Api\ReportesApiController;
@@ -1174,6 +1175,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         Route::get('impulsadores', [ImpulsoresApiController::class, 'index'])->middleware('modulo:marketing.impulsadores');
         Route::post('impulsadores', [ImpulsoresApiController::class, 'store'])->middleware('modulo:marketing.impulsadores,gestionar');
+        Route::put('impulsadores/{id}', [ImpulsoresApiController::class, 'update'])->whereNumber('id')->middleware('modulo:marketing.impulsadores,gestionar');
 
         /*
          * Dar por bueno un correo sin que su dueño abra el enlace.
@@ -1242,6 +1244,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('businesses', [NegociosApiController::class, 'businesses'])->middleware('modulo:negocios');
         // Propietarios para el selector «Dueño» del formulario de negocio.
         Route::get('businesses/owner-options', [NegociosApiController::class, 'ownerOptions'])->middleware('modulo:negocios');
+        Route::get('promociones', [PromocionesDelPanelController::class, 'index'])->middleware('modulo:negocios');
+        Route::post('promociones/{id}/retirar', [PromocionesDelPanelController::class, 'retirar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');
         Route::get('businesses/{id}', [NegociosApiController::class, 'showBusiness'])->middleware('modulo:negocios');
         // Finanzas de SOLO LECTURA de la tienda: caja, fiado, gastos y margen.
@@ -1403,6 +1407,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         Route::get('chats', [ChatsApiController::class, 'chats'])->middleware('modulo:chats');
         Route::get('preordenes/resumen', [ChatsApiController::class, 'preordenes'])->middleware('modulo:chats');
+        Route::get('preordenes/{id}', [ChatsApiController::class, 'preorden'])->whereNumber('id')->middleware('modulo:chats');
         Route::get('chats/{chatId}/messages', [ChatsApiController::class, 'chatMessages'])->middleware('modulo:chats');
 
         Route::get('audits', [AuditoriaApiController::class, 'audits'])->middleware('modulo:auditoria');

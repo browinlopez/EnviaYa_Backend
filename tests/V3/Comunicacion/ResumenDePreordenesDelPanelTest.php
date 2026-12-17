@@ -86,3 +86,24 @@ it('quien no es del panel no ve las cifras', function () {
 
     $this->getJson('/v1/admin/preordenes/resumen')->assertForbidden();
 });
+
+it('el detalle de una preorden trae sus renglones, su historia y su pedido', function () {
+    $e = Pedidos::armar();
+    $vecino = $e->vecino->getKey();
+    $chat = (int) DB::table('chats')->insertGetId(['type' => 'private', 'business_id' => $e->negocio->id]);
+    $id = preordenParaElResumen($chat, $e->negocio->id, $vecino, 'pending', 12000, 9000, ajustada: true);
+    Sanctum::actingAs(Personas::con(4, ['area' => 'calidad']));
+
+    $this->getJson("/v1/admin/preordenes/{$id}")->assertOk()
+        ->assertJsonPath('id', $id)
+        ->assertJsonPath('chat_id', $chat)
+        ->assertJsonPath('cliente', $e->vecino->name)
+        ->assertJsonPath('status', 'pending')
+        ->assertJsonPath('ajustada', true)
+        ->assertJsonPath('total', 9000)
+        ->assertJsonPath('lineas.0.producto', 'Acetaminofén')
+        ->assertJsonPath('eventos.0.accion', 'creada')
+        ->assertJsonPath('eventos.0.despues.total', 12000);
+
+    $this->getJson('/v1/admin/preordenes/999999')->assertNotFound();
+});

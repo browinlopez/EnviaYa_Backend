@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Models\Chat\LineaDePreorden;
 use App\Models\Chat\Preorden;
 use App\Models\Chat\PreordenEvento;
 use App\Services\PreordenDelChat;
@@ -129,5 +130,55 @@ class PreordenesDelPanel
             'order_id' => $f->sale_id,
             'created_at' => $f->created_at?->toIso8601String(),
         ])->values()->all();
+    }
+
+    // Una preorden entera: lo pactado renglón por renglón y su historia de cambios.
+    /** @return array<string, mixed>|null */
+    public function detalle(int $id): ?array
+    {
+        $f = Preorden::with(['lineas', 'eventos'])->find($id);
+
+        if (! $f) {
+            return null;
+        }
+
+        $nombres = DB::table('users')
+            ->whereIn('id', collect([$f->buyer_user_id, $f->created_by])->merge($f->eventos->pluck('user_id'))->filter()->unique())
+            ->pluck('name', 'id');
+        $descuento = $f->sale_id ? (float) DB::table('sales')->where('id', $f->sale_id)->value('discount') : 0.0;
+
+        return [
+            'id' => $f->id,
+            'chat_id' => $f->chat_id,
+            'negocio' => DB::table('businesses')->where('id', $f->business_id)->value('name') ?? 'Sin negocio',
+            'busines_id' => $f->business_id,
+            'cliente' => $nombres[$f->buyer_user_id] ?? 'Sin cliente',
+            'creada_por' => $nombres[$f->created_by] ?? null,
+            'de' => $f->origin,
+            'status' => $f->estado(),
+            'ajustada' => $f->is_adjusted,
+            'total' => $f->total(),
+            'descuento' => round($descuento, 2),
+            'cobrado' => round(max(0.0, $f->total() - $descuento), 2),
+            'order_id' => $f->sale_id,
+            'confirmada_at' => $f->confirmed_at?->toIso8601String(),
+            'cancelada_at' => $f->cancelled_at?->toIso8601String(),
+            'created_at' => $f->created_at?->toIso8601String(),
+            'lineas' => $f->lineas->map(fn (LineaDePreorden $l) => [
+                'producto' => $l->product_name,
+                'product_id' => $l->product_id,
+                'cantidad' => (float) $l->quantity,
+                'precio' => (float) $l->unit_price,
+                'por_plata' => $l->agreed_amount !== null,
+                'importe' => $l->importe(),
+            ])->values()->all(),
+            'eventos' => $f->eventos->sortBy('id')->map(fn (PreordenEvento $e) => [
+                'accion' => $e->action,
+                'quien' => $nombres[$e->user_id] ?? null,
+                'antes' => $e->before_data,
+                'despues' => $e->after_data,
+                'at' => $e->created_at?->toIso8601String(),
+            ])->values()->all(),
+        ];
     }
 }

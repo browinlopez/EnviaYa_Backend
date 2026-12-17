@@ -54,3 +54,32 @@ it('un código inválido no atribuye nada', function () {
 
     expect(DB::table('promoter_downloads')->count())->toBe(0);
 });
+
+it('se editan sus datos y al apagarlo su código deja de atribuir', function () {
+    comoTecnologia();
+    $r = $this->postJson('/v1/admin/impulsadores', ['name' => 'Ana'])->assertCreated();
+    $id = $r->json('id');
+    $code = $r->json('code');
+
+    $this->putJson("/v1/admin/impulsadores/{$id}", ['name' => 'Ana María', 'phone' => '3009998877'])
+        ->assertOk()->assertJsonPath('name', 'Ana María')->assertJsonPath('code', $code)->assertJsonPath('status', 1);
+
+    $this->putJson("/v1/admin/impulsadores/{$id}", ['status' => false])->assertOk()->assertJsonPath('status', 0);
+    Promoter::atribuir($code, Personas::con(1)->getKey());
+    expect(DB::table('promoter_downloads')->count())->toBe(0);
+
+    $this->putJson("/v1/admin/impulsadores/{$id}", ['status' => true])->assertOk()->assertJsonPath('status', 1);
+    Promoter::atribuir($code, Personas::con(1)->getKey());
+    expect(DB::table('promoter_downloads')->count())->toBe(1);
+});
+
+it('editar un impulsador exige gestionar marketing y valida el correo', function () {
+    comoTecnologia();
+    $id = $this->postJson('/v1/admin/impulsadores', ['name' => 'Beto'])->json('id');
+
+    $this->putJson("/v1/admin/impulsadores/{$id}", ['email' => 'no-es-correo'])->assertStatus(422)->assertJsonValidationErrors(['email']);
+    $this->putJson('/v1/admin/impulsadores/999999', ['name' => 'X'])->assertNotFound();
+
+    Sanctum::actingAs(Personas::con(1));
+    $this->putJson("/v1/admin/impulsadores/{$id}", ['name' => 'X'])->assertForbidden();
+});

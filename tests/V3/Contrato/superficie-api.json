@@ -754,6 +754,19 @@
         ]
     },
     {
+        "verbo": "PUT",
+        "uri": "v1/admin/impulsadores/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.impulsadores,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/invoices",
         "nombre": null,
@@ -1707,6 +1720,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/preordenes/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:chats"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/products",
         "nombre": null,
         "middleware": [
@@ -1781,6 +1807,32 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:productos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/promociones",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/promociones/{id}/retirar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios,gestionar"
         ]
     },
     {

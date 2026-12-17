@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CrearImpulsorRequest;
+use App\Http\Requests\Admin\EditarImpulsorRequest;
 use App\Models\Marketing\Promoter;
 use App\Services\Ajustes;
 use Illuminate\Http\JsonResponse;
@@ -55,5 +56,28 @@ class ImpulsoresApiController extends Controller
             'name' => $impulsador->name,
             'code' => $impulsador->code,
         ], 201);
+    }
+
+    // El código no cambia: ya está impreso en volantes; apagarlo (status 0) es lo que lo invalida.
+    public function update(EditarImpulsorRequest $request, int $id): JsonResponse
+    {
+        $impulsador = Promoter::query()->findOrFail($id);
+        $datos = $request->validated();
+
+        if (array_key_exists('status', $datos)) {
+            $datos['status'] = $datos['status'] ? 1 : 0;
+        }
+
+        $impulsador->fill($datos)->save();
+
+        return response()->json([
+            'message' => 'Impulsador actualizado.',
+            'id' => $impulsador->id,
+            'name' => $impulsador->name,
+            'phone' => $impulsador->phone,
+            'email' => $impulsador->email,
+            'code' => $impulsador->code,
+            'status' => (int) $impulsador->status,
+        ]);
     }
 }
