@@ -13461,7 +13461,7 @@
                 "summary": "App\\Http\\Controllers\\Auth\\AuthController@login",
                 "x-middleware": [
                     "api",
-                    "throttle:200,1"
+                    "throttle:10,1"
                 ],
                 "security": [],
                 "responses": {
@@ -19318,7 +19318,7 @@
                 "summary": "App\\Http\\Controllers\\Auth\\RegistroController@register",
                 "x-middleware": [
                     "api",
-                    "throttle:200,1"
+                    "throttle:10,1"
                 ],
                 "security": [],
                 "responses": {
