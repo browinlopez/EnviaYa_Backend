@@ -1863,6 +1863,19 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/products/estado-lote",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:productos,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/products/{id}",
         "nombre": null,

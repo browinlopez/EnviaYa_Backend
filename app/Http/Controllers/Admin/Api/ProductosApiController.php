@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CatalogoGeneralRequest;
 use App\Http\Requests\Admin\CrearProductoDelCatalogoRequest;
+use App\Http\Requests\Admin\EstadoDeProductosEnLoteRequest;
 use App\Models\Product\Product;
 use App\Queries\ProductosDelPanel;
 use App\Services\CatalogoDeProductos;
@@ -131,6 +132,40 @@ class ProductosApiController extends Controller
         }
 
         return $this->showProduct($id);
+    }
+
+    // Apagar una referencia la saca de todas las tiendas: por eso cada fila deja su auditoría.
+    public function estadoEnLote(EstadoDeProductosEnLoteRequest $request)
+    {
+        $encender = $request->boolean('state');
+        $ids = array_values(array_unique($request->ids()));
+
+        $r = DB::transaction(function () use ($ids, $encender) {
+            $productos = Product::query()->whereIn('id', $ids)->lockForUpdate()->get()->keyBy('id');
+            $aplicados = [];
+            $fallidos = [];
+
+            foreach ($ids as $id) {
+                $p = $productos->get($id);
+                if (! $p) {
+                    $fallidos[] = ['id' => $id, 'motivo' => 'El producto no existe.'];
+                } elseif ((bool) $p->status === $encender) {
+                    $fallidos[] = ['id' => $id, 'motivo' => $encender ? 'Ya estaba activo.' : 'Ya estaba inactivo.'];
+                } else {
+                    $p->fill(['state' => $encender ? 1 : 0])->save();
+                    $aplicados[] = $id;
+                }
+            }
+
+            return ['aplicados' => $aplicados, 'fallidos' => $fallidos];
+        });
+
+        return response()->json([
+            'message' => ($encender ? 'Se activaron ' : 'Se desactivaron ').count($r['aplicados']).' de '.count($ids).'.',
+            'applied' => count($r['aplicados']),
+            'applied_ids' => $r['aplicados'],
+            'failed' => $r['fallidos'],
+        ]);
     }
 
     /**

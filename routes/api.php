@@ -1271,6 +1271,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('products', [ProductosApiController::class, 'storeProduct'])->middleware('modulo:productos,gestionar');
         Route::get('products/{id}', [ProductosApiController::class, 'showProduct'])->middleware('modulo:productos');
         Route::put('products/{id}', [ProductosApiController::class, 'updateProduct'])->middleware('modulo:productos,gestionar');
+        Route::post('products/estado-lote', [ProductosApiController::class, 'estadoEnLote'])->middleware('modulo:productos,gestionar');
         // La bandeja de productos de tenderos: al catálogo general o solo en su tienda.
         Route::post('products/{id}/catalogo-general', [ProductosApiController::class, 'catalogoGeneral'])->middleware('modulo:productos,gestionar');
 
