@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\Api\CategoriasApiController;
 use App\Http\Controllers\Admin\Api\ChatsApiController;
 use App\Http\Controllers\Admin\Api\CobrosSinPedidoApiController;
 use App\Http\Controllers\Admin\Api\ConjuntosApiController;
+use App\Http\Controllers\Admin\Api\CreditosDeDomicilioController;
 use App\Http\Controllers\Admin\Api\CuadreConBoldApiController;
 use App\Http\Controllers\Admin\Api\CuponesApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Admin\Api\MarketingApiController;
 use App\Http\Controllers\Admin\Api\MediosApiController;
 use App\Http\Controllers\Admin\Api\MetodosDePagoApiController;
 use App\Http\Controllers\Admin\Api\NegociosApiController;
+use App\Http\Controllers\Admin\Api\NovedadesYEvidenciaController;
 use App\Http\Controllers\Admin\Api\OperacionApiController;
 use App\Http\Controllers\Admin\Api\PagosApiController;
 use App\Http\Controllers\Admin\Api\PedidosApiController;
@@ -1159,6 +1161,13 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware('modulo:panel');
 
         Route::get('users', [UsuariosApiController::class, 'users'])->middleware('modulo:usuarios');
+        // Domicilios gratis del usuario: la central compensa un reclamo sin tocar la base.
+        Route::get('users/{id}/delivery-credits', [CreditosDeDomicilioController::class, 'index'])
+            ->whereNumber('id')->middleware('modulo:usuarios');
+        Route::post('users/{id}/delivery-credits', [CreditosDeDomicilioController::class, 'store'])
+            ->whereNumber('id')->middleware(['modulo:usuarios,gestionar', 'throttle:30,1']);
+        Route::post('delivery-credits/{credit}/revocar', [CreditosDeDomicilioController::class, 'revocar'])
+            ->whereNumber('credit')->middleware('modulo:usuarios,gestionar');
         Route::post('users', [UsuariosApiController::class, 'storeUser'])->middleware('modulo:usuarios,gestionar');
         Route::get('users/{id}', [UsuariosApiController::class, 'showUser'])->middleware('modulo:usuarios');
         Route::put('users/{id}', [UsuariosApiController::class, 'updateUser'])->middleware('modulo:usuarios,gestionar');
@@ -1257,6 +1266,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('products/{id}/catalogo-general', [ProductosApiController::class, 'catalogoGeneral'])->middleware('modulo:productos,gestionar');
 
         Route::get('orders', [PedidosApiController::class, 'orders'])->middleware('modulo:ordenes');
+        // Novedades de la calle y evidencia de la entrega, para resolver reclamos.
+        Route::get('delivery-issues', [NovedadesYEvidenciaController::class, 'index'])->middleware('modulo:ordenes');
+        Route::get('orders/{id}/evidencia', [NovedadesYEvidenciaController::class, 'evidencia'])
+            ->whereNumber('id')->middleware('modulo:ordenes');
         // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se comería «torre-de-control».
         Route::get('orders/torre-de-control', [PedidosApiController::class, 'torre'])->middleware('modulo:ordenes');
         Route::get('orders/{id}', [PedidosApiController::class, 'showOrder'])->middleware('modulo:ordenes');
