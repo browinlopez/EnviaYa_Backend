@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
-    // Las llaves de las migraciones de diciembre quedaron sin índice: borrar un usuario o una venta recorría la tabla entera.
+    // Sin índice, borrar un usuario o una venta recorría entera la tabla que la referencia.
     private const INDICES = [
         'complex_unit_memberships_reviewed_by_idx' => 'app.complex_unit_memberships (reviewed_by)',
         'sales_complex_id_idx' => 'app.sales (complex_id)',
