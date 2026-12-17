@@ -158,8 +158,12 @@ it('lo entregado en el mostrador se descuenta y el listado resume lo que falta p
     $items = (float) collect($corte->json('items'))->sum('net');
     expect((float) $corte->json('net_payable'))->toBe(round($items - 500, 2));
 
+    $borrador = $this->getJson('/v1/admin/settlements')->assertOk()->json('summary');
+    expect($borrador['en_borrador'])->toBeGreaterThanOrEqual(round($items - 500, 2));
+
     $this->putJson("/v1/admin/settlements/{$liq}", ['state' => 1])->assertOk();
     $resumen = $this->getJson('/v1/admin/settlements')->assertOk()->json('summary');
+    expect((float) $resumen['por_pagar'])->toEqual(round($borrador['por_pagar'] + $items - 500, 2));
     expect($resumen['por_pagar'])->toBeGreaterThanOrEqual(round($items - 500, 2))->and($resumen['borradores'])->toBeInt();
 
     // La entrega queda atada a este corte: el siguiente no la vuelve a descontar.
