@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 // Lo que pide el Inicio se abre ya filtrado; cerrar sesiones solo toca las propias.
 
+use App\Services\Ajustes;
 use App\Services\CatalogoDeProductos;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
