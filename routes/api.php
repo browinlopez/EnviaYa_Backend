@@ -1409,6 +1409,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('preordenes/resumen', [ChatsApiController::class, 'preordenes'])->middleware('modulo:chats');
         Route::get('preordenes/{id}', [ChatsApiController::class, 'preorden'])->whereNumber('id')->middleware('modulo:chats');
         Route::get('chats/{chatId}/messages', [ChatsApiController::class, 'chatMessages'])->middleware('modulo:chats');
+        Route::post('chats/{chatId}/soporte', [ChatsApiController::class, 'mensajeDeSoporte'])->whereNumber('chatId')->middleware(['modulo:chats,gestionar', 'throttle:30,1']);
 
         Route::get('audits', [AuditoriaApiController::class, 'audits'])->middleware('modulo:auditoria');
 
