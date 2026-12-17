@@ -75,7 +75,7 @@ it('recorre 1 → 2 → 3 → 4 escribiendo venta y entrega, con el PIN derivado
     Sanctum::actingAs($e->vecino);
     $pin = $this->getJson("/v1/orders/{$id}/pin")->assertOk()->json('data.pin');
     $huella = DB::table('sale_fulfillments')->where('sale_id', $id)->value('delivery_pin_hash');
-    // No se mira si la huella «contiene» el PIN: 3 dígitos salen por azar en 64 hexadecimales (≈1 de 70).
+    // No se busca el PIN dentro de la huella: 3 dígitos salen por azar en 64 hexadecimales.
     expect($pin)->toBe(PinDeEntrega::de($id))->and($huella)->not->toBe($pin)
         ->and($huella)->toBe(PinDeEntrega::huella($id, $pin))->and($huella)->not->toBe(hash('sha256', $pin));
 
