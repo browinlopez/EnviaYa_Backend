@@ -65,6 +65,8 @@ class OrderStatusUpdated implements ShouldBroadcastNow
         return [
             new PrivateChannel('order.'.$this->order->orderSales_id),
             new PrivateChannel('business.'.$this->order->busines_id),
+            // La Torre refresca al cambiar un estado en vez de esperar su sondeo de respaldo.
+            new PrivateChannel('admin.torre'),
         ];
     }
 

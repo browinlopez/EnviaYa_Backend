@@ -49,9 +49,14 @@ class OrderCreated implements ShouldBroadcastNow
 
     public function __construct(public OrdersSales $order) {}
 
-    public function broadcastOn(): PrivateChannel
+    /** @return array<int, PrivateChannel> */
+    public function broadcastOn(): array
     {
-        return new PrivateChannel('business.'.$this->order->busines_id);
+        return [
+            new PrivateChannel('business.'.$this->order->busines_id),
+            // La Torre refresca al llegar un pedido en vez de esperar su sondeo de respaldo.
+            new PrivateChannel('admin.torre'),
+        ];
     }
 
     public function broadcastAs(): string
