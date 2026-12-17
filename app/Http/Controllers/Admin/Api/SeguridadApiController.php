@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ConfirmarDosFactoresRequest;
 use App\Http\Requests\Admin\DesactivarDosFactoresRequest;
+use App\Http\Requests\Admin\LoteDeIdsRequest;
 use App\Services\Totp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -229,12 +230,9 @@ class SeguridadApiController extends Controller
             ->all();
     }
 
-    public function cerrarVarias(Request $request)
+    public function cerrarVarias(LoteDeIdsRequest $request)
     {
-        $ids = $request->validate([
-            'ids' => 'required|array|min:1|max:50',
-            'ids.*' => 'integer',
-        ])['ids'];
+        $ids = $request->ids();
 
         $actual = $request->user()->currentAccessToken();
 
