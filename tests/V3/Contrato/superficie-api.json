@@ -390,6 +390,20 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/chats/{chatId}/soporte",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:chats,gestionar",
+            "throttle:30,1"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/admin/complex-towers/{tower}",
         "nombre": null,
