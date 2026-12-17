@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\Api\CategoriasApiController;
 use App\Http\Controllers\Admin\Api\ChatsApiController;
 use App\Http\Controllers\Admin\Api\CobrosSinPedidoApiController;
 use App\Http\Controllers\Admin\Api\ConjuntosApiController;
+use App\Http\Controllers\Admin\Api\CreditosDeDomicilioController;
 use App\Http\Controllers\Admin\Api\CuadreConBoldApiController;
 use App\Http\Controllers\Admin\Api\CuponesApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Admin\Api\MarketingApiController;
 use App\Http\Controllers\Admin\Api\MediosApiController;
 use App\Http\Controllers\Admin\Api\MetodosDePagoApiController;
 use App\Http\Controllers\Admin\Api\NegociosApiController;
+use App\Http\Controllers\Admin\Api\NovedadesYEvidenciaController;
 use App\Http\Controllers\Admin\Api\OperacionApiController;
 use App\Http\Controllers\Admin\Api\PagosApiController;
 use App\Http\Controllers\Admin\Api\PedidosApiController;
@@ -36,8 +38,10 @@ use App\Http\Controllers\Admin\Api\ReferidosApiController;
 use App\Http\Controllers\Admin\Api\ReportesApiController;
 use App\Http\Controllers\Admin\Api\ReportesExcelController;
 use App\Http\Controllers\Admin\Api\ResenasApiController;
+use App\Http\Controllers\Admin\Api\ResidentesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\SeguridadApiController;
 use App\Http\Controllers\Admin\Api\SolicitudesApiController;
+use App\Http\Controllers\Admin\Api\UnidadesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\UsuariosApiController;
 use App\Http\Controllers\AppConfigController;
 use App\Http\Controllers\Auth\AccesoBiometricoController;
@@ -1157,6 +1161,13 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware('modulo:panel');
 
         Route::get('users', [UsuariosApiController::class, 'users'])->middleware('modulo:usuarios');
+        // Domicilios gratis del usuario: la central compensa un reclamo sin tocar la base.
+        Route::get('users/{id}/delivery-credits', [CreditosDeDomicilioController::class, 'index'])
+            ->whereNumber('id')->middleware('modulo:usuarios');
+        Route::post('users/{id}/delivery-credits', [CreditosDeDomicilioController::class, 'store'])
+            ->whereNumber('id')->middleware(['modulo:usuarios,gestionar', 'throttle:30,1']);
+        Route::post('delivery-credits/{credit}/revocar', [CreditosDeDomicilioController::class, 'revocar'])
+            ->whereNumber('credit')->middleware('modulo:usuarios,gestionar');
         Route::post('users', [UsuariosApiController::class, 'storeUser'])->middleware('modulo:usuarios,gestionar');
         Route::get('users/{id}', [UsuariosApiController::class, 'showUser'])->middleware('modulo:usuarios');
         Route::put('users/{id}', [UsuariosApiController::class, 'updateUser'])->middleware('modulo:usuarios,gestionar');
@@ -1255,6 +1266,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('products/{id}/catalogo-general', [ProductosApiController::class, 'catalogoGeneral'])->middleware('modulo:productos,gestionar');
 
         Route::get('orders', [PedidosApiController::class, 'orders'])->middleware('modulo:ordenes');
+        // Novedades de la calle y evidencia de la entrega, para resolver reclamos.
+        Route::get('delivery-issues', [NovedadesYEvidenciaController::class, 'index'])->middleware('modulo:ordenes');
+        Route::get('orders/{id}/evidencia', [NovedadesYEvidenciaController::class, 'evidencia'])
+            ->whereNumber('id')->middleware('modulo:ordenes');
         // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se comería «torre-de-control».
         Route::get('orders/torre-de-control', [PedidosApiController::class, 'torre'])->middleware('modulo:ordenes');
         Route::get('orders/{id}', [PedidosApiController::class, 'showOrder'])->middleware('modulo:ordenes');
@@ -1342,6 +1357,26 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::get('complexes/{id}/staff', [ConjuntosApiController::class, 'complexStaff'])->middleware('modulo:conjuntos');
         Route::post('complexes/{id}/owner', [ConjuntosApiController::class, 'assignComplexOwner'])->middleware('modulo:conjuntos,gestionar');
+
+        // Torres y apartamentos: se corrigen desde el panel; apagar no borra, y con residentes no se apaga.
+        Route::get('complexes/{id}/units', [UnidadesDelConjuntoController::class, 'index'])
+            ->whereNumber('id')->middleware('modulo:conjuntos');
+        Route::post('complexes/{id}/towers', [UnidadesDelConjuntoController::class, 'storeTower'])
+            ->whereNumber('id')->middleware('modulo:conjuntos,gestionar');
+        Route::put('complex-towers/{tower}', [UnidadesDelConjuntoController::class, 'updateTower'])
+            ->whereNumber('tower')->middleware('modulo:conjuntos,gestionar');
+        Route::post('complex-towers/{tower}/units', [UnidadesDelConjuntoController::class, 'storeUnits'])
+            ->whereNumber('tower')->middleware('modulo:conjuntos,gestionar');
+        Route::put('complex-units/{unit}', [UnidadesDelConjuntoController::class, 'updateUnit'])
+            ->whereNumber('unit')->middleware('modulo:conjuntos,gestionar');
+
+        // Confirmar quién vive: lo hace el administrador desde Aliados; la central cubre donde no hay.
+        Route::get('complexes/{id}/residents', [ResidentesDelConjuntoController::class, 'index'])
+            ->whereNumber('id')->middleware('modulo:conjuntos');
+        Route::post('complexes/{id}/residents/{address}/confirmar', [ResidentesDelConjuntoController::class, 'confirmar'])
+            ->whereNumber(['id', 'address'])->middleware('modulo:conjuntos,gestionar');
+        Route::post('complexes/{id}/residents/{address}/rechazar', [ResidentesDelConjuntoController::class, 'rechazar'])
+            ->whereNumber(['id', 'address'])->middleware('modulo:conjuntos,gestionar');
 
         /*
         |------------------------------------------------------------------

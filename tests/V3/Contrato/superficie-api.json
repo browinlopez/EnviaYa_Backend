@@ -390,6 +390,45 @@
         ]
     },
     {
+        "verbo": "PUT",
+        "uri": "v1/admin/complex-towers/{tower}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/complex-towers/{tower}/units",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos,gestionar"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/complex-units/{unit}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/complexes",
         "nombre": null,
@@ -456,6 +495,45 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/complexes/{id}/residents",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/complexes/{id}/residents/{address}/confirmar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/complexes/{id}/residents/{address}/rechazar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/complexes/{id}/staff",
         "nombre": null,
         "middleware": [
@@ -465,6 +543,58 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:conjuntos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/complexes/{id}/towers",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/complexes/{id}/units",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/delivery-credits/{credit}/revocar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/delivery-issues",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes"
         ]
     },
     {
@@ -1230,6 +1360,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:ordenes,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/orders/{id}/evidencia",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes"
         ]
     },
     {
@@ -2126,6 +2269,33 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:usuarios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/users/{id}/delivery-credits",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/users/{id}/delivery-credits",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios,gestionar",
+            "throttle:30,1"
         ]
     },
     {

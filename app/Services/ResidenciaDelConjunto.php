@@ -39,6 +39,40 @@ class ResidenciaDelConjunto
             });
     }
 
+    // Para la central, con contacto: confirma en los conjuntos sin administrador.
+    /** @return Collection<int, \stdClass> */
+    public function delConjunto(int $complexId, ?string $estado = null): Collection
+    {
+        return DB::table('v_complex_active_residents as r')
+            ->join('users as u', 'u.id', '=', 'r.user_id')
+            ->leftJoin('complex_unit_memberships as m', function ($j) {
+                $j->on('m.complex_unit_id', '=', 'r.complex_unit_id')->on('m.user_id', '=', 'r.user_id')
+                    ->whereNull('m.ended_at');
+            })
+            ->leftJoin('users as rev', 'rev.id', '=', 'm.reviewed_by')
+            ->where('r.complex_id', $complexId)
+            ->when($estado, fn ($q) => $q->where('r.confirmation_status', $estado))
+            // Lo que espera, primero: es lo que hay que resolver.
+            ->orderByRaw("CASE r.confirmation_status WHEN 'pending' THEN 0 ELSE 1 END")
+            ->orderByRaw('LENGTH(r.tower_code), r.tower_code, LENGTH(r.unit_code), r.unit_code')
+            ->limit(self::TOPE)
+            ->selectRaw('(SELECT MAX(a.id) FROM user_addresses a WHERE a.user_id = r.user_id'
+                .' AND a.complex_unit_id = r.complex_unit_id AND a.status = 1) as address_id')
+            ->addSelect([
+                'r.user_id', 'u.name', 'u.email', 'u.phone', 'r.tower_code as tower', 'r.unit_code as apartment',
+                'r.confirmation_status', 'r.started_at', 'm.reviewed_at', 'rev.name as reviewed_by_name',
+            ])
+            ->get()
+            ->map(function ($f) {
+                $f->address_id = $f->address_id === null ? null : (int) $f->address_id;
+                $f->user_id = (int) $f->user_id;
+                $f->residency_state = ComplexUnitMembership::EN_LA_API[$f->confirmation_status] ?? null;
+                unset($f->confirmation_status);
+
+                return $f;
+            });
+    }
+
     /** @return array<int, string> unidad => estado en la API */
     public function estadosDe(int $userId): array
     {
