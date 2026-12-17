@@ -8349,6 +8349,39 @@
                 }
             }
         },
+        "/v1/admin/security/sessions/cerrar-varias": {
+            "post": {
+                "operationId": "post_v1_admin_security_sessions_cerrar_varias",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\SeguridadApiController@cerrarVarias",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "throttle:20,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/admin/security/sessions/others": {
             "delete": {
                 "operationId": "delete_v1_admin_security_sessions_others",

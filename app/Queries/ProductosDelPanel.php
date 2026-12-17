@@ -24,7 +24,7 @@ class ProductosDelPanel
         ." WHEN 'automatic' THEN 'automatico' WHEN 'import' THEN 'excel' WHEN 'migration' THEN 'migracion'"
         .' ELSE p.source END)';
 
-    public function listado(?string $categoria = null, ?int $negocio = null, bool $nuevosDeTenderos = false): Builder
+    public function listado(?string $categoria = null, ?int $negocio = null, bool $nuevosDeTenderos = false, bool $agotados = false): Builder
     {
         $q = DB::table('products as p')
             ->leftJoin('business_products as pb', fn ($j) => $j->on('pb.product_id', '=', 'p.id')->where('pb.is_active', true))
@@ -63,6 +63,11 @@ class ProductosDelPanel
 
         if ($negocio) {
             $q->where('b.id', $negocio);
+        }
+
+        // Mismo criterio que la cifra «Agotados» del resumen, para que tocarla muestre esas filas.
+        if ($agotados) {
+            $q->whereNotNull('pb.id')->whereRaw('COALESCE(disp.sellable_available, 0) <= 0');
         }
 
         return $q;

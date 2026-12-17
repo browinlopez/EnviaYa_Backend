@@ -213,8 +213,8 @@ class ResumenDelPanel
             $bloques['marketing'] = $this->bloqueMarketing();
         }
 
-        if ($ve('negocios', 'productos')) {
-            $bloques['comercial'] = $this->bloqueComercial($ve('negocios'), $ve('productos'));
+        if ($ve('negocios', 'productos', 'conjuntos')) {
+            $bloques['comercial'] = $this->bloqueComercial($ve('negocios'), $ve('productos'), $ve('conjuntos'));
         }
 
         return [
@@ -319,6 +319,7 @@ class ResumenDelPanel
 
             $datos += [
                 'pqrs_open' => (clone $abiertas)->count(),
+                'pqrs_unassigned' => (clone $abiertas)->whereNull('assigned_to')->count(),
                 // Fuera de plazo: es la única cifra de esta pantalla que
                 // significa que alguien está esperando de más ahora mismo.
                 'pqrs_overdue' => (clone $abiertas)
@@ -402,7 +403,7 @@ class ResumenDelPanel
 
     /* ---------------------------- COMERCIAL ---------------------------- */
 
-    private function bloqueComercial(bool $veNegocios, bool $veProductos): array
+    private function bloqueComercial(bool $veNegocios, bool $veProductos, bool $veConjuntos = false): array
     {
         $datos = [];
 
@@ -451,6 +452,14 @@ class ResumenDelPanel
                         ->whereColumn('ccb.category_id', 'c.id'))
                     ->count(),
             ];
+        }
+
+        // Sin administrador que los confirme, los residentes quedan esperando a la central.
+        if ($veConjuntos) {
+            $datos['residents_pending'] = (int) DB::table('v_complex_active_residents')
+                ->where('confirmation_status', 'pending')
+                ->selectRaw('COUNT(DISTINCT user_id) as total')
+                ->value('total');
         }
 
         return $datos;

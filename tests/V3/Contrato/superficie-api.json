@@ -2057,6 +2057,18 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/security/sessions/cerrar-varias",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "throttle:20,1"
+        ]
+    },
+    {
         "verbo": "DELETE",
         "uri": "v1/admin/security/sessions/others",
         "nombre": null,

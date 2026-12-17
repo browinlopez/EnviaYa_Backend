@@ -229,6 +229,29 @@ class SeguridadApiController extends Controller
             ->all();
     }
 
+    public function cerrarVarias(Request $request)
+    {
+        $ids = $request->validate([
+            'ids' => 'required|array|min:1|max:50',
+            'ids.*' => 'integer',
+        ])['ids'];
+
+        $actual = $request->user()->currentAccessToken();
+
+        // Solo las propias, y nunca la actual: para esa está «Cerrar sesión».
+        $cerradas = $request->user()->tokens()
+            ->whereIn('id', $ids)
+            ->when($actual, fn ($q) => $q->where('id', '!=', $actual->id))
+            ->delete();
+
+        return response()->json([
+            'message' => $cerradas === 0
+                ? 'No había sesiones que cerrar.'
+                : "Se cerraron {$cerradas} sesión(es).",
+            'closed' => $cerradas,
+        ]);
+    }
+
     public function cerrarSesion(Request $request, $id)
     {
         $actual = $request->user()->currentAccessToken();
