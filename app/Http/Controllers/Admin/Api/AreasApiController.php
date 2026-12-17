@@ -152,6 +152,10 @@ class AreasApiController extends Controller
             'permissions' => 'sometimes|array',
         ]);
 
+        if (array_key_exists('state', $datos) && ! $datos['state'] && (int) $request->user()->area_id === (int) $area->id) {
+            return response()->json(['message' => 'No puedes desactivar tu propia área: perderías el acceso al panel.'], 422);
+        }
+
         // Quedarse sin acceso al gestor es irreversible desde la interfaz: el
         // panel dejaría de mostrar la pantalla que haría falta para deshacerlo.
         if ($request->has('permissions') && $this->sePerderiaElGestor($request->user(), $area, $request->input('permissions'))) {

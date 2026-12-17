@@ -177,6 +177,11 @@ class AltasYCambiosDeUsuario
             ], 422);
         }
 
+        // Bloquearse a uno mismo deja el panel sin quien lo deshaga: se pide a otra persona.
+        if ($sePropioId && array_key_exists('state', $datos) && ! $datos['state']) {
+            return response()->json(['message' => 'No puedes bloquear tu propia cuenta.'], 422);
+        }
+
         $vinculos = app(VinculosDelRol::class);
 
         if ($cambiaRol && ($motivo = $vinculos->impedimento((int) $id, $rolNuevo))) {
