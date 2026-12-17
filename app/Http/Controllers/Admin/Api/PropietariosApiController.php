@@ -116,6 +116,14 @@ class PropietariosApiController extends Controller
                 DB::table('users')->where('id', $owner->user_id)->update($cuenta);
             }
 
+            // Apagarlo bloquea el login, no el token que ya tenía: se le cierran las sesiones abiertas.
+            if (array_key_exists('state', $datos) && ! $datos['state']) {
+                DB::table('personal_access_tokens')
+                    ->where('tokenable_type', User::class)
+                    ->where('tokenable_id', $owner->user_id)
+                    ->delete();
+            }
+
             $ficha = [];
             // Nombres de la API a la izquierda, columnas V3 a la derecha.
             $columnas = ['document_type_id' => 'document_type_id', 'document_number' => 'document_number',
