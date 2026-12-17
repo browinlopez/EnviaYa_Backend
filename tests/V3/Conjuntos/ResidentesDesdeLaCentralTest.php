@@ -28,6 +28,9 @@ it('lista los residentes con lo pendiente primero y cuenta por estado', function
 
     $this->getJson("/v1/admin/complexes/{$c->id}/residents?estado=confirmada")
         ->assertOk()->assertJsonCount(1, 'data');
+
+    $fila = collect($this->getJson('/v1/admin/complexes')->assertOk()->json())->firstWhere('complex_id', $c->id);
+    expect($fila['pending_residents_count'])->toBe(1);
 });
 
 it('la central confirma y rechaza, y queda quién lo hizo', function () {

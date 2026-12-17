@@ -66,6 +66,13 @@ class ConjuntosDelPanel
             ->selectRaw('complex_id, COUNT(DISTINCT user_id) as total')
             ->pluck('total', 'complex_id');
 
+        // Los que esperan confirmación: la lista avisa dónde hay que decidir.
+        $pendientes = DB::table('v_complex_active_residents')
+            ->where('confirmation_status', 'pending')
+            ->groupBy('complex_id')
+            ->selectRaw('complex_id, COUNT(DISTINCT user_id) as total')
+            ->pluck('total', 'complex_id');
+
         return DB::table('residential_complexes as rc')
             ->leftJoin('municipalities as m', 'm.id', '=', 'rc.municipality_id')
             ->leftJoin('departments as dp', 'dp.id', '=', 'm.department_id')
@@ -78,7 +85,7 @@ class ConjuntosDelPanel
                 'rc.gate_notes', 'rc.requires_authorization as require_authorization',
                 'm.name as municipality_name', 'dp.id as department_id', 'dp.name as department_name',
             ])
-            ->map(function ($c) use ($duenos, $celadores, $residentes) {
+            ->map(function ($c) use ($duenos, $celadores, $residentes, $pendientes) {
                 $d = $duenos[$c->complex_id] ?? null;
 
                 $c->admin_user_id = $d->user_id ?? null;
@@ -87,6 +94,7 @@ class ConjuntosDelPanel
                 $c->admin_active = $d ? (bool) $d->state : null;
                 $c->guards_count = $celadores[$c->complex_id] ?? 0;
                 $c->residents_count = (int) ($residentes[$c->complex_id] ?? 0);
+                $c->pending_residents_count = (int) ($pendientes[$c->complex_id] ?? 0);
 
                 return $c;
             });
