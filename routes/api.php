@@ -38,6 +38,7 @@ use App\Http\Controllers\Admin\Api\ReportesExcelController;
 use App\Http\Controllers\Admin\Api\ResenasApiController;
 use App\Http\Controllers\Admin\Api\SeguridadApiController;
 use App\Http\Controllers\Admin\Api\SolicitudesApiController;
+use App\Http\Controllers\Admin\Api\UnidadesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\UsuariosApiController;
 use App\Http\Controllers\AppConfigController;
 use App\Http\Controllers\Auth\AccesoBiometricoController;
@@ -1342,6 +1343,18 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::get('complexes/{id}/staff', [ConjuntosApiController::class, 'complexStaff'])->middleware('modulo:conjuntos');
         Route::post('complexes/{id}/owner', [ConjuntosApiController::class, 'assignComplexOwner'])->middleware('modulo:conjuntos,gestionar');
+
+        // Torres y apartamentos: se corrigen desde el panel; apagar no borra, y con residentes no se apaga.
+        Route::get('complexes/{id}/units', [UnidadesDelConjuntoController::class, 'index'])
+            ->whereNumber('id')->middleware('modulo:conjuntos');
+        Route::post('complexes/{id}/towers', [UnidadesDelConjuntoController::class, 'storeTower'])
+            ->whereNumber('id')->middleware('modulo:conjuntos,gestionar');
+        Route::put('complex-towers/{tower}', [UnidadesDelConjuntoController::class, 'updateTower'])
+            ->whereNumber('tower')->middleware('modulo:conjuntos,gestionar');
+        Route::post('complex-towers/{tower}/units', [UnidadesDelConjuntoController::class, 'storeUnits'])
+            ->whereNumber('tower')->middleware('modulo:conjuntos,gestionar');
+        Route::put('complex-units/{unit}', [UnidadesDelConjuntoController::class, 'updateUnit'])
+            ->whereNumber('unit')->middleware('modulo:conjuntos,gestionar');
 
         /*
         |------------------------------------------------------------------
