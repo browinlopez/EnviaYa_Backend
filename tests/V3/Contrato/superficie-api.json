@@ -651,6 +651,19 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/delivery-issues/{id}/gestionar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/domiciliaries",
         "nombre": null,
@@ -765,6 +778,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:fallos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/fallos/marcar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:fallos,gestionar"
         ]
     },
     {

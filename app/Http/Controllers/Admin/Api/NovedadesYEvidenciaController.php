@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\GestionarNovedadRequest;
 use App\Http\Requests\Admin\NovedadesDeEntregaRequest;
 use App\Services\EvidenciaDeEntrega;
 use App\Services\NovedadesDeEntrega;
@@ -28,6 +29,9 @@ class NovedadesYEvidenciaController extends Controller
             ->leftJoin('buyers as by', 'by.id', '=', 's.buyer_id')
             ->leftJoin('users as bu', 'bu.id', '=', 'by.user_id')
             ->leftJoin('users as rv', 'rv.id', '=', 'i.received_by')
+            ->leftJoin('users as hv', 'hv.id', '=', 'i.handled_by')
+            ->when(($f['gestion'] ?? null) === 'pendientes', fn ($q) => $q->whereNull('i.handled_at'))
+            ->when(($f['gestion'] ?? null) === 'gestionadas', fn ($q) => $q->whereNotNull('i.handled_at'))
             ->when($f['desde'] ?? null, fn ($q, $d) => $q->where('i.created_at', '>=', $d))
             ->when($f['hasta'] ?? null, fn ($q, $h) => $q->where('i.created_at', '<', now()->parse($h)->addDay()))
             ->when($f['motivo'] ?? null, fn ($q, $m) => $q->where('i.reason', $m))
@@ -40,6 +44,7 @@ class NovedadesYEvidenciaController extends Controller
                 'i.recognized_delivery_fee', 'i.return_received_at', 'i.created_at',
                 'b.name as business_name', 'cu.name as courier_name', 'bu.name as buyer_name',
                 'rv.name as received_by_name',
+                'i.handled_at', 'i.handled_note', 'hv.name as handled_by_name',
             ])
             ->map(function ($n) {
                 $n->reason_label = NovedadesDeEntrega::MOTIVOS[$n->reason] ?? $n->reason;
@@ -53,6 +58,24 @@ class NovedadesYEvidenciaController extends Controller
             'truncado' => $filas->count() >= self::TOPE,
             'motivos' => NovedadesDeEntrega::MOTIVOS,
         ]);
+    }
+
+    // Gestionarla no toca el pedido ni la devolución: solo deja dicho que la central ya la atendió.
+    public function gestionar(GestionarNovedadRequest $request, int $id): JsonResponse
+    {
+        $cambiadas = DB::table('delivery_issues')->where('id', $id)->whereNull('handled_at')->update([
+            'handled_at' => now(),
+            'handled_by' => (int) $request->user()->getKey(),
+            'handled_note' => (string) $request->validated('nota'),
+            'updated_at' => now(),
+        ]);
+
+        if ($cambiadas === 0) {
+            abort_if(! DB::table('delivery_issues')->where('id', $id)->exists(), 404, 'La novedad no existe.');
+            abort(409, 'Esta novedad ya estaba gestionada.');
+        }
+
+        return response()->json(['message' => 'Novedad gestionada.']);
     }
 
     // La foto se firma al pedirla y caduca: es la puerta de la casa de alguien.

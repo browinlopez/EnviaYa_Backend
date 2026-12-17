@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Admin;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+// La nota dice qué se hizo (se llamó, se reprogramó): sin ella «gestionada» no dice nada.
+class GestionarNovedadRequest extends FormRequest
+{
+    // El permiso lo pone el middleware `modulo:ordenes,gestionar` de la ruta.
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'nota' => 'required|string|min:3|max:500',
+        ];
+    }
+}

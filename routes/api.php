@@ -1277,6 +1277,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('orders', [PedidosApiController::class, 'orders'])->middleware('modulo:ordenes');
         // Novedades de la calle y evidencia de la entrega, para resolver reclamos.
         Route::get('delivery-issues', [NovedadesYEvidenciaController::class, 'index'])->middleware('modulo:ordenes');
+        Route::post('delivery-issues/{id}/gestionar', [NovedadesYEvidenciaController::class, 'gestionar'])
+            ->whereNumber('id')->middleware('modulo:ordenes,gestionar');
         Route::get('orders/{id}/evidencia', [NovedadesYEvidenciaController::class, 'evidencia'])
             ->whereNumber('id')->middleware('modulo:ordenes');
         // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se comería «torre-de-control».
@@ -1425,6 +1427,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // `ErrorBoundary` de la app a `POST /v1/app/errores`.
         Route::get('fallos', [FallosDeLaAppApiController::class, 'fallos'])->middleware('modulo:fallos');
         Route::get('fallos/resumen', [FallosDeLaAppApiController::class, 'resumen'])->middleware('modulo:fallos');
+        // Resuelto o ignorado (con nota), por filas o por el grupo mensaje + pantalla.
+        Route::post('fallos/marcar', [FallosDeLaAppApiController::class, 'marcar'])->middleware('modulo:fallos,gestionar');
 
         /*
          * Va ANTES que `reports/{kind}`: si fuera después, `{kind}` se comería
