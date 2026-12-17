@@ -1682,6 +1682,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/pqrs/responsables",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pqrs,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/pqrs/{id}",
         "nombre": null,
         "middleware": [
@@ -2140,6 +2153,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:solicitudes"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/solicitudes/responsables",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:solicitudes,gestionar"
         ]
     },
     {
