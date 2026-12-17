@@ -36,6 +36,7 @@ use App\Http\Controllers\Admin\Api\ReferidosApiController;
 use App\Http\Controllers\Admin\Api\ReportesApiController;
 use App\Http\Controllers\Admin\Api\ReportesExcelController;
 use App\Http\Controllers\Admin\Api\ResenasApiController;
+use App\Http\Controllers\Admin\Api\ResidentesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\SeguridadApiController;
 use App\Http\Controllers\Admin\Api\SolicitudesApiController;
 use App\Http\Controllers\Admin\Api\UnidadesDelConjuntoController;
@@ -1355,6 +1356,14 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->whereNumber('tower')->middleware('modulo:conjuntos,gestionar');
         Route::put('complex-units/{unit}', [UnidadesDelConjuntoController::class, 'updateUnit'])
             ->whereNumber('unit')->middleware('modulo:conjuntos,gestionar');
+
+        // Confirmar quién vive: lo hace el administrador desde Aliados; la central cubre donde no hay.
+        Route::get('complexes/{id}/residents', [ResidentesDelConjuntoController::class, 'index'])
+            ->whereNumber('id')->middleware('modulo:conjuntos');
+        Route::post('complexes/{id}/residents/{address}/confirmar', [ResidentesDelConjuntoController::class, 'confirmar'])
+            ->whereNumber(['id', 'address'])->middleware('modulo:conjuntos,gestionar');
+        Route::post('complexes/{id}/residents/{address}/rechazar', [ResidentesDelConjuntoController::class, 'rechazar'])
+            ->whereNumber(['id', 'address'])->middleware('modulo:conjuntos,gestionar');
 
         /*
         |------------------------------------------------------------------
