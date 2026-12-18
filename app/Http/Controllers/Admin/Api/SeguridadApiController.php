@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ConfirmarDosFactoresRequest;
 use App\Http\Requests\Admin\DesactivarDosFactoresRequest;
+use App\Http\Requests\Admin\LoteDeIdsRequest;
 use App\Services\Totp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -227,6 +228,26 @@ class SeguridadApiController extends Controller
                 'current' => $actual && (int) $actual->id === (int) $t->id,
             ])
             ->all();
+    }
+
+    public function cerrarVarias(LoteDeIdsRequest $request)
+    {
+        $ids = $request->ids();
+
+        $actual = $request->user()->currentAccessToken();
+
+        // Solo las propias, y nunca la actual: para esa está «Cerrar sesión».
+        $cerradas = $request->user()->tokens()
+            ->whereIn('id', $ids)
+            ->when($actual, fn ($q) => $q->where('id', '!=', $actual->id))
+            ->delete();
+
+        return response()->json([
+            'message' => $cerradas === 0
+                ? 'No había sesiones que cerrar.'
+                : "Se cerraron {$cerradas} sesión(es).",
+            'closed' => $cerradas,
+        ]);
     }
 
     public function cerrarSesion(Request $request, $id)

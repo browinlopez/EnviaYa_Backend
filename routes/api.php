@@ -403,6 +403,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('two-factor/recovery-codes', [SeguridadApiController::class, 'regenerarCodigos']);
 
         Route::delete('sessions/others', [SeguridadApiController::class, 'cerrarLasDemas']);
+        // Las de un dispositivo de una vez: antes eran N peticiones y alguna podía fallar a medias.
+        Route::post('sessions/cerrar-varias', [SeguridadApiController::class, 'cerrarVarias']);
         Route::delete('sessions/{id}', [SeguridadApiController::class, 'cerrarSesion']);
     });
 

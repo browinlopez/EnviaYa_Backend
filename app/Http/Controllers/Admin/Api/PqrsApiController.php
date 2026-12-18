@@ -30,6 +30,12 @@ class PqrsApiController extends Controller
             $q->where('support_requests.status', (int) $request->query('state'));
         }
 
+        // Las abiertas o en gestión que nadie tomó: lo que el Inicio pide repartir.
+        if ($request->boolean('sin_asignar')) {
+            $q->whereIn('support_requests.status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                ->whereNull('support_requests.assigned_to');
+        }
+
         if ($request->filled('type')) {
             $q->where('support_requests.type', Pqrs::enIngles(Pqrs::TIPOS_V3, (string) $request->query('type')));
         }
@@ -46,6 +52,8 @@ class PqrsApiController extends Controller
             'summary' => [
                 'abiertos' => Pqrs::where('status', Pqrs::ABIERTO)->count(),
                 'en_gestion' => Pqrs::where('status', Pqrs::EN_GESTION)->count(),
+                'sin_asignar' => Pqrs::whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                    ->whereNull('assigned_to')->count(),
                 'vencidos' => Pqrs::whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())

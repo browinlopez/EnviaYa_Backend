@@ -32,6 +32,7 @@ class FiltrarPqrsRequest extends FormRequest
         return [
             'state' => 'sometimes|integer|in:'.implode(',', Pqrs::ESTADOS),
             'type' => 'sometimes|string',
+            'sin_asignar' => 'sometimes|boolean',
         ];
     }
 }

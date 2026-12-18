@@ -81,6 +81,8 @@ class AreasApiController extends Controller
                 'domiciliary_share' => (float) Ajustes::valor('operacion.reparto_domiciliario'),
                 'max_active_deliveries' => ((int) Ajustes::valor('operacion.entregas_simultaneas')) ?: null,
                 'stalled_hours' => (int) Ajustes::valor('operacion.horas_estancado'),
+                // La Torre marca en rojo lo que pasa este plazo; fijo en el panel quedaba viejo.
+                'max_delivery_minutes' => (int) Ajustes::valor('operacion.tiempo_entrega_max'),
             ],
         ]);
     }

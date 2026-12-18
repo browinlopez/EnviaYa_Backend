@@ -37,6 +37,7 @@ class ProductosApiController extends Controller
             categoria: trim((string) $request->query('category', '')) ?: null,
             negocio: ((int) $request->query('business_id')) ?: null,
             nuevosDeTenderos: $request->boolean('pendientes'),
+            agotados: $request->boolean('agotados'),
         );
 
         $r = ListadoPaginado::responder(
