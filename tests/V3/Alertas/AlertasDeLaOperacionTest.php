@@ -51,7 +51,7 @@ it('con todo al día no manda nada y sale bien', function () {
     expect(alertasEnviadas())->toBe([]);
 });
 
-it('avisa a todo el equipo cuando el servidor responde muchos 5xx, y una sola vez por hora', function () {
+it('avisa a todo el equipo cuando el servidor responde muchos 5xx, y no lo repite en la vuelta siguiente', function () {
     Route::get('/__falla', fn () => abort(500));
 
     foreach (range(1, 3) as $i) {
@@ -85,20 +85,52 @@ it('manda «resuelto» cuando el problema se va', function () {
         ->and(asuntosDeAlertas()[1])->toContain('Resuelto: muchos errores del servidor');
 });
 
-it('repite la alerta cada hora mientras siga igual', function () {
+it('lo que sigue igual se recuerda una vez al día, no cada hora', function () {
     DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0,
         'reserved_at' => null, 'available_at' => time(), 'created_at' => time() - 30 * 60]);
 
     $this->artisan('alertas:revisar');
-    $this->travel(30)->minutes();
-    todoAlDia();
-    $this->artisan('alertas:revisar');
-    $this->travel(31)->minutes();
+    foreach (range(1, 6) as $i) {
+        $this->travel(3)->hours();
+        todoAlDia();
+        $this->artisan('alertas:revisar');
+    }
+    $this->travel(7)->hours();
     todoAlDia();
     $this->artisan('alertas:revisar');
 
     expect(asuntosDeAlertas())->toHaveCount(2)
         ->each->toContain('Alerta: la cola de trabajos está atascada');
+});
+
+it('varios problemas a la vez llegan en un solo correo', function () {
+    $this->travel(16)->minutes();
+    Latido::fallo('respaldo-diario', 'sin conexión al bucket');
+    Latido::fallo('respaldo-horario', 'sin conexión al bucket');
+
+    $this->artisan('alertas:revisar')->assertFailed();
+    $this->travel(5)->minutes();
+    $this->artisan('alertas:revisar')->assertFailed();
+
+    $correos = alertasEnviadas();
+    expect($correos)->toHaveCount(1)
+        ->and($correos[0]->getSubject())->toContain('Estado de la operación: 3 nuevas')
+        ->and($correos[0]->getTextBody())->toContain('== NUEVO ==')
+        ->toContain('pedidos:recordar-programados')->toContain('sin conexión al bucket');
+});
+
+it('al arreglarse uno, el correo dice qué se resolvió y qué sigue', function () {
+    $this->travel(16)->minutes();
+    Latido::fallo('respaldo-diario', 'sin conexión al bucket');
+    $this->artisan('alertas:revisar');
+
+    $this->travel(1)->minutes();
+    Latido::marcar('pedidos:recordar-programados');
+    $this->artisan('alertas:revisar');
+
+    $ultimo = alertasEnviadas()[1];
+    expect($ultimo->getSubject())->toContain('1 sigue')->toContain('1 resuelta')
+        ->and($ultimo->getTextBody())->toContain('== RESUELTO ==')->toContain('== SIGUE IGUAL ==');
 });
 
 it('avisa de los trabajos fallidos de la última hora', function () {
