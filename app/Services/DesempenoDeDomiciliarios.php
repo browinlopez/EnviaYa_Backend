@@ -85,8 +85,7 @@ final class DesempenoDeDomiciliarios
                     'le_pagas' => $c['le_pagas'],
                 ],
             ];
-        })->sort(fn ($a, $b) => [$b['score'] ?? -1, $b['muestra']['entregados']] <=> [$a['score'] ?? -1, $a['muestra']['entregados']])
-            ->values();
+        })->sort(fn ($a, $b) => self::rango($b) <=> self::rango($a))->values();
 
         $niveles = ['oro' => 0, 'plata' => 0, 'bronce' => 0, 'provisional' => 0];
         foreach ($filas as $f) {
@@ -153,6 +152,16 @@ final class DesempenoDeDomiciliarios
         $puntaje = $suma / $pesos * 100 - self::PENALIZACION_REASIGNADAS * ($m['reasignaciones']['valor'] ?? 0);
 
         return round(max(0, min(100, $puntaje)), 1);
+    }
+
+    // Los Provisionales van detrás: un 100 con tres entregas no le gana a un 90 con cuarenta.
+    /** @param  array<string, mixed>  $fila
+     * @return array{int, float, int} */
+    private static function rango(array $fila): array
+    {
+        $con = $fila['score'] === null ? 0 : ($fila['provisional'] ? 1 : 2);
+
+        return [$con, (float) ($fila['score'] ?? 0), (int) $fila['muestra']['entregados']];
     }
 
     public static function nivel(?float $score, bool $provisional): string

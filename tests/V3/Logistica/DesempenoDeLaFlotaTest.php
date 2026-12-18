@@ -167,6 +167,18 @@ it('la fórmula pesa 40/30/15/15, reparte lo que falta y resta las reasignacione
         ->and(Desempeno::puntaje(dzM(null, null, null, null)))->toBeNull();
 });
 
+it('en la lista, el Provisional va detrás de los que tienen nivel aunque tenga más puntos', function () {
+    $e = Pedidos::armar();
+    $viejo = Flota::domiId($e->domi);
+    $ids = dzEntregados($e, 10);
+    dzResena($ids[0], $viejo, 4);
+    $nuevo = Flota::otroDomi($e->negocio);
+    dzEntregados($e, 1, $nuevo);
+
+    $orden = collect(dzDesempeno($e, $this)['domiciliarios'])->pluck('domiciliary_id')->all();
+    expect(array_slice($orden, 0, 2))->toBe([$viejo, Flota::domiId($nuevo)]);
+});
+
 it('los niveles cortan en 85 y 70', function () {
     expect(Desempeno::nivel(85, false))->toBe('oro')
         ->and(Desempeno::nivel(84.9, false))->toBe('plata')
