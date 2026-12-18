@@ -35,7 +35,7 @@
 # Medido el 7 de octubre de 2026, sondeando `/up` cada diez segundos desde el
 # momento del push:
 #
-#     t=0s     push a `Devs`
+#     t=0s     push a `dev`
 #     t=250s   /up -> 404
 #     t=273s   /up -> 200
 #
