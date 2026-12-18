@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin\Api;
 
+use App\Exports\Reportes\InformeDelPanelExport;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\InformeDelPanelRequest;
 use App\Services\GeneradorDeReportes;
+use App\Services\Reportes\InformeDelPanel;
+use App\Services\Reportes\LecturaDelReporte;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\Response;
 
 class ReportesApiController extends Controller
 {
@@ -83,6 +89,8 @@ class ReportesApiController extends Controller
         }
 
         return response()->json($datos + [
+            // Las conclusiones del periodo: las mismas frases que lleva el informe en PDF.
+            'lectura' => LecturaDelReporte::de($kind, $datos),
             'period' => [
                 'from' => $ventana['desde']->toDateString(),
                 'to' => $ventana['hasta']->toDateString(),
@@ -94,5 +102,20 @@ class ReportesApiController extends Controller
             ],
             'filters' => $this->reportes->filtrosLegibles($filtros),
         ]);
+    }
+
+    /** El informe con la marca, de una pestaña o de las cinco, en PDF o en Excel. */
+    public function informe(InformeDelPanelRequest $request, InformeDelPanel $informe): Response
+    {
+        $datos = $informe->datos($request, $request->secciones());
+
+        if ($request->validated('formato') === 'pdf') {
+            return response($informe->pdf($datos), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$informe->nombre($datos, 'pdf').'"',
+            ]);
+        }
+
+        return Excel::download(new InformeDelPanelExport($datos), $informe->nombre($datos, 'xlsx'));
     }
 }
