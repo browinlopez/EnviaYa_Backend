@@ -92,6 +92,7 @@ use App\Http\Controllers\Negocio\CatalogoController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
 use App\Http\Controllers\Negocio\CreditosDelNegocioController;
 use App\Http\Controllers\Negocio\CuantoTeQuedaController;
+use App\Http\Controllers\Negocio\DesempenoDeDomiciliariosController;
 use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
 use App\Http\Controllers\Negocio\FichaDelDomiciliarioController;
@@ -930,6 +931,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * una ruta fija detras de un comodin no se alcanza nunca.
          */
         Route::get('domiciliarios/rendimiento', [RendimientoDeDomiciliariosController::class, 'index']);
+        // Índice 0–100 por domiciliario con los pedidos de esta tienda; también antes de `{id}`.
+        Route::get('domiciliarios/desempeno', [DesempenoDeDomiciliariosController::class, 'index']);
 
         /* La tienda da de alta o vincula a sus domiciliarios. Antes que el
            comodín {id}: `buscar` es una ruta fija. */
