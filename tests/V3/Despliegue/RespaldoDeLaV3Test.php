@@ -18,9 +18,8 @@ function configDeCopiasCon(string $conexion): array
     }
 }
 
-it('con la V3 la copia nocturna sale del rol de respaldo y no del de runtime', function () {
-    expect(configDeCopiasCon('pgsql_v3')['backup']['source']['databases'])->toBe(['pgsql_v3_respaldo'])
-        ->and(configDeCopiasCon('mysql')['backup']['source']['databases'])->toBe(['mysql']);
+it('la copia nocturna sale del rol de respaldo y no del de runtime', function () {
+    expect(configDeCopiasCon('pgsql_v3')['backup']['source']['databases'])->toBe(['pgsql_v3_respaldo']);
 });
 
 it('la copia de la V3 es un pg_dump de los esquemas de la app con el rol de respaldo', function () {
@@ -34,7 +33,6 @@ it('la copia de la V3 es un pg_dump de los esquemas de la app con el rol de resp
         ->toContain('vecipaya_respaldo');
 });
 
-it('el volcado de la V3 lleva la extensión de pg_restore y el de MySQL sigue en .sql', function () {
-    expect(configDeCopiasCon('pgsql_v3')['backup']['database_dump_file_extension'])->toBe('dump')
-        ->and(configDeCopiasCon('mysql')['backup']['database_dump_file_extension'])->toBe('');
+it('el volcado lleva la extensión de pg_restore', function () {
+    expect(configDeCopiasCon('pgsql_v3')['backup']['database_dump_file_extension'])->toBe('dump');
 });

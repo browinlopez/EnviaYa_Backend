@@ -12,36 +12,8 @@ class DatabaseSeeder extends Seeder
     // Sin ellos no hay Bogotá ni medios de pago y `v3:cuentas-de-prueba` no puede armar la tienda.
     private const CATALOGOS_V3 = ['countries', 'municipalities', 'payment_methods', 'business_categories', 'document_types'];
 
-    /**
-     * Seed the application's database.
-     */
+    // La base se siembra con `semilla_referencia.sql` y las cuentas de prueba.
     public function run(): void
-    {
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            $this->sembrarLaV3();
-
-            return;
-        }
-
-        $this->call([
-            AliasSeeder::class,
-            RolesAndPermissionsSeeder::class,
-            TenderoPermissionsSeeder::class,
-            CountrySeeder::class,
-            DepartmentSeeder::class,
-            MunicipalitySeeder::class,
-            CategoryBusinessSeeder::class,
-            CategorySeeder::class,
-            PaymentSeeder::class,
-            DocumentTypeSeeder::class,
-            DomiciliarioPermissionsSeeder::class,
-            CompradorPermissionsSeeder::class,
-            UsersSeeder::class,
-        ]);
-    }
-
-    // La V3 se siembra con `semilla_referencia.sql` y las cuentas de prueba, no con lo de MySQL.
-    private function sembrarLaV3(): void
     {
         $vacios = array_values(array_filter(self::CATALOGOS_V3, fn (string $t) => ! DB::table($t)->exists()));
 

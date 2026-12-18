@@ -55,10 +55,9 @@ class RevisionDeLaCopia
 
     private function tablas(Connection $c): int
     {
-        return (int) $c->scalar(match ($c->getDriverName()) {
-            'pgsql' => "select count(*) from pg_tables where schemaname in ('app', 'audit')",
-            'sqlite' => "select count(*) from sqlite_master where type = 'table'",
-            default => 'select count(*) from information_schema.tables where table_schema = database()',
-        });
+        // SQLite solo aparece en la copia en memoria de las pruebas.
+        return (int) $c->scalar($c->getDriverName() === 'sqlite'
+            ? "select count(*) from sqlite_master where type = 'table'"
+            : "select count(*) from pg_tables where schemaname in ('app', 'audit')");
     }
 }

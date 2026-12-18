@@ -18,7 +18,7 @@
 #
 # QUÉ SÍ CONVIENE ACTIVAR YA, que es lo que protege sin bloquear:
 #
-#   · checks obligatorios: el flujo `pruebas` y `pruebas-mysql`;
+#   · check obligatorio: el flujo `Base V3 sobre PostgreSQL`;
 #   · prohibir el empuje forzado y el borrado de la rama;
 #   · incluir a los administradores, para que la regla valga también para
 #     quien la puso.

@@ -73,39 +73,10 @@ return [
                 'relative_path' => null,
             ],
 
-            /*
-             * The names of the connections to the databases that should be backed up
-             * MySQL, PostgreSQL, SQLite and Mongo databases are supported.
-             *
-             * The content of the database dump may be customized for each connection
-             * by adding a 'dump' key to the connection settings in config/database.php.
-             * E.g.
-             * 'mysql' => [
-             *       ...
-             *      'dump' => [
-             *           'exclude_tables' => [
-             *                'table_to_exclude_from_backup',
-             *                'another_table_to_exclude'
-             *            ]
-             *       ],
-             * ],
-             *
-             * If you are using only InnoDB tables on a MySQL server, you can
-             * also supply the useSingleTransaction option to avoid table locking.
-             *
-             * E.g.
-             * 'mysql' => [
-             *       ...
-             *      'dump' => [
-             *           'useSingleTransaction' => true,
-             *       ],
-             * ],
-             *
-             * For a complete list of available customization options, see https://github.com/spatie/db-dumper
-             */
+            // La copia es un pg_dump de la V3; el volcado se ajusta en `pgsql_v3_respaldo`.
             'databases' => [
-                // Con la V3 copia un rol de solo lectura: el de runtime no puede leer todas las tablas.
-                env('DB_CONNECTION', 'mysql') === 'pgsql_v3' ? 'pgsql_v3_respaldo' : env('DB_CONNECTION', 'mysql'),
+                // Copia un rol de solo lectura: el de runtime no puede leer todas las tablas.
+                'pgsql_v3_respaldo',
             ],
         ],
 
@@ -142,7 +113,7 @@ return [
          * The file extension should be specified without a leading .
          */
         // El volcado de la V3 va en formato propio de pg_dump: se restaura con pg_restore, no con psql.
-        'database_dump_file_extension' => env('DB_CONNECTION') === 'pgsql_v3' ? 'dump' : '',
+        'database_dump_file_extension' => 'dump',
 
         'destination' => [
             /*
