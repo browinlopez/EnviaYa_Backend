@@ -1446,6 +1446,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware(['modulo:reportes', 'throttle:10,1']);
         Route::post('reports-informe/enviar', [ReportesApiController::class, 'enviarInforme'])
             ->middleware(['modulo:reportes', 'throttle:5,1']);
+        Route::get('reports-metas', [ReportesApiController::class, 'metas'])->middleware('modulo:reportes');
         // Qué mirar para decidir arriba de cada módulo, con el permiso de ese módulo.
         foreach (LecturaDeModulos::MODULOS as $modulo => $permiso) {
             Route::get("lectura/{$modulo}", LecturaDelModuloController::class)

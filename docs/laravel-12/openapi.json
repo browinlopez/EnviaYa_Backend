@@ -8334,6 +8334,39 @@
                 "x-form-request": "App\\Http\\Requests\\Admin\\InformeDelPanelRequest"
             }
         },
+        "/v1/admin/reports-metas": {
+            "get": {
+                "operationId": "get_v1_admin_reports_metas",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\ReportesApiController@metas",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:reportes"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
         "/v1/admin/reports/{kind}": {
             "get": {
                 "operationId": "get_v1_admin_reports_kind_",
@@ -9116,6 +9149,12 @@
                                 "type": "object",
                                 "properties": {
                                     "operacion": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "metas": {
                                         "type": "array",
                                         "items": {
                                             "type": "object"
