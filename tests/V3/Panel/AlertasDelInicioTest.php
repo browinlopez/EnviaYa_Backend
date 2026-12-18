@@ -47,3 +47,10 @@ it('un negocio sin horario en pausa cuenta como en pausa en su horario', functio
 
     expect(alertasDelInicio()['paused_in_hours'])->toBe($antes + 1);
 });
+
+it('el panel recibe la espera máxima con las demás reglas', function () {
+    Ajustes::guardar(['operacion.minutos_sin_domiciliario' => 20], null);
+    Sanctum::actingAs(Personas::con(4));
+
+    expect($this->getJson('/v1/admin/me/permissions')->assertOk()->json('rules.minutes_without_courier'))->toBe(20);
+});

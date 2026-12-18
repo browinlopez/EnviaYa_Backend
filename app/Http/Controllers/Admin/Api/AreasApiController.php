@@ -83,6 +83,7 @@ class AreasApiController extends Controller
                 'stalled_hours' => (int) Ajustes::valor('operacion.horas_estancado'),
                 // La Torre marca en rojo lo que pasa este plazo; fijo en el panel quedaba viejo.
                 'max_delivery_minutes' => (int) Ajustes::valor('operacion.tiempo_entrega_max'),
+                'minutes_without_courier' => (int) Ajustes::valor('operacion.minutos_sin_domiciliario'),
             ],
         ]);
     }
