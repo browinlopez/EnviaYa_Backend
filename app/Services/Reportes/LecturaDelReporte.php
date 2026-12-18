@@ -10,6 +10,9 @@ class LecturaDelReporte
     /** @return list<array{tono:string, texto:string}> */
     public static function de(string $tipo, array $datos): array
     {
+        // Las filas llegan como objetos de consulta: se leen como arreglos.
+        $datos = json_decode((string) json_encode($datos), true);
+
         $frases = match ($tipo) {
             'financial' => self::financiero($datos),
             'commercial' => self::comercial($datos),
