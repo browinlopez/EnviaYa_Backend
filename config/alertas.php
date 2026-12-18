@@ -9,8 +9,8 @@ return [
         explode(',', (string) env('ALERTAS_CORREO', '')),
     ))),
 
-    // La misma alerta se repite como mucho una vez por hora mientras siga igual.
-    'repetir_cada_minutos' => 60,
+    // Lo que sigue igual se recuerda una vez al día y en un solo correo: cada hora llenaba el buzón.
+    'repetir_cada_minutos' => (int) (env('ALERTAS_REPETIR_MINUTOS') ?: 24 * 60),
 
     'errores' => [
         'minutos' => 10,

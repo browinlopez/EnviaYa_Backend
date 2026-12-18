@@ -40,6 +40,7 @@ class RevisarLaOperacion extends Command
         $base->procesar('base', null);
         $aviso = new AvisoAlEquipo(Cache::store());
         $problemas = 0;
+        $decisiones = [];
 
         foreach ($revisiones->todas() as $clave => $revisar) {
             try {
@@ -51,10 +52,18 @@ class RevisarLaOperacion extends Command
                 continue;
             }
 
-            $enviado = $aviso->procesar($clave, $hallazgo);
+            $decision = $aviso->decidir($clave, $hallazgo);
+            if ($decision !== null) {
+                $decisiones[] = $decision;
+            }
             $problemas += $hallazgo === null ? 0 : 1;
             $this->line(sprintf('  %-40s %s%s', $clave, $hallazgo === null ? 'bien' : 'MAL: '.$hallazgo->titulo,
-                $enviado === null ? '' : " (correo: {$enviado})"));
+                $decision === null || $decision['tipo'] === 'sigue' ? '' : " ({$decision['tipo']})"));
+        }
+
+        // Todo lo de esta vuelta en un solo correo, y solo si algo empezó, se arregló o toca recordarlo.
+        if ($aviso->enviarJuntos($decisiones)) {
+            $this->line('  Correo enviado al equipo.');
         }
 
         return $problemas === 0 ? self::SUCCESS : self::FAILURE;
