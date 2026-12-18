@@ -29,6 +29,10 @@ class InformeDelPanelRequest extends FormRequest
             'municipality_id' => 'sometimes|nullable|integer',
             'business_category' => 'sometimes|nullable|integer',
             'complex_id' => 'sometimes|nullable|integer',
+            // Solo al enviar por correo: a quién (hasta cinco) y una nota opcional.
+            'para' => $this->isMethod('post') ? 'required|array|min:1|max:5' : 'prohibited',
+            'para.*' => 'email:rfc|max:150',
+            'nota' => 'sometimes|nullable|string|max:500',
         ];
     }
 
