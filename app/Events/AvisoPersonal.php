@@ -7,7 +7,7 @@ namespace App\Events;
 use App\Models\Notification;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
@@ -48,7 +48,8 @@ use Illuminate\Queue\SerializesModels;
  * costaría de más en la petición no se acerca al retraso de depender de una
  * cola que puede estar parada.
  */
-class AvisoPersonal implements ShouldBroadcastNow
+// En cola: aceptar avisa a cada domiciliario y, emitidos en el acto, demoraban la respuesta.
+class AvisoPersonal implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
