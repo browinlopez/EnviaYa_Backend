@@ -135,3 +135,25 @@ it('la promoción de la tienda baja la comisión y el cupón de la plataforma en
     expect((float) $venta->discount)->toBe(2100.0)
         ->and((float) $venta->platform_fee)->toBe(round((7000 - 1400) * 0.03, 2));
 });
+
+it('la bienvenida la paga la plataforma: con una promoción de la tienda solo baja esa', function () {
+    Ajustes::guardar([
+        'operacion.comision_plataforma' => 0.03,
+        'operacion.bono_bienvenida_activo' => true,
+        'operacion.bono_bienvenida_porcentaje' => 0.20,
+        'operacion.bono_bienvenida_tope' => 4000,
+    ], null);
+    $e = Pedidos::armar();
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/negocio/promociones', ['tipo' => 'porcentaje', 'porcentaje' => 20, 'texto' => 'Promo', 'hasta' => 'semana'])
+        ->assertCreated();
+
+    $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)])->assertCreated()->json('order.order_id');
+    $venta = DB::table('sales')->where('id', $id)->first();
+    $suyo = (float) DB::table('sale_discounts')->where('sale_id', $id)->where('funding_source', 'business')->sum('amount');
+
+    expect((float) DB::table('sale_discounts')->where('sale_id', $id)->where('type', 'welcome')->sum('amount'))->toBeGreaterThan(0.0)
+        ->and($suyo)->toBe(1400.0)
+        ->and((float) $venta->platform_fee)->toBe(round((7000 - 1400) * 0.03, 2));
+    Ajustes::olvidar();
+});
