@@ -6,6 +6,10 @@ parameters:
     paths:
         - app
     level: 5
+
+    # Las columnas salen del esquema V3 generado (scripts/esquema_para_larastan.php), no de migraciones de MySQL.
+    databaseMigrationsPath:
+        - database/esquema_para_analisis
     tmpDir: build/phpstan
 
     # Larastan no resuelve los `casts()` en forma de metodo ni los scopes a
