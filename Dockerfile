@@ -83,10 +83,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     # curl: con él comprueban su salud los contenedores de la API y de Reverb.
     curl \
-    # mysqldump: lo necesita spatie/laravel-backup. Sin el cliente de MySQL la
-    # copia de seguridad diaria falla todas las noches y solo se descubre el
-    # día que hay que restaurar.
-    default-mysql-client \
     # procps: el pgrep con que el contenedor de la cola comprueba su salud.
     procps \
     # pg_dump tiene que ser de la versión del servidor (16) y bookworm solo trae el cliente 15.
@@ -138,7 +134,7 @@ RUN set -eux; \
       libpq-dev \
       libssl-dev; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
-    docker-php-ext-install -j"$(nproc)" pdo pdo_mysql pdo_pgsql pgsql zip gd mbstring pcntl posix; \
+    docker-php-ext-install -j"$(nproc)" pdo pdo_pgsql pgsql zip gd mbstring pcntl posix; \
     pecl channel-update pecl.php.net; \
     MAKEFLAGS="-j$(nproc)" pecl install swoole; \
     docker-php-ext-enable swoole; \

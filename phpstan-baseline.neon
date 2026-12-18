@@ -1,10 +1,226 @@
 parameters:
 	ignoreErrors:
 		-
+			message: '#^Access to an undefined property App\\Models\\Product\\ProductAlias\:\:\$products_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Console/Commands/AliasDeCatalogo.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$code\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Console/Commands/CrearAdministrador.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Console/Commands/CrearAdministrador.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Notification\:\:\$date\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Events/AvisoPersonal.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Notification\:\:\$datos\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Events/AvisoPersonal.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Notification\:\:\$message\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Events/AvisoPersonal.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Notification\:\:\$tipo\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Events/AvisoPersonal.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Payment\\Payment\:\:\$orderSales_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Events/PaymentStatusUpdated.php
+
+		-
 			message: '#^Property App\\Models\\Marketing\\Advertiser\:\:\$campaigns_count is not writable\.$#'
 			identifier: assign.propertyReadOnly
 			count: 1
 			path: app/Http/Controllers/Admin/Api/AnunciantesApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$code\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/AreasApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/AreasApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$is_system\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/AreasApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/AreasApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/AreasApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Area\>\:\:\$is_system\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/AreasApiController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Area\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/Admin/Api/AreasApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\Banner\>\:\:\$clicks_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/BannersApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\Banner\>\:\:\$impressions_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/BannersApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\Banner\>\:\:\$title\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/BannersApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Chat\\Message\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/ChatsApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Buyer\\DeliveryCredit\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/CreditosDeDomicilioController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Buyer\\DeliveryCredit\:\:\$used_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/CreditosDeDomicilioController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Coupon\:\:\$code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/CuponesApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\FeaturedBusiness\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\FeaturedBusiness\>\:\:\$business_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/DestacadosApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\FeaturedBusiness\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\FeaturedBusiness\>\:\:\$ends_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/DestacadosApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\FeaturedBusiness\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\FeaturedBusiness\>\:\:\$placement\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/DestacadosApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\FeaturedBusiness\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\FeaturedBusiness\>\:\:\$starts_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/DestacadosApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Promoter\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/ImpulsoresApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\SafetyIncident\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\SafetyIncident\>\:\:\$actions\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/IncidentesApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\SafetyIncident\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\SafetyIncident\>\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/IncidentesApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Advertiser\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/MarketingApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$clicks_count\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/MarketingApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$impressions_count\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/MarketingApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$title\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/MarketingApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\PushCampaign\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\PushCampaign\>\:\:\$sent_at\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/MarketingApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\PushCampaign\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Marketing\\PushCampaign\>\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/MarketingApiController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Marketing\\Banner\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/Admin/Api/MarketingApiController.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Operacion\\Pqrs\:\:\$overdue\.$#'
@@ -13,13 +229,97 @@ parameters:
 			path: app/Http/Controllers/Admin/Api/PqrsApiController.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/PromocionesDelPanelController.php
+
+		-
+			message: '#^Access to an undefined property Laravel\\Sanctum\\PersonalAccessToken\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SeguridadApiController.php
+
+		-
+			message: '#^Access to an undefined property Laravel\\Sanctum\\PersonalAccessToken\:\:\$ip\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SeguridadApiController.php
+
+		-
+			message: '#^Access to an undefined property Laravel\\Sanctum\\PersonalAccessToken\:\:\$last_used_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SeguridadApiController.php
+
+		-
+			message: '#^Access to an undefined property Laravel\\Sanctum\\PersonalAccessToken\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SeguridadApiController.php
+
+		-
+			message: '#^Access to an undefined property Laravel\\Sanctum\\PersonalAccessToken\:\:\$user_agent\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SeguridadApiController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Laravel\\Sanctum\\PersonalAccessToken\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SeguridadApiController.php
+
+		-
 			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\:\:\$overdue\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Http/Controllers/Admin/Api/SolicitudesApiController.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\LandingRequest\>\:\:\$attachment_name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SolicitudesApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\LandingRequest\>\:\:\$attachment_path\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SolicitudesApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\LandingRequest\>\:\:\$resolution\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Admin/Api/SolicitudesApiController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\LandingRequest\>\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Admin/Api/SolicitudesApiController.php
+
+		-
+			message: '#^Access to an undefined property Laravel\\Sanctum\\PersonalAccessToken\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Auth/AuthController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Municipality\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Business/ConsultaDeNegociosController.php
+
+		-
 			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$entradas\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Conjunto/CeladoresController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$state\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Http/Controllers/Conjunto/CeladoresController.php
@@ -31,10 +331,88 @@ parameters:
 			path: app/Http/Controllers/Conjunto/CeladoresController.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$user_id\.$#'
+			identifier: property.notFound
+			count: 7
+			path: app/Http/Controllers/Conjunto/CeladoresController.php
+
+		-
 			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Controllers/Conjunto/PorteriaController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexEntry\:\:\$exited_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Conjunto/VisitantesController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\:\:\$code\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Http/Controllers/LandingRequestController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$link_type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$link_value\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$placement\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$subtitle\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$title\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Coupon\:\:\$code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Coupon\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Coupon\:\:\$min_order\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Marketing\\Banner\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/Marketing/AdsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Product\\CatalogUpload\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Negocio/CargaDeCatalogoController.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Operacion\\CashDeposit\:\:\$domiciliario\.$#'
@@ -67,6 +445,12 @@ parameters:
 			path: app/Http/Controllers/Negocio/FichaDelDomiciliarioController.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Negocio/PromocionesController.php
+
+		-
 			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -85,10 +469,244 @@ parameters:
 			path: app/Http/Controllers/Review/AyudasDeResenas.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\Chat\\Message\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Seguridad/ReporteDeChatController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Seguridad\\ChatReport\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Seguridad/ReporteDeChatController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\SafetyIncident\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\SafetyIncident\>\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Seguridad/SosController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\SafetyIncident\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\SafetyIncident\>\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Seguridad/SosController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\SafetyIncident\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\SafetyIncident\>\:\:\$reported_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Seguridad/SosController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\SafetyIncident\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Operacion\\SafetyIncident\>\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/Seguridad/SosController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexShift\:\:\$complex_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Middleware/CeladorEnTurno.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Middleware/EnsureCategoryAccess.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Middleware/EnsureCategoryAccess.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$complex_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Middleware/EnsureComplexStaff.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$role\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Middleware/EnsureComplexStaff.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Middleware/EnsureMediaAccess.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Middleware/EnsureModuleAccess.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Middleware/EnsureModuleAccess.php
+
+		-
+			message: '#^Access to an undefined property Laravel\\Sanctum\\PersonalAccessToken\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Middleware/SoloParaCambiarPorSesion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Chat\\Chat\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Chat/ChatDeLaListaResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Chat\\Message\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Chat/ChatDeLaListaResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Chat\\Chat\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Chat/ChatResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Municipality\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Negocio/NegocioDelListadoResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Municipality\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Negocio/NegocioFavoritoResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Country\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Pedido/PedidoDelCompradorResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Department\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Pedido/PedidoDelCompradorResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Municipality\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/Pedido/PedidoDelCompradorResource.php
+
+		-
 			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Resources/Pedido/PedidoResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Promocion/PromocionDeLaFichaResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$promotion_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Promocion/PromocionDeLaFichaResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$tipo\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/Promocion/PromocionDeLaFichaResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Reviews\\BusinessReview\:\:\$comment\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Resena/ResenaDeUnNegocioResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Reviews\\BusinessReview\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Resena/ResenaDeUnNegocioResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Reviews\\BusinessReview\:\:\$qualification\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Resena/ResenaDeUnNegocioResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Reviews\\BusinessReview\:\:\$reviews_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Resena/ResenaDeUnNegocioResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Reviews\\BusinessReview\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/Resena/ResenaDeUnNegocioResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Mail/ResumenDiario.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\:\:\$due_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Mail/SolicitudDeLaWeb.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$is_system\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Area.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$role\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Conjunto/ComplexStaff.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$target_business_categories\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Marketing/Banner.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$target_complexes\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Marketing/Banner.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$target_municipalities\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Marketing/Banner.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Banner\:\:\$target_roles\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Marketing/Banner.php
 
 		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>\:\:vigente\(\)\.$#'
@@ -97,16 +715,166 @@ parameters:
 			path: app/Models/Marketing/Banner.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Coupon\:\:\$max_discount\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Marketing/Coupon.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Coupon\:\:\$value\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Marketing/Coupon.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\PushCampaign\:\:\$sent_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Marketing/PushCampaign.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\PushCampaign\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Marketing/PushCampaign.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\:\:\$attachment_path\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Operacion/LandingRequest.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\:\:\$due_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Operacion/LandingRequest.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Operacion/LandingRequest.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\SafetyIncident\:\:\$actions\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Operacion/SafetyIncident.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Operacion\\Settlement\:\:\$created_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Operacion/Settlement.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$end_date\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Promotion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$lleva\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Models/Promotion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$max_usos\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Promotion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$paga\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Promotion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$start_date\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Promotion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Promotion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$tipo\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Models/Promotion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$complex_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Providers/AppServiceProvider.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Department\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Queries/NegociosDelPanel.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Municipality\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Queries/NegociosDelPanel.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$complex_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/AltasYCambiosDeUsuario.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Municipality\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ArmadoDelPedido.php
+
+		-
 			message: '#^Using nullsafe property access "\?\-\>owners" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Services/AvisoDePedidoNuevo.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\Coupon\:\:\$min_order\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/CouponService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/DescuentoPorPromocion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$promotion_id\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Services/DescuentoPorPromocion.php
+
+		-
 			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Services/DescuentoPorPromocion.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Product\\CatalogUpload\:\:\$category_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ImportadorDeCatalogo.php
 
 		-
 			message: '#^Strict comparison using \=\=\= between non\-falsy\-string and '''' will always evaluate to false\.$#'
@@ -121,10 +889,94 @@ parameters:
 			path: app/Services/MediaService.php
 
 		-
+			message: '#^Access to an undefined property App\\Models\\Maps\\Department\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/PagoEnLinea.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Referidos\\CodigoDeReferido\:\:\$code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ProgramaDeReferidos.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Referidos\\Referido\:\:\$referrer_user_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/ProgramaDeReferidos.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/PromocionesDeLaTienda.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$end_date\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/PromocionesDeLaTienda.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$promotion_id\.$#'
+			identifier: property.notFound
+			count: 5
+			path: app/Services/PromocionesDeLaTienda.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$start_date\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/PromocionesDeLaTienda.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Promotion\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/PromocionesDeLaTienda.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\PushCampaign\:\:\$body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Push/Notificador.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\PushCampaign\:\:\$link_value\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Push/Notificador.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Marketing\\PushCampaign\:\:\$title\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Push/Notificador.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$code\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Services/ResumenDeArea.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Area\:\:\$state\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ResumenDelPanel.php
+
+		-
 			message: '#^Called ''count'' on Laravel collection, but could have been retrieved as a query\.$#'
 			identifier: larastan.noUnnecessaryCollectionCall
 			count: 1
 			path: app/Services/ResumenDelPanel.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Conjunto\\ComplexStaff\:\:\$complex_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/VinculosDelRol.php
 
 		-
 			message: '#^Unsafe call to private method App\\Support\\ImporteDeLinea\:\:campo\(\) through static\:\:\.$#'

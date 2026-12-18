@@ -60,20 +60,12 @@ class AuditoriaApiController extends Controller
 
     private function tablaDeLectura(): string
     {
-        // En la V3 la app no lee `audit.audits`: lee la vista sin valores sensibles (MR-20261203_019).
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            return 'audit.audits_panel';
-        }
-
-        return (string) config('audit.drivers.database.table', 'audits');
+        // La app no lee `audit.audits`: lee la vista sin valores sensibles (MR-20261203_019).
+        return 'audit.audits_panel';
     }
 
     private function sePuedeLeer(string $tabla): bool
     {
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            return true;
-        }
-
         return (bool) DB::selectOne(
             "SELECT coalesce(has_table_privilege(to_regclass(?), 'SELECT'), false) AS puede",
             [$tabla],
