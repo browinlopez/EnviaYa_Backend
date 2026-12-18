@@ -56,6 +56,10 @@ it('con diez entregas a tiempo y cinco estrellas queda en Oro, con su contexto d
         ->and($fila['provisional'])->toBeFalse()
         ->and($fila['muestra'])->toEqual(['asignaciones' => 10, 'entregados' => 10, 'resenas' => 1])
         ->and((float) $fila['contexto']['ventas'])->toEqual((float) DB::table('sales')->whereIn('id', $ids)->sum('total'))
+        ->and($fila['semanas'])->toHaveCount(8)
+        ->and(array_sum(array_column($fila['semanas'], 'entregas')))->toBe(10)
+        ->and($fila['semanas'][7]['entregas'])->toBe(10)
+        ->and($fila['semanas'][7]['desde'])->toBe(now()->subDays(6)->toDateString())
         ->and((float) $fila['contexto']['le_pagas'])->toEqual((float) DB::table('sales')->whereIn('id', $ids)->sum('courier_fee'));
 });
 

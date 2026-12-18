@@ -31,6 +31,8 @@ final class DesempenoDeDomiciliarios
     public const FALLOS_ATRIBUIBLES = ['producto_danado', 'otro'];
 
     // Así marca `NovedadesDeEntrega::soltar` lo que suelta; la central también devuelve, sin prefijo.
+    public const SEMANAS = 8;
+
     public const PREFIJO_SOLTADO = 'Soltado:';
 
     /** @return array{periodo: array{desde: string, hasta: string}, domiciliarios: list<array<string, mixed>>, niveles: array<string, int>} */
@@ -48,10 +50,12 @@ final class DesempenoDeDomiciliarios
             ->pluck('courier_id')->map(fn ($id) => (int) $id)
             ->merge(array_keys($ahora))->unique()->values();
 
+        $semanas = $this->semanas($negocioId, $hasta);
+
         $nombres = DB::table('couriers as c')->leftJoin('users as u', 'u.id', '=', 'c.user_id')
             ->whereIn('c.id', $ids)->pluck('u.name', 'c.id');
 
-        $filas = $ids->map(function (int $id) use ($ahora, $antes, $nombres) {
+        $filas = $ids->map(function (int $id) use ($ahora, $antes, $nombres, $semanas) {
             $c = $ahora[$id] ?? self::vacio();
             $metricas = self::metricas($c);
             $score = self::puntaje($metricas);
@@ -71,6 +75,10 @@ final class DesempenoDeDomiciliarios
                     'entregados' => $c['entregados'],
                     'resenas' => $c['resenas'],
                 ],
+                'semanas' => $semanas['fechas']->map(fn (string $desde, int $i) => [
+                    'desde' => $desde,
+                    'entregas' => $semanas['conteos'][$id][$i] ?? 0,
+                ])->all(),
                 'contexto' => [
                     'ventas' => $c['ventas'],
                     'domicilios' => $c['domicilios'],
@@ -214,6 +222,27 @@ final class DesempenoDeDomiciliarios
         $sumar($resenas, ['resenas', 'estrellas']);
 
         return $c;
+    }
+
+    /** @return array{fechas: Collection<int, string>, conteos: array<int, array<int, int>>} */
+    private function semanas(int $negocioId, CarbonImmutable $hasta): array
+    {
+        $inicio = $hasta->startOfDay()->subDays(self::SEMANAS * 7 - 1);
+        $conteos = [];
+
+        $entregas = PedidosComoAntes::tabla('o')
+            ->where('o.busines_id', $negocioId)->where('o.sale_date', '>=', $inicio)->where('o.sale_date', '<=', $hasta)
+            ->where('o.state', OrdersSales::ENTREGADO)->whereNotNull('o.domiciliary_id')
+            ->get(['o.domiciliary_id', 'o.sale_date']);
+
+        foreach ($entregas as $e) {
+            $semana = min(self::SEMANAS - 1, intdiv((int) $inicio->diffInDays(CarbonImmutable::parse($e->sale_date)), 7));
+            $conteos[(int) $e->domiciliary_id][$semana] = ($conteos[(int) $e->domiciliary_id][$semana] ?? 0) + 1;
+        }
+
+        $fechas = collect(range(0, self::SEMANAS - 1))->map(fn (int $i) => $inicio->addDays($i * 7)->toDateString());
+
+        return ['fechas' => $fechas, 'conteos' => $conteos];
     }
 
     /** @return array<string, int|float> */
