@@ -44,6 +44,12 @@ class LecturaDeModulos
         return number_format((float) $v, $dec, ',', '.');
     }
 
+    /** «1 negocio» o «3 negocios». */
+    private static function cuantos(int $n, string $uno, string $varios): string
+    {
+        return $n.' '.($n === 1 ? $uno : $varios);
+    }
+
     private static function pesos(mixed $v): string
     {
         return '$ '.self::n($v);
@@ -132,7 +138,7 @@ class LecturaDeModulos
         return [
             $vencidos ? ['tono' => 'mal', 'texto' => 'Con documentos vencidos y aún activos: '.self::nombres($vencidos).'.'] : null,
             $vencen ? ['tono' => 'ojo', 'texto' => 'Se les vence un documento en 15 días: '.self::nombres($vencen).'.'] : null,
-            $quietos ? ['tono' => 'info', 'texto' => count($quietos).' domiciliario(s) activos sin entregas en 14 días: '.self::nombres($quietos).'.'] : null,
+            $quietos ? ['tono' => 'info', 'texto' => self::cuantos(count($quietos), 'domiciliario activo', 'domiciliarios activos').' sin entregas en 14 días: '.self::nombres($quietos).'.'] : null,
             $calle ? ['tono' => 'ojo', 'texto' => $calle->name.' es quien más efectivo tiene en la calle ('.self::pesos($calle->balance).').'] : null,
         ];
     }
@@ -151,8 +157,8 @@ class LecturaDeModulos
             group by b.name having count(*) >= 5 order by tasa desc limit 1");
 
         return [
-            $porAprobar > 0 ? ['tono' => 'ojo', 'texto' => $porAprobar.' negocio(s) esperan aprobación para salir en la app.'] : null,
-            $sinVentas ? ['tono' => 'ojo', 'texto' => count($sinVentas).' negocio(s) activos sin ventas en 14 días: '.self::nombres($sinVentas).'. Vale la pena llamarlos.'] : null,
+            $porAprobar > 0 ? ['tono' => 'ojo', 'texto' => self::cuantos($porAprobar, 'negocio espera', 'negocios esperan').' aprobación para salir en la app.'] : null,
+            $sinVentas ? ['tono' => 'ojo', 'texto' => self::cuantos(count($sinVentas), 'negocio activo', 'negocios activos').' sin ventas en 14 días: '.self::nombres($sinVentas).'. Vale la pena llamarlos.'] : null,
             $cancela && (float) $cancela->tasa >= 15 ? ['tono' => 'mal', 'texto' => '«'.$cancela->name.'» cancela el '.self::n($cancela->tasa, 1).' % de sus pedidos.'] : null,
         ];
     }
@@ -186,10 +192,11 @@ class LecturaDeModulos
             and not exists (select 1 from sales s where s.complex_id = c.id and s.status = 'completed' and s.completed_at >= now() - interval '30 days')
             order by c.name");
         $pendientes = DB::selectOne("
-            select count(distinct user_id) vecinos, count(distinct complex_id) conjuntos from v_complex_active_residents where confirmation_status = 'pending'");
+            select count(*) vecinos, count(distinct complex_id) conjuntos from v_complex_active_residents where confirmation_status = 'pending'");
 
         return [
-            (int) $pendientes->vecinos > 0 ? ['tono' => 'ojo', 'texto' => $pendientes->vecinos.' vecino(s) esperan confirmación en '.$pendientes->conjuntos.' conjunto(s).'] : null,
+            (int) $pendientes->vecinos > 0 ? ['tono' => 'ojo', 'texto' => self::cuantos((int) $pendientes->vecinos, 'vecino espera', 'vecinos esperan').' confirmación en '
+                .self::cuantos((int) $pendientes->conjuntos, 'conjunto', 'conjuntos').'.'] : null,
             $sinPedidos ? ['tono' => 'info', 'texto' => 'Con residentes pero sin pedidos en 30 días: '.self::nombres($sinPedidos).'. Buen lugar para una campaña.'] : null,
         ];
     }
@@ -222,10 +229,11 @@ class LecturaDeModulos
         $borradores = DB::selectOne("select count(*) cuantos, min(period_end) desde from settlements where status = 'draft'");
 
         return [
-            (float) $calle->total > 0 ? ['tono' => 'ojo', 'texto' => self::pesos($calle->total).' en efectivo siguen en la calle con '.$calle->cuantos.' domiciliario(s).'] : null,
+            (float) $calle->total > 0 ? ['tono' => 'ojo', 'texto' => self::pesos($calle->total).' en efectivo siguen en la calle con '.self::cuantos((int) $calle->cuantos, 'domiciliario', 'domiciliarios').'.'] : null,
             (int) $borradores->cuantos > 0 ? [
                 'tono' => $modulo === 'liquidaciones' ? 'ojo' : 'info',
-                'texto' => $borradores->cuantos.' corte(s) en borrador esperan aprobación; el más viejo cierra el '.$borradores->desde.'.',
+                'texto' => self::cuantos((int) $borradores->cuantos, 'corte en borrador espera', 'cortes en borrador esperan')
+                    .' aprobación; el más viejo cierra el '.$borradores->desde.'.',
             ] : null,
         ];
     }
