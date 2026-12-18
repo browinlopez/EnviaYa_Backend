@@ -18,12 +18,12 @@
 
 ## 2. Flujo de ramas y PR
 
-- [ ] Rama desde `Devs`: `feature/…`, `fix/…` o `chore/…` (minúsculas, guiones, sin tildes).
+- [ ] Rama desde `dev`: `feature/…`, `fix/…` o `chore/…` (minúsculas, guiones, sin tildes).
 - [ ] **Un objetivo por PR**, con la plantilla completa (objetivo, riesgos, cómo probar,
       rollback). Si el panel o la app dependen de él, se dice.
 - [ ] Se une **solo con squash** y **solo cuando el dueño lo autoriza**.
-- [ ] Desplegar = promover `Devs` → `main` (rama de producción).
-- [ ] **Nunca** push directo a `Devs` ni a `main`.
+- [ ] Desplegar = promover `dev` → `main` (rama de producción).
+- [ ] **Nunca** push directo a `dev` ni a `main`.
 - [ ] Commits en español. **Sin atribución de herramientas** (nada de `Co-Authored-By` de IA).
 
 ## 3. Antes de pedir el merge

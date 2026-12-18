@@ -3,7 +3,7 @@ name: Base V3 sobre PostgreSQL
 
 on:
   push:
-    branches: [Devs, main, master, v3/postgres]
+    branches: [dev, main]
   pull_request:
 
 jobs:

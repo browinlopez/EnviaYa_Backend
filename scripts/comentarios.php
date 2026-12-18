@@ -158,7 +158,7 @@ function comentariosPrincipal(array $argv): int
     chdir(dirname(__DIR__));
 
     $i = array_search('--base', $argv, true);
-    $base = $i !== false ? (string) ($argv[$i + 1] ?? '') : (getenv('COMENTARIOS_BASE') ?: 'origin/Devs');
+    $base = $i !== false ? (string) ($argv[$i + 1] ?? '') : (getenv('COMENTARIOS_BASE') ?: 'origin/dev');
     $git = fn (string $args): string => (string) shell_exec('git -c core.quotePath=false '.$args.' 2>&1');
 
     $desde = trim($git('merge-base HEAD '.escapeshellarg($base)));
