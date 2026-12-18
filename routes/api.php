@@ -24,6 +24,7 @@ use App\Http\Controllers\Admin\Api\FacturasApiController;
 use App\Http\Controllers\Admin\Api\FallosDeLaAppApiController;
 use App\Http\Controllers\Admin\Api\ImpulsoresApiController;
 use App\Http\Controllers\Admin\Api\IncidentesApiController;
+use App\Http\Controllers\Admin\Api\LecturaDelModuloController;
 use App\Http\Controllers\Admin\Api\MarketingApiController;
 use App\Http\Controllers\Admin\Api\MediosApiController;
 use App\Http\Controllers\Admin\Api\MetodosDePagoApiController;
@@ -132,6 +133,7 @@ use App\Http\Controllers\User\DireccionesController;
 use App\Http\Controllers\User\NotificacionesController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\VisitasPorAutorizarController;
+use App\Services\Reportes\LecturaDeModulos;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -1444,6 +1446,11 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware(['modulo:reportes', 'throttle:10,1']);
         Route::post('reports-informe/enviar', [ReportesApiController::class, 'enviarInforme'])
             ->middleware(['modulo:reportes', 'throttle:5,1']);
+        // Qué mirar para decidir arriba de cada módulo, con el permiso de ese módulo.
+        foreach (LecturaDeModulos::MODULOS as $modulo => $permiso) {
+            Route::get("lectura/{$modulo}", LecturaDelModuloController::class)
+                ->defaults('modulo', $modulo)->middleware("modulo:{$permiso}");
+        }
 
         Route::get('reports/{kind}', [ReportesApiController::class, 'report'])->middleware('modulo:reportes');
         // El libro de Excel multi-hoja. Vivía en el panel anterior en Blade, con
