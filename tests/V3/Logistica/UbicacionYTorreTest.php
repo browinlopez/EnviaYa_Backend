@@ -101,3 +101,26 @@ it('otra tienda no ve en su torre a los domiciliarios ajenos', function () {
     Flota::como($otroDueno);
     $this->getJson('/v1/negocio/torre')->assertOk()->assertJsonCount(0, 'flota');
 });
+
+it('un pedido reasignado ya no cuenta para el domiciliario de antes, igual que en la torre', function () {
+    $e = Pedidos::armar();
+    $antes = Flota::domiId($e->domi);
+    $nuevo = Flota::otroDomi($e->negocio);
+    $id = Flota::despachado($e, unidades: 1);
+
+    DB::table('delivery_assignments')->where('sale_id', $id)->whereNull('ended_at')
+        ->update(['ended_at' => now(), 'end_reason' => 'reassigned']);
+    DB::table('delivery_assignments')->insert([
+        'sale_id' => $id, 'business_id' => $e->negocio->id,
+        'courier_id' => Flota::domiId($nuevo), 'assigned_at' => now(),
+    ]);
+
+    Flota::como($e->dueno);
+    $lista = collect($this->getJson('/v1/negocio/domiciliarios')->assertOk()->json('domiciliaries'))->keyBy('domiciliary_id');
+    $torre = collect($this->getJson('/v1/negocio/torre')->assertOk()->json('flota'))->keyBy('domiciliary_id');
+
+    expect($lista[$antes]['active_orders'])->toBe(0)->and($lista[$antes]['en_camino_tuyos'])->toBe(0)
+        ->and($lista[Flota::domiId($nuevo)]['en_camino_tuyos'])->toBe(1)
+        ->and($torre[$antes]['a_bordo'])->toBe(0)
+        ->and($torre[Flota::domiId($nuevo)]['a_bordo'])->toBe(1);
+});

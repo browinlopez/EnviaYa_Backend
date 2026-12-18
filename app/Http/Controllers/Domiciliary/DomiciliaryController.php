@@ -45,10 +45,13 @@ class DomiciliaryController extends Controller
         // Pedidos que cada domiciliario lleva encima ahora mismo, para que el
         // tendero vea a quién puede despacharle antes de intentarlo.
         $enCamino = OrdersSales::enEstado(OrdersSales::EN_CAMINO)->select('sales.id');
+        // Solo la asignación abierta: un pedido reasignado ya no es del de antes, como cuenta la Torre.
         $business->domiciliaries->loadCount([
-            'orders as active_orders' => fn ($q) => $q->whereIn('sales.id', $enCamino),
+            'orders as active_orders' => fn ($q) => $q->whereIn('sales.id', $enCamino)
+                ->whereNull('delivery_assignments.ended_at'),
             // Los de esta tienda: «en la calle» cuadra con la Torre.
             'orders as en_camino_tuyos' => fn ($q) => $q->whereIn('sales.id', $enCamino)
+                ->whereNull('delivery_assignments.ended_at')
                 ->where('sales.business_id', $business->id),
         ]);
 
