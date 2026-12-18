@@ -99,9 +99,6 @@ return [
                 'timeout' => 60 * 10,
             ]),
         ],
-
-        // Solo para `v3:migrar-datos`: la copia de MySQL; en UTC para leer los timestamp tal cual.
-
     ],
 
     /*
