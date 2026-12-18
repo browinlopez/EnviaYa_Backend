@@ -14861,7 +14861,7 @@
                 "summary": "App\\Http\\Controllers\\Auth\\AuthController@login",
                 "x-middleware": [
                     "api",
-                    "throttle:10,1"
+                    "throttle:200,1"
                 ],
                 "security": [],
                 "responses": {
@@ -15850,6 +15850,38 @@
                     "cuenta.habilitada",
                     "negocio",
                     "throttle:30,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
+        "/v1/negocio/domiciliarios/desempeno": {
+            "get": {
+                "operationId": "get_v1_negocio_domiciliarios_desempeno",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\DesempenoDeDomiciliariosController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
                 ],
                 "security": [
                     {
@@ -20718,7 +20750,7 @@
                 "summary": "App\\Http\\Controllers\\Auth\\RegistroController@register",
                 "x-middleware": [
                     "api",
-                    "throttle:10,1"
+                    "throttle:200,1"
                 ],
                 "security": [],
                 "responses": {
