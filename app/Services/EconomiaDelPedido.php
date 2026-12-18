@@ -353,7 +353,7 @@ class EconomiaDelPedido
 
         // ADR-009 hecho 41: va sobre lo que recibe la tienda; el descuento que no paga ella no la baja.
         $platformFee = round(
-            max(0.0, $subtotal - $this->descuentoDeLaTienda($cupon, round($descuentoCupon, 2), $descuento))
+            max(0.0, $subtotal - $this->descuentoDeLaTienda($cupon, round($descuentoCupon, 2), (float) $promo['descuento'], $descuento))
             * (float) Ajustes::valor('operacion.comision_plataforma'),
             2
         );
@@ -385,11 +385,11 @@ class EconomiaDelPedido
         ];
     }
 
-    // Mismo reparto que `DescuentosDeLaVenta::guardar`: el cupón primero, la promoción al tope.
-    private function descuentoDeLaTienda(?Coupon $cupon, float $descuentoCupon, float $descuento): float
+    // Mismo orden que `DescuentosDeLaVenta`: cupón, promociones y al final la bienvenida, ajena.
+    private function descuentoDeLaTienda(?Coupon $cupon, float $descuentoCupon, float $descuentoPromo, float $descuento): float
     {
         $delCupon = round(min($descuentoCupon, $descuento), 2);
-        $deLaPromo = round($descuento - $delCupon, 2);
+        $deLaPromo = round(min($descuentoPromo, $descuento - $delCupon), 2);
         $pagaElla = $cupon !== null
             && DescuentoDeLaVenta::quienPagaElCupon($cupon->advertiser_id, $cupon->business_id) === 'business';
 
