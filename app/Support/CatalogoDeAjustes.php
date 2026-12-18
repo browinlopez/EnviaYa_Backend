@@ -28,6 +28,10 @@ class CatalogoDeAjustes
             'titulo' => 'Reglas de la operación',
             'ayuda' => 'Gobiernan cómo se reparte el dinero y cuándo el panel considera que algo va mal. Se aplican de inmediato a lo nuevo; lo ya entregado guardó sus cifras y no se reescribe.',
         ],
+        'metas' => [
+            'titulo' => 'Metas del mes',
+            'ayuda' => 'Lo que se espera lograr cada mes. Reportes muestra el avance y a qué ritmo va el mes. En 0, esa meta no se sigue.',
+        ],
         'app' => [
             'titulo' => 'Control de la aplicación móvil',
             'ayuda' => 'Permite parar la app y exigir una versión mínima sin publicar nada en las tiendas. Lo que se ponga acá lo lee la app al abrir, y el servidor además lo aplica.',
@@ -49,6 +53,7 @@ class CatalogoDeAjustes
                 'grupo' => 'operacion',
                 'etiqueta' => 'Porción del domicilio para el domiciliario',
                 'tipo' => 'porcentaje',
+                'sufijo' => '% del domicilio',
                 'ayuda' => 'De cada tarifa de domicilio, cuánto le queda a quien entrega. El resto es de la plataforma. Se calcula al crear el pedido y se guarda ahí, así que cambiarlo no altera lo ya entregado ni las liquidaciones cerradas.',
                 'defecto' => (float) config('services.domiciliary_share', 0.25),
                 'reglas' => 'required|numeric|min:0|max:1',
@@ -131,6 +136,7 @@ class CatalogoDeAjustes
                 'grupo' => 'operacion',
                 'etiqueta' => 'Comisión de la plataforma sobre la venta',
                 'tipo' => 'porcentaje',
+                'sufijo' => '% de la venta',
                 'ayuda' => 'De lo que vende un negocio, cuánto retiene la plataforma al liquidarle. Se calcula sobre lo que recibe el negocio: el subtotal de productos menos los descuentos que paga él —los de la plataforma o de un anunciante no la bajan; el domicilio va aparte, con su propio reparto— y se congela en cada pedido al crearlo: subirla no rehace liquidaciones ya emitidas ni le cambia a nadie lo que se le pagó el mes pasado.',
                 'defecto' => (float) config('services.platform_commission', 0.03),
                 'reglas' => 'required|numeric|min:0|max:1',
@@ -355,6 +361,38 @@ class CatalogoDeAjustes
                 'ayuda' => 'A partir de acá el pedido aparece en "requieren atención" y entra en el resumen diario por correo. Bajarlo llena la lista de casos que todavía iban bien; subirlo esconde los que ya se enfriaron.',
                 'defecto' => 24,
                 'reglas' => 'required|integer|min:1|max:240',
+            ],
+
+            /* --------------------------- METAS --------------------------- */
+
+            'metas.pedidos_mes' => [
+                'grupo' => 'metas',
+                'etiqueta' => 'Pedidos entregados en el mes',
+                'tipo' => 'entero',
+                'sufijo' => 'pedidos',
+                'ayuda' => 'Pedidos de la app entregados entre el primer y el último día del mes. En 0 no se sigue.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:10000000',
+            ],
+
+            'metas.ventas_mes' => [
+                'grupo' => 'metas',
+                'etiqueta' => 'Ventas de la app en el mes',
+                'tipo' => 'entero',
+                'sufijo' => 'COP',
+                'ayuda' => 'Lo que pagaron los clientes por pedidos entregados de la app, con domicilio y descuentos ya aplicados. En 0 no se sigue.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:100000000000',
+            ],
+
+            'metas.a_tiempo' => [
+                'grupo' => 'metas',
+                'etiqueta' => 'Entregas a tiempo',
+                'tipo' => 'porcentaje',
+                'sufijo' => '% de las entregas',
+                'ayuda' => 'Parte de las entregas medidas que llegan dentro del plazo prometido. En 0 no se sigue.',
+                'defecto' => 0.0,
+                'reglas' => 'required|numeric|min:0|max:1',
             ],
 
             /* --------------------- CONTROL DE LA APP --------------------- */

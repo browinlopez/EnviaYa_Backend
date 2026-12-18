@@ -2087,6 +2087,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/reports-metas",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:reportes"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/reports/{kind}",
         "nombre": null,
         "middleware": [

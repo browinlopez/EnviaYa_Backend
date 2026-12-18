@@ -11,6 +11,7 @@ use App\Mail\InformeDelPanelMail;
 use App\Services\GeneradorDeReportes;
 use App\Services\Reportes\InformeDelPanel;
 use App\Services\Reportes\LecturaDelReporte;
+use App\Services\Reportes\MetasDelMes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -153,5 +154,11 @@ class ReportesApiController extends Controller
         ]);
 
         return response()->json(['sent_to' => $para]);
+    }
+
+    /** Las metas del mes con su avance y proyección; vacío si nadie las definió en Ajustes. */
+    public function metas(MetasDelMes $metas): JsonResponse
+    {
+        return response()->json($metas->calcular());
     }
 }
