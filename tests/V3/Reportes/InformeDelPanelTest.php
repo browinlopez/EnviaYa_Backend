@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 // El informe con la marca sale de los mismos reportes de la pantalla; cada reporte trae su lectura.
 
+use App\Mail\InformeDelPanelMail;
 use App\Services\Reportes\LecturaDelReporte;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
 
@@ -57,4 +59,35 @@ it('la lectura dice si subió o bajó y no inventa cambios sin base', function (
     expect($textos)->toContain('El ingreso por pedidos de la app subió 100,0 % frente al periodo anterior.')
         ->and(implode(' ', $textos))->toContain('descuentos')
         ->and(LecturaDelReporte::variacion(5, 0))->toBeNull();
+});
+
+it('envía el informe por correo con el archivo adjunto', function () {
+    Mail::fake();
+    Sanctum::actingAs(Personas::con(4));
+
+    $this->postJson('/v1/admin/reports-informe/enviar', [
+        'formato' => 'pdf', 'seccion' => 'financial', 'range' => 30,
+        'para' => ['Socio@Ejemplo.com', 'socio@ejemplo.com', 'otra@ejemplo.com'], 'nota' => 'Para la junta del lunes',
+    ])->assertOk()->assertJsonPath('sent_to', ['socio@ejemplo.com', 'otra@ejemplo.com']);
+
+    Mail::assertSent(InformeDelPanelMail::class, function (InformeDelPanelMail $m) {
+        return $m->hasTo('socio@ejemplo.com')
+            && str_ends_with($m->nombreArchivo, '.pdf')
+            && str_starts_with($m->archivo, '%PDF')
+            && $m->nota === 'Para la junta del lunes'
+            && str_contains($m->render(), 'te envía este informe');
+    });
+});
+
+it('no envía sin destinatarios válidos ni a más de cinco', function () {
+    Mail::fake();
+    Sanctum::actingAs(Personas::con(4));
+
+    $this->postJson('/v1/admin/reports-informe/enviar', ['formato' => 'xlsx'])->assertUnprocessable();
+    $this->postJson('/v1/admin/reports-informe/enviar', ['formato' => 'xlsx', 'para' => ['no-es-correo']])->assertUnprocessable();
+    $this->postJson('/v1/admin/reports-informe/enviar', [
+        'formato' => 'xlsx', 'para' => array_map(fn ($i) => "p{$i}@ejemplo.com", range(1, 6)),
+    ])->assertUnprocessable();
+
+    Mail::assertNothingSent();
 });

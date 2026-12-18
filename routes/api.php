@@ -1442,6 +1442,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // El informe con la marca (PDF o Excel); arma cinco reportes, así que se le pone techo.
         Route::get('reports-informe', [ReportesApiController::class, 'informe'])
             ->middleware(['modulo:reportes', 'throttle:10,1']);
+        Route::post('reports-informe/enviar', [ReportesApiController::class, 'enviarInforme'])
+            ->middleware(['modulo:reportes', 'throttle:5,1']);
 
         Route::get('reports/{kind}', [ReportesApiController::class, 'report'])->middleware('modulo:reportes');
         // El libro de Excel multi-hoja. Vivía en el panel anterior en Blade, con

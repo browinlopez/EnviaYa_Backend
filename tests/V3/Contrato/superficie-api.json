@@ -1968,6 +1968,20 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/reports-informe/enviar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:reportes",
+            "throttle:5,1"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/reports/{kind}",
         "nombre": null,

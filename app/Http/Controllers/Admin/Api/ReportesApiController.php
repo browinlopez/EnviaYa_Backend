@@ -7,10 +7,14 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Exports\Reportes\InformeDelPanelExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\InformeDelPanelRequest;
+use App\Mail\InformeDelPanelMail;
 use App\Services\GeneradorDeReportes;
 use App\Services\Reportes\InformeDelPanel;
 use App\Services\Reportes\LecturaDelReporte;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -117,5 +121,37 @@ class ReportesApiController extends Controller
         }
 
         return Excel::download(new InformeDelPanelExport($datos), $informe->nombre($datos, 'xlsx'));
+    }
+
+    /** Manda el informe con el archivo adjunto; el registro guarda quién lo mandó y a quién. */
+    public function enviarInforme(InformeDelPanelRequest $request, InformeDelPanel $informe): JsonResponse
+    {
+        $datos = $informe->datos($request, $request->secciones());
+        $formato = (string) $request->validated('formato');
+        $archivo = $formato === 'pdf'
+            ? $informe->pdf($datos)
+            : Excel::raw(new InformeDelPanelExport($datos), \Maatwebsite\Excel\Excel::XLSX);
+        $tipo = $formato === 'pdf'
+            ? 'application/pdf'
+            : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        $para = array_values(array_unique(array_map('mb_strtolower', (array) $request->validated('para'))));
+
+        Mail::to($para)->send(new InformeDelPanelMail(
+            $datos,
+            $archivo,
+            $informe->nombre($datos, $formato),
+            $tipo,
+            (string) ($request->user()->name ?? 'El equipo'),
+            $request->validated('nota'),
+        ));
+
+        Log::info('Informe del panel enviado por correo', [
+            'user_id' => $request->user()->getKey(),
+            'para' => $para,
+            'titulo' => $datos['titulo'],
+            'formato' => $formato,
+        ]);
+
+        return response()->json(['sent_to' => $para]);
     }
 }
