@@ -10,6 +10,7 @@ use App\Queries\PedidosComoAntes;
 use App\Queries\PedidosDelPanel;
 use App\Queries\VentasDeMostrador;
 use App\Services\Ajustes;
+use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\ResumenDelPanel;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -73,6 +74,26 @@ class AdminApiController extends Controller
                 ->where('o.sale_date', '<', Carbon::now()->subDay())
                 ->count(),
         ];
+
+        // Aceptados, para llevar y sin nadie asignado pasado el tiempo fijado en Ajustes.
+        $totales['waiting_courier'] = DB::table('sales as s')
+            ->where('s.channel', '<>', 'pos')
+            ->where('s.fulfillment_type', 'delivery')
+            ->where('s.status', 'confirmed')
+            ->whereNotNull('s.accepted_at')
+            ->where('s.accepted_at', '<', Carbon::now()->subMinutes((int) Ajustes::valor('operacion.minutos_sin_domiciliario')))
+            ->whereNotExists(fn ($q) => $q->from('delivery_assignments as a')
+                ->whereColumn('a.sale_id', 's.id')->whereNull('a.ended_at'))
+            ->count();
+
+        // En pausa a mano justo cuando su horario dice que debería estar recibiendo pedidos.
+        [$abierto, $ataduras] = HorarioDelNegocio::sqlDeAbierto();
+        $totales['paused_in_hours'] = DB::table('businesses')
+            ->where('is_active', true)
+            ->where('approval_status', 'aprobado')
+            ->where('is_accepting_orders', false)
+            ->whereRaw($abierto, $ataduras)
+            ->count();
 
         $panel = new PedidosDelPanel;
         $repartidores = $panel->resumenDomiciliarios();

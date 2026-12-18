@@ -305,6 +305,16 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:5|max:240',
             ],
 
+            'operacion.minutos_sin_domiciliario' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Espera máxima sin domiciliario',
+                'tipo' => 'entero',
+                'sufijo' => 'minutos',
+                'ayuda' => 'Un pedido que el negocio ya aceptó y sigue sin domiciliario después de este tiempo sale como aviso en el Inicio. Solo en el panel: no manda correo.',
+                'defecto' => 15,
+                'reglas' => 'required|integer|min:1|max:240',
+            ],
+
             'operacion.entregas_simultaneas' => [
                 'grupo' => 'operacion',
                 'etiqueta' => 'Entregas a la vez por domiciliario',
