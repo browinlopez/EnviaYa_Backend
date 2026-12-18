@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\InformeDelPanelRequest;
 use App\Mail\InformeDelPanelMail;
 use App\Services\GeneradorDeReportes;
+use App\Services\Reportes\CohortesDeClientes;
 use App\Services\Reportes\InformeDelPanel;
 use App\Services\Reportes\LecturaDelReporte;
 use App\Services\Reportes\MetasDelMes;
@@ -160,5 +161,11 @@ class ReportesApiController extends Controller
     public function metas(MetasDelMes $metas): JsonResponse
     {
         return response()->json($metas->calcular());
+    }
+
+    /** Clientes por mes de primera compra y qué parte volvió en los meses siguientes. */
+    public function cohortes(CohortesDeClientes $cohortes): JsonResponse
+    {
+        return response()->json($cohortes->calcular());
     }
 }
