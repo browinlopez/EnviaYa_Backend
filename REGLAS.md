@@ -51,3 +51,5 @@
       superficie congelada, y se avisa al panel y a la app.
 - [ ] Pruebas que no dependen de la hora del día (`Carbon::setTestNow`) ni del orden de las
       claves JSON de MySQL.
+- [ ] Documentos (PDF, correos, Blade): **sin bordes de color a la izquierda** en tarjetas o
+      bloques; el tono va en el fondo, un icono o una insignia, y el borde es parejo.

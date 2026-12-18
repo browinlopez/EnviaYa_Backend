@@ -67,7 +67,7 @@
         .kpi b { display: block; font-size: 15px; color: #1B1464; margin: 2px 0; }
         .kpi span { font-size: 8.5px; }
         .sube { color: #1F7A4D; } .baja { color: #B23A2B; } .gris { color: #8A88A3; }
-        .lectura { border: 1px solid #DCDAEA; border-left: 4px solid #1B1464; border-radius: 6px; background: #fff; padding: 8px 12px; margin-bottom: 8px; }
+        .lectura { border: 1px solid #DCDAEA; border-radius: 6px; background: #F6F5FD; padding: 8px 12px; margin-bottom: 8px; }
         .lectura b.t { display: block; color: #1B1464; font-size: 10.5px; margin-bottom: 4px; }
         .lectura table td { border: 0; padding: 2px 0; text-align: left; vertical-align: top; }
         .lectura td.ico { width: 16px; font-weight: bold; }
