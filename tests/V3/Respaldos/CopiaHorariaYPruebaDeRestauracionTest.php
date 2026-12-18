@@ -57,8 +57,8 @@ it('la alerta avisa cuando falla la copia horaria', function () {
 
     $this->artisan('alertas:revisar');
 
-    $asuntos = array_map(fn ($m) => $m->getSubject(), correosDeRespaldos());
-    expect(implode(' | ', $asuntos))->toContain('Alerta: falló la copia horaria de la base');
+    $cuerpos = array_map(fn ($m) => $m->getTextBody(), correosDeRespaldos());
+    expect(implode(' | ', $cuerpos))->toContain('Falló la copia horaria de la base')->toContain('sin conexión con el bucket');
 });
 
 it('sin ninguna copia, la prueba de restauración falla y se lo dice al equipo', function () {
