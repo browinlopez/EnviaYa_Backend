@@ -37,6 +37,7 @@ class MasVendidosController extends Controller
 
         $datos = $request->validated();
         $limite = (int) ($datos['limite'] ?? 10);
+        $orden = ($datos['orden'] ?? 'unidades') === 'facturado' ? 'facturado' : 'unidades';
 
         /*
          * EL PERIODO: entre dos fechas del calendario del panel, o los
@@ -70,7 +71,7 @@ class MasVendidosController extends Controller
             ->where('o.sale_date', '>=', $desde)
             ->when($hasta, fn ($q) => FiltroDeFechas::hasta($q, 'o.sale_date', $hasta))
             ->groupBy('d.product_id', 'p.name', 'p.image', 'pb.price', 'pb.display_unit')
-            ->orderByDesc('unidades')
+            ->orderByDesc($orden)
             ->limit($limite)
             ->get([
                 'd.product_id',

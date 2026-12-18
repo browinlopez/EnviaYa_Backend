@@ -58,6 +58,29 @@ it('lo pesado por libra vuelve a libras y su precio de hoy también', function (
         'facturado' => 13500.0, 'pedidos' => 1, 'sale_unit' => 'libra']);
 });
 
+it('con orden=facturado elige por la plata que dejó y no por las unidades', function () {
+    $e = Pedidos::armar();
+    $arroz = Flota::despachado($e, null, 3);
+    Flota::entregar($e, $arroz, $e->domi);
+    $id = (int) $e->pedir([['product_id' => $e->queso->product_id, 'amount' => 1, 'pedido_por' => 'cantidad', 'requested_qty' => 1.5]])
+        ->assertCreated()->json('order.order_id');
+    $e->mover($e->dueno, $id, 2)->assertOk();
+    Sanctum::actingAs($e->dueno);
+    $linea = (int) DB::table('sale_items')->where('sale_id', $id)->value('id');
+    $this->putJson('/v1/negocio/pedidos/pesaje', ['order_id' => $id, 'lineas' => [['orderDet_id' => $linea, 'qty_final' => 1.5]]])
+        ->assertOk();
+    $e->mover($e->domi, $id, 3, ['user_id' => $e->domi->getKey()])->assertOk();
+    Flota::entregar($e, $id, $e->domi);
+    Sanctum::actingAs($e->dueno);
+
+    // 3 arroces ($10.500) mueven más unidades; 1,5 lb de queso deja más plata.
+    expect($this->getJson('/v1/negocio/mas-vendidos?limite=1')->assertOk()->json('productos.0.product_id'))
+        ->toBe($e->arroz->product_id)
+        ->and($this->getJson('/v1/negocio/mas-vendidos?limite=1&orden=facturado')->assertOk()->json('productos.0.product_id'))
+        ->toBe($e->queso->product_id);
+    $this->getJson('/v1/negocio/mas-vendidos?orden=otro')->assertUnprocessable();
+});
+
 it('el pulso del conjunto lee los pedidos de sus residentes sobre la V3', function () {
     $e = Pedidos::armar();
     $c = Conjunto::armar();

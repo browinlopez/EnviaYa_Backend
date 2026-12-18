@@ -33,6 +33,8 @@ class MasVendidosRequest extends FormRequest
         return [
             'dias' => 'sometimes|integer|in:7,30,90,365',
             'limite' => 'sometimes|integer|min:1|max:50',
+            // Unidades para el mostrador y la app; plata en los resúmenes, que mezclan kilos y unidades.
+            'orden' => 'sometimes|string|in:unidades,facturado',
         ] + $this->reglasDelRango();
     }
 
