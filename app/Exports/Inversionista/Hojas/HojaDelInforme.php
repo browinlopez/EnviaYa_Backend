@@ -77,16 +77,28 @@ abstract class HojaDelInforme extends SinFormulas implements FromArray, WithEven
     {
         if ($this->filas === null) {
             $this->filas = [
-                ['Informe para inversionistas'],
+                [$this->documento()],
                 [$this->encabezado()],
                 [$this->alcance()],
-                ['Generado el '.Carbon::parse($this->d['generado'])->locale('es')->isoFormat('D [de] MMMM [de] YYYY, h:mm a').' · Solo cifras agregadas, sin datos de personas'],
+                ['Generado el '.Carbon::parse($this->d['generado'])->locale('es')->isoFormat('D [de] MMMM [de] YYYY, h:mm a').' · '.$this->pie()],
                 [null],
             ];
             $this->cuerpo();
         }
 
         return $this->filas;
+    }
+
+    /** El nombre del documento en el membrete; otros informes con la misma marca lo cambian. */
+    protected function documento(): string
+    {
+        return 'Informe para inversionistas';
+    }
+
+    /** La línea del pie de cada página. */
+    protected function pie(): string
+    {
+        return 'Solo cifras agregadas, sin datos de personas';
     }
 
     /** «Del 1 nov 2026 al 30 nov 2026 · Barranquilla · Tienda». */
@@ -304,8 +316,8 @@ abstract class HojaDelInforme extends SinFormulas implements FromArray, WithEven
         // En los códigos de encabezado «&» es una orden: se duplica.
         $texto = fn (string $t) => str_replace('&', '&&', $t);
         $hoja->getHeaderFooter()
-            ->setOddHeader('&L&B'.$texto("VeciPa'Ya · Informe para inversionistas").'&B&R&9'.$texto($this->title().' · '.$this->alcance()))
-            ->setOddFooter('&L&8Solo cifras agregadas, sin datos de personas&R&8Página &P de &N');
+            ->setOddHeader('&L&B'.$texto("VeciPa'Ya · ".$this->documento()).'&B&R&9'.$texto($this->title().' · '.$this->alcance()))
+            ->setOddFooter('&L&8'.$texto($this->pie()).'&R&8Página &P de &N');
     }
 
     /** El logo de VeciPa'Ya, en blanco, en la esquina de la franja de marca. */

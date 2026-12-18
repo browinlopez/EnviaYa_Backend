@@ -1955,6 +1955,20 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/reports-informe",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:reportes",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/reports/{kind}",
         "nombre": null,
         "middleware": [
