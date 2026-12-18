@@ -1452,6 +1452,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get("lectura/{$modulo}", LecturaDelModuloController::class)
                 ->defaults('modulo', $modulo)->middleware("modulo:{$permiso}");
         }
+        Route::get('reports-cohortes', [ReportesApiController::class, 'cohortes'])->middleware('modulo:reportes');
 
         Route::get('reports/{kind}', [ReportesApiController::class, 'report'])->middleware('modulo:reportes');
         // El libro de Excel multi-hoja. Vivía en el panel anterior en Blade, con
