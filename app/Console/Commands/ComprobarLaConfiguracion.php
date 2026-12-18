@@ -313,7 +313,7 @@ class ComprobarLaConfiguracion extends Command
             (! app()->environment('production') || $almacen === 'redis') && $vivo,
             match (true) {
                 $almacen === 'file' => 'ficheros — cada contenedor con su copia; `forget` solo limpia la suya',
-                $almacen === 'database' => 'la base — cada lectura de caché es una consulta más a MySQL',
+                $almacen === 'database' => 'la base — cada lectura de caché es una consulta más a PostgreSQL',
                 $almacen === 'array' => 'memoria — se pierde al terminar cada petición',
                 ! $vivo => 'NO responde',
                 default => 'responde en '.(string) config('database.redis.cache.host'),

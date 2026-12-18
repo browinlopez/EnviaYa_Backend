@@ -19,25 +19,20 @@ log() { echo "[$(date -u '+%Y-%m-%d %H:%M:%S')] [$ROL] $*"; }
 # Esperar a la base de datos
 #
 # Docker arranca los contenedores a la vez, así que el primer `migrate` suele
-# llegar antes de que MySQL acepte conexiones. Sin esta espera el contenedor
+# llegar antes de que PostgreSQL acepte conexiones. Sin esta espera el contenedor
 # muere, Dokploy lo reinicia, y el despliegue parece roto cuando solo iba
 # rápido.
 # ---------------------------------------------------------------------------
-# Con la V3 la API entra a PostgreSQL con el rol de runtime; MySQL queda para la vuelta atrás.
-CONEXION="${DB_CONNECTION:-mysql}"
-es_v3() { [ "$CONEXION" = "pgsql_v3" ]; }
+# La API entra a PostgreSQL (V3) con el rol de runtime; es la única base.
+CONEXION="${DB_CONNECTION:-pgsql_v3}"
 
 # Abre la conexión por defecto con PDO: corre antes de `config:cache`, así que lee el entorno.
 PDO_DE_LA_APP='
   $e = fn (string $k, string $d = "") => getenv($k) ?: $d;
   $o = [PDO::ATTR_TIMEOUT => 3, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION];
-  $v3 = $e("DB_CONNECTION") === "pgsql_v3";
-  $pdo = $v3
-    ? new PDO(sprintf("pgsql:host=%s;port=%s;dbname=%s;sslmode=%s", $e("DB_V3_HOST", "127.0.0.1"),
-        $e("DB_V3_PORT", "5434"), $e("DB_V3_DATABASE", "vecipaya_v3"), $e("DB_V3_SSLMODE", "prefer")),
-        $e("DB_V3_USERNAME", "vecipaya_app"), $e("DB_V3_PASSWORD"), $o)
-    : new PDO(sprintf("mysql:host=%s;port=%s;dbname=%s", $e("DB_HOST", "127.0.0.1"), $e("DB_PORT", "3306"),
-        $e("DB_DATABASE")), $e("DB_USERNAME"), $e("DB_PASSWORD"), $o);
+  $pdo = new PDO(sprintf("pgsql:host=%s;port=%s;dbname=%s;sslmode=%s", $e("DB_V3_HOST", "127.0.0.1"),
+    $e("DB_V3_PORT", "5434"), $e("DB_V3_DATABASE", "vecipaya_v3"), $e("DB_V3_SSLMODE", "prefer")),
+    $e("DB_V3_USERNAME", "vecipaya_app"), $e("DB_V3_PASSWORD"), $o);
 '
 
 esperar_base() {
@@ -46,11 +41,7 @@ esperar_base() {
     intentos=$((intentos + 1))
     if [ "$intentos" -ge 60 ]; then
       log "La base de datos no respondió en 120 s."
-      if es_v3; then
-        log "  Intentado: ${DB_V3_HOST:-sin DB_V3_HOST}:${DB_V3_PORT:-5434}, base '${DB_V3_DATABASE:-sin DB_V3_DATABASE}'."
-      else
-        log "  Intentado: ${DB_HOST:-sin DB_HOST}:${DB_PORT:-3306}, base '${DB_DATABASE:-sin DB_DATABASE}'."
-      fi
+      log "  Intentado: ${DB_V3_HOST:-sin DB_V3_HOST}:${DB_V3_PORT:-5434}, base '${DB_V3_DATABASE:-sin DB_V3_DATABASE}'."
       log "  Si la base vive en este mismo servidor, el host no puede ser su IP"
       log "  pública: un contenedor no puede salir y volver a entrar por ella."
       log "  Usar host.docker.internal, o el nombre del servicio de la base."
@@ -126,12 +117,7 @@ migrar_si_toca() {
   #
   # Durante la migración la caché va en memoria. El resto de la vida del
   # contenedor usa la que diga el entorno.
-  if es_v3; then
-    migrar_v3
-  else
-    log "Aplicando migraciones…"
-    CACHE_STORE=array php artisan migrate --force --no-interaction
-  fi
+  migrar_v3
 
   # Enlace público de storage. Es idempotente; si ya existe no hace nada.
   php artisan storage:link --force || true
@@ -151,13 +137,9 @@ migrar_si_toca() {
 # migración, así que su presencia significa "las migraciones ya corrieron".
 # Sin ella el trabajador de la cola muere al arrancar.
 # ---------------------------------------------------------------------------
-# En MySQL basta la tabla `cache`; en la V3 la última migración, que el runtime puede leer.
+# El testigo es la última migración de la V3, que el runtime puede leer.
 testigo_de_migraciones() {
-  if es_v3; then
-    basename "$(ls database/migrations_v3/*.php | sort | tail -n 1)" .php
-  else
-    echo cache
-  fi
+  basename "$(ls database/migrations_v3/*.php | sort | tail -n 1)" .php
 }
 
 esperar_migraciones() {
@@ -168,9 +150,7 @@ esperar_migraciones() {
   # Entre las comillas simples que envuelven a `php -r` no caben más comillas
   # simples, y escapar las dobles deja el código roto: así se evitan las dos.
   until TESTIGO="$(testigo_de_migraciones)" php -r 'try {'"$PDO_DE_LA_APP"'
-      $sql = $v3 ? "select count(*) from app.migrations where migration = ?"
-        : "select count(*) from information_schema.tables where table_schema = database() and table_name = ?";
-      $c = $pdo->prepare($sql);
+      $c = $pdo->prepare("select count(*) from app.migrations where migration = ?");
       $c->execute([getenv("TESTIGO")]);
       exit($c->fetchColumn() ? 0 : 1);
     } catch (Throwable $t) { exit(1); }' 2>/dev/null; do

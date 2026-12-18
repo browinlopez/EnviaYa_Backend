@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Order\OrdersSales;
 use App\Queries\PedidosComoAntes;
 use App\Queries\VentasDeMostrador;
+use App\Support\SqlPortable;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -176,22 +177,9 @@ class GeneradorDeReportes
         return $q;
     }
 
-    /**
-     * Minutos entre dos marcas de tiempo, en el dialecto del motor.
-     *
-     * `TIMESTAMPDIFF` es de MySQL y las pruebas corren sobre SQLite: sin esto,
-     * el reporte funciona en producción y revienta en la única parte donde se
-     * comprobaría que funciona.
-     */
     private function expresionMinutos(string $a, string $b): string
     {
-        $driver = DB::connection()->getDriverName();
-
-        return match (true) {
-            in_array($driver, ['mysql', 'mariadb'], true) => "TIMESTAMPDIFF(MINUTE, {$a}, {$b})",
-            $driver === 'pgsql' => "(EXTRACT(EPOCH FROM ({$b} - {$a})) / 60)",
-            default => "(julianday({$b}) - julianday({$a})) * 1440",
-        };
+        return SqlPortable::minutosEntre($a, $b);
     }
 
     /* ---------------------------- FINANCIERO --------------------------- */

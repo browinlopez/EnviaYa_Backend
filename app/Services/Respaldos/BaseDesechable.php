@@ -33,18 +33,11 @@ class BaseDesechable
         }
     }
 
-    public function driver(): string
-    {
-        return (string) $this->viva['driver'];
-    }
-
     public function crear(): void
     {
         $this->configurar();
 
-        $this->servidor()->statement($this->driver() === 'pgsql'
-            ? 'CREATE DATABASE "'.$this->nombre.'"'
-            : 'CREATE DATABASE `'.$this->nombre.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $this->servidor()->statement('CREATE DATABASE "'.$this->nombre.'"');
         $this->creada = true;
     }
 
@@ -54,25 +47,13 @@ class BaseDesechable
         $bin = rtrim((string) config('respaldos.prueba.binarios'), '/\\');
         $bin = $bin === '' ? '' : $bin.DIRECTORY_SEPARATOR;
 
-        if ($this->driver() === 'pgsql') {
-            $comando = $this->esFormatoPropio($volcado)
-                ? [$bin.'pg_restore', '--no-owner', '--no-acl', '--exit-on-error', '-d', $this->nombre, $volcado]
-                : [$bin.'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', $this->nombre, '-f', $volcado];
-            $comando = array_merge($comando, ['-h', (string) $c['host'], '-p', (string) $c['port'], '-U', (string) $c['username']]);
-            $resultado = Process::env(['PGPASSWORD' => (string) $c['password'], 'PGSSLMODE' => (string) ($c['sslmode'] ?? 'prefer')])
-                ->timeout(3600)
-                ->run($comando);
-        } else {
-            $entrada = fopen($volcado, 'r');
-            $resultado = Process::env(['MYSQL_PWD' => (string) $c['password']])
-                ->input($entrada === false ? '' : $entrada)
-                ->timeout(3600)
-                ->run([$bin.'mysql', '--host='.$c['host'], '--port='.$c['port'], '--user='.$c['username'], $this->nombre]);
-
-            if (is_resource($entrada)) {
-                fclose($entrada);
-            }
-        }
+        $comando = $this->esFormatoPropio($volcado)
+            ? [$bin.'pg_restore', '--no-owner', '--no-acl', '--exit-on-error', '-d', $this->nombre, $volcado]
+            : [$bin.'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', $this->nombre, '-f', $volcado];
+        $comando = array_merge($comando, ['-h', (string) $c['host'], '-p', (string) $c['port'], '-U', (string) $c['username']]);
+        $resultado = Process::env(['PGPASSWORD' => (string) $c['password'], 'PGSSLMODE' => (string) ($c['sslmode'] ?? 'prefer')])
+            ->timeout(3600)
+            ->run($comando);
 
         if ($resultado->failed()) {
             throw new RuntimeException('La restauración falló: '.mb_substr(trim($resultado->errorOutput()), 0, 500));
@@ -92,9 +73,7 @@ class BaseDesechable
 
         DB::purge(self::CONEXION);
 
-        $this->servidor()->statement($this->driver() === 'pgsql'
-            ? 'DROP DATABASE IF EXISTS "'.$this->nombre.'" WITH (FORCE)'
-            : 'DROP DATABASE IF EXISTS `'.$this->nombre.'`');
+        $this->servidor()->statement('DROP DATABASE IF EXISTS "'.$this->nombre.'" WITH (FORCE)');
 
         DB::purge(self::SERVIDOR);
 
@@ -106,7 +85,7 @@ class BaseDesechable
         $usuario = (string) config('respaldos.prueba.usuario');
         $credenciales = $usuario === '' ? [] : ['username' => $usuario, 'password' => (string) config('respaldos.prueba.clave')];
         $base = array_merge($this->viva, $credenciales, ['database' => $this->nombre]);
-        $mantenimiento = $this->driver() === 'pgsql' ? (string) config('respaldos.prueba.base_de_mantenimiento') : '';
+        $mantenimiento = (string) config('respaldos.prueba.base_de_mantenimiento');
 
         config([
             'database.connections.'.self::CONEXION => $base,
