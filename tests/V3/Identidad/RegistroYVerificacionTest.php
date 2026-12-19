@@ -107,7 +107,7 @@ it('«Ir a VeciPa’Ya» abre la app en el celular y el sitio en el computador',
 
     $this->withHeader('User-Agent', $android)->get('/verify-email?token='.$token)
         ->assertViewHas('irA', fn ($a) => str_starts_with($a, 'intent://inicio#Intent;scheme=vecipaya;package=com.browinlopez.EnviaYa;'))
-        ->assertSee('Vuelve a la app e inicia sesión.');
+        ->assertSee('la app ya te dejó adentro', false);
 
     $this->withHeader('User-Agent', $iphone)->get('/verify-email?token='.$token)->assertViewHas('irA', 'vecipaya://');
 

@@ -1,25 +1,18 @@
 @props(['url'])
-{{--
-    LA CABECERA DE TODOS LOS CORREOS.
-
-    La de Laravel trae una regla que muerde: si `config('app.name')` vale
-    exactamente «Laravel», pinta EL LOGO DE LARAVEL. Y `APP_NAME` estaba en
-    `Laravel`, asi que el correo de verificacion que recibia cada vecino
-    llegaba con el logotipo del framework arriba y «© 2026 Laravel» al pie.
-
-    Aca no se depende de esa variable: el logotipo es siempre el de la marca, y
-    sale del mismo sitio que el resto —`services.sitio.url`— para que el dia
-    que cambie el dominio no haya que buscarlo en tres plantillas.
---}}
+{{-- La cabecera de todos los correos: banda índigo con el logotipo blanco y una línea coral debajo. --}}
 <tr>
-<td class="header">
-<a href="{{ $url }}" style="display: inline-block;">
-<img
-    src="{{ rtrim(config('services.sitio.url'), '/') }}/logotipo.png"
-    class="logo"
-    alt="VeciPa’Ya"
-    style="max-height: 56px; width: auto;"
->
+<td class="header" align="center">
+<table class="banda" align="center" width="570" cellpadding="0" cellspacing="0" role="presentation">
+<tr>
+<td class="banda-celda" align="center">
+<a href="{{ rtrim(config('services.sitio.url'), '/') }}" style="display: inline-block;">
+<img src="{{ rtrim(config('services.sitio.url'), '/') }}/logotipo-blanco.png" class="logo" alt="VeciPa’Ya" height="48">
 </a>
+</td>
+</tr>
+<tr>
+<td class="banda-acento">&nbsp;</td>
+</tr>
+</table>
 </td>
 </tr>

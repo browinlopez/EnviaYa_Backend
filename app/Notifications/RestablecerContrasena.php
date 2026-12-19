@@ -17,7 +17,7 @@ class RestablecerContrasena extends ResetPassword
 
         return (new MailMessage)
             ->subject('Restablece tu contraseña de VeciPa’Ya')
-            ->markdown('emails.restablecer-contrasena', [
+            ->view('emails.restablecer-contrasena', [
                 'url' => $this->resetUrl($notifiable),
                 'minutos' => $minutos,
             ]);

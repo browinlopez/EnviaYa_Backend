@@ -20764,6 +20764,29 @@
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
+        "/v1/register/espera": {
+            "post": {
+                "operationId": "post_v1_register_espera",
+                "tags": [
+                    "register"
+                ],
+                "summary": "App\\Http\\Controllers\\Auth\\EsperaDeVerificacionController",
+                "x-middleware": [
+                    "api",
+                    "throttle:30,1"
+                ],
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/resend-verification-email": {
             "post": {
                 "operationId": "post_v1_resend_verification_email",

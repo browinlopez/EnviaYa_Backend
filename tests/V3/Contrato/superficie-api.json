@@ -5100,6 +5100,15 @@
     },
     {
         "verbo": "POST",
+        "uri": "v1/register/espera",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "POST",
         "uri": "v1/resend-verification-email",
         "nombre": null,
         "middleware": [

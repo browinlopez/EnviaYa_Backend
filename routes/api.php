@@ -50,6 +50,7 @@ use App\Http\Controllers\AppConfigController;
 use App\Http\Controllers\Auth\AccesoBiometricoController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\ClaveController;
+use App\Http\Controllers\Auth\EsperaDeVerificacionController;
 use App\Http\Controllers\Auth\RegistroController;
 use App\Http\Controllers\Auth\VerificacionDeCorreoController;
 use App\Http\Controllers\Business\AffiliationController;
@@ -152,6 +153,9 @@ Route::middleware('throttle:'.config('auth.intentos_de_acceso').',1')->group(fun
     Route::post('/register', [RegistroController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
 });
+
+// La app pregunta cada pocos segundos si ya se verificó el correo: 30 por minuto le sobran.
+Route::post('/register/espera', EsperaDeVerificacionController::class)->middleware('throttle:30,1');
 
 // --- Recuperación de cuenta: pocos intentos, ventana larga (envían correo) ---
 Route::middleware('throttle:5,10')->group(function () {

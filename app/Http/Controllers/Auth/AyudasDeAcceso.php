@@ -24,7 +24,7 @@ trait AyudasDeAcceso
             .app(EnlaceDeVerificacion::class)->emitir($user);
 
         Mail::to($user->email)->send(
-            new VerifyEmailCustomMail($actionUrl)
+            new VerifyEmailCustomMail($actionUrl, (string) $user->name)
         );
     }
 }

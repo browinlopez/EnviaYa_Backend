@@ -1,19 +1,11 @@
-{{-- La de Breeze salía con el logo de Laravel y en inglés; esta sigue a «¡Correo verificado!». --}}
-<!DOCTYPE html>
-<html lang="es">
-<head>
- <meta charset="UTF-8">
- <title>Crea tu contraseña nueva | VeciPa’Ya</title>
- <meta name="viewport" content="width=device-width, initial-scale=1">
- @include('auth.partials.estilo-de-la-cuenta')
-</head>
-<body>
+@extends('auth.partials.marco')
 
- <main class="container">
- <div class="logo">
- <img src="{{ rtrim(config('services.sitio.url'), '/') }}/logotipo.png" alt="VeciPa’Ya">
- </div>
+@section('titulo', 'Crea tu contraseña nueva')
 
+@section('figura', 'celador-con-llaves.png')
+
+@section('contenido')
+ <span class="etiqueta">Cambio de contraseña</span>
  <h1>Crea tu contraseña nueva</h1>
 
  <p>Escríbela dos veces para confirmar que quedó bien.</p>
@@ -40,13 +32,6 @@
  <p class="error" role="alert">{{ $mensaje }}</p>
  @endforeach
 
- <button type="submit" class="button">Guardar contraseña</button>
+ <button type="submit" class="boton">Guardar contraseña</button>
  </form>
-
- <div class="footer">
- © {{ date('Y') }} VeciPa’Ya. Todos los derechos reservados.
- </div>
- </main>
-
-</body>
-</html>
+@endsection
