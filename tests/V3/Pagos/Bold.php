@@ -27,8 +27,8 @@ final class Bold
     /** @var array<string, array<string, mixed>> */
     public static array $cobrado = [];
 
-    // `null` quita la clave de la respuesta, para probar la consulta que no trae monto o moneda.
-    public static ?string $moneda = 'COP';
+    // Como la escribe Bold de verdad; `null` la quita, para la consulta que no trae monto o moneda.
+    public static ?string $moneda = 'COP (Colombian Pesos)';
 
     public static bool $sinMonto = false;
 
@@ -47,7 +47,7 @@ final class Bold
         self::$monto = null;
         self::$porReferencia = [];
         self::$cobrado = [];
-        self::$moneda = 'COP';
+        self::$moneda = 'COP (Colombian Pesos)';
         self::$sinMonto = false;
         self::$cerrada = false;
         self::$sinRespuesta = false;
@@ -66,6 +66,8 @@ final class Bold
                     ? Http::response(['errors' => ['no']], 500)
                     : Http::response(['payload' => ['status' => 'ACTIVE']], 201),
                 $ruta === '/v1/payment' && self::$sinRespuesta => Http::failedConnection('cURL error 28: timed out'),
+                // Bold rechaza el cobro si el valor de los metadatos no tiene entre 2 y 60 caracteres.
+                $ruta === '/v1/payment' && ! self::metadatosValidos($r->data()) => Http::response(['errors' => [['code' => 'BAD_REQUEST', 'message' => 'metadata.value']]], 400),
                 $ruta === '/v1/payment' => Http::response(['payload' => self::cobro($r->data())]),
                 $ruta === '/v1/payment/void' => Http::response(['payload' => ['status' => 'VOIDED']]),
                 $ruta === '/v1/payment/refund' => Http::response(['payload' => ['refund_id' => 'RF-1', 'status' => 'PROCESSING']]),
@@ -76,6 +78,14 @@ final class Bold
                 default => Http::response([], 404),
             };
         });
+    }
+
+    /** @param array<string, mixed> $datos */
+    private static function metadatosValidos(array $datos): bool
+    {
+        $valor = (string) ($datos['metadata']['value'] ?? '');
+
+        return ! isset($datos['metadata']) || (mb_strlen($valor) >= 2 && mb_strlen($valor) <= 60);
     }
 
     /**

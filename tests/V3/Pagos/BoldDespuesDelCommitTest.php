@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Models\Payment\PaymentIntent;
+use App\Services\ConfirmacionDePago;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -150,8 +152,20 @@ it('si Bold falla al cobrar una preorden del chat, se puede volver a pagar', fun
     $caido = false;
     $id = (int) $pagar()->assertCreated()->json('order.order_id');
 
-    // Con el cobro vivo ya no se paga dos veces.
     expect(DB::table('preorders')->where('message_id', $mensaje)->value('sale_id'))->toBe($id);
+
+    // El QR sin pagar se reemplaza: el intento anterior queda anulado, nunca dos vivos.
+    $otro = (int) $pagar()->assertCreated()->json('order.order_id');
+    expect($otro)->not->toBe($id)
+        ->and(DB::table('sales')->where('id', $id)->value('status'))->toBe('cancelled')
+        ->and(DB::table('payments')->where('sale_id', $id)->value('status'))->toBe('cancelled');
+
+    // Ya cobrado, no se paga dos veces.
+    $intento = PaymentIntent::where('sale_id', $otro)->firstOrFail();
+    app(ConfirmacionDePago::class)->aplicar($intento, [
+        'status' => 'APPROVED', 'transaction_id' => 'TX-'.$intento->provider_reference,
+        'amount' => ['total_amount' => (float) $intento->amount, 'currency' => 'COP (Colombian Pesos)'],
+    ]);
     $pagar()->assertStatus(409)->assertJsonPath('reason', 'preorden_pagada');
 });
 
@@ -172,4 +186,32 @@ it('si Bold falla al cobrar, el cupón vuelve: el reintento lo puede usar', func
     $caido = false;
     $id = (int) $e->pedir($lineas, ['methods_id' => 5, 'coupon_code' => 'UNAVEZ'])->assertCreated()->json('order.order_id');
     expect((float) DB::table('sales')->where('id', $id)->value('discount'))->toBe(700.0);
+});
+
+it('la preorden con el QR sin cobrar sigue en «por pagar» del comprador', function () {
+    $vistos = [];
+    $caido = false;
+    boldQueMiraLaBase($vistos, $caido);
+    $e = Pedidos::armar();
+    $tarjeta = [
+        'type' => 'preorder', 'preorder_id' => 1733100000002, 'de' => 'cliente', 'status' => 'pending',
+        'business' => ['business_id' => $e->negocio->id, 'name' => $e->negocio->name, 'logo' => null],
+        'items' => [['product_id' => $e->arroz->product_id, 'name' => 'Arroz', 'image' => null, 'quantity' => 1, 'price' => 3500]],
+        'total' => 3500,
+    ];
+    Sanctum::actingAs($e->vecino);
+    $mensaje = (int) $this->postJson('/v1/chats/send-message', [
+        'user_id' => $e->vecino->getKey(), 'recipient_id' => $e->dueno->getKey(),
+        'busines_id' => $e->negocio->id, 'content' => json_encode($tarjeta),
+    ])->assertCreated()->json('data.message_id');
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed']])
+        ->assertOk();
+
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['preorder_message_id' => $mensaje, 'methods_id' => 5])
+        ->assertCreated();
+
+    Sanctum::actingAs($e->vecino);
+    $pendientes = $this->getJson('/v1/preordenes/pendientes')->assertOk()->json('data');
+    expect(collect($pendientes)->pluck('que')->all())->toContain('por_pagar');
 });

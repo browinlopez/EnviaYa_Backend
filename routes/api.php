@@ -75,6 +75,7 @@ use App\Http\Controllers\Conjunto\SolicitudDeCambioController;
 use App\Http\Controllers\Conjunto\TurnosController;
 use App\Http\Controllers\Conjunto\VisitantesController;
 use App\Http\Controllers\DeviceTokenController;
+use App\Http\Controllers\Domiciliary\CobroEnLaPuertaController;
 use App\Http\Controllers\Domiciliary\ContratoDelDomiciliarioController;
 use App\Http\Controllers\Domiciliary\DomiciliaryController;
 use App\Http\Controllers\Domiciliary\EnCaminoController;
@@ -147,9 +148,8 @@ use Illuminate\Support\Facades\Route;
 | limiting (throttle:intentos,minutos) porque son la superficie de ataque.
 */
 
-// --- Autenticación: throttle agresivo contra fuerza bruta ---
-// 10 por minuto en todos los entornos de verdad; ver `auth.intentos_de_acceso`.
-Route::middleware('throttle:'.config('auth.intentos_de_acceso').',1')->group(function () {
+// --- Autenticación: por red y correo, tope por red; el freno por cuenta va en el login ---
+Route::middleware('throttle:acceso')->group(function () {
     Route::post('/register', [RegistroController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
 });
@@ -1114,6 +1114,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * viajan en los pedidos que YA son suyos.
          */
         Route::get('/pedidos', [PedidosDelDomiciliarioController::class, 'mios']);
+
+        // En la puerta: cambiar el efectivo por un QR, seguir el cobro o volver a efectivo.
+        Route::post('/pedidos/{id}/cobro-qr', [CobroEnLaPuertaController::class, 'generar'])->whereNumber('id')
+            ->middleware('throttle:10,1');
+        Route::get('/pedidos/{id}/cobro-qr', [CobroEnLaPuertaController::class, 'estado'])->whereNumber('id');
+        Route::delete('/pedidos/{id}/cobro-qr', [CobroEnLaPuertaController::class, 'efectivo'])->whereNumber('id');
     });
 
     /*

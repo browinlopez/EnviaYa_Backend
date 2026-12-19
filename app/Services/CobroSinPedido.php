@@ -9,6 +9,7 @@ use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
 use App\Services\Inventario\SinExistencias;
+use App\Support\Moneda;
 use DomainException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -157,7 +158,7 @@ class CobroSinPedido
 
         return [
             'monto' => round(is_numeric($monto) ? (float) $monto : (float) $intento->amount, 2),
-            'moneda' => strtoupper((string) ($consulta['amount']['currency'] ?? $intento->currency)),
+            'moneda' => Moneda::codigo((string) ($consulta['amount']['currency'] ?? $intento->currency)),
             'transaccion' => $transaccion !== null && $transaccion !== '' ? (string) $transaccion : null,
         ];
     }
@@ -172,7 +173,7 @@ class CobroSinPedido
             $destino->status === 'cancelled' => 'el pedido está cancelado',
             $destino->status !== 'draft' || $destino->channel === 'pos' => 'el pedido no está esperando este cobro',
             $cobro['transaccion'] === null => 'Bold no dio el número de la transacción',
-            $cobro['monto'] !== round((float) $destino->total, 2) || $cobro['moneda'] !== strtoupper((string) $destino->currency) => 'el monto no es el del pedido',
+            $cobro['monto'] !== round((float) $destino->total, 2) || $cobro['moneda'] !== Moneda::codigo((string) $destino->currency) => 'el monto no es el del pedido',
             Payment::where('sale_id', $destino->id)->whereIn('status', ['pending', 'succeeded'])->exists() => 'el pedido tiene otro cobro',
             default => null,
         };

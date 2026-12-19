@@ -6,6 +6,7 @@ use App\Services\Ajustes;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Conjuntos\Conjunto;
+use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
 
 beforeEach(fn () => Ajustes::olvidar());
@@ -141,4 +142,21 @@ it('el pedido a una dirección de conjunto guarda el conjunto aunque la comisió
     $venta = DB::table('sales')->where('id', $id)->first(['complex_id', 'complex_fee']);
     expect((int) $venta->complex_id)->toBe((int) $c->id)
         ->and((float) $venta->complex_fee)->toBe(0.0);
+});
+
+it('si el QR de la primera compra falla, la bienvenida sigue y los créditos no se duplican', function () {
+    Ajustes::guardar(['operacion.bono_bienvenida_activo' => true], null);
+    Bold::falso();
+    Bold::$cerrada = true;
+
+    $p = Pedidos::armar();
+    $p->pedir([Pedidos::unidades($p->arroz->product_id, 1)], ['methods_id' => 5])->assertStatus(422);
+    expect(saldoDomicilios($p->vecino->getKey()))->toBe(0);
+
+    Bold::$cerrada = false;
+    $id = (int) $p->pedir([Pedidos::unidades($p->arroz->product_id, 1)], ['methods_id' => 5])
+        ->assertCreated()->json('order.order_id');
+
+    expect((float) DB::table('sales')->where('id', $id)->value('discount'))->toBe(700.0)
+        ->and(saldoDomicilios($p->vecino->getKey()))->toBe(3);
 });

@@ -80,7 +80,8 @@ class PagoEnLinea
                 'billing_address' => $direccion,
             ],
             $this->medio((int) $pago->payment_method_id, $medio ?? []),
-            ['key' => 'order_id', 'value' => (string) $venta->id],
+            // Bold exige entre 2 y 60 caracteres en el valor: el pedido 1 a 9 solo tenía uno.
+            ['key' => 'order_id', 'value' => 'ORD-'.$venta->id],
         );
     }
 

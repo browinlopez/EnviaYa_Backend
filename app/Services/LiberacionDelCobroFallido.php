@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Log;
 // ADR-006 hechos 3 y 14: lo que Bold no cobró se cierra como rechazo y el pedido sigue escondido.
 class LiberacionDelCobroFallido
 {
+    public function __construct(private readonly BilleteraDeDomicilios $billetera) {}
+
     public function liberar(Payment $pago, \Throwable|string $motivo): void
     {
         $soltado = DB::transaction(function () use ($pago) {
@@ -32,6 +34,9 @@ class LiberacionDelCobroFallido
             if ($venta->status === 'draft') {
                 DB::table('inventory_reservations')->where('sale_id', $venta->id)->where('status', 'active')
                     ->update(['status' => 'released']);
+                // Sin cobro no hubo compra: el reintento vuelve a ganar la bienvenida, sin duplicarla.
+                $this->billetera->devolverDe((int) $venta->id);
+                $this->billetera->revocarOtorgadosPor((int) $venta->id);
             }
 
             return true;

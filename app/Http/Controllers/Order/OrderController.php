@@ -233,6 +233,9 @@ class OrderController extends Controller
                     return PreordenDelChat::respuestaQueNoSePaga($preorden, (int) $request->input('preorder_message_id'));
                 }
 
+                app(PreordenDelChat::class)->soltarIntentoAnterior(
+                    isset($preorden[1]['order_id']) ? (int) $preorden[1]['order_id'] : null,
+                );
                 $aMano = PreordenDelChat::preciosAMano($prices, $preorden[1]);
                 $prices = PreordenDelChat::conPreciosPactados($prices, $preorden[1]);
             }

@@ -9,8 +9,10 @@ use App\Http\Requests\Auth\EntrarRequest;
 use App\Http\Resources\Usuario\UsuarioResource;
 use App\Models\User;
 use App\Services\Totp;
+use App\Support\Espera;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
@@ -20,11 +22,31 @@ class AuthController extends Controller
     {
         $credentials = $request->validated();
 
+        // Por cuenta y no por IP: quien se equivoca espera un minuto, sin bloquear a su conjunto.
+        $clave = 'login-fallos:'.sha1(mb_strtolower(trim((string) $credentials['email'])));
+
+        if (RateLimiter::tooManyAttempts($clave, (int) config('auth.fallos_por_cuenta'))) {
+            $espera = max(1, RateLimiter::availableIn($clave));
+
+            return response()->json([
+                'message' => 'Demasiados intentos. Vuelve a intentarlo en '.Espera::texto($espera).'.',
+                'retry_after' => $espera,
+            ], 429)->header('Retry-After', (string) $espera);
+        }
+
         $user = User::where('email', $credentials['email'])->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
-            return response()->json(['message' => 'Credenciales incorrectas'], 401);
+            RateLimiter::hit($clave, 60);
+            $quedan = RateLimiter::retriesLeft($clave, (int) config('auth.fallos_por_cuenta'));
+
+            return response()->json([
+                'message' => 'Credenciales incorrectas',
+                'intentos_restantes' => $quedan,
+            ], 401);
         }
+
+        RateLimiter::clear($clave);
 
         /*
          * Cuenta deshabilitada por la administración.

@@ -11,6 +11,7 @@ use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
 use App\Services\Inventario\InventarioV3;
+use App\Support\Moneda;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -96,7 +97,7 @@ class ConfirmacionDePago
             return $this->cobroTardio($pago, $consulta, 'el monto de Bold no es el del pedido');
         }
 
-        if ($moneda !== null && strtoupper((string) $moneda) !== strtoupper((string) $pago->currency)) {
+        if ($moneda !== null && Moneda::codigo((string) $moneda) !== Moneda::codigo((string) $pago->currency)) {
             return $this->cobroTardio($pago, $consulta, 'la moneda de Bold no es la del pedido');
         }
 

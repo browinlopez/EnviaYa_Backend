@@ -3696,6 +3696,40 @@
         ]
     },
     {
+        "verbo": "DELETE",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-qr",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-qr",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-qr",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "throttle:10,1"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/domiciliaries/showDomiciliary",
         "nombre": null,
@@ -3866,7 +3900,7 @@
         "nombre": null,
         "middleware": [
             "api",
-            "throttle:10,1"
+            "throttle:acceso"
         ]
     },
     {
@@ -5095,7 +5129,7 @@
         "nombre": null,
         "middleware": [
             "api",
-            "throttle:10,1"
+            "throttle:acceso"
         ]
     },
     {

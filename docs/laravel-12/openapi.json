@@ -14328,6 +14328,125 @@
                 }
             }
         },
+        "/v1/domiciliaries/pedidos/{id}/cobro-qr": {
+            "delete": {
+                "operationId": "delete_v1_domiciliaries_pedidos_id_cobro_qr",
+                "tags": [
+                    "domiciliaries"
+                ],
+                "summary": "App\\Http\\Controllers\\Domiciliary\\CobroEnLaPuertaController@efectivo",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            },
+            "get": {
+                "operationId": "get_v1_domiciliaries_pedidos_id_cobro_qr",
+                "tags": [
+                    "domiciliaries"
+                ],
+                "summary": "App\\Http\\Controllers\\Domiciliary\\CobroEnLaPuertaController@estado",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_v1_domiciliaries_pedidos_id_cobro_qr",
+                "tags": [
+                    "domiciliaries"
+                ],
+                "summary": "App\\Http\\Controllers\\Domiciliary\\CobroEnLaPuertaController@generar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "throttle:10,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/domiciliaries/showDomiciliary": {
             "post": {
                 "operationId": "post_v1_domiciliaries_showDomiciliary",
@@ -14864,7 +14983,7 @@
                 "summary": "App\\Http\\Controllers\\Auth\\AuthController@login",
                 "x-middleware": [
                     "api",
-                    "throttle:10,1"
+                    "throttle:acceso"
                 ],
                 "security": [],
                 "responses": {
@@ -20753,7 +20872,7 @@
                 "summary": "App\\Http\\Controllers\\Auth\\RegistroController@register",
                 "x-middleware": [
                     "api",
-                    "throttle:10,1"
+                    "throttle:acceso"
                 ],
                 "security": [],
                 "responses": {
