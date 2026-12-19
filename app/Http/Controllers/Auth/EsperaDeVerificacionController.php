@@ -5,18 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\EsperarVerificacionRequest;
 use App\Http\Resources\Usuario\UsuarioResource;
 use App\Services\Identidad\EsperaDeVerificacion;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 // «Revisa tu correo» pregunta cada pocos segundos; al verificar, la app entra sin la contraseña.
 class EsperaDeVerificacionController extends Controller
 {
-    public function __invoke(Request $request, EsperaDeVerificacion $espera): JsonResponse
+    public function __invoke(EsperarVerificacionRequest $request, EsperaDeVerificacion $espera): JsonResponse
     {
-        $datos = $request->validate(['espera' => 'required|string|size:48']);
-        $user = $espera->canjear($datos['espera']);
+        $user = $espera->canjear((string) $request->validated('espera'));
 
         if ($user === null) {
             return response()->json([
