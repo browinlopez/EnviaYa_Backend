@@ -9,6 +9,7 @@ use App\Models\Domiciliary;
 use App\Queries\EfectivoDeLaTienda;
 use App\Services\CustodiaDeEfectivo;
 use App\Support\ErrorParaElCliente;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use RuntimeException;
 
@@ -70,7 +71,10 @@ class EfectivoDeLaTiendaController extends Controller
             // Lo que lleva encima de todas las tiendas, y lo que es de esta.
             'saldo' => round($saldos[(int) $d->domiciliary_id] ?? 0.0, 2),
             'pendiente' => $pendientes[(int) $d->domiciliary_id] ?? 0.0,
-            'ultima_entrega' => $ultimas[$d->domiciliary_id] ?? null,
+            // ISO 8601 como `entregas.fecha`: el MAX crudo trae el formato de cada motor de base.
+            'ultima_entrega' => isset($ultimas[$d->domiciliary_id])
+                ? Carbon::parse($ultimas[$d->domiciliary_id])->toIso8601String()
+                : null,
         ])->sortByDesc('pendiente')->values();
 
         $entregas = $lee->entregasEnMostrador($negocioId)
