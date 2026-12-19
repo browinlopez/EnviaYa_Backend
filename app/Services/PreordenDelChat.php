@@ -10,8 +10,10 @@ use App\Models\Chat\LineaDePreorden;
 use App\Models\Chat\Message;
 use App\Models\Chat\Preorden;
 use App\Models\Chat\PreordenEvento;
+use App\Models\Order\OrdersSales;
 use App\Models\User;
 use App\Services\Identidad\RolesDelUsuario;
+use App\Services\Ventas\CicloDeLaVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -569,12 +571,26 @@ class PreordenDelChat
         ], 409);
     }
 
-    // Venta escondida sin pago vivo: el cobro con Bold falló o lo rechazó, y se puede volver a pagar.
+    // Venta escondida sin cobro hecho: el QR falló o quedó sin pagar, y se puede volver a pagar.
     private function cobroFallido(?int $ventaId): bool
     {
         return $ventaId !== null
             && DB::table('sales')->where('id', $ventaId)->where('status', 'draft')->exists()
-            && ! DB::table('payments')->where('sale_id', $ventaId)->whereIn('status', ['pending', 'succeeded'])->exists();
+            && ! DB::table('payments')->where('sale_id', $ventaId)->where('status', 'succeeded')->exists();
+    }
+
+    // El intento anterior se anula antes del nuevo: un pedido escondido por preorden, nunca dos.
+    public function soltarIntentoAnterior(?int $ventaId): void
+    {
+        if (! $this->cobroFallido($ventaId)) {
+            return;
+        }
+
+        // El ciclo de la venta suelta pago, entrega, reservas y créditos en el orden que exige la base.
+        $venta = OrdersSales::find($ventaId);
+        if ($venta !== null) {
+            app(CicloDeLaVenta::class)->cancelar($venta, null, 'Se volvió a intentar el pago');
+        }
     }
 
     /** @param  array<string, mixed>  $t */

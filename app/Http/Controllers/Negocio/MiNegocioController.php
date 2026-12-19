@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Negocio;
 
+use App\Events\NegocioCambioDeEstado;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\ActualizarMiNegocioRequest;
 use App\Http\Requests\Negocio\RecibirPedidosRequest;
@@ -162,6 +163,15 @@ class MiNegocioController extends Controller
         $negocio->accepting_changed_at = now();
         $negocio->save();
 
+        $fresco = $negocio->fresh();
+        // Si el canal en vivo falla, el interruptor ya quedó guardado: no se le devuelve error al tendero.
+        rescue(fn () => NegocioCambioDeEstado::dispatch(
+            (int) $fresco->getKey(),
+            (bool) $fresco->recibiendo_ahora,
+            $fresco->accepting_until?->toIso8601String(),
+            (string) $fresco->accepting_changed_at?->toIso8601String(),
+        ), report: true);
+
         return response()->json([
             /*
              * El mensaje dice QUÉ PASA, no «guardado». Apagar la tienda es la
@@ -169,7 +179,7 @@ class MiNegocioController extends Controller
              * puesta, y quien la pulsa tiene que saberlo sin pensarlo.
              */
             'message' => $this->mensajeDePausa($negocio),
-            'business' => $this->ficha($negocio->fresh()),
+            'business' => $this->ficha($fresco),
         ]);
     }
 

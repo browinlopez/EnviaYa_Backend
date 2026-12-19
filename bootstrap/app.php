@@ -18,6 +18,7 @@ use App\Http\Middleware\IdentidadDeLaSesion;
 use App\Http\Middleware\MedidaDeLaPeticion;
 use App\Http\Middleware\SetContentLengthForDevServer;
 use App\Http\Middleware\SoloParaCambiarPorSesion;
+use App\Support\Espera;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -180,6 +181,14 @@ return Application::configure(basePath: dirname(__DIR__))
 
             if ($generico && isset($porEstado[$estado])) {
                 $datos['message'] = $porEstado[$estado];
+                $respuesta->setData($datos);
+            }
+
+            // Con el bloqueo se dice cuánto falta: la persona no adivina cuándo volver a intentar.
+            $espera = (int) $respuesta->headers->get('Retry-After', '0');
+            if ($estado === 429 && $espera > 0 && $generico) {
+                $datos['message'] = 'Demasiados intentos. Vuelve a intentarlo en '.Espera::texto($espera).'.';
+                $datos['retry_after'] = $espera;
                 $respuesta->setData($datos);
             }
 

@@ -21,10 +21,13 @@ class PreordenesPendientesController extends Controller
     {
         $yo = (int) $request->user()->user_id;
 
-        // En la V3 una preorden pagada ya es venta (`confirmed`): lo que queda por hacer está en `pending`.
+        // Pendientes, más las que armaron venta pero su QR no se cobró: esas siguen por pagar.
         $filas = Preorden::with('lineas')
             ->where('buyer_user_id', $yo)
-            ->where('status', 'pending')
+            ->where(fn ($q) => $q->where('status', 'pending')->orWhereIn('sale_id', DB::table('sales as s')
+                ->select('s.id')->where('s.status', 'draft')
+                ->whereNotExists(fn ($p) => $p->from('payments')->whereColumn('payments.sale_id', 's.id')
+                    ->where('payments.status', 'succeeded'))))
             ->where('updated_at', '>', now()->subDays(self::DIAS))
             ->orderByDesc('id')
             ->limit(self::TOPE * 3)
@@ -34,7 +37,7 @@ class PreordenesPendientesController extends Controller
 
         $lista = $filas->map(function (Preorden $f) use ($yo, $nombres) {
             $que = match (true) {
-                $f->estado() === PreordenDelChat::CONFIRMADA => 'por_pagar',
+                $f->estado() === PreordenDelChat::CONFIRMADA, $f->sale_id !== null => 'por_pagar',
                 (int) $f->created_by !== $yo => 'por_confirmar',
                 default => 'esperando_al_negocio',
             };

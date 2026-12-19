@@ -205,6 +205,13 @@ class AppServiceProvider extends ServiceProvider
          * El conjunto lo deja puesto `EnsureComplexStaff`, que corre antes;
          * si por algún motivo no estuviera, se resuelve desde la ficha.
          */
+        // Un conjunto sale por el mismo wifi: se cuenta por red y correo, con un tope amplio por red.
+        RateLimiter::for('acceso', fn (Request $request) => [
+            Limit::perMinute((int) config('auth.intentos_de_acceso'))
+                ->by('acceso:'.$request->ip().'|'.mb_strtolower(trim((string) $request->input('email')))),
+            Limit::perMinute((int) config('auth.intentos_por_red'))->by('acceso-red:'.$request->ip()),
+        ]);
+
         // Por persona y además por IP: varias cuentas desde una misma red no suman más intentos.
         RateLimiter::for('cupones', fn (Request $request) => [
             Limit::perMinute(10)->by('cupon:'.($request->user('sanctum')->user_id ?? $request->ip())),

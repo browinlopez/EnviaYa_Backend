@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Events\NegocioCambioDeEstado;
 use App\Models\Business;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
 use Tests\V3\Negocios\Tiendas;
@@ -157,4 +159,17 @@ it('no se apaga la tienda de otro', function () {
         ->assertForbidden();
 
     expect($ajena->fresh()->accepting_orders)->toBeTrue();
+});
+
+it('apagar avisa en vivo a los otros teléfonos del negocio', function () {
+    Event::fake([NegocioCambioDeEstado::class]);
+    [$dueno, $negocio] = Tiendas::conDueno();
+    Sanctum::actingAs($dueno);
+
+    $this->putJson('/v1/negocio/me/recibiendo', ['accepting_orders' => false])->assertOk();
+
+    Event::assertDispatched(NegocioCambioDeEstado::class, fn ($e) => $e->negocioId === (int) $negocio->id
+        && $e->recibiendo === false
+        && $e->broadcastOn()->name === 'private-business.'.$negocio->id
+        && $e->broadcastAs() === 'negocio.estado');
 });

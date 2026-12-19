@@ -117,7 +117,13 @@ return [
     |
     */
 
-    'intentos_de_acceso' => (int) env('AUTH_INTENTOS_DE_ACCESO', 10),
+    // Por red y correo: un conjunto con un solo wifi no se traba; el freno fino va por cuenta.
+    'intentos_de_acceso' => (int) env('AUTH_INTENTOS_DE_ACCESO', 20),
+
+    'fallos_por_cuenta' => (int) env('AUTH_FALLOS_POR_CUENTA', 5),
+
+    // Tope por red sumando todas las cuentas: alto, para que un conjunto con un solo wifi no se trabe.
+    'intentos_por_red' => (int) env('AUTH_INTENTOS_POR_RED', 60),
 
     'passwords' => [
         'users' => [

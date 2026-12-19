@@ -32,8 +32,8 @@ class BonoDeBienvenida
             return false;
         }
 
-        // Un pedido cancelado no gasta la bienvenida: el siguiente sigue siendo su primera compra.
-        return DB::table('sales')->where('buyer_id', $buyerId)->where('status', '!=', 'cancelled')->doesntExist();
+        // Ni el cancelado ni el borrador sin pagar gastan la bienvenida: el siguiente sigue siéndolo.
+        return DB::table('sales')->where('buyer_id', $buyerId)->whereNotIn('status', ['cancelled', 'draft'])->doesntExist();
     }
 
     /**
