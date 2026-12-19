@@ -17,6 +17,11 @@ return [
         'maximo' => (int) (env('ALERTAS_ERRORES_MAXIMO') ?: 20),
     ],
 
+    // Revisiones seguidas (una cada cinco minutos) con Bold sin contestar antes de avisar.
+    'bold' => [
+        'revisiones_antes_de_avisar' => (int) (env('ALERTAS_BOLD_REVISIONES') ?: 3),
+    ],
+
     'colas' => [
         'fallidos_en_una_hora' => 5,
     ],

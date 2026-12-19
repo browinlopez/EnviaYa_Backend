@@ -80,12 +80,12 @@ it('no deja ninguna direccion de pega en la configuracion', function () {
     expect($sospechosas)->toBe([]);
 });
 
-it('avisa de los tres fallos por correo y del latido, y de nada mas', function () {
+it('avisa por correo del fallo de la copia y del latido; lo demas lo junta alertas:revisar', function () {
     $canales = config('backup.notifications.notifications');
 
     expect($canales[BackupHasFailedNotification::class])->toBe(['mail']);
-    expect($canales[UnhealthyBackupWasFoundNotification::class])->toBe(['mail']);
-    expect($canales[CleanupHasFailedNotification::class])->toBe(['mail']);
+    expect($canales[UnhealthyBackupWasFoundNotification::class])->toBe([]);
+    expect($canales[CleanupHasFailedNotification::class])->toBe([]);
 
     expect($canales[BackupWasSuccessfulNotification::class])->toBe(['mail']);
 

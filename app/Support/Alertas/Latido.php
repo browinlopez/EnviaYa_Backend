@@ -24,7 +24,8 @@ class Latido
     {
         $ts = Cache::get(self::llave($clave, 'ok'));
 
-        return is_int($ts) ? Carbon::createFromTimestamp($ts) : null;
+        // Redis lo devuelve como texto: con `is_int` nunca se leía y cada tarea salía «detenida» a diario.
+        return is_numeric($ts) ? Carbon::createFromTimestamp((int) $ts) : null;
     }
 
     /** @return array{cuando: Carbon, motivo: string}|null */

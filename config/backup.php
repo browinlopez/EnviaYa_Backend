@@ -214,11 +214,12 @@ return [
          * Laravel no manda nada, que es lo que se quería.
          */
         'notifications' => [
-            // Los cuatro que importan: algo salió mal, o lleva más de un día
-            // sin copia.
+            // El fallo de la copia llega por aquí aunque Redis esté caído y `alertas:revisar` no pueda avisar.
             BackupHasFailedNotification::class => ['mail'],
-            UnhealthyBackupWasFoundNotification::class => ['mail'],
-            CleanupHasFailedNotification::class => ['mail'],
+
+            // Ya los avisa `alertas:revisar`, junto con lo demás y una vez al día; por aquí llegaban repetidos.
+            UnhealthyBackupWasFoundNotification::class => [],
+            CleanupHasFailedNotification::class => [],
 
             /*
              * Este se queda a propósito, y es el único «todo bien» que se
