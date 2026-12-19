@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 // Índice 0–100 de cada domiciliario con UNA tienda: solo cuentan los pedidos de esa tienda.
-final class DesempenoDeDomiciliarios
+class DesempenoDeDomiciliarios
 {
     public const DIAS = 30;
 
