@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Conjunto\LibroDeLaPorteriaRequest;
 use App\Http\Requests\Conjunto\VerificarEnPorteriaRequest;
 use App\Http\Resources\Domiciliario\DomiciliarioEnLaPorteriaResource;
+use App\Models\Conjunto\ComplexEntry;
 use App\Models\Conjunto\ComplexStaff;
 use App\Models\Domiciliary;
 use App\Queries\LibroDeLaPorteria;
@@ -109,17 +110,20 @@ class PorteriaController extends Controller
             ]);
         }
 
-        // Se gasta al dejar entrar; si otro celador ya lo usó, no se anota dos veces.
-        if ($porCodigo && ! $this->acceso->gastarCodigo($datos['code'])) {
-            return response()->json([
-                'message' => 'El código no es válido o ya venció. Pídele que genere uno nuevo.',
-                'allowed' => false,
-            ], 404);
-        }
+        // Bloqueado por domiciliario: dos escaneos a la vez no pueden abrir dos entradas suyas.
+        $resultado = DB::transaction(function () use ($complexId, $domiciliario, $porCodigo, $datos, $pedidos, $request) {
+            DB::table('couriers')->where('id', $domiciliario->domiciliary_id)->lockForUpdate()->first(['id']);
 
-        // Solo se registra la entrada cuando procede: una entrada anotada de
-        // alguien a quien no se dejó pasar ensuciaría el historial.
-        $entrada = DB::transaction(function () use ($complexId, $domiciliario, $porCodigo, $pedidos, $request) {
+            $abierta = $this->entradaAbierta($complexId, (int) $domiciliario->domiciliary_id);
+            if ($abierta) {
+                return ['ya_adentro' => $abierta];
+            }
+
+            // Se gasta al dejar entrar; si otro celador ya lo usó, no se anota dos veces.
+            if ($porCodigo && ! $this->acceso->gastarCodigo($datos['code'])) {
+                return ['codigo_gastado' => true];
+            }
+
             // Los pedidos se unen por complex_entry_sales, sin JSON ni contador (ADR-008 §4).
             $id = DB::table('complex_entries')->insertGetId([
                 'complex_id' => $complexId,
@@ -135,8 +139,31 @@ class PorteriaController extends Controller
                 'complex_entry_id' => $id, 'sale_id' => $p['orderSales_id'],
             ])->all());
 
-            return $id;
+            return ['entrada' => $id];
         });
+
+        if (isset($resultado['ya_adentro'])) {
+            $abierta = $resultado['ya_adentro'];
+
+            return response()->json([
+                'message' => 'Ya está adentro desde las '.$abierta->created_at->format('g:i a')
+                    .'. Si ya salió, márcale la salida.',
+                'allowed' => false,
+                'reason' => 'ya_adentro',
+                'entry_id' => (int) $abierta->id,
+                'entro_a_las' => $abierta->created_at->toIso8601String(),
+                'domiciliary' => $this->ficha($domiciliario, $complexId),
+            ], 409);
+        }
+
+        if (isset($resultado['codigo_gastado'])) {
+            return response()->json([
+                'message' => 'El código no es válido o ya venció. Pídele que genere uno nuevo.',
+                'allowed' => false,
+            ], 404);
+        }
+
+        $entrada = $resultado['entrada'];
 
         /*
          * Se le avisa a SU app, y sólo cuando entró por código.
@@ -418,6 +445,18 @@ class PorteriaController extends Controller
     }
 
     // Solo con código: con la cédula no hay pantalla del domiciliario esperando.
+    /** Su entrada de hoy sin salida en este conjunto; la misma regla que «Adentro ahora». */
+    private function entradaAbierta(int $complexId, int $courierId): ?ComplexEntry
+    {
+        return ComplexEntry::query()
+            ->where('complex_id', $complexId)
+            ->where('courier_id', $courierId)
+            ->whereNull('exited_at')
+            ->tap(fn ($q) => FiltroDeFechas::unDia($q, 'created_at', now()))
+            ->latest('created_at')
+            ->first();
+    }
+
     private function avisarRechazo(bool $porCodigo, $domiciliario, string $motivo, int $complexId, ?string $nombre = null): void
     {
         if (! $porCodigo) {
