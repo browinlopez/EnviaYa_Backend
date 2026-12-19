@@ -34,6 +34,8 @@ class ActualizarMiConjuntoRequest extends FormRequest
             'require_authorization' => 'nullable|boolean',
             // Desde cuántas horas adentro se avisa en «Siguen adentro».
             'horas_alerta_adentro' => 'sometimes|nullable|integer|min:1|max:24',
+            // El domiciliario va en minutos: hasta un día entero, que es lo que cabe en «hoy».
+            'minutos_alerta_domiciliario' => 'sometimes|nullable|integer|min:1|max:1440',
         ];
     }
 }

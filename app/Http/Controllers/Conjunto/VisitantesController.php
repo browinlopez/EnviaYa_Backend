@@ -150,14 +150,8 @@ class VisitantesController extends Controller
         $complexId = (int) $request->attributes->get('complex_id');
         $enmascarar = $request->attributes->get('complex_role') !== ComplexStaff::DUENO;
 
-        /*
-         * QUIEN LLEVA DEMASIADO. Pasadas las horas de alerta del conjunto (4
-         * si no fijó otras) la entrada sale con `demorado: true` y cuántos
-         * minutos lleva: un domiciliario que entró hace cinco horas o se fue
-         * sin que nadie le marcara la salida o sigue adentro sin razón, y las
-         * dos cosas hay que mirarlas.
-         */
-        $horas = ResidentialComplex::horasDeAlerta($complexId);
+        // Pasado su umbral (minutos el domiciliario, horas la visita) la entrada sale `demorado`.
+        $umbrales = ResidentialComplex::umbralesDeAlerta($complexId);
         $ahora = now();
 
         $filas = LibroDeLaPorteria::entradas('e')
@@ -181,12 +175,12 @@ class VisitantesController extends Controller
                 DB::raw('COALESCE(u.name, e.visitor_name) as nombre'),
                 DB::raw('COALESCE(d.document, e.visitor_document) as documento'),
             ])
-            ->map(function ($e) use ($enmascarar, $horas, $ahora) {
+            ->map(function ($e) use ($enmascarar, $umbrales, $ahora) {
                 $e->destino = PulsoDelConjunto::destinoDe($e);
                 unset($e->orders);
 
                 $e->minutos_adentro = max(0, (int) floor(($ahora->getTimestamp() - strtotime((string) $e->created_at)) / 60));
-                $e->demorado = $e->minutos_adentro >= $horas * 60;
+                $e->demorado = $e->minutos_adentro >= ResidentialComplex::minutosDeAlerta($umbrales, $e->kind);
 
                 // Lo mismo que en el libro de entradas: el celador ve los
                 // cuatro últimos, el administrador el dato completo.
@@ -199,7 +193,9 @@ class VisitantesController extends Controller
 
         return response()->json([
             'data' => $filas,
-            'horas_alerta' => $horas,
+            // `horas_alerta` sigue por la app y el panel ya publicados; es el umbral de las visitas.
+            'horas_alerta' => intdiv($umbrales['visita'], 60),
+            'minutos_alerta_domiciliario' => $umbrales['domiciliario'],
             'demorados' => $filas->where('demorado', true)->count(),
         ]);
     }

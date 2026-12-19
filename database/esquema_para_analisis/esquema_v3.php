@@ -1650,11 +1650,13 @@ return new class extends Migration
             $table->smallInteger('towers_count')->nullable();
             $table->smallInteger('apartments_per_tower')->nullable();
             $table->integer('people_count');
+            $table->smallInteger('courier_alert_minutes')->nullable();
             $table->integer('complex_id');
             $table->integer('state');
             $table->string('nit')->nullable();
             $table->boolean('require_authorization');
             $table->integer('horas_alerta_adentro')->nullable();
+            $table->integer('minutos_alerta_domiciliario')->nullable();
         });
 
         Schema::create('resolutions', function (Blueprint $table) {

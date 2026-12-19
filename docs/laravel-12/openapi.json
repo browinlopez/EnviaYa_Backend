@@ -12493,6 +12493,9 @@
                                     },
                                     "horas_alerta_adentro": {
                                         "type": "integer"
+                                    },
+                                    "minutos_alerta_domiciliario": {
+                                        "type": "integer"
                                     }
                                 },
                                 "required": [
