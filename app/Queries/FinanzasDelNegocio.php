@@ -109,7 +109,9 @@ class FinanzasDelNegocio
             'ventas' => $ventas,
             'costo' => $costo,
             'margen_bruto' => $ventas - $costo,
-            'comision_plataforma' => round($ventas * $tasa, 2),
+            // La misma regla de «Cuánto te queda»: admin y tendero ven la misma comisión.
+            'comision_plataforma' => round(VentasDelNegocio::comision($negocio, $desde, $hasta), 2),
+            // Solo de referencia: es la tasa de hoy, no la que pagó cada pedido.
             'tasa_comision' => $tasa,
         ];
     }

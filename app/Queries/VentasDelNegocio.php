@@ -37,6 +37,20 @@ final class VentasDelNegocio
             ->whereBetween('sales.created_at', [$desde, $hasta]);
     }
 
+    // La congelada al vender: cambiar la tasa después no reescribe lo que ya se cobró.
+    public static function comision(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): float
+    {
+        $app = self::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
+            ->sum('sales.platform_fee');
+
+        // Lo que cobró la pasarela por los QR del mostrador también sale de la cuenta.
+        $qr = self::delMostrador($negocio, $desde, $hasta)
+            ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
+            ->sum('p.gateway_fee');
+
+        return (float) $app + (float) $qr;
+    }
+
     /** @return array{ventas: float, ventas_app: float, ventas_mostrador: float, cuantas: int, cuantas_app: int, cuantas_mostrador: int, ticket_promedio: float} */
     public static function entre(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): array
     {
