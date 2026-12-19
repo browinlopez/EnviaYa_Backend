@@ -4,7 +4,7 @@
 body,
 body *:not(html):not(style):not(br):not(tr):not(code) {
     box-sizing: border-box;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     position: relative;
 }
 
@@ -139,7 +139,7 @@ hr {
 }
 
 .banda-acento {
-    background-color: #ff6b4a;
+    background-color: #F59E0B;
     font-size: 0;
     height: 4px;
     line-height: 4px;
@@ -345,9 +345,9 @@ hr {
 }
 
 .etiqueta {
-    background-color: #ffe3db;
+    background-color: #fef3c7;
     border-radius: 999px;
-    color: #9a3412;
+    color: #92400e;
     display: inline-block;
     font-size: 12px;
     font-weight: 700;

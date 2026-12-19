@@ -2,13 +2,13 @@
 <style>
  :root {
   --indigo: #1b1464; --indigo-hover: #2a1fa0; --texto: #15172a; --texto-medio: #3d4051; --texto-suave: #5b5e6b;
-  --lila: #eeebff; --lila-tenue: #f5f4ff; --lila-borde: #e4e2f5; --coral: #ff6b4a; --coral-fondo: #ffe3db;
-  --coral-texto: #9a3412; --exito: #12a26b; --exito-texto: #0b7a50; --exito-fondo: #e3f6ec;
+  --lila: #eeebff; --lila-tenue: #f5f4ff; --lila-borde: #e4e2f5; --calido: #F59E0B; --calido-fondo: #FEF3C7; --coral-fondo: #FEE2E2;
+  --coral-texto: #B91C1C; --exito: #12a26b; --exito-texto: #0b7a50; --exito-fondo: #e3f6ec;
  }
  * { box-sizing: border-box; }
  body {
   margin: 0; min-height: 100vh; padding: 32px 16px 24px;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: var(--texto-medio);
   background: radial-gradient(1200px 520px at 50% -160px, #e8e4ff 0%, var(--lila-tenue) 55%) var(--lila-tenue);
   display: flex; flex-direction: column; align-items: center;
@@ -17,8 +17,13 @@
   width: 100%; max-width: 460px; background: #fff; border-radius: 22px; overflow: hidden;
   box-shadow: 0 24px 60px -24px rgba(27, 20, 100, .35), 0 2px 6px rgba(27, 20, 100, .06);
  }
- .banda { background: var(--indigo); padding: 26px 24px 22px; text-align: center; border-bottom: 4px solid var(--coral); }
- .banda img { height: 46px; width: auto; display: inline-block; }
+ .banda {
+  position: relative; background: var(--indigo); padding: 22px 24px 0; text-align: center; min-height: 64px;
+  background-image: radial-gradient(420px 220px at 50% 120%, #2a1f86 0%, rgba(27, 20, 100, 0) 70%);
+ }
+ .banda .logo { position: absolute; top: 18px; left: 20px; height: 30px; width: auto; }
+ .banda .figura { display: block; margin: 26px auto 0; width: 168px; height: auto; }
+ .banda:not(:has(.figura)) { padding-bottom: 24px; }
  .cuerpo { padding: 32px 30px 30px; text-align: center; }
  .icono { display: flex; justify-content: center; margin: 0 0 14px; }
  .icono span { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
@@ -27,10 +32,10 @@
  .icono-error span { background: var(--coral-fondo); color: var(--coral-texto); }
  .icono-correo span { background: var(--lila); color: var(--indigo); }
  .etiqueta {
-  display: inline-block; margin-bottom: 12px; padding: 4px 12px; border-radius: 999px;
-  font-size: 12px; font-weight: 700; letter-spacing: .02em; background: var(--lila); color: var(--indigo);
+  display: block; margin-bottom: 8px; font-size: 12px; font-weight: 800; letter-spacing: .14em;
+  text-transform: uppercase; color: #B45309;
  }
- h1 { margin: 0 0 10px; color: var(--texto); font-size: 25px; line-height: 1.25; font-weight: 800; }
+ h1 { margin: 0 0 10px; color: var(--texto); font-size: 27px; line-height: 1.2; font-weight: 900; }
  p { margin: 0 0 16px; font-size: 15.5px; line-height: 1.6; }
  p strong { color: var(--texto); }
  .nota {
@@ -39,10 +44,10 @@
  }
  .boton {
   display: block; width: 100%; margin-top: 22px; padding: 15px 22px; border: 0; border-radius: 14px;
-  background: var(--indigo); color: #fff; font: inherit; font-size: 16.5px; font-weight: 700;
+  background: var(--calido); color: var(--indigo); font: inherit; font-size: 16.5px; font-weight: 900;
   text-align: center; text-decoration: none; cursor: pointer; transition: background .15s ease, transform .15s ease;
  }
- .boton:hover { background: var(--indigo-hover); }
+ .boton:hover { background: #E08E06; }
  .boton:active { transform: scale(.98); }
  .boton:focus-visible, input:focus-visible, .secundario:focus-visible { outline: 3px solid #6c5ce7; outline-offset: 2px; }
  .secundario {

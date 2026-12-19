@@ -2,11 +2,9 @@
 
 @section('titulo', 'No pudimos confirmar tu correo')
 
-@section('contenido')
- <div class="icono icono-error" aria-hidden="true"><span>
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>
- </span></div>
+@section('figura', 'domiciliario-pensando.png')
 
+@section('contenido')
  <span class="etiqueta">{{ ($caducado ?? false) ? 'Enlace vencido' : 'Enlace sin validez' }}</span>
  <h1>{{ ($caducado ?? false) ? 'Este enlace ya venció' : 'No pudimos confirmar tu correo' }}</h1>
 

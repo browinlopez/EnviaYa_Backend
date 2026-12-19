@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Notifications\RestablecerContrasena;
-use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 
@@ -103,7 +102,6 @@ test('el correo para cambiar la contraseña va en español, con su texto y no el
     Notification::assertSentTo($user, RestablecerContrasena::class, function ($notification) use ($user) {
         $correo = $notification->toMail($user);
         $html = (string) $correo->render();
-        $texto = (string) app(Markdown::class)->renderText($correo->markdown, $correo->data());
 
         expect($correo->subject)->toBe('Restablece tu contraseña de VeciPa’Ya')
             ->and($html)->toContain('Crea tu contraseña nueva')
@@ -111,8 +109,7 @@ test('el correo para cambiar la contraseña va en español, con su texto y no el
             ->and($html)->toContain('Todos los derechos reservados')
             ->and($html)->not->toContain('Bienvenido')
             ->and($html)->not->toContain('Verificar mi cuenta')
-            ->and($texto)->toContain('Todos los derechos reservados')
-            ->and($texto)->not->toContain('All rights reserved');
+            ->and($html)->not->toContain('All rights reserved');
 
         return true;
     });

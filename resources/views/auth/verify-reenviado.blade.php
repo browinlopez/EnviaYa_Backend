@@ -2,11 +2,9 @@
 
 @section('titulo', 'Revisa tu correo')
 
-@section('contenido')
- <div class="icono icono-correo" aria-hidden="true"><span>
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg>
- </span></div>
+@section('figura', 'equipo-mirando-mensajes.png')
 
+@section('contenido')
  <span class="etiqueta">Enlace enviado</span>
  <h1>Revisa tu correo</h1>
 

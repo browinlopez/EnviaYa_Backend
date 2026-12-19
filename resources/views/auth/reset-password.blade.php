@@ -2,6 +2,8 @@
 
 @section('titulo', 'Crea tu contraseña nueva')
 
+@section('figura', 'celador-con-llaves.png')
+
 @section('contenido')
  <span class="etiqueta">Cambio de contraseña</span>
  <h1>Crea tu contraseña nueva</h1>
