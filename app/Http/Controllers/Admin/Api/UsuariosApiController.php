@@ -37,6 +37,7 @@ class UsuariosApiController extends Controller
                 'state' => 'u.status',
                 'qualification' => 'u.qualification',
                 'email_verified_at' => 'u.email_verified_at',
+                'created_at' => 'u.created_at',
             ],
             ordenPorDefecto: 'user_id',
             direccionPorDefecto: 'asc',

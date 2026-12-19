@@ -287,7 +287,7 @@ class AltasYCambiosDeUsuario
                 'u.id as user_id', 'u.name', 'u.email', 'u.phone', 'u.address',
                 DB::raw(RolesDelUsuario::sqlDelRol('u.id').' as rol'),
                 'u.qualification', 'u.status as state', 'u.email_verified_at',
-                'u.email_verified_by', 'vb.name as email_verified_by_name',
+                'u.email_verified_by', 'vb.name as email_verified_by_name', 'u.created_at',
             ]);
     }
 
