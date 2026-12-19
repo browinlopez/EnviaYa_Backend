@@ -72,18 +72,14 @@ class CuentaDelNegocio
         // (`VentasDelNegocio`): entregados, con el pago confirmado, por el
         // día en que se pidieron.
         $pedidos = VentasDelNegocio::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
-            ->get(['sales.id as orderSales_id', DB::raw(VentasDelNegocio::IMPORTE_APP.' as importe'), 'sales.platform_fee']);
+            ->get(['sales.id as orderSales_id', DB::raw(VentasDelNegocio::IMPORTE_APP.' as importe')]);
 
         $ventasApp = (float) $pedidos->sum(fn ($o) => (float) $o->importe);
-        $comision = (float) $pedidos->sum(fn ($o) => (float) $o->platform_fee);
+        $comision = VentasDelNegocio::comision($negocio, $desde, $hasta);
 
         [$costo, $sinCosto] = $this->costoDeLoVendido($negocio, $pedidos->pluck('orderSales_id')->all());
 
         [$ventasMostrador, $costoMostrador, $cuantasMostrador] = $this->mostrador($negocio, $desde, $hasta, $sinCosto);
-        // Lo que cobró Bold por los QR del mostrador también sale de la cuenta.
-        $comision += (float) VentasDelNegocio::delMostrador($negocio, $desde, $hasta)
-            ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
-            ->sum('p.gateway_fee');
         $ventas = $ventasApp + $ventasMostrador;
         $costo += $costoMostrador;
         /*
