@@ -122,7 +122,7 @@ class PedidosDelPanel
                 'd.contract_media_id', 'd.contract_signed_at', 'd.contract_city',
                 'u.name', 'u.email', 'u.phone',
                 // `available` es el turno de hoy; `account_active`, el acceso a la app.
-                'u.status as account_active',
+                'u.status as account_active', 'u.created_at',
             ])
             ->selectRaw('(CASE WHEN d.is_available THEN 1 ELSE 0 END) as available')
             ->selectRaw('COALESCE(ag.deliveries, 0) as deliveries')

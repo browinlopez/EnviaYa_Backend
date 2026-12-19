@@ -82,7 +82,7 @@ class ConjuntosDelPanel
                 'rc.latitude', 'rc.longitude', 'rc.municipality_id',
                 'rc.towers_count', 'rc.apartments_per_tower',
                 'rc.photo', 'rc.phone', 'rc.email', 'rc.admin_name', 'rc.tax_id as nit',
-                'rc.gate_notes', 'rc.requires_authorization as require_authorization',
+                'rc.gate_notes', 'rc.requires_authorization as require_authorization', 'rc.created_at',
                 'm.name as municipality_name', 'dp.id as department_id', 'dp.name as department_name',
             ])
             ->map(function ($c) use ($duenos, $celadores, $residentes, $pendientes) {

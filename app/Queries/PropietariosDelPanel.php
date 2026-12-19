@@ -47,7 +47,7 @@ class PropietariosDelPanel
                 'o.id as owner_id', 'o.user_id', 'o.document_type_id', 'o.document_number',
                 'o.birth_date as birthdate', 'o.contact_secondary', 'o.notes', 'o.status as state', 'o.profile_photo',
                 'u.name', 'u.email', 'u.phone', 'u.address',
-                'u.status as account_state',
+                'u.status as account_state', 'u.created_at',
                 'dt.code as document_type',
             ]);
 
