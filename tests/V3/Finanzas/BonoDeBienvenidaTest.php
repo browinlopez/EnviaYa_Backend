@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Services\Ajustes;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
+use Tests\V3\Conjuntos\Conjunto;
 use Tests\V3\Ventas\Pedidos;
 
 beforeEach(fn () => Ajustes::olvidar());
@@ -88,4 +90,55 @@ it('encendido, la primera compra descuenta el 20% como welcome de plataforma', f
         ->and($fila)->not->toBeNull()
         ->and((float) $fila->amount)->toEqual($esperado)
         ->and($fila->funding_source)->toBe('platform');
+});
+
+function cancelarComoVecino(Pedidos $p, int $id): void
+{
+    Sanctum::actingAs($p->vecino);
+    test()->putJson("/v1/orders/{$id}/cancel", ['motivo' => 'Me equivoqué'])->assertOk();
+}
+
+it('cancelar la primera compra anula los 3 créditos y la siguiente vuelve a ser la primera', function () {
+    Ajustes::guardar(['operacion.bono_bienvenida_activo' => true], null);
+
+    $p = Pedidos::armar();
+    $id = (int) $p->pedir([Pedidos::unidades($p->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
+    expect(saldoDomicilios($p->vecino->getKey()))->toBe(3);
+
+    cancelarComoVecino($p, $id);
+    expect(saldoDomicilios($p->vecino->getKey()))->toBe(0);
+
+    $p->pedir([Pedidos::unidades($p->arroz->product_id, 1)])->assertCreated();
+    $venta = DB::table('sales')->where('buyer_id', buyerIdDe($p->vecino->getKey()))->orderByDesc('id')->first(['discount', 'delivery_fee']);
+
+    expect((float) $venta->discount)->toBe(700.0)
+        ->and((float) $venta->delivery_fee)->toBe(0.0)
+        ->and(saldoDomicilios($p->vecino->getKey()))->toBe(3);
+});
+
+it('cancelar un pedido pagado con un crédito lo devuelve a la billetera', function () {
+    Ajustes::guardar(['operacion.bono_bienvenida_activo' => true], null);
+
+    $p = Pedidos::armar();
+    $p->pedir([Pedidos::unidades($p->arroz->product_id, 1)])->assertCreated();
+    $id = (int) $p->pedir([Pedidos::unidades($p->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
+    expect(saldoDomicilios($p->vecino->getKey()))->toBe(2);
+
+    cancelarComoVecino($p, $id);
+
+    expect(saldoDomicilios($p->vecino->getKey()))->toBe(3);
+});
+
+it('el pedido a una dirección de conjunto guarda el conjunto aunque la comisión esté apagada', function () {
+    $c = Conjunto::armar();
+    $p = Pedidos::armar();
+    // Con torre y apartamento: la base no deja una dirección de conjunto sin su unidad.
+    $p->direccion = $c->direccion($p->vecino, '1', '101');
+    $p->direccion->update(['latitude' => $p->negocio->latitude, 'longitude' => $p->negocio->longitude]);
+
+    $id = (int) $p->pedir([Pedidos::unidades($p->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
+
+    $venta = DB::table('sales')->where('id', $id)->first(['complex_id', 'complex_fee']);
+    expect((int) $venta->complex_id)->toBe((int) $c->id)
+        ->and((float) $venta->complex_fee)->toBe(0.0);
 });

@@ -8,6 +8,7 @@ use App\Models\Domiciliary;
 use App\Models\Order\AsignacionDeEntrega;
 use App\Models\Order\EntregaDeLaVenta;
 use App\Models\Order\OrdersSales;
+use App\Services\BilleteraDeDomicilios;
 use App\Services\CobroContraEntrega;
 use App\Services\ExistenciasDelPedido;
 use App\Services\Logistica\PruebasDeEntrega;
@@ -24,6 +25,7 @@ class CicloDeLaVenta
         private readonly CobroContraEntrega $cobros,
         private readonly PruebasDeEntrega $pruebas,
         private readonly ProgramaDeReferidos $referidos,
+        private readonly BilleteraDeDomicilios $billetera,
     ) {}
 
     // 1 → 2. Si algo falta por pesar la venta sigue `pending`: sus líneas todavía cambian.
@@ -239,6 +241,8 @@ class CicloDeLaVenta
     public function cancelar(OrdersSales $venta, ?int $autor, ?string $motivo = null): void
     {
         $this->existencias->devolver($venta);
+        $this->billetera->devolverDe((int) $venta->id);
+        $this->billetera->revocarOtorgadosPor((int) $venta->id);
 
         DB::table('payments')->where('sale_id', $venta->id)->where('status', 'pending')
             ->update(['status' => 'cancelled']);

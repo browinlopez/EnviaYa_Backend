@@ -53,12 +53,12 @@ class ArmadoDelPedido
         Collection $surtido,
         string $canal = 'app',
     ): OrdersSales {
-        // Congela el conjunto y su comisión sobre la tarifa base, si está activo.
+        // Congela la comisión del conjunto si está activa; el conjunto se guarda siempre, para reportes.
         $comision = $this->conjunto->para($direccion?->complex_id, (float) $cifras['tarifaBase']);
 
         $venta = OrdersSales::create([
             'business_id' => $negocioId,
-            'complex_id' => $comision['complex_id'],
+            'complex_id' => $direccion->complex_id ?? $comision['complex_id'],
             'complex_fee' => $comision['fee'],
             'buyer_id' => $comprador->id,
             'created_by' => $compradorUserId,
