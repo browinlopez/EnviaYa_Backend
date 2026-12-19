@@ -54,6 +54,10 @@ class ConjuntoResource extends JsonResource
             'horas_alerta_adentro' => ($c->horas_alerta_adentro ?? null)
                 ? (int) $c->horas_alerta_adentro
                 : ResidentialComplex::HORAS_ALERTA_ADENTRO,
+            // El domiciliario tiene su propio umbral, en minutos: los suyos o los 10 de la plataforma.
+            'minutos_alerta_domiciliario' => ($c->minutos_alerta_domiciliario ?? null)
+                ? (int) $c->minutos_alerta_domiciliario
+                : ResidentialComplex::MINUTOS_ALERTA_DOMICILIARIO,
             'towers_count' => $c->towers_count,
             'apartments_per_tower' => $c->apartments_per_tower,
             'latitude' => $c->latitude !== null ? (float) $c->latitude : null,

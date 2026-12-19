@@ -133,11 +133,24 @@ class PulsoDelConjunto
         );
     }
 
+    /** @param  array{domiciliario: int, visita: int}  $umbrales */
+    private function demorados(mixed $entradasHoy, array $umbrales): mixed
+    {
+        $clases = ResidentialComplex::CLASES_DE_DOMICILIARIO;
+
+        return (clone $entradasHoy)->whereNull('e.exited_at')->where(fn ($q) => $q
+            ->where(fn ($d) => $d->whereIn('e.kind', $clases)
+                ->where('e.created_at', '<=', now()->subMinutes($umbrales['domiciliario'])))
+            ->orWhere(fn ($v) => $v->whereNotIn('e.kind', $clases)
+                ->where('e.created_at', '<=', now()->subMinutes($umbrales['visita']))));
+    }
+
     private function deHoy(int $complexId, CarbonImmutable $hoy): array
     {
         $entradasHoy = $this->eseDia(
             clone $this->entradas($complexId), 'e.created_at', $hoy
         );
+        $umbrales = ResidentialComplex::umbralesDeAlerta($complexId);
 
         return [
             'pedidos' => (int) $this->eseDia(
@@ -164,15 +177,13 @@ class PulsoDelConjunto
             // Entraron hoy y no han salido. Es la cifra que convierte el libro
             // en control de acceso.
             'adentro' => (int) (clone $entradasHoy)->whereNull('e.exited_at')->count(),
-            /*
-             * Los que llevan más de las horas de alerta del conjunto: los que
-             * el celador tiene que ir a buscar. Mismo criterio que
-             * `/porteria/adentro`, que los marca uno por uno.
-             */
-            'demorados' => (int) (clone $entradasHoy)->whereNull('e.exited_at')
-                ->where('e.created_at', '<=', now()->subHours(ResidentialComplex::horasDeAlerta($complexId)))
-                ->count(),
-            'horas_alerta' => ResidentialComplex::horasDeAlerta($complexId),
+            // Mismo criterio que `/porteria/adentro`: cada clase contra su propio umbral.
+            'demorados' => (int) $this->demorados($entradasHoy, $umbrales)->count(),
+            // Partido para decir «1 domiciliario más de 10 min · 2 visitas más de 4 h».
+            'demorados_domiciliarios' => (int) $this->demorados($entradasHoy, $umbrales)
+                ->whereIn('e.kind', ResidentialComplex::CLASES_DE_DOMICILIARIO)->count(),
+            'horas_alerta' => intdiv($umbrales['visita'], 60),
+            'minutos_alerta_domiciliario' => $umbrales['domiciliario'],
             // El mismo número partido: «2 domiciliarios · 3 visitas» dice a
             // quién hay que ir a buscar; «5» solo, no.
             'adentro_domiciliarios' => (int) (clone $entradasHoy)->whereNull('e.exited_at')
