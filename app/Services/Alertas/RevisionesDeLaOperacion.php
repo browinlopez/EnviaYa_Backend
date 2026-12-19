@@ -104,7 +104,7 @@ class RevisionesDeLaOperacion
             }
         }
 
-        // Bold tropieza y a los cinco minutos contesta: se avisa solo si sigue caído varias vueltas seguidas.
+        // Bold tropieza y al rato contesta: se avisa solo si sigue caído varias vueltas seguidas.
         $seguidas = (int) Cache::get('alertas:bold:revisiones-fallidas', 0) + 1;
         Cache::put('alertas:bold:revisiones-fallidas', $seguidas, now()->addHour());
 
