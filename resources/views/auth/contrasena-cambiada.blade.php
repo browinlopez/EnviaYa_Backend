@@ -1,30 +1,14 @@
-{{-- Quien llega desde el celular no tiene nada que hacer en el login del panel: vuelve a la app. --}}
-<!DOCTYPE html>
-<html lang="es">
-<head>
- <meta charset="UTF-8">
- <title>Contraseña cambiada | VeciPa’Ya</title>
- <meta name="viewport" content="width=device-width, initial-scale=1">
- @include('auth.partials.estilo-de-la-cuenta')
-</head>
-<body>
+@extends('auth.partials.marco')
 
- <main class="container">
- <div class="logo">
- <img src="{{ rtrim(config('services.sitio.url'), '/') }}/logotipo.png" alt="VeciPa’Ya">
- </div>
+@section('titulo', 'Contraseña cambiada')
 
- <div class="success-icon" aria-hidden="true"></div>
+@section('contenido')
+ <div class="icono icono-exito" aria-hidden="true"><span>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+ </span></div>
 
+ <span class="etiqueta">Contraseña nueva</span>
  <h1>¡Contraseña cambiada!</h1>
 
- <p>Tu contraseña nueva quedó guardada.<br>
- Vuelve a la aplicación <strong>VeciPa’Ya</strong> y entra con ella.</p>
-
- <div class="footer">
- © {{ date('Y') }} VeciPa’Ya. Todos los derechos reservados.
- </div>
- </main>
-
-</body>
-</html>
+ <p>Tu contraseña nueva quedó guardada. Vuelve a la aplicación <strong>VeciPa’Ya</strong> y entra con ella.</p>
+@endsection

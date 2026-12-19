@@ -1,120 +1,28 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
- <meta charset="UTF-8">
- <title>Correo verificado | VeciPa’Ya</title>
- <meta name="viewport" content="width=device-width, initial-scale=1">
+@extends('auth.partials.marco')
 
- <style>
- body {
- font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
- background-color: #f3f4f6;
- margin: 0;
- padding: 0;
- }
+@section('titulo', 'Correo confirmado')
 
- .container {
- max-width: 480px;
- margin: 80px auto;
- background: #ffffff;
- border-radius: 12px;
- padding: 40px 30px;
- text-align: center;
- box-shadow: 0 10px 25px rgba(0,0,0,0.08);
- }
+@section('contenido')
+ <div class="icono icono-exito" aria-hidden="true"><span>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+ </span></div>
 
- .logo {
- margin-bottom: 20px;
- }
-
- .logo img {
- width: 120px;
- }
-
- h1 {
- color: #2563eb;
- font-size: 26px;
- margin-bottom: 10px;
- }
-
- p {
- color: #4b5563;
- font-size: 16px;
- line-height: 1.5;
- margin-bottom: 25px;
- }
-
- /* El visto, dibujado con dos bordes y un giro. Sin emoji: el lector de
-    pantalla decia "marca de verificacion blanca" antes del titulo. */
- .success-icon {
- width: 64px;
- height: 64px;
- margin: 0 auto 16px;
- border-radius: 50%;
- background: #dcfce7;
- position: relative;
- }
- .success-icon::after {
- content: '';
- position: absolute;
- left: 23px;
- top: 15px;
- width: 14px;
- height: 26px;
- border: solid #16a34a;
- border-width: 0 4px 4px 0;
- border-radius: 2px;
- transform: rotate(45deg);
- }
-
- .button {
- display: inline-block;
- background-color: #2563eb;
- color: #ffffff;
- text-decoration: none;
- padding: 12px 22px;
- border-radius: 8px;
- font-weight: 600;
- transition: background 0.2s ease;
- }
-
- .button:hover {
- background-color: #1e40af;
- }
-
- .footer {
- margin-top: 30px;
- font-size: 13px;
- color: #9ca3af;
- }
- </style>
-</head>
-<body>
-
- <div class="container">
- <div class="logo">
- <img src="{{ rtrim(config('services.sitio.url'), '/') }}/logotipo.png" alt="VeciPa’Ya">
- </div>
-
- <div class="success-icon" aria-hidden="true"></div>
-
- <h1>¡Correo verificado!</h1>
-
- <p>Tu correo electrónico fue verificado correctamente.<br>
- Ya puedes disfrutar de todas las funcionalidades de <strong>VeciPa’Ya</strong>.</p>
+ <span class="etiqueta">Cuenta activa</span>
+ <h1>¡Listo, correo confirmado!</h1>
 
  @if ($enElCelular ?? false)
- <p>Vuelve a la app e inicia sesión.</p>
+  <p>Vuelve a <strong>VeciPa’Ya</strong>: la app ya te dejó adentro, sin volver a escribir la contraseña.</p>
+  <a href="{{ $irA }}" class="boton" id="abrir-la-app">Abrir VeciPa’Ya</a>
+  <p class="nota">Si la app no se abre sola, ábrela tú desde el teléfono. Si te registraste en otro teléfono, allá ya entraste.</p>
+ @else
+  <p>Tu cuenta quedó activa. Si te registraste desde el celular, <strong>la app ya te dejó adentro</strong>: vuelve a ella y empieza a pedir.</p>
+  <a href="{{ $irA ?? config('services.sitio.url') }}" class="boton">Ir a VeciPa’Ya</a>
  @endif
+@endsection
 
- <a href="{{ $irA ?? config('services.sitio.url') }}" class="button">
- Ir a VeciPa’Ya
- </a>
-
- <div class="footer">
- © {{ date('Y') }} VeciPa’Ya. Todos los derechos reservados.
- </div>
- </div>
-
-</body>
-</html>
+@if ($enElCelular ?? false)
+ @push('scripts')
+  {{-- En el teléfono se intenta volver a la app sola; si no está instalada, el botón sigue ahí. --}}
+  <script>setTimeout(function () { window.location.href = document.getElementById('abrir-la-app').href; }, 900);</script>
+ @endpush
+@endif

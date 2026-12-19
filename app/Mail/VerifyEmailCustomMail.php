@@ -15,15 +15,18 @@ class VerifyEmailCustomMail extends Mailable
     use Queueable, SerializesModels;
 
     public function __construct(
-        public string $actionUrl
+        public string $actionUrl,
+        // Solo el primer nombre, para el saludo: «¡Hola, Ana!».
+        public string $nombre = '',
     ) {}
 
     public function build()
     {
         return $this
-            ->subject('Verifica tu cuenta en VeciPa’Ya')
+            ->subject('Confirma tu correo y entra a VeciPa’Ya')
             ->markdown('emails.verify-email', [
                 'actionUrl' => $this->actionUrl,
+                'nombre' => $this->nombre,
             ]);
     }
 

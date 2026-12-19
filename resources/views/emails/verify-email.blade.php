@@ -1,45 +1,38 @@
-{{--
-    EL CORREO DE VERIFICACIÓN.
-
-    Es el primer contacto de la plataforma con una persona, y sin él no puede
-    entrar: el login rechaza a quien no verificó.
-
-    SIN EMOJIS, y no por gusto. Tres razones concretas:
-
-    · Los lectores de pantalla los leen en voz alta, uno por uno («cara
-      sonriente con corazones»), y convierten una frase de diez palabras en
-      media hora de ruido.
-    · Algunos filtros antispam los puntúan en contra, y este correo es
-      justamente el que NO puede caer en no deseados.
-    · En clientes viejos y en la vista de texto plano salen como cuadros o
-      signos de interrogación.
-
-    El logotipo lo pone la cabecera; acá va solo el mensaje.
---}}
+{{-- El primer correo que recibe cada vecino, y sin él no puede entrar. Sin emojis: lectores de pantalla y antispam. --}}
 @component('mail::message')
-# Bienvenido a VeciPa’Ya
+<span class="etiqueta">Falta un paso</span>
 
-Gracias por registrarte. VeciPa’Ya conecta a los vecinos de un conjunto con los
-negocios de su barrio.
+# ¡Hola{{ isset($nombre) && $nombre !== '' ? ', '.e(\Illuminate\Support\Str::of($nombre)->before(' ')) : '' }}! Confirma tu correo
 
-## Confirma tu correo
+Gracias por unirte a VeciPa’Ya. Con un toque activas tu cuenta y la app te deja adentro sola, sin volver a escribir la contraseña.
 
-Solo falta un paso. Pulsa el botón para activar tu cuenta:
+<table class="pasos" cellpadding="0" cellspacing="0" role="presentation">
+<tr>
+<td valign="top" width="26"><div class="paso-numero paso-numero-hecho">1</div></td>
+<td class="paso-texto"><strong>Creaste tu cuenta.</strong> Listo.</td>
+</tr>
+<tr>
+<td valign="top" width="26"><div class="paso-numero paso-numero-ahora">2</div></td>
+<td class="paso-texto"><strong>Confirma tu correo</strong> con el botón de abajo.</td>
+</tr>
+<tr>
+<td valign="top" width="26"><div class="paso-numero">3</div></td>
+<td class="paso-texto"><strong>Pide en tu conjunto</strong> a los negocios del barrio.</td>
+</tr>
+</table>
 
 @component('mail::button', ['url' => $actionUrl])
-Verificar mi cuenta
+Confirmar mi correo
 @endcomponent
 
-Si el botón no funciona, copia esta dirección en tu navegador:
-
-<small style="word-break: break-all; color: #6b7280;">{{ $actionUrl }}</small>
-
-El enlace caduca en una hora. Si se te pasa, puedes pedir otro desde la
-aplicación.
-
----
+@component('mail::panel')
+El enlace dura **una hora**. Si se te pasa, pide otro desde la app con «No me llegó, reenviar».
+@endcomponent
 
 Si no creaste esta cuenta, ignora este correo: sin confirmar, no se activa.
 
-Equipo VeciPa’Ya
+@slot('subcopy')
+Si el botón no funciona, copia esta dirección en tu navegador:<br>
+<span class="enlace-largo">{{ $actionUrl }}</span>
+@endslot
 @endcomponent

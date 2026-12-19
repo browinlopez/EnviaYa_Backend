@@ -11,6 +11,7 @@ use App\Models\Marketing\Promoter;
 use App\Models\User;
 use App\Models\User\UserAddress;
 use App\Services\Conjuntos\CatalogoDelConjunto;
+use App\Services\Identidad\EsperaDeVerificacion;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\ProgramaDeReferidos;
 use Illuminate\Database\QueryException;
@@ -233,12 +234,15 @@ class RegistroController extends Controller
                 return response()->json([
                     'message' => 'Tu cuenta quedo creada, pero no pudimos enviarte el correo de verificacion. Pide que te lo reenviemos.',
                     'email_enviado' => false,
+                    'espera' => app(EsperaDeVerificacion::class)->abrir($usuario),
                 ], 201);
             }
 
             return response()->json([
                 'message' => 'Registro exitoso. Revisa tu correo para verificar tu cuenta.',
                 'email_enviado' => true,
+                // Con ella la app entra sola cuando se abra el enlace: ver EsperaDeVerificacion.
+                'espera' => app(EsperaDeVerificacion::class)->abrir($usuario),
             ], 201);
         } catch (QueryException $e) {
             // 1062 es el duplicado de MySQL; 23505, el de PostgreSQL.

@@ -1,38 +1,41 @@
-@php
- $primaryColor = '#2563eb'; // Azul VeciPa’Ya
-@endphp
-
-@component('mail::message')
+{{-- Plantilla de TODAS las notificaciones por correo que no traen la suya (hoy, los avisos de respaldo de spatie).
+     Antes llevaba el texto de «verifica tu cuenta» y cada aviso de respaldo llegaba como un correo de bienvenida. --}}
+<x-mail::message>
 <div style="text-align:center;margin-bottom:20px;">
- <img src="{{ rtrim(config('services.sitio.url'), '/') }}/logotipo.png" width="120" alt="VeciPa’Ya">
+<img src="{{ rtrim(config('services.sitio.url'), '/') }}/logotipo.png" width="120" alt="VeciPa’Ya">
 </div>
 
-# ¡Bienvenido a VeciPa’Ya! 
+@if (! empty($greeting))
+# {{ $greeting }}
+@elseif ($level === 'error')
+# Hay un problema
+@endif
 
-Gracias por registrarte en **VeciPa’Ya**, la plataforma que conecta a los vecinos con los negocios de su conjunto residencial.
+@foreach ($introLines as $line)
+{{ $line }}
 
----
+@endforeach
 
-### Verifica tu cuenta
-Para activar tu cuenta y empezar a usar VeciPa’Ya, confirma tu correo electrónico haciendo clic en el siguiente botón:
+@isset($actionText)
+<x-mail::button :url="$actionUrl" :color="$level === 'error' ? 'error' : 'primary'">
+{{ $actionText }}
+</x-mail::button>
+@endisset
 
-@component('mail::button', ['url' => $actionUrl, 'color' => 'primary'])
-Verificar mi cuenta
-@endcomponent
+@foreach ($outroLines as $line)
+{{ $line }}
 
----
+@endforeach
 
-### ¿Por qué es importante?
- Protegemos tu cuenta 
- Evitamos registros falsos 
- Garantizamos una mejor experiencia 
+@if (! empty($salutation))
+{{ $salutation }}
+@else
+**Equipo VeciPa’Ya**
+@endif
 
-Si **no creaste esta cuenta**, puedes ignorar este correo.
-
----
-
-Gracias por confiar en nosotros, 
-**Equipo VeciPa’Ya** 
-
-<small style="color:#6b7280;">Este enlace expirará en 60 minutos.</small>
-@endcomponent
+@isset($actionText)
+<x-slot:subcopy>
+Si el botón «{{ $actionText }}» no funciona, copia esta dirección en el navegador: <span class="break-all">[{{ $displayableActionUrl }}]({{ $actionUrl }})</span>
+</x-slot:subcopy>
+@endisset
+</x-mail::message>

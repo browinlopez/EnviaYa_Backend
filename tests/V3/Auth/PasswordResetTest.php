@@ -79,7 +79,7 @@ test('la página para crear la contraseña nueva está en español y con la marc
         ->assertSee('Crea tu contraseña nueva')
         ->assertSee('Repite la contraseña nueva')
         ->assertSee('Guardar contraseña')
-        ->assertSee('logotipo.png', false)
+        ->assertSee('logotipo-blanco.png', false)
         ->assertDontSee('Reset Password')
         ->assertDontSee('Confirm Password');
 });
@@ -106,7 +106,7 @@ test('el correo para cambiar la contraseña va en español, con su texto y no el
         $texto = (string) app(Markdown::class)->renderText($correo->markdown, $correo->data());
 
         expect($correo->subject)->toBe('Restablece tu contraseña de VeciPa’Ya')
-            ->and($html)->toContain('Restablece tu contraseña')
+            ->and($html)->toContain('Crea tu contraseña nueva')
             ->and($html)->toContain('/reset-password/'.$notification->token)
             ->and($html)->toContain('Todos los derechos reservados')
             ->and($html)->not->toContain('Bienvenido')

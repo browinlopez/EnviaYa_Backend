@@ -27,14 +27,14 @@ test('lleva el logotipo de VeciPaYa y su pie', function () {
 
     $html = correoDeVerificacion();
 
-    expect($html)->toContain('https://ejemplo.test/logotipo.png')
+    expect($html)->toContain('https://ejemplo.test/logotipo-blanco.png')
         ->and($html)->toContain('Todos los derechos reservados');
 });
 
 test('el logotipo sale una sola vez', function () {
     Config::set('services.sitio.url', 'https://ejemplo.test');
 
-    $veces = substr_count(correoDeVerificacion(), '/logotipo.png');
+    $veces = substr_count(correoDeVerificacion(), '/logotipo-blanco.png');
 
     expect($veces)->toBe(1);
 });
@@ -43,7 +43,7 @@ test('el enlace de verificacion va en el correo', function () {
     $html = correoDeVerificacion();
 
     expect($html)->toContain('https://ejemplo.test/verify?token=abc')
-        ->and($html)->toContain('Verificar mi cuenta');
+        ->and($html)->toContain('Confirmar mi correo');
 });
 
 test('el correo no lleva emojis', function () {
@@ -62,4 +62,11 @@ test('el correo trae el enlace tambien como texto', function () {
 
     expect(substr_count($html, 'https://ejemplo.test/verify?token=abc'))
         ->toBeGreaterThanOrEqual(2);
+});
+
+test('saluda por el primer nombre y va en español', function () {
+    $html = (new VerifyEmailCustomMail('https://ejemplo.test/verify?token=abc', 'Ana María Pérez'))->render();
+
+    expect($html)->toContain('¡Hola, Ana!')
+        ->and($html)->toContain('lang="es"');
 });
