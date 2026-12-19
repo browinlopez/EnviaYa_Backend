@@ -60,4 +60,19 @@ class BilleteraDeDomicilios
 
         return true;
     }
+
+    // Pedido cancelado: el domicilio gratis que gastó vuelve a la billetera con su vencimiento.
+    public function devolverDe(int $saleId): int
+    {
+        return DeliveryCredit::where('used_sale_id', $saleId)->update(['used_sale_id' => null, 'used_at' => null]);
+    }
+
+    // Lo que el pedido regaló y aún no se usa se anula: pedir y cancelar no deja créditos.
+    public function revocarOtorgadosPor(int $saleId): int
+    {
+        return DeliveryCredit::where('granted_sale_id', $saleId)
+            ->whereNull('used_sale_id')
+            ->where('status', 1)
+            ->update(['status' => 0]);
+    }
 }

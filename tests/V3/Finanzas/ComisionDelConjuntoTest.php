@@ -47,14 +47,15 @@ function ultimaVentaDe(int $buyerId): object
     ];
 }
 
-it('apagado, el pedido no congela comisión de conjunto', function () {
+// Apagada no hay comisión, pero el pedido sigue diciendo a qué conjunto fue: lo usan los reportes.
+it('apagado, el pedido guarda el conjunto pero no congela comisión', function () {
     $p = Pedidos::armar();
-    conjuntoParaDireccion((int) $p->direccion->id);
+    $complexId = conjuntoParaDireccion((int) $p->direccion->id);
 
     $p->pedir([Pedidos::unidades($p->arroz->product_id, 2)])->assertCreated();
 
     $v = ultimaVentaDe(buyerDe((int) $p->vecino->getKey()));
-    expect($v->complex_id)->toBeNull()
+    expect((int) $v->complex_id)->toBe($complexId)
         ->and($v->complex_fee)->toBe(0.0);
 });
 

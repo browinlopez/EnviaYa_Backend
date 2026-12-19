@@ -431,7 +431,7 @@ class CatalogoDeAjustes
                 'tipo' => 'version',
                 'ayuda' => 'Quien tenga una anterior verá que debe actualizar antes de seguir. Se usa cuando una versión vieja ya no habla bien con el servidor. Vacío = no se exige ninguna.',
                 'defecto' => '',
-                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
+                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,3}$/',
             ],
 
             'app.version_minima_ios' => [
@@ -440,7 +440,7 @@ class CatalogoDeAjustes
                 'tipo' => 'version',
                 'ayuda' => 'Igual que la de Android, aparte porque las tiendas aprueban en tiempos distintos y casi nunca van a la par.',
                 'defecto' => '',
-                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
+                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,3}$/',
             ],
 
             'app.version_tienda_android' => [
@@ -449,7 +449,7 @@ class CatalogoDeAjustes
                 'tipo' => 'version',
                 'ayuda' => 'Quien tenga una anterior verá una invitación a actualizar que puede dejar para después. Ponla cuando la tienda ya la muestre a todos. Vacío = no se avisa.',
                 'defecto' => (string) config('services.version_tienda.android', ''),
-                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
+                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,3}$/',
             ],
 
             'app.version_tienda_ios' => [
@@ -458,7 +458,7 @@ class CatalogoDeAjustes
                 'tipo' => 'version',
                 'ayuda' => 'Igual que la de Play Store, aparte porque Apple aprueba en otros tiempos.',
                 'defecto' => (string) config('services.version_tienda.ios', ''),
-                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,2}$/',
+                'reglas' => 'nullable|string|max:20|regex:/^\d+(\.\d+){0,3}$/',
             ],
 
             'app.mensaje_actualizacion' => [
