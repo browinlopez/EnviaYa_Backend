@@ -1,6 +1,8 @@
 <?php
 
 use App\Support\Alertas\Latido;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -144,12 +146,17 @@ it('avisa de los trabajos fallidos de la última hora', function () {
     expect(alertasEnviadas()[0]->getTextBody())->toContain('Fallaron 5 trabajos en la última hora');
 });
 
-it('avisa cuando Bold no responde y no cuando contesta', function () {
+it('avisa cuando Bold lleva quince minutos sin responder y no cuando contesta', function () {
     config(['services.bold.api_key' => 'llave-de-prueba']);
     $estado = 503;
     Http::fake(function () use (&$estado) {
         return Http::response(['payload' => []], $estado);
     });
+
+    // Las dos primeras vueltas caídas no avisan: Bold suele volver solo en minutos.
+    $this->artisan('alertas:revisar')->assertSuccessful();
+    $this->artisan('alertas:revisar')->assertSuccessful();
+    expect(asuntosDeAlertas())->toBe([]);
 
     $this->artisan('alertas:revisar')->assertFailed();
     expect(asuntosDeAlertas()[0])->toContain('Alerta: Bold no responde');
@@ -214,4 +221,37 @@ it('sin ALERTAS_CORREO no manda nada y lo vuelve a intentar en la siguiente vuel
     config(['alertas.correo' => ['ops@vecipaya.test']]);
     $this->artisan('alertas:revisar');
     expect(asuntosDeAlertas())->toHaveCount(1);
+});
+
+it('lee el latido aunque la caché lo devuelva como texto, como hace Redis', function () {
+    Cache::forever('latido:pagos:vencer-cobros:ok', (string) now()->getTimestamp());
+
+    expect(Latido::ultimo('pagos:vencer-cobros')?->equalTo(now()))->toBeTrue();
+    $this->artisan('alertas:revisar')->assertSuccessful();
+    expect(asuntosDeAlertas())->toBe([]);
+});
+
+it('un tropiezo de Bold que se arregla solo no manda ningún correo', function () {
+    config(['services.bold.api_key' => 'llave-de-prueba']);
+    $estado = 503;
+    Http::fake(function () use (&$estado) {
+        return Http::response(['payload' => []], $estado);
+    });
+
+    $this->artisan('alertas:revisar')->assertSuccessful();
+    $estado = 200;
+    $this->artisan('alertas:revisar')->assertSuccessful();
+    $estado = 503;
+    $this->artisan('alertas:revisar')->assertSuccessful();
+
+    expect(asuntosDeAlertas())->toBe([]);
+});
+
+it('los avisos de respaldo llegan con su propio texto y no como correo de bienvenida', function () {
+    $html = (string) (new MailMessage)->error()->subject('Copia fallida')
+        ->line('La copia de seguridad falló: sin conexión al bucket.')->render();
+
+    expect($html)->toContain('La copia de seguridad falló: sin conexión al bucket.')
+        ->not->toContain('Bienvenido')
+        ->not->toContain('Verificar mi cuenta');
 });

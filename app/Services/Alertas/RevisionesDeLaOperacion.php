@@ -8,6 +8,7 @@ use App\Services\BoldService;
 use App\Support\Alertas\ContadorDeErrores;
 use App\Support\Alertas\Latido;
 use Closure;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -95,6 +96,7 @@ class RevisionesDeLaOperacion
         for ($intento = 1; $intento <= 2; $intento++) {
             try {
                 $this->bold->bancosPse();
+                Cache::forget('alertas:bold:revisiones-fallidas');
 
                 return null;
             } catch (Throwable $e) {
@@ -102,9 +104,17 @@ class RevisionesDeLaOperacion
             }
         }
 
+        // Bold tropieza y a los cinco minutos contesta: se avisa solo si sigue caído varias vueltas seguidas.
+        $seguidas = (int) Cache::get('alertas:bold:revisiones-fallidas', 0) + 1;
+        Cache::put('alertas:bold:revisiones-fallidas', $seguidas, now()->addHour());
+
+        if ($seguidas < (int) config('alertas.bold.revisiones_antes_de_avisar')) {
+            return null;
+        }
+
         return new Hallazgo(
             'Bold no responde',
-            'La consulta de bancos PSE a Bold, que no cobra nada, falló dos veces: '.mb_substr($error, 0, 300),
+            "La consulta de bancos PSE a Bold, que no cobra nada, lleva {$seguidas} revisiones seguidas fallando: ".mb_substr($error, 0, 300),
             'El estado de Bold y su soporte; `php artisan bold:comprobar`; que el servidor tenga salida a '
             .config('services.bold.base_url').'. Mientras tanto los pagos en línea pueden fallar.',
         );
