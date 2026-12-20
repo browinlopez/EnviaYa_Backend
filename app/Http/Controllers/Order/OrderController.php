@@ -96,7 +96,12 @@ class OrderController extends Controller
             'products.*.requested_value' => 'sometimes|nullable|numeric|min:100|max:1000000',
             'methods_id' => 'required|integer|exists:payment_methods,id',
             'payer' => 'nullable|array',
-            'payment_method' => 'required_if:methods_id,2|array',
+            // PSE va con la cédula real de quien paga; Nequi, con el celular donde se aprueba.
+            'payer.document_type' => 'required_if:methods_id,4|nullable|in:'.implode(',', PagoEnLinea::DOCUMENTOS),
+            'payer.document_number' => ['required_if:methods_id,4', 'nullable', 'string', 'regex:/^[0-9A-Za-z][0-9A-Za-z. -]{3,19}$/'],
+            'payment_method' => 'required_if:methods_id,2,4,6|array',
+            'payment_method.bank_code' => 'required_if:methods_id,4|nullable|integer|min:1',
+            'payment_method.phone' => ['required_if:methods_id,6', 'nullable', 'regex:/^3[0-9]{9}$/'],
             'pickup' => 'sometimes|boolean',
             'pickup_time' => 'nullable|date',
             'is_scheduled' => 'sometimes|boolean',
@@ -449,7 +454,9 @@ class OrderController extends Controller
 
     private function medioDisponible(int $metodo): bool
     {
-        return in_array($metodo, PagoEnLinea::metodosQueSeCobran(), true);
+        // Apagado en el panel es apagado: ni una app vieja puede pedir con ese medio.
+        return in_array($metodo, PagoEnLinea::metodosQueSeCobran(), true)
+            && DB::table('payment_methods')->where('id', $metodo)->value('status') == 1;
     }
 
     public function cancel(Request $request, $id, CancelacionDelPedido $cancelaciones)

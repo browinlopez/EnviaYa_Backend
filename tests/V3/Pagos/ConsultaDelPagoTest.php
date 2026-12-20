@@ -17,6 +17,7 @@ function referenciaPropiaConBold(int $estado, string $cuerpo): string
     $e = Pedidos::armar();
     $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], [
         'methods_id' => 4, 'payment_method' => ['bank_code' => 1007, 'bank_name' => 'Banco de prueba'],
+        'payer' => ['document_type' => 'CEDULA', 'document_number' => '1047123456'],
     ])->assertCreated()->json('order.order_id');
 
     Http::swap(new Factory);
