@@ -6754,7 +6754,26 @@
                         "description": "Validacion fallida."
                     }
                 },
-                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email"
+                                    }
+                                },
+                                "required": [
+                                    "email"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\AgregarCuentaDePruebaDePagosRequest"
             }
         },
         "/v1/admin/payment-test-accounts/{userId}": {
