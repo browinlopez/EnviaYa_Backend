@@ -1690,6 +1690,45 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/payment-test-accounts",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ajustes"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/payment-test-accounts",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ajustes,gestionar"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/payment-test-accounts/{userId}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ajustes,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/payments",
         "nombre": null,
         "middleware": [

@@ -29,7 +29,9 @@ class PaymentMethods extends Audit
         'state' => ['status', 'int'],
     ];
 
-    protected $fillable = ['name', 'status'];
+    protected $fillable = ['name', 'status', 'only_testers'];
+
+    protected $casts = ['only_testers' => 'boolean'];
 
     protected $hidden = ['code'];
 

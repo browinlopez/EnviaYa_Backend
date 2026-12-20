@@ -6561,7 +6561,7 @@
                     }
                 ],
                 "requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "application/json": {
                             "schema": {
@@ -6569,11 +6569,16 @@
                                 "properties": {
                                     "status": {
                                         "type": "integer"
+                                    },
+                                    "estado": {
+                                        "type": "string",
+                                        "enum": [
+                                            "apagado",
+                                            "pruebas",
+                                            "encendido"
+                                        ]
                                     }
-                                },
-                                "required": [
-                                    "status"
-                                ]
+                                }
                             }
                         }
                     }
@@ -6659,7 +6664,7 @@
                     }
                 ],
                 "requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "application/json": {
                             "schema": {
@@ -6667,16 +6672,136 @@
                                 "properties": {
                                     "status": {
                                         "type": "integer"
+                                    },
+                                    "estado": {
+                                        "type": "string",
+                                        "enum": [
+                                            "apagado",
+                                            "pruebas",
+                                            "encendido"
+                                        ]
                                     }
-                                },
-                                "required": [
-                                    "status"
-                                ]
+                                }
                             }
                         }
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Admin\\CambiarEstadoDeMetodoDePagoRequest"
+            }
+        },
+        "/v1/admin/payment-test-accounts": {
+            "get": {
+                "operationId": "get_v1_admin_payment_test_accounts",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CuentasDePruebaDePagosApiController@index",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:ajustes"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_admin_payment_test_accounts",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CuentasDePruebaDePagosApiController@store",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:ajustes,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/admin/payment-test-accounts/{userId}": {
+            "delete": {
+                "operationId": "delete_v1_admin_payment_test_accounts_userId_",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\CuentasDePruebaDePagosApiController@destroy",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:ajustes,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
         "/v1/admin/payments": {

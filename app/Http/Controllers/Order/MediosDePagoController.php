@@ -8,7 +8,9 @@ use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Models\Payment\PaymentForms;
 use App\Models\Payment\PaymentMethods;
+use App\Services\MediosDePago;
 use App\Services\PagoEnLinea;
+use Illuminate\Http\Request;
 
 class MediosDePagoController extends Controller
 {
@@ -30,11 +32,12 @@ class MediosDePagoController extends Controller
      * lista de lo que se cobra vive en un solo sitio, `PagoEnLinea`, que es la
      * misma que decide si se abre el cobro.
      */
-    public function paymentMethods()
+    public function paymentMethods(Request $request)
     {
+        // «Solo cuentas de prueba» se le muestra encendido a esas cuentas y a nadie más.
+        $visibles = array_intersect(MediosDePago::para($request->user()?->getKey()), PagoEnLinea::metodosQueSeCobran());
         $methods = PaymentMethods::with('forms')
-            ->where('status', 1)
-            ->whereIn('id', PagoEnLinea::metodosQueSeCobran())
+            ->whereIn('id', $visibles)
             ->orderBy('id')
             ->get();
 
@@ -42,7 +45,7 @@ class MediosDePagoController extends Controller
         return response()->json($methods->map(fn (PaymentMethods $m) => [
             'methods_id' => (int) $m->id,
             'name' => $m->name,
-            'state' => (int) $m->status,
+            'state' => 1,
             'forms' => $m->forms->sortBy('id')->values()->map(fn (PaymentForms $f) => [
                 'forms_id' => (int) $f->id,
                 'name' => $f->name,

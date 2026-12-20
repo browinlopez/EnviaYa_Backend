@@ -29,6 +29,7 @@ use App\Services\CobrosVencidos;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
 use App\Services\LiberacionDelCobroFallido;
+use App\Services\MediosDePago;
 use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\PagoEnLinea;
 use App\Services\PinDeEntrega;
@@ -455,8 +456,7 @@ class OrderController extends Controller
     private function medioDisponible(int $metodo): bool
     {
         // Apagado en el panel es apagado: ni una app vieja puede pedir con ese medio.
-        return in_array($metodo, PagoEnLinea::metodosQueSeCobran(), true)
-            && DB::table('payment_methods')->where('id', $metodo)->value('status') == 1;
+        return MediosDePago::disponible($metodo, request()->user()?->getKey());
     }
 
     public function cancel(Request $request, $id, CancelacionDelPedido $cancelaciones)

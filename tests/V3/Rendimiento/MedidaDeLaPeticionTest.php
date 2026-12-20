@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Services\Ajustes;
+use App\Services\MediosDePago;
 use App\Support\PercentilesDeLatencia;
 use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\Sanctum;
@@ -98,8 +100,12 @@ it('cuenta las consultas de ESTA peticion, y cuenta alguna', function () {
 
     Sanctum::actingAs(Personas::con(1));
 
-    $this->getJson('/v1/paymentMethods')->assertOk();
-    $this->getJson('/v1/paymentMethods')->assertOk();
+    // Ajustes y medios van en caché: se olvidan antes de cada una para que hagan lo mismo.
+    foreach ([1, 2] as $vez) {
+        Ajustes::olvidar();
+        MediosDePago::olvidar();
+        $this->getJson('/v1/paymentMethods')->assertOk();
+    }
 
     $lineas = lineasDeLatencia($log);
 

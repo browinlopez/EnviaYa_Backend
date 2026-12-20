@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CambiarEstadoDeMetodoDePagoRequest;
 use App\Models\Payment\PaymentForms;
 use App\Models\Payment\PaymentMethods;
+use App\Services\MediosDePago;
 use App\Services\PagoEnLinea;
 use Illuminate\Http\JsonResponse;
 
@@ -27,6 +28,7 @@ class MetodosDePagoApiController extends Controller
                 'name' => $m->name,
                 'code' => $m->code,
                 'status' => (int) $m->status,
+                'estado' => MediosDePago::estadoDe((int) $m->status, (bool) $m->only_testers),
                 'se_cobra' => in_array((int) $m->id, $seCobran, true),
                 'forms' => $m->forms->map(fn (PaymentForms $f) => [
                     'id' => (int) $f->id,
@@ -55,13 +57,19 @@ class MetodosDePagoApiController extends Controller
         $datos = $request->validated();
 
         $metodo = PaymentMethods::query()->findOrFail($id);
-        $metodo->status = (int) $datos['status'];
+        $estado = $datos['estado'] ?? ((int) $datos['status'] === 1 ? MediosDePago::ENCENDIDO : MediosDePago::APAGADO);
+        $metodo->status = $estado === MediosDePago::ENCENDIDO ? 1 : 0;
+        $metodo->only_testers = $estado === MediosDePago::PRUEBAS;
         $metodo->save();
+        MediosDePago::olvidar();
 
         return response()->json([
-            'message' => $metodo->status === 1
-                ? "«{$metodo->name}» quedó disponible en la app."
-                : "«{$metodo->name}» dejó de ofrecerse en la app.",
+            'estado' => $estado,
+            'message' => match ($estado) {
+                MediosDePago::ENCENDIDO => "«{$metodo->name}» quedó disponible en la app.",
+                MediosDePago::PRUEBAS => "«{$metodo->name}» solo lo verán las cuentas de prueba.",
+                default => "«{$metodo->name}» dejó de ofrecerse en la app.",
+            },
         ]);
     }
 

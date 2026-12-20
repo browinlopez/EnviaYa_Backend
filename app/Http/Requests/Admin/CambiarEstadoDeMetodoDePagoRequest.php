@@ -18,7 +18,9 @@ class CambiarEstadoDeMetodoDePagoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', 'integer', 'in:0,1'],
+            // `estado` suma «Solo cuentas de prueba»; `status` 0/1 sigue para el panel de antes.
+            'status' => ['required_without:estado', 'integer', 'in:0,1'],
+            'estado' => ['required_without:status', 'string', 'in:apagado,pruebas,encendido'],
         ];
     }
 }
