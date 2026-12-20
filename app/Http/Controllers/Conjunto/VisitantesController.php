@@ -13,6 +13,7 @@ use App\Queries\LibroDeLaPorteria;
 use App\Services\Conjuntos\UnidadDelConjunto;
 use App\Services\PulsoDelConjunto;
 use App\Support\Enmascarar;
+use App\Support\FechaIso;
 use App\Support\FiltroDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -130,7 +131,7 @@ class VisitantesController extends Controller
              */
             return response()->json([
                 'message' => 'Esa salida ya estaba registrada.',
-                'exited_at' => $entrada->exited_at,
+                'exited_at' => FechaIso::de($entrada->exited_at),
             ], 409);
         }
 
@@ -181,6 +182,7 @@ class VisitantesController extends Controller
 
                 $e->minutos_adentro = max(0, (int) floor(($ahora->getTimestamp() - strtotime((string) $e->created_at)) / 60));
                 $e->demorado = $e->minutos_adentro >= ResidentialComplex::minutosDeAlerta($umbrales, $e->kind);
+                $e->created_at = FechaIso::de($e->created_at);
 
                 // Lo mismo que en el libro de entradas: el celador ve los
                 // cuatro últimos, el administrador el dato completo.

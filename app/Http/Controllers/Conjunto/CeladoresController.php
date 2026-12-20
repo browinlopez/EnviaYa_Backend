@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Queries\LibroDeLaPorteria;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\VinculosDelRol;
+use App\Support\FechaIso;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -70,10 +71,10 @@ class CeladoresController extends Controller
                 ->map(function ($c) use ($libro, $enTurno, $ultimoTurno) {
                     $l = $libro[$c->user_id] ?? null;
                     $c->entradas = (int) ($l->entradas ?? 0);
-                    $c->ultima_entrada = $l->ultima ?? null;
+                    $c->ultima_entrada = FechaIso::de($l->ultima ?? null);
                     $c->must_change_password = (bool) $c->must_change_password;
-                    $c->en_turno_desde = isset($enTurno[$c->user_id]) ? (string) $enTurno[$c->user_id] : null;
-                    $c->ultimo_turno = isset($ultimoTurno[$c->user_id]) ? (string) $ultimoTurno[$c->user_id] : null;
+                    $c->en_turno_desde = FechaIso::de($enTurno[$c->user_id] ?? null);
+                    $c->ultimo_turno = FechaIso::de($ultimoTurno[$c->user_id] ?? null);
 
                     return $c;
                 }),
@@ -179,7 +180,7 @@ class CeladoresController extends Controller
                 ->get(['e.id', 'e.kind', 'e.method', 'e.created_at as fecha', DB::raw('COALESCE(u.name, e.visitor_name) as nombre')])
                 ->map(fn ($e) => [
                     'tipo' => 'entrada',
-                    'fecha' => (string) $e->fecha,
+                    'fecha' => (string) FechaIso::de($e->fecha),
                     'texto' => 'Registró la entrada de '.($e->nombre ?: 'alguien sin nombre'),
                     'kind' => $e->kind,
                     'method' => $e->method,
@@ -189,24 +190,24 @@ class CeladoresController extends Controller
                 ->get(['e.id', 'e.kind', 'e.exited_at as fecha', DB::raw('COALESCE(u.name, e.visitor_name) as nombre')])
                 ->map(fn ($e) => [
                     'tipo' => 'salida',
-                    'fecha' => (string) $e->fecha,
+                    'fecha' => (string) FechaIso::de($e->fecha),
                     'texto' => 'Marcó la salida de '.($e->nombre ?: 'alguien sin nombre'),
                     'kind' => $e->kind,
                     'entry_id' => (int) $e->id,
                 ]))
             ->concat((clone $turnos)->orderByDesc('started_at')->limit($hondo)->get(['started_at'])
-                ->map(fn ($t) => ['tipo' => 'turno_inicio', 'fecha' => (string) $t->started_at, 'texto' => 'Empezó su turno']))
+                ->map(fn ($t) => ['tipo' => 'turno_inicio', 'fecha' => (string) FechaIso::de($t->started_at), 'texto' => 'Empezó su turno']))
             ->concat((clone $turnos)->whereNotNull('ended_at')->orderByDesc('ended_at')->limit($hondo)->get(['started_at', 'ended_at'])
                 ->map(fn ($t) => [
                     'tipo' => 'turno_fin',
-                    'fecha' => (string) $t->ended_at,
+                    'fecha' => (string) FechaIso::de($t->ended_at),
                     'texto' => 'Terminó su turno',
                     'minutos' => max(0, (int) floor((strtotime((string) $t->ended_at) - strtotime((string) $t->started_at)) / 60)),
                 ]))
             // Sin «lo activaron/desactivaron»: en la V3 el runtime no lee la auditoría.
             ->push([
                 'tipo' => 'alta',
-                'fecha' => (string) $ficha->getRawOriginal('created_at'),
+                'fecha' => (string) FechaIso::de($ficha->getRawOriginal('created_at')),
                 'texto' => 'Le crearon la cuenta de celador',
             ])
             ->filter(fn ($e) => $e['fecha'] !== '')

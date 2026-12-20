@@ -9,6 +9,7 @@ use App\Models\Conjunto\ComplexStaff;
 use App\Models\Order\OrdersSales;
 use App\Queries\LibroDeLaPorteria;
 use App\Queries\PedidosComoAntes;
+use App\Support\FechaIso;
 use App\Support\FiltroDeFechas;
 use App\Support\SqlPortable;
 use Carbon\CarbonImmutable;
@@ -388,6 +389,8 @@ class PulsoDelConjunto
             ->map(function ($e) {
                 $e->destino = self::destinoDe($e);
                 unset($e->orders);
+                $e->created_at = FechaIso::de($e->created_at);
+                $e->exited_at = FechaIso::de($e->exited_at);
 
                 return $e;
             });
@@ -434,7 +437,7 @@ class PulsoDelConjunto
 
         return [
             'entradas' => (int) (clone $q)->count(),
-            'ultima' => $ultima,
+            'ultima' => FechaIso::de($ultima),
             'pedidos_entregados' => (int) $this->pedidos($complexId)
                 ->where('o.domiciliary_id', $domiciliaryId)
                 ->where('o.state', OrdersSales::ENTREGADO)
@@ -669,7 +672,7 @@ class PulsoDelConjunto
                     'entradas' => (int) ($r->entradas ?? 0),
                     'por_qr' => $domis ? round((int) $r->qr / $domis, 4) : null,
                     'salidas' => (int) ($salidas[$c->user_id]->n ?? 0),
-                    'ultima_actividad' => $ultima ? (string) $ultima : null,
+                    'ultima_actividad' => FechaIso::de($ultima),
                 ];
             })
             ->sortBy([['entradas', 'desc'], ['salidas', 'desc'], ['nombre', 'asc']])
