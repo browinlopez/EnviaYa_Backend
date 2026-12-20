@@ -9,6 +9,7 @@ use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
+use App\Support\CaducidadDelQr;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -27,7 +28,11 @@ class CobrosVencidos
         private readonly ConfirmacionDePago $confirmacion,
         private readonly CobroDeMostradorConQr $mostrador,
         private readonly LiberacionDelCobroFallido $liberacion,
+        private readonly CobroEnLaPuertaConQr $puerta,
     ) {}
+
+    // Margen sobre el vencimiento del QR: un pago hecho en el último segundo alcanza a llegar a Bold.
+    public const MINUTOS_DE_GRACIA_DEL_QR = 2;
 
     // Pedidos escondidos y QR del mostrador con el cobro abierto desde antes del plazo de la pasarela.
     /** @return array<string, int> cuántos quedaron de cada forma */
@@ -49,7 +54,61 @@ class CobrosVencidos
             $cuenta[$this->resolver((int) $pago->sale_id, (int) $pago->payment_intent_id)]++;
         }
 
+        foreach ($this->qrsDeLaPuertaVencidos() as $pago) {
+            $cuenta[$this->resolverEnLaPuerta($pago)]++;
+        }
+
         return $cuenta;
+    }
+
+    // El QR de la puerta que nadie pagó ni rechazó: el pedido ya es de la tienda, así que solo vence el QR.
+    /** @return list<Payment> */
+    private function qrsDeLaPuertaVencidos(): array
+    {
+        $limite = now()->subMinutes(self::MINUTOS_DE_GRACIA_DEL_QR);
+
+        return Payment::query()
+            ->join('sales as s', 's.id', '=', 'payments.sale_id')
+            ->join('payment_intents as i', 'i.id', '=', 'payments.payment_intent_id')
+            ->where('payments.status', 'pending')
+            ->where('payments.payment_method_id', PagoEnLinea::QR)
+            ->where('i.provider_reference', 'like', CobroEnLaPuertaConQr::PREFIJO.'%')
+            ->where('s.status', 'confirmed')
+            ->where('payments.created_at', '<', $limite->copy()->subSeconds(CaducidadDelQr::SEGUNDOS_DE_BOLD))
+            ->orderBy('payments.id')
+            ->limit(200)
+            ->select('payments.*')
+            ->get()
+            // Bold dice cuándo vence cada QR; la consulta solo descarta lo que seguro sigue en plazo.
+            ->filter(fn (Payment $p) => $p->qr_payload === null
+                || CaducidadDelQr::desdeElAlta(self::siguientePaso($p), $p->created_at)->lt($limite))
+            ->values()->all();
+    }
+
+    /** @return array<string, mixed> */
+    private static function siguientePaso(Payment $pago): array
+    {
+        $respuesta = $pago->transaction?->response;
+
+        return is_array($respuesta['next_actions'] ?? null) ? $respuesta['next_actions'] : [];
+    }
+
+    // Antes de cerrar se le pregunta a Bold: un pago cuyo aviso no llegó se confirma, no se pierde.
+    private function resolverEnLaPuerta(Payment $pago): string
+    {
+        $intento = PaymentIntent::find($pago->payment_intent_id);
+        $consulta = $intento === null ? null : $this->consultar($intento);
+
+        if ($consulta === null) {
+            return self::SIN_RESPUESTA;
+        }
+
+        return match ($this->confirmacion->aplicar($intento, $consulta, avisarRechazo: false)) {
+            ConfirmacionDePago::COBRADO => self::COBRADO,
+            ConfirmacionDePago::RECHAZADO => self::VENCIDO,
+            // Sigue «en curso» pasado el vencimiento: Bold ya no lo cobrará, el pedido vuelve a efectivo.
+            default => $this->puerta->cerrarVencido($pago) ? self::VENCIDO : self::SIN_RESPUESTA,
+        };
     }
 
     // Lo que sigue abierto en un turno de otro día: se resuelve antes de cerrarlo sin arqueo.

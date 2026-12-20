@@ -167,7 +167,7 @@ Schedule::command('pedidos:recordar-programados')
     ->withoutOverlapping()
     ->after(fn () => Latido::marcar('pedidos:recordar-programados'));
 
-// ADR-006 hecho 14: el cobro en línea que nadie pagó en una hora se captura o suelta lo apartado.
+// ADR-006 hecho 14: el cobro en línea que nadie pagó en una hora se captura o suelta lo apartado; el QR de la puerta, a sus 10 min + 2.
 Schedule::command('pagos:vencer-cobros')
     ->everyFiveMinutes()
     ->withoutOverlapping()

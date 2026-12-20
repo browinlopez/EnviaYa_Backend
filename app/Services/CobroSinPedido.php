@@ -9,6 +9,7 @@ use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
 use App\Services\Inventario\SinExistencias;
+use App\Support\ComisionDeBold;
 use App\Support\Moneda;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -221,6 +222,7 @@ class CobroSinPedido
             'currency' => $cobro['moneda'],
             'status' => 'succeeded',
             'paid_at' => now(),
+            'gateway_fee' => ComisionDeBold::estimar((int) $original->payment_method_id, $cobro['monto']),
             'idempotency_key' => 'asignado:'.$anterior->id,
         ]);
     }

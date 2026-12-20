@@ -42,7 +42,7 @@ class PagosApiController extends Controller
             ->leftJoin('payment_refunds as pr', fn ($j) => $j->on('pr.payment_id', '=', 'p.id')
                 ->whereRaw('pr.id = (SELECT MAX(r2.id) FROM payment_refunds r2 WHERE r2.payment_id = p.id)'))
             ->select([
-                'p.id as payments_id', 'p.sale_id as orderSales_id', 'p.provider_payment_id', 'p.amount',
+                'p.id as payments_id', 'p.sale_id as orderSales_id', 'p.provider_payment_id', 'p.amount', 'p.gateway_fee',
                 's.subtotal', 's.total', 's.delivery_fee as domicilio', 's.courier_fee as domiciliary_fee',
                 's.discount as descuento', 's.tax_total as impuestos', 'p.created_at', 'p.payment_method_id', 's.business_id', 's.buyer_id',
                 'pr.id as refund_id', 'pr.status as refund_v3', 'pr.provider_refund_id',
@@ -80,7 +80,10 @@ class PagosApiController extends Controller
                 'p.refund_id', 'p.payment_method_id as methods_id',
                 // Quién, cuándo y cómo se resolvió el cobro sin pedido: la auditoría que ve el panel.
                 'p.captura_resolucion', 'p.captura_nota', 'p.captura_resuelta_at', 'rp.name as captura_resuelta_por',
+                // La comisión de Bold congelada al cobrar; siempre estimada, porque Bold no la informa.
+                'p.gateway_fee',
             ])
+            ->selectRaw("(p.provider = 'bold' AND p.payment_status = 1) as gateway_fee_estimada")
             // Cobrado por Bold sin casar con el pedido (tarde, cancelado u otro monto): devolver a mano.
             ->selectRaw('(p.sin_capturar IS NOT NULL) as cobro_sin_capturar')
             ->addSelect('p.sin_capturar as cobro_sin_capturar_motivo')
@@ -177,7 +180,8 @@ class PagosApiController extends Controller
             SUM(CASE WHEN p.status IN ({$ok}) AND p.provider = '{$efectivo}' THEN 1 ELSE 0 END) as efectivo_n,
             COALESCE(SUM(CASE WHEN p.status IN ({$ok}) AND (p.provider <> '{$efectivo}' OR p.provider IS NULL) THEN p.amount ELSE 0 END), 0) as pasarela,
             SUM(CASE WHEN p.status IN ({$ok}) AND (p.provider <> '{$efectivo}' OR p.provider IS NULL) THEN 1 ELSE 0 END) as pasarela_n,
-            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN p.domiciliary_fee ELSE 0 END), 0) as comisiones
+            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN p.domiciliary_fee ELSE 0 END), 0) as comisiones,
+            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN p.gateway_fee ELSE 0 END), 0) as comision_bold
         ");
 
         return [
@@ -190,6 +194,9 @@ class PagosApiController extends Controller
             'pasarela' => round((float) ($r->pasarela ?? 0), 2),
             'pasarelaN' => (int) ($r->pasarela_n ?? 0),
             'comisiones' => round((float) ($r->comisiones ?? 0), 2),
+            // Lo que se quedó Bold de lo filtrado, con la tarifa del panel (Bold no la informa).
+            'comisionBold' => round((float) ($r->comision_bold ?? 0), 2),
+            'comisionBoldEstimada' => true,
         ];
     }
 

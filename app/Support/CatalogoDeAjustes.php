@@ -28,6 +28,10 @@ class CatalogoDeAjustes
             'titulo' => 'Reglas de la operación',
             'ayuda' => 'Gobiernan cómo se reparte el dinero y cuándo el panel considera que algo va mal. Se aplican de inmediato a lo nuevo; lo ya entregado guardó sus cifras y no se reescribe.',
         ],
+        'pasarela' => [
+            'titulo' => 'Comisión de Bold (estimada)',
+            'ayuda' => 'Bold no informa por la API cuánto cobra en cada pago: se estima con esta tarifa y se guarda en cada pago en línea al confirmarse. Copie la tarifa de su contrato o del reporte de transacciones de Bold. Cambiarla no reescribe los pagos ya confirmados.',
+        ],
         'metas' => [
             'titulo' => 'Metas del mes',
             'ayuda' => 'Lo que se espera lograr cada mes. Reportes muestra el avance y a qué ritmo va el mes. En 0, esa meta no se sigue.',
@@ -374,6 +378,96 @@ class CatalogoDeAjustes
             ],
 
             /* --------------------------- METAS --------------------------- */
+
+            'pasarela.bold_tarjeta_porcentaje' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · tarjeta · porcentaje',
+                'tipo' => 'porcentaje',
+                'sufijo' => '% del pago',
+                'ayuda' => 'Parte del valor de cada pago con tarjeta que se queda Bold, antes de IVA.',
+                'defecto' => 0.0,
+                'reglas' => 'required|numeric|min:0|max:0.2',
+            ],
+
+            'pasarela.bold_tarjeta_fijo' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · tarjeta · valor fijo',
+                'tipo' => 'entero',
+                'sufijo' => 'COP por pago',
+                'ayuda' => 'Lo que Bold cobra además por cada pago con tarjeta, antes de IVA. En 0 si su tarifa es solo porcentaje.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:20000',
+            ],
+
+            'pasarela.bold_pse_porcentaje' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · PSE · porcentaje',
+                'tipo' => 'porcentaje',
+                'sufijo' => '% del pago',
+                'ayuda' => 'Parte del valor de cada pago con PSE que se queda Bold, antes de IVA.',
+                'defecto' => 0.0,
+                'reglas' => 'required|numeric|min:0|max:0.2',
+            ],
+
+            'pasarela.bold_pse_fijo' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · PSE · valor fijo',
+                'tipo' => 'entero',
+                'sufijo' => 'COP por pago',
+                'ayuda' => 'Lo que Bold cobra además por cada pago con PSE, antes de IVA. En 0 si su tarifa es solo porcentaje.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:20000',
+            ],
+
+            'pasarela.bold_nequi_porcentaje' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · Nequi · porcentaje',
+                'tipo' => 'porcentaje',
+                'sufijo' => '% del pago',
+                'ayuda' => 'Parte del valor de cada pago con Nequi que se queda Bold, antes de IVA.',
+                'defecto' => 0.0,
+                'reglas' => 'required|numeric|min:0|max:0.2',
+            ],
+
+            'pasarela.bold_nequi_fijo' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · Nequi · valor fijo',
+                'tipo' => 'entero',
+                'sufijo' => 'COP por pago',
+                'ayuda' => 'Lo que Bold cobra además por cada pago con Nequi, antes de IVA. En 0 si su tarifa es solo porcentaje.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:20000',
+            ],
+
+            'pasarela.bold_qr_porcentaje' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · QR (puerta, app y mostrador) · porcentaje',
+                'tipo' => 'porcentaje',
+                'sufijo' => '% del pago',
+                'ayuda' => 'Parte del valor de cada pago con QR (puerta, app y mostrador) que se queda Bold, antes de IVA. En el QR del mostrador la paga la tienda, como hasta ahora.',
+                'defecto' => (float) config('operacion.comision_qr', 0.0289),
+                'reglas' => 'required|numeric|min:0|max:0.2',
+            ],
+
+            'pasarela.bold_qr_fijo' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · QR (puerta, app y mostrador) · valor fijo',
+                'tipo' => 'entero',
+                'sufijo' => 'COP por pago',
+                'ayuda' => 'Lo que Bold cobra además por cada pago con QR (puerta, app y mostrador), antes de IVA. En 0 si su tarifa es solo porcentaje.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:20000',
+            ],
+
+            'pasarela.bold_iva' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'IVA sobre la comisión de Bold',
+                'tipo' => 'porcentaje',
+                'sufijo' => '% de la comisión',
+                'ayuda' => 'Si su tarifa de Bold es «más IVA», ponga 19 %. En 0 si los valores de arriba ya lo incluyen.',
+                'defecto' => 0.0,
+                'reglas' => 'required|numeric|min:0|max:0.5',
+            ],
 
             'metas.pedidos_mes' => [
                 'grupo' => 'metas',
