@@ -8,6 +8,7 @@ use App\Services\Ajustes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int $id
@@ -65,26 +66,31 @@ class Promoter extends Model
         return $this->hasMany(PromoterDownload::class, 'promoter_id');
     }
 
-    /** Un código corto, único y sin caracteres ambiguos (nada de O/0, I/1, L). */
+    /** IMP1, IMP2…: el siguiente número libre, corto para dictarlo y escribirlo. */
     public static function generarCodigo(): string
     {
-        $alfabeto = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        $ultimo = (int) self::query()->where('code', '~', '^IMP[0-9]+$')
+            ->max(DB::raw('CAST(SUBSTRING(code FROM 4) AS INTEGER)'));
 
         do {
-            $sufijo = '';
-            for ($i = 0; $i < 6; $i++) {
-                $sufijo .= $alfabeto[random_int(0, strlen($alfabeto) - 1)];
-            }
-            $code = 'IMP-'.$sufijo;
+            $code = 'IMP'.++$ultimo;
         } while (self::where('code', $code)->exists());
 
         return $code;
     }
 
+    // Se escribe como sea («imp 1», «IMP-1»): cuenta lo mismo que IMP1.
+    public static function normalizar(?string $codigo): string
+    {
+        return strtoupper((string) preg_replace('/[\s\-]+/', '', (string) $codigo));
+    }
+
     /** Atribuye una descarga al impulsador del código, si existe y está activo. */
     public static function atribuir(string $codigo, int $userId): void
     {
-        $impulsador = self::where('code', $codigo)->where('status', 1)->first();
+        $limpio = self::normalizar($codigo);
+        $impulsador = self::where('status', 1)
+            ->whereRaw("UPPER(REPLACE(code, '-', '')) = ?", [$limpio])->first();
 
         if (! $impulsador) {
             return;

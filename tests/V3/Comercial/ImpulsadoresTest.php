@@ -25,11 +25,11 @@ it('al crear un impulsador se le genera un código único', function () {
         ->assertJsonPath('name', 'Ana Impulsa')
         ->json('code');
 
-    expect($code)->toStartWith('IMP-')
+    expect($code)->toMatch('/^IMP[0-9]+$/')
         ->and(DB::table('promoters')->where('code', $code)->exists())->toBeTrue();
 
     $otro = $this->postJson('/v1/admin/impulsadores', ['name' => 'Beto', 'data_consent' => true])->assertCreated()->json('code');
-    expect($otro)->not->toBe($code);
+    expect($otro)->toBe('IMP'.((int) substr($code, 3) + 1));
 });
 
 it('el listado trae cada impulsador con sus descargas y su comisión', function () {
@@ -130,4 +130,13 @@ it('no deja dos impulsadores con el mismo documento ni datos de pago a medias', 
 
     $this->postJson('/v1/admin/impulsadores', ['name' => 'Caro', 'data_consent' => true, 'payout_account' => '30012-34'])
         ->assertStatus(422)->assertJsonValidationErrors(['payout_account', 'payout_method']);
+});
+
+it('el código del impulsador se acepta como lo escriba la persona', function () {
+    $comprador = Personas::con(1);
+    $impulsador = Promoter::create(['name' => 'Ana', 'code' => 'IMP7', 'status' => 1]);
+
+    Promoter::atribuir(' imp-7 ', $comprador->getKey());
+
+    expect($impulsador->downloads()->count())->toBe(1);
 });
