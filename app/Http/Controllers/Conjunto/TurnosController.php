@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Conjunto\TurnosDelConjuntoRequest;
 use App\Models\Conjunto\ComplexShift;
 use App\Models\Conjunto\ComplexStaff;
+use App\Support\FechaIso;
 use App\Support\FiltroDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -160,8 +161,8 @@ class TurnosController extends Controller
             'id' => (int) $t->id,
             'user_id' => (int) $t->user_id,
             'name' => $t->name ?? null,
-            'started_at' => (string) $t->started_at,
-            'ended_at' => $t->ended_at ? (string) $t->ended_at : null,
+            'started_at' => FechaIso::de($t->started_at),
+            'ended_at' => FechaIso::de($t->ended_at),
             'abierto' => $t->ended_at === null,
             'minutos' => max(0, (int) floor(($fin - $inicio) / 60)),
         ], fn ($v, $k) => $k !== 'name' || $v !== null, ARRAY_FILTER_USE_BOTH);

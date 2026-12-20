@@ -18,6 +18,7 @@ use App\Services\AccesoAlConjunto;
 use App\Services\Avisos;
 use App\Services\PulsoDelConjunto;
 use App\Support\Enmascarar;
+use App\Support\FechaIso;
 use App\Support\FiltroDeFechas;
 use App\Support\Like;
 use App\Support\PedidosDeLaEntrada;
@@ -337,6 +338,8 @@ class PorteriaController extends Controller
         // guardaron con él: se limpia al leer).
         $filas->transform(function ($f) {
             $f->orders = $f->orders === null ? null : PedidosDeLaEntrada::paraElLibro($f->orders);
+            $f->created_at = FechaIso::de($f->created_at);
+            $f->exited_at = FechaIso::de($f->exited_at);
 
             return $f;
         });
