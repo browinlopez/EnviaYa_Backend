@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 function registro(array $extra = []): array
 {
     return $extra + [
-        'name' => 'Ana Pérez', 'email' => 'v3-'.Str::lower(Str::random(10)).'@vecipaya.test',
+        'name' => 'Ana Pérez', 'email' => 'v3-'.Str::lower(Str::random(10)).'@pruebas.vecipaya.com',
         'password' => 'ClaveDePrueba1', 'phone' => '3001234567',
     ];
 }

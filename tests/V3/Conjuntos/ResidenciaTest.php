@@ -13,12 +13,12 @@ it('ADR-008 §1: el registro con torre y apartamento abre la residencia', functi
     $c = Conjunto::armar();
 
     $this->postJson('/v1/register', [
-        'name' => 'Vecina Nueva', 'email' => 'v3-registro-conjunto@vecipaya.test', 'password' => 'clave-larga-1',
+        'name' => 'Vecina Nueva', 'email' => 'v3-registro-conjunto@pruebas.vecipaya.com', 'password' => 'clave-larga-1',
         'belongs_to_complex' => true, 'complex_id' => $c->id, 'tower' => 'Torre 2', 'apartment' => 'apto 502',
         'consentimiento' => true,
     ])->assertSuccessful();
 
-    $vecina = User::where('email', 'v3-registro-conjunto@vecipaya.test')->firstOrFail();
+    $vecina = User::where('email', 'v3-registro-conjunto@pruebas.vecipaya.com')->firstOrFail();
     expect(Conjunto::residencias($vecina))->toHaveCount(1)
         ->and(Conjunto::residencias($vecina)[0])->toMatchArray(['torre' => '2', 'apto' => '502'])
         ->and(DB::table('complex_unit_memberships')->where('user_id', $vecina->getKey())->value('role'))->toBe('resident');
@@ -98,9 +98,9 @@ it('el panel interno crea, corrige y lista conjuntos con su forma y sus resident
     $fila = collect($this->getJson('/v1/admin/complexes')->assertOk()->json())->firstWhere('complex_id', $id);
     expect($fila)->toMatchArray(['name' => 'Conjunto del Panel', 'towers_count' => 3, 'nit' => '900123', 'residents_count' => 0]);
 
-    $this->postJson("/v1/admin/complexes/{$id}/owner", ['name' => 'Admin Conjunto', 'email' => 'v3-admin-panel@vecipaya.test'])
+    $this->postJson("/v1/admin/complexes/{$id}/owner", ['name' => 'Admin Conjunto', 'email' => 'v3-admin-panel@pruebas.vecipaya.com'])
         ->assertCreated();
-    $dueno = User::where('email', 'v3-admin-panel@vecipaya.test')->firstOrFail();
+    $dueno = User::where('email', 'v3-admin-panel@pruebas.vecipaya.com')->firstOrFail();
     expect($dueno->rol)->toBe(5)
         ->and($this->getJson("/v1/admin/complexes/{$id}/staff")->assertOk()->json('dueno.user_id'))->toBe($dueno->getKey());
 });

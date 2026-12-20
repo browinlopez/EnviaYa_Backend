@@ -10,6 +10,7 @@ use App\Models\Buyer\ResidentialComplex;
 use App\Models\Marketing\Promoter;
 use App\Models\User;
 use App\Models\User\UserAddress;
+use App\Rules\CorreoReal;
 use App\Services\Conjuntos\CatalogoDelConjunto;
 use App\Services\Identidad\EsperaDeVerificacion;
 use App\Services\Identidad\RolesDelUsuario;
@@ -62,7 +63,7 @@ class RegistroController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|unique:users,email',
+            'email' => ['required', 'string', 'email', new CorreoReal, 'unique:users,email'],
             'password' => 'required|string|min:6',
             'phone' => 'nullable|string|max:20',
             'belongs_to_complex' => 'boolean',

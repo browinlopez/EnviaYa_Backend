@@ -8,6 +8,7 @@ use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
+use App\Support\CorreoParaBold;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -59,7 +60,7 @@ class CobroEnLaPuertaConQr
             'street1' => $venta->business->address ?? 'Calle 1', 'street2' => '', 'city' => 'Barranquilla',
             'zip_code' => '080001', 'province' => 'Atlántico', 'country' => 'CO', 'phone' => $telefono,
         ];
-        $cliente = ['name' => $usuario->name ?? 'Cliente', 'phone' => $telefono, 'email' => $usuario->email ?? 'correo@ejemplo.com'];
+        $cliente = ['name' => $usuario->name ?? 'Cliente', 'phone' => $telefono, 'email' => CorreoParaBold::valido($usuario->email ?? null) ? $usuario->email : CorreoParaBold::DE_RESPALDO];
 
         // El efectivo se suelta antes de abrir el QR: nunca quedan dos cobros vivos para un pedido.
         DB::transaction(fn () => Payment::whereKey($efectivo->id)->where('status', 'pending')->update(['status' => 'cancelled']));
