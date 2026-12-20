@@ -22,7 +22,7 @@ final class Personas
     {
         $usuario = User::create([
             'name' => 'Persona Prueba '.$rol,
-            'email' => 'v3-'.Str::lower(Str::random(10)).'@vecipaya.test',
+            'email' => 'v3-'.Str::lower(Str::random(10)).'@pruebas.vecipaya.com',
             'password' => Hash::make(self::CLAVE),
             'state' => true,
             'email_verified_at' => now(),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\User;
 
+use App\Rules\CorreoReal;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -42,7 +43,7 @@ class ActualizarPerfilRequest extends FormRequest
 
         return [
             'name' => 'nullable|string|max:255',
-            'email' => 'nullable|email|unique:users,email,'.$yo.',id',
+            'email' => ['nullable', 'email', new CorreoReal, 'unique:users,email,'.$yo.',id'],
             'phone' => 'nullable|string|max:20',
             'address' => 'nullable|string|max:225',
             'current_password' => 'nullable|string',

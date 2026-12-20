@@ -103,6 +103,19 @@ class FalloDeLaPasarela extends RuntimeException
      * —comprobado contra la pasarela de pruebas— y emparejar por el `PA_004`
      * o por «not found» ataría esto a una cadena que ellos pueden cambiar.
      */
+    // Qué dato de la persona rechazó Bold, para decirle cuál corregir.
+    public function campoRechazado(): ?string
+    {
+        $texto = strtolower($this->getMessage());
+
+        return match (true) {
+            str_contains($texto, 'email') => 'correo',
+            str_contains($texto, 'phone') => 'celular',
+            str_contains($texto, 'document') => 'documento',
+            default => null,
+        };
+    }
+
     public function noExiste(): bool
     {
         return $this->estado === 404;
