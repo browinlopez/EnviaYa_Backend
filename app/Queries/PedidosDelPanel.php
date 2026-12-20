@@ -31,9 +31,9 @@ class PedidosDelPanel
     {
         $porPesar = "EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = sales.id AND si.requested_by_unit = 'cantidad'";
         $consulta = PedidosComoAntes::consulta()
-            // El pago vigente es el último: cada intento con la pasarela abre uno nuevo (ADR-006 hecho 4).
+            // La forma de pago real (`Payment::vigenteSql`): un QR de la puerta sin pagar no la cambia.
             ->leftJoin('payments as pu', fn (JoinClause $j) => $j->on('pu.sale_id', '=', 'sales.id')
-                ->whereRaw('pu.id = (SELECT MAX(p2.id) FROM payments p2 WHERE p2.sale_id = sales.id)'))
+                ->whereRaw('pu.id = '.Payment::vigenteSql('sales.id')))
             ->addSelect([
                 'sales.created_at', 'pu.payment_method_id as methods_id', 'pu.payment_form_id as forms_id',
                 'pu.cash_tendered', DB::raw('COALESCE(ua.address, sa.address_line) as address'),
