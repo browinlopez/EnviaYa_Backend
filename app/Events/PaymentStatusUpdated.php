@@ -7,11 +7,12 @@ namespace App\Events;
 use App\Models\Payment\Payment;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class PaymentStatusUpdated implements ShouldBroadcast
+// Sin cola, como OrderStatusUpdated: el trabajador duerme hasta 3 s y el panel ya sondea cada 3 s.
+class PaymentStatusUpdated implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
