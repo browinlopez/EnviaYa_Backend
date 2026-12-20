@@ -28,6 +28,7 @@ use App\Services\CancelacionDelPedido;
 use App\Services\CobrosVencidos;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
+use App\Services\IntentoAnteriorDelCobro;
 use App\Services\LiberacionDelCobroFallido;
 use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\PagoEnLinea;
@@ -251,6 +252,9 @@ class OrderController extends Controller
                 $aMano = PreordenDelChat::preciosAMano($prices, $preorden[1]);
                 $prices = PreordenDelChat::conPreciosPactados($prices, $preorden[1]);
             }
+
+            // El QR que quedó sin pagar devuelve créditos, cupón y reservas antes de calcular el nuevo.
+            app(IntentoAnteriorDelCobro::class)->soltar((int) $buyer->id, (int) $business->id);
 
             $cifras = $economia->calcular(
                 $request->products,

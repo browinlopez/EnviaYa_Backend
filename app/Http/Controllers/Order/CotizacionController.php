@@ -8,9 +8,12 @@ use App\Exceptions\CuponQueNoAplica;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Services\EconomiaDelPedido;
+use App\Services\IntentoAnteriorDelCobro;
 use App\Services\PreordenDelChat;
 use App\Services\TarifaPorDistancia;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -98,18 +101,44 @@ class CotizacionController extends Controller
             (int) $business->busines_id,
         );
 
+        $comprador = DB::table('buyers')->where('user_id', $request->user()?->user_id)->value('id');
+
+        // Como al pedir: el intento sin pagar se anula antes de calcular, y aquí se deshace al final.
+        return app(IntentoAnteriorDelCobro::class)->comoSiSeSoltara(
+            $comprador !== null ? (int) $comprador : null,
+            (int) $business->busines_id,
+            fn () => $this->cotizarCon($request, $business, $precios, $faltantes, $surtido, $esRecogida),
+        );
+    }
+
+    /**
+     * @param  Collection<int, mixed>  $precios
+     * @param  Collection<int, mixed>  $faltantes
+     * @param  Collection<int, mixed>  $surtido
+     */
+    private function cotizarCon(
+        Request $request,
+        Business $business,
+        Collection $precios,
+        Collection $faltantes,
+        Collection $surtido,
+        bool $esRecogida,
+    ): JsonResponse {
         // El carrito de una preorden cotiza lo confirmado, o le dice que vuelva al chat.
         $aMano = [];
         if ($request->filled('preorder_message_id')) {
-            $preorden = DB::transaction(fn () => app(PreordenDelChat::class)->paraPagar(
+            $preorden = app(PreordenDelChat::class)->paraPagar(
                 (int) $request->input('preorder_message_id'),
                 (int) $request->user()?->user_id,
                 (int) $business->busines_id,
                 $request->products,
-            ));
+            );
             if (is_string($preorden)) {
                 return PreordenDelChat::respuestaQueNoSePaga($preorden, (int) $request->input('preorder_message_id'));
             }
+            app(PreordenDelChat::class)->soltarIntentoAnterior(
+                isset($preorden[1]['order_id']) ? (int) $preorden[1]['order_id'] : null,
+            );
             $aMano = PreordenDelChat::preciosAMano($precios, $preorden[1]);
             $precios = PreordenDelChat::conPreciosPactados($precios, $preorden[1]);
         }
