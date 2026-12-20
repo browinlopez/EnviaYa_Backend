@@ -82,7 +82,7 @@ it('encendido, la primera compra descuenta el 20% como welcome de plataforma', f
     $buyerId = buyerIdDe($p->vecino->getKey());
     $venta = DB::table('sales')->where('buyer_id', $buyerId)->orderByDesc('id')
         ->first(['id', 'subtotal', 'discount']);
-    $esperado = min(4000.0, round((float) $venta->subtotal * 0.20, 2));
+    $esperado = min(4000.0, round((float) $venta->subtotal * 0.20));
 
     $fila = DB::table('sale_discounts')->where('sale_id', $venta->id)->where('type', 'welcome')
         ->first(['amount', 'funding_source']);

@@ -89,12 +89,12 @@ it('la torre «Administración» sale con su nombre y el registro la enlaza sin 
     expect($torres)->toContain(['code' => 'ADMINISTRACION', 'name' => 'Administración', 'units' => ['1', '2', '3']]);
 
     $this->postJson('/v1/register', [
-        'name' => 'Vecina Admin', 'email' => 'v3-registro-admin@vecipaya.test', 'password' => 'clave-larga-1',
+        'name' => 'Vecina Admin', 'email' => 'v3-registro-admin@pruebas.vecipaya.com', 'password' => 'clave-larga-1',
         'belongs_to_complex' => true, 'complex_id' => $c->id, 'tower' => 'Administración', 'apartment' => '1',
         'consentimiento' => true,
     ])->assertSuccessful();
 
-    $vecina = User::where('email', 'v3-registro-admin@vecipaya.test')->firstOrFail();
+    $vecina = User::where('email', 'v3-registro-admin@pruebas.vecipaya.com')->firstOrFail();
     expect(Conjunto::residencias($vecina)[0])->toMatchArray(['torre' => 'ADMINISTRACION', 'apto' => '1'])
         ->and(DB::table('complex_towers')->where('complex_id', $c->id)->count())->toBe(2);
 });
@@ -114,16 +114,16 @@ it('el registro no inventa un apartamento en una torre que ya tiene todos los de
     $unidades = DB::table('complex_units')->where('complex_id', $c->id)->count();
 
     $this->postJson('/v1/register', [
-        'name' => 'Vecina', 'email' => 'v3-registro-inventado@vecipaya.test', 'password' => 'clave-larga-1',
+        'name' => 'Vecina', 'email' => 'v3-registro-inventado@pruebas.vecipaya.com', 'password' => 'clave-larga-1',
         'belongs_to_complex' => true, 'complex_id' => $c->id, 'tower' => '2', 'apartment' => '3',
         'consentimiento' => true,
     ])->assertStatus(422)->assertJsonPath('reason', 'apartamento_inexistente');
 
     expect(DB::table('complex_units')->where('complex_id', $c->id)->count())->toBe($unidades)
-        ->and(User::where('email', 'v3-registro-inventado@vecipaya.test')->exists())->toBeFalse();
+        ->and(User::where('email', 'v3-registro-inventado@pruebas.vecipaya.com')->exists())->toBeFalse();
 
     $this->postJson('/v1/register', [
-        'name' => 'Vecina', 'email' => 'v3-registro-real@vecipaya.test', 'password' => 'clave-larga-1',
+        'name' => 'Vecina', 'email' => 'v3-registro-real@pruebas.vecipaya.com', 'password' => 'clave-larga-1',
         'belongs_to_complex' => true, 'complex_id' => $c->id, 'tower' => 'Torre 2', 'apartment' => 'Apto 202',
         'consentimiento' => true,
     ])->assertSuccessful();

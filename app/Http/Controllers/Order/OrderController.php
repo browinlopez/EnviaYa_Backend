@@ -28,6 +28,7 @@ use App\Services\CancelacionDelPedido;
 use App\Services\CobrosVencidos;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
+use App\Services\IntentoAnteriorDelCobro;
 use App\Services\LiberacionDelCobroFallido;
 use App\Services\MediosDePago;
 use App\Services\Negocios\HorarioDelNegocio;
@@ -39,6 +40,7 @@ use App\Services\RecordatorioDeProgramados;
 use App\Services\ReglasDeDespacho;
 use App\Services\TarifaPorDistancia;
 use App\Services\Ventas\CicloDeLaVenta;
+use App\Support\CorreoParaBold;
 use App\Support\ErrorParaElCliente;
 use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
@@ -119,6 +121,12 @@ class OrderController extends Controller
             return response()->json([
                 'message' => 'Este método de pago no está disponible por el momento. Intenta con otro método.',
             ], 422);
+        }
+
+        // Se avisa antes de armar nada: con ese correo Bold rechazaría el cobro.
+        $correo = $request->user()?->email;
+        if (in_array($metodo, PagoEnLinea::CON_PASARELA, true) && ! CorreoParaBold::valido($correo)) {
+            return response()->json(['message' => CorreoParaBold::mensaje($correo), 'reason' => 'correo_invalido'], 422);
         }
 
         // El `user_id` del cuerpo pedía a nombre de otro y con su dirección guardada.
@@ -245,6 +253,9 @@ class OrderController extends Controller
                 $aMano = PreordenDelChat::preciosAMano($prices, $preorden[1]);
                 $prices = PreordenDelChat::conPreciosPactados($prices, $preorden[1]);
             }
+
+            // El QR que quedó sin pagar devuelve créditos, cupón y reservas antes de calcular el nuevo.
+            app(IntentoAnteriorDelCobro::class)->soltar((int) $buyer->id, (int) $business->id);
 
             $cifras = $economia->calcular(
                 $request->products,
@@ -417,11 +428,19 @@ class OrderController extends Controller
         $this->deshacer($abierta, $cobrando, $liberacion, $pago, $e);
 
         if ($e instanceof FalloDeLaPasarela) {
-            Log::warning('Bold no abrió el cobro del pedido', ['estado' => $e->estado(), 'codigo' => $e->codigo()]);
+            Log::warning('Bold no abrió el cobro del pedido', [
+                'estado' => $e->estado(), 'codigo' => $e->codigo(), 'campo' => $e->campoRechazado(),
+            ]);
 
-            return response()->json([
-                'message' => 'No pudimos iniciar el cobro, así que no creamos el pedido. Inténtalo de nuevo o elige pago en efectivo.',
-            ], 422);
+            return response()->json(match ($e->campoRechazado()) {
+                'correo' => ['message' => CorreoParaBold::mensaje(request()->user()?->email), 'reason' => 'correo_invalido'],
+                'celular' => ['message' => 'Bold no aceptó ese celular. Revisa el número de Nequi o elige otro medio.',
+                    'reason' => 'celular_invalido'],
+                'documento' => ['message' => 'Bold no aceptó el documento. Revisa el tipo y el número, o elige otro medio.',
+                    'reason' => 'documento_invalido'],
+                default => ['message' => 'No pudimos iniciar el cobro, así que no creamos el pedido. '
+                    .'Inténtalo de nuevo o elige pago en efectivo.', 'reason' => 'pasarela'],
+            }, 422);
         }
 
         // QueryException y lo de vendor llevan datos en el mensaje: solo pasa lo nuestro.

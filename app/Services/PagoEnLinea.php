@@ -142,6 +142,11 @@ class PagoEnLinea
     private function preparar(OrdersSales $venta, string $prefijo, string $descripcion, int $metodoId, array $medio): Payment
     {
         $referencia = $prefijo.$venta->id.'-'.Str::upper(Str::random(8));
+        // Bold cobra pesos enteros y la captura compara exacto: un total con centavos no se cobra.
+        if (round((float) $venta->total) !== round((float) $venta->total, 2)) {
+            throw new \RuntimeException('El total del pedido tiene centavos y no se puede cobrar en línea.');
+        }
+
         $monto = ['currency' => 'COP', 'total_amount' => (int) round((float) $venta->total)];
 
         $intento = PaymentIntent::create([
