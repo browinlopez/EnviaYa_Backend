@@ -347,6 +347,11 @@ class VentaDeMostradorController extends Controller
         $this->qr->consultar($venta);
         $venta = $venta->fresh() ?? $venta;
 
+        // Rechazado o vencido, el QR ya anuló la venta: cancelar otra vez no es «ya pagó».
+        if ($venta->status === 'cancelled') {
+            return response()->json(['message' => 'La venta ya estaba cancelada: no se cobró.', 'data' => $this->forma($venta)]);
+        }
+
         if ($venta->status !== 'pending') {
             return response()->json(['message' => 'Ya pagó: la venta quedó anotada.', 'data' => $this->forma($venta)], 409);
         }

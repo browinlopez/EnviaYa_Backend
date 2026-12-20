@@ -75,6 +75,38 @@ it('el QR que nadie pagó se cancela y no cuenta', function () {
     expect(DB::table('payment_events')->value('processing_error'))->toContain('devolver a mano');
 });
 
+it('el QR que el banco rechazó se cancela sin decir que ya pagó', function () {
+    [$dueno, $negocio] = Tiendas::conDueno();
+    $arroz = Surtido::oferta($negocio, 3500, 10);
+    Sanctum::actingAs($dueno);
+    $id = (int) ventaConQr($arroz->product_id)->assertCreated()->json('data.venta_id');
+
+    // El banco lo rechaza (o vence): Bold avisa y la venta queda anulada antes de que el tendero cancele.
+    Bold::$estado = 'REJECTED';
+    Bold::avisar(Bold::referencia($id), 'SALE_REJECTED')->assertOk()->assertJsonPath('resultado', 'rechazado');
+    $this->getJson("/v1/negocio/ventas-mostrador/{$id}/pago")->assertOk()->assertJsonPath('data.estado_pago', 'rechazada');
+
+    // Con 409 «Ya pagó» el panel mostraba «¡Vendido!» y el tendero entregaba sin cobrar.
+    $this->postJson("/v1/negocio/ventas-mostrador/{$id}/cancelar", [], ['Idempotency-Key' => (string) Str::uuid()])
+        ->assertOk()->assertJsonPath('data.estado_pago', 'rechazada');
+    expect(DB::table('sales')->where('id', $id)->value('status'))->toBe('cancelled')
+        ->and(DB::table('payments')->where('sale_id', $id)->value('status'))->toBe('failed')
+        ->and((float) Surtido::saldo($arroz)->on_hand)->toBe(10.0);
+    $this->getJson('/v1/negocio/ventas-mostrador')->assertOk()->assertJsonPath('data.total', 0);
+});
+
+it('cancelar dos veces el mismo QR no falla ni dice que pagó', function () {
+    [$dueno, $negocio] = Tiendas::conDueno();
+    $arroz = Surtido::oferta($negocio, 3500, 10);
+    Sanctum::actingAs($dueno);
+    $id = (int) ventaConQr($arroz->product_id)->assertCreated()->json('data.venta_id');
+
+    Bold::$estado = 'PROCESSING';
+    $this->postJson("/v1/negocio/ventas-mostrador/{$id}/cancelar", [], ['Idempotency-Key' => (string) Str::uuid()])->assertOk();
+    $this->postJson("/v1/negocio/ventas-mostrador/{$id}/cancelar", [], ['Idempotency-Key' => (string) Str::uuid()])
+        ->assertOk()->assertJsonPath('data.estado_pago', 'cancelada');
+});
+
 it('una tienda no ve, no consulta ni devuelve los pagos de otra', function () {
     $e = Pedidos::armar();
     $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['methods_id' => 5])->assertCreated()->json('order.order_id');
