@@ -86,12 +86,12 @@ it('registrarse en un conjunto crea la cuenta, su primera dirección y la unidad
         ->update(['address' => 'Cra 50 # 10-10', 'latitude' => 4.65, 'longitude' => -74.1]);
 
     $this->postJson('/v1/register', [
-        'name' => 'Residente V3', 'email' => 'residente-v3@vecipaya.test', 'password' => 'secreta123',
+        'name' => 'Residente V3', 'email' => 'residente-v3@pruebas.vecipaya.com', 'password' => 'secreta123',
         'belongs_to_complex' => true, 'complex_id' => $conjunto, 'tower' => 'Torre 1', 'apartment' => '101',
         'consentimiento' => true,
     ])->assertCreated();
 
-    $usuario = User::where('email', 'residente-v3@vecipaya.test')->firstOrFail();
+    $usuario = User::where('email', 'residente-v3@pruebas.vecipaya.com')->firstOrFail();
     $direccion = DB::table('user_addresses')->where('user_id', $usuario->getKey())->first();
 
     expect($usuario->rol)->toBe(1)

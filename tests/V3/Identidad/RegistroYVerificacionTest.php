@@ -31,9 +31,9 @@ function registrar(string $email): string
 }
 
 it('el registro crea la persona, su comprador y el rol buyer: la app ve rol 1', function () {
-    registrar('registro-v3@vecipaya.test');
+    registrar('registro-v3@pruebas.vecipaya.com');
 
-    $user = User::where('email', 'registro-v3@vecipaya.test')->firstOrFail();
+    $user = User::where('email', 'registro-v3@pruebas.vecipaya.com')->firstOrFail();
 
     expect($user->rol)->toBe(1)
         ->and($user->rolesV3())->toBe(['platform:buyer'])
@@ -45,8 +45,8 @@ it('el registro crea la persona, su comprador y el rol buyer: la app ve rol 1', 
 });
 
 it('el correo de verificación lleva el token y la base solo su huella', function () {
-    $token = registrar('huella-v3@vecipaya.test');
-    $fila = DB::table('users')->where('email', 'huella-v3@vecipaya.test')->first();
+    $token = registrar('huella-v3@pruebas.vecipaya.com');
+    $fila = DB::table('users')->where('email', 'huella-v3@pruebas.vecipaya.com')->first();
 
     expect($fila->email_verification_token_hash)->toBe(hash('sha256', $token))
         ->and($fila->email_verification_token_hash)->not->toContain($token)
@@ -54,29 +54,29 @@ it('el correo de verificación lleva el token y la base solo su huella', functio
 });
 
 it('verificar compara la huella, deja entrar y reenviar no rompe el primer enlace', function () {
-    $token = registrar('verifica-v3@vecipaya.test');
+    $token = registrar('verifica-v3@pruebas.vecipaya.com');
 
-    $this->postJson('/v1/login', ['email' => 'verifica-v3@vecipaya.test', 'password' => 'secreta123'])
+    $this->postJson('/v1/login', ['email' => 'verifica-v3@pruebas.vecipaya.com', 'password' => 'secreta123'])
         ->assertForbidden();
 
     // Reenviar con el enlace vigente manda el mismo: el primer correo sigue sirviendo.
     Mail::fake();
-    $this->postJson('/v1/resend-verification-email', ['email' => 'verifica-v3@vecipaya.test'])->assertOk();
+    $this->postJson('/v1/resend-verification-email', ['email' => 'verifica-v3@pruebas.vecipaya.com'])->assertOk();
     Mail::assertSent(VerifyEmailCustomMail::class, fn ($m) => str_contains($m->actionUrl, $token));
 
     $this->get('/verify-email?token=otro-que-no-es')->assertViewIs('auth.verify-error');
     $this->get('/verify-email?token='.$token)->assertViewIs('auth.verify-success');
 
-    expect(User::where('email', 'verifica-v3@vecipaya.test')->first()->hasVerifiedEmail())->toBeTrue();
+    expect(User::where('email', 'verifica-v3@pruebas.vecipaya.com')->first()->hasVerifiedEmail())->toBeTrue();
 
-    $this->postJson('/v1/login', ['email' => 'verifica-v3@vecipaya.test', 'password' => 'secreta123'])
+    $this->postJson('/v1/login', ['email' => 'verifica-v3@pruebas.vecipaya.com', 'password' => 'secreta123'])
         ->assertOk()
         ->assertJsonPath('user.rol', 1);
 });
 
 it('un enlace vencido no verifica y se renueva con otro token', function () {
-    $token = registrar('vence-v3@vecipaya.test');
-    DB::table('users')->where('email', 'vence-v3@vecipaya.test')
+    $token = registrar('vence-v3@pruebas.vecipaya.com');
+    DB::table('users')->where('email', 'vence-v3@pruebas.vecipaya.com')
         ->update(['email_verification_expires_at' => now()->subMinute()]);
 
     $this->get('/verify-email?token='.$token)->assertViewIs('auth.verify-error')->assertViewHas('caducado', true);
@@ -84,23 +84,23 @@ it('un enlace vencido no verifica y se renueva con otro token', function () {
     // El token sale del vencimiento: el enlace nuevo vence en otro instante y por eso es otro.
     $this->travel(2)->minutes();
     Mail::fake();
-    $this->postJson('/v1/resend-verification-email', ['email' => 'vence-v3@vecipaya.test'])->assertOk();
+    $this->postJson('/v1/resend-verification-email', ['email' => 'vence-v3@pruebas.vecipaya.com'])->assertOk();
     Mail::assertSent(VerifyEmailCustomMail::class, fn ($m) => ! str_contains($m->actionUrl, $token));
     $this->get('/verify-email?token='.$token)->assertViewIs('auth.verify-error');
 });
 
 it('un correo repetido no crea otra cuenta', function () {
-    registrar('repetido-v3@vecipaya.test');
+    registrar('repetido-v3@pruebas.vecipaya.com');
 
     $this->postJson('/v1/register', [
-        'name' => 'Otra', 'email' => 'repetido-v3@vecipaya.test', 'password' => 'secreta123', 'consentimiento' => true,
+        'name' => 'Otra', 'email' => 'repetido-v3@pruebas.vecipaya.com', 'password' => 'secreta123', 'consentimiento' => true,
     ])->assertUnprocessable();
 
-    expect(User::where('email', 'repetido-v3@vecipaya.test')->count())->toBe(1);
+    expect(User::where('email', 'repetido-v3@pruebas.vecipaya.com')->count())->toBe(1);
 });
 
 it('«Ir a VeciPa’Ya» abre la app en el celular y el sitio en el computador', function () {
-    $token = registrar('abre-la-app@vecipaya.test');
+    $token = registrar('abre-la-app@pruebas.vecipaya.com');
     $android = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36';
     $iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
     $pc = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
