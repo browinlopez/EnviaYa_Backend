@@ -20,7 +20,7 @@ it('el comprador ve su código de referido y el mapa de metas', function () {
         'code', 'calificados', 'pendientes', 'domicilios_ganados',
         'proxima_meta', 'faltan_para_meta', 'activo', 'saldo_domicilios', 'metas',
     ]);
-    expect($r->json('code'))->toStartWith('VECI-')
+    expect($r->json('code'))->toMatch('/^[A-HJKMNP-Z][0-9]{4}$/')
         ->and($r->json('proxima_meta'))->toBe(1);
 });
 

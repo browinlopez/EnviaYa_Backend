@@ -24,7 +24,7 @@ class ProgramaDeReferidos
     /** Meta de amigos calificados => domicilios que se ganan al tocarla. */
     private const METAS = [1 => 1, 3 => 2, 5 => 3, 10 => 5];
 
-    private const ALFABETO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    private const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 
     public function __construct(private readonly BilleteraDeDomicilios $billetera) {}
 
@@ -49,12 +49,12 @@ class ProgramaDeReferidos
 
     public function registrarInvitacion(int $referidoUserId, ?string $codigo): void
     {
-        $codigo = strtoupper(trim((string) $codigo));
+        $codigo = strtoupper((string) preg_replace('/[\s\-]+/', '', (string) $codigo));
         if ($codigo === '') {
             return;
         }
 
-        $referidorId = (int) CodigoDeReferido::where('code', $codigo)->value('user_id');
+        $referidorId = (int) CodigoDeReferido::whereRaw("REPLACE(code, '-', '') = ?", [$codigo])->value('user_id');
         if ($referidorId <= 0 || $referidorId === $referidoUserId) {
             return;
         }
@@ -154,21 +154,12 @@ class ProgramaDeReferidos
 
     private function codigoLibre(): string
     {
+        // Una letra y cuatro números (A2345): se dicta y se escribe rápido.
         do {
-            $code = 'VECI-'.$this->azar(6);
+            $letra = self::LETRAS[random_int(0, strlen(self::LETRAS) - 1)];
+            $code = $letra.str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
         } while (CodigoDeReferido::where('code', $code)->exists());
 
         return $code;
-    }
-
-    private function azar(int $n): string
-    {
-        $out = '';
-        $max = strlen(self::ALFABETO) - 1;
-        foreach (range(1, $n) as $i) {
-            $out .= self::ALFABETO[random_int(0, $max)];
-        }
-
-        return $out;
     }
 }
