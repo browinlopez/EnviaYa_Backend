@@ -14,6 +14,8 @@ use App\Http\Resources\Pedido\PedidoResource;
 use App\Jobs\TrazarLaRutaDelPedido;
 use App\Models\Business;
 use App\Models\Buyer\Buyer;
+use App\Models\Chat\Message;
+use App\Models\Chat\Preorden;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
@@ -26,6 +28,7 @@ use App\Services\AvisoDePedidoParaTomar;
 use App\Services\Avisos;
 use App\Services\CancelacionDelPedido;
 use App\Services\CobrosVencidos;
+use App\Services\CuentaDeLaPreorden;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
 use App\Services\IntentoAnteriorDelCobro;
@@ -231,7 +234,6 @@ class OrderController extends Controller
 
         try {
             $preorden = null;
-            $aMano = [];
 
             if ($request->filled('preorder_message_id')) {
                 $preorden = app(PreordenDelChat::class)->paraPagar(
@@ -250,27 +252,54 @@ class OrderController extends Controller
                 app(PreordenDelChat::class)->soltarIntentoAnterior(
                     isset($preorden[1]['order_id']) ? (int) $preorden[1]['order_id'] : null,
                 );
-                $aMano = PreordenDelChat::preciosAMano($prices, $preorden[1]);
-                $prices = PreordenDelChat::conPreciosPactados($prices, $preorden[1]);
             }
 
             // El QR que quedó sin pagar devuelve créditos, cupón y reservas antes de calcular el nuevo.
             app(IntentoAnteriorDelCobro::class)->soltar((int) $buyer->id, (int) $business->id);
 
-            $cifras = $economia->calcular(
-                $request->products,
-                $prices,
-                $request->input('coupon_code'),
-                (int) $request->user_id,
-                (int) $business->id,
-                $isPickup,
-                $business->latitude !== null ? (float) $business->latitude : null,
-                $business->longitude !== null ? (float) $business->longitude : null,
-                $address?->latitude !== null ? (float) $address->latitude : null,
-                $address?->longitude !== null ? (float) $address->longitude : null,
-                $surtido,
-                $aMano,
-            );
+            $lineas = $request->products;
+
+            if ($preorden !== null) {
+                // La preorden se cobra con su propia cuenta, la misma que pinta la tarjeta del chat.
+                $cuenta = app(CuentaDeLaPreorden::class)->cotizar(
+                    $preorden[2],
+                    $isPickup,
+                    [
+                        $address?->latitude !== null ? (float) $address->latitude : null,
+                        $address?->longitude !== null ? (float) $address->longitude : null,
+                    ],
+                    $request->input('coupon_code'),
+                );
+
+                if ($cuenta['faltantes']->isNotEmpty()) {
+                    DB::rollBack();
+
+                    return response()->json([
+                        'message' => 'Hay productos que ya no están disponibles en este negocio',
+                        'product_ids' => $cuenta['faltantes']->values(),
+                    ], 422);
+                }
+
+                ['lineas' => $lineas, 'precios' => $prices, 'surtido' => $surtido, 'cifras' => $cifras] = $cuenta;
+
+                if ($cambio = $this->preordenRecotizada($preorden, $cifras)) {
+                    return $cambio;
+                }
+            } else {
+                $cifras = $economia->calcular(
+                    $lineas,
+                    $prices,
+                    $request->input('coupon_code'),
+                    (int) $request->user_id,
+                    (int) $business->id,
+                    $isPickup,
+                    $business->latitude !== null ? (float) $business->latitude : null,
+                    $business->longitude !== null ? (float) $business->longitude : null,
+                    $address?->latitude !== null ? (float) $address->latitude : null,
+                    $address?->longitude !== null ? (float) $address->longitude : null,
+                    $surtido,
+                );
+            }
 
             $esperado = $request->input('expected_total');
 
@@ -294,7 +323,7 @@ class OrderController extends Controller
                 (int) $business->id,
                 $address,
                 $metodo,
-                $request->products,
+                $lineas,
                 $prices,
                 $cifras,
                 $isScheduled,
@@ -352,6 +381,46 @@ class OrderController extends Controller
                 'status' => $pago->status === 'succeeded' ? 'approved' : 'running',
             ],
         ], 201);
+    }
+
+    /**
+     * Si lo que se cobraría hoy no es lo que dice la tarjeta (venció una promoción, ya no es la
+     * primera compra), no se cobra en silencio: la tarjeta se recotiza y el cliente la vuelve a ver.
+     *
+     * @param  array{0: Message, 1: array<string, mixed>, 2: Preorden}  $preorden
+     * @param  array<string, mixed>  $cifras
+     */
+    private function preordenRecotizada(array $preorden, array $cifras): ?JsonResponse
+    {
+        // El cupón lo pone el cliente al pagar: la tarjeta no lo conoce y no cuenta como cambio.
+        $sinCupon = round((float) $cifras['subtotal'] - min((float) $cifras['subtotal'], (float) $cifras['descuento'] - (float) $cifras['descuentoCupon']), 2);
+        $prometido = (float) ($preorden[1]['total'] ?? $sinCupon);
+
+        if (abs($prometido - $sinCupon) <= 1) {
+            return null;
+        }
+
+        DB::rollBack();
+        DB::transaction(function () use ($preorden) {
+            $m = Message::whereKey($preorden[0]->id)->lockForUpdate()->first();
+            if ($m !== null) {
+                app(PreordenDelChat::class)->recotizar($m);
+            }
+        });
+
+        return response()->json([
+            'message' => 'El total de tu pedido cambió desde que lo armó el negocio. Revisa la tarjeta del chat.',
+            'reason' => 'preorden_recotizada',
+            // Con el mismo domicilio en los dos lados, «antes» y «ahora» difieren solo en lo que cambió.
+            'expected' => round($prometido + (float) $cifras['domicilio'] - (float) $cifras['descuentoCupon'], 2),
+            'total' => round((float) $cifras['total'], 2),
+            'breakdown' => [
+                'subtotal' => $cifras['subtotal'],
+                'delivery' => $cifras['domicilio'],
+                'discount' => $cifras['descuento'],
+            ],
+            'chat_id' => $preorden[0]->chat_id,
+        ], 409);
     }
 
     // Sin respuesta, Bold pudo cobrar: un 502-504 o un corte de red no es un «no».

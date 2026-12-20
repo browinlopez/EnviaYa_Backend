@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Order;
 use App\Exceptions\CuponQueNoAplica;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
+use App\Services\CuentaDeLaPreorden;
 use App\Services\EconomiaDelPedido;
 use App\Services\IntentoAnteriorDelCobro;
 use App\Services\PreordenDelChat;
@@ -124,8 +125,19 @@ class CotizacionController extends Controller
         Collection $surtido,
         bool $esRecogida,
     ): JsonResponse {
+        // La dirección tiene que ser de quien pregunta: sin esta comprobación
+        // se podría averiguar la tarifa —y por tanto la distancia— hasta la
+        // puerta de cualquiera pasando números.
+        $direccion = null;
+
+        if (! $esRecogida && $request->filled('address_id')) {
+            $direccion = DB::table('user_addresses')
+                ->where('id', $request->address_id)
+                ->where('user_id', $request->user()->user_id)
+                ->first();
+        }
+
         // El carrito de una preorden cotiza lo confirmado, o le dice que vuelva al chat.
-        $aMano = [];
         if ($request->filled('preorder_message_id')) {
             $preorden = app(PreordenDelChat::class)->paraPagar(
                 (int) $request->input('preorder_message_id'),
@@ -139,8 +151,23 @@ class CotizacionController extends Controller
             app(PreordenDelChat::class)->soltarIntentoAnterior(
                 isset($preorden[1]['order_id']) ? (int) $preorden[1]['order_id'] : null,
             );
-            $aMano = PreordenDelChat::preciosAMano($precios, $preorden[1]);
-            $precios = PreordenDelChat::conPreciosPactados($precios, $preorden[1]);
+
+            // La misma cuenta que pinta la tarjeta y que cobra el pedido: no se arma con las líneas de la app.
+            try {
+                $cuenta = app(CuentaDeLaPreorden::class)->cotizar(
+                    $preorden[2],
+                    $esRecogida,
+                    [
+                        $direccion?->latitude !== null ? (float) $direccion->latitude : null,
+                        $direccion?->longitude !== null ? (float) $direccion->longitude : null,
+                    ],
+                    $request->input('coupon_code'),
+                );
+            } catch (CuponQueNoAplica $e) {
+                return response()->json(['message' => $e->getMessage()], $e->estado);
+            }
+
+            return $this->respuesta($cuenta['cifras'], $esRecogida, $cuenta['faltantes']);
         }
 
         /*
@@ -161,18 +188,6 @@ class CotizacionController extends Controller
                 'message' => 'Ninguno de esos productos sigue disponible en el negocio.',
                 'no_estan' => $faltantes->values(),
             ], 422);
-        }
-
-        // La dirección tiene que ser de quien pregunta: sin esta comprobación
-        // se podría averiguar la tarifa —y por tanto la distancia— hasta la
-        // puerta de cualquiera pasando números.
-        $direccion = null;
-
-        if (! $esRecogida && $request->filled('address_id')) {
-            $direccion = DB::table('user_addresses')
-                ->where('id', $request->address_id)
-                ->where('user_id', $request->user()->user_id)
-                ->first();
         }
 
         /*
@@ -207,12 +222,20 @@ class CotizacionController extends Controller
                 $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
                 $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
                 $surtido,
-                $aMano,
             );
         } catch (CuponQueNoAplica $e) {
             return response()->json(['message' => $e->getMessage()], $e->estado);
         }
 
+        return $this->respuesta($cifras, $esRecogida, $faltantes);
+    }
+
+    /**
+     * @param  array<string, mixed>  $cifras
+     * @param  Collection<int, mixed>  $faltantes
+     */
+    private function respuesta(array $cifras, bool $esRecogida, Collection $faltantes): JsonResponse
+    {
         return response()->json([
             'subtotal' => round($cifras['subtotal'], 2),
             'descuento' => $cifras['descuento'],
