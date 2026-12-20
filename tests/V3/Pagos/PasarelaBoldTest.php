@@ -153,6 +153,7 @@ it('PSE devuelve el enlace del banco y el sondeo de la app cobra; nadie más con
     $e = Pedidos::armar();
     $r = $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], [
         'methods_id' => 4, 'payment_method' => ['bank_code' => 1007, 'bank_name' => 'Banco de prueba'],
+        'payer' => ['document_type' => 'CEDULA', 'document_number' => '1047123456'],
     ])->assertCreated();
     $id = (int) $r->json('order.order_id');
 
@@ -209,10 +210,10 @@ it('lista solo los medios que se cobran, con la forma congelada y las formas de 
     $medios = $this->getJson('/v1/paymentMethods')->assertOk()->json();
 
     expect(Tiendas::forma($medios))->toBe(Tiendas::congelada('GET /v1/paymentMethods'))
-        ->and(array_column($medios, 'methods_id'))->toBe([1, 2, 4, 5, 7])
+        ->and(array_column($medios, 'methods_id'))->toBe([1, 2, 4, 5, 6, 7])
         ->and(array_keys($medios[0]))->toBe(['methods_id', 'name', 'state', 'forms'])
         ->and($medios[0]['forms'])->toBe([['forms_id' => 1, 'name' => 'Pago contra entrega', 'state' => 1,
             'pivot' => ['methods_id' => 1, 'forms_id' => 1]]])
         ->and(array_column($medios[1]['forms'], 'forms_id'))->toBe([2, 3])
-        ->and($medios[4]['forms'])->toBe([]);
+        ->and($medios[5]['forms'])->toBe([]);
 });

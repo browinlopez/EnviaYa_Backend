@@ -15,12 +15,17 @@ use Illuminate\Support\Str;
 // ADR-006 §2: intento, transacción y pago pendiente con Bold; solo el aviso verificado lo cobra.
 class PagoEnLinea
 {
-    // Tarjeta, PSE (el 4, «transferencia» en la tabla) y QR.
-    public const CON_PASARELA = [2, 4, 5];
+    // Tarjeta, PSE (el 4, «transferencia» en la tabla), QR y Nequi (el 6, «pago móvil»).
+    public const CON_PASARELA = [2, 4, 5, 6];
 
     public const PSE = 4;
 
     public const QR = 5;
+
+    public const NEQUI = 6;
+
+    // Los tipos de documento que Bold acepta del pagador de PSE.
+    public const DOCUMENTOS = ['CEDULA', 'CEDULA_EXTRANJERIA', 'NIT', 'PASAPORTE', 'PPT'];
 
     // Lo único que se cobra en la puerta; lo demás sin pasarela no tendría quién pidiera la plata.
     public const CONTRA_ENTREGA = [1];
@@ -75,14 +80,29 @@ class PagoEnLinea
         ];
 
         return $this->enviar($pago, $cliente + ['billing_address' => $direccion],
-            $pagador ?? $cliente + [
-                'person_type' => 'NATURAL_PERSON', 'document_type' => 'CEDULA', 'document_number' => '1234567890',
-                'billing_address' => $direccion,
-            ],
+            $this->pagador($cliente + ['billing_address' => $direccion], $pagador ?? []),
             $this->medio((int) $pago->payment_method_id, $medio ?? []),
             // Bold exige entre 2 y 60 caracteres en el valor: el pedido 1 a 9 solo tenía uno.
             ['key' => 'order_id', 'value' => 'ORD-'.$venta->id],
         );
+    }
+
+    // Del cuerpo solo se toma el documento: nombre, correo y dirección salen de la cuenta.
+    /**
+     * @param  array<string, mixed>  $cliente
+     * @param  array<string, mixed>  $delCuerpo
+     * @return array<string, mixed>
+     */
+    private function pagador(array $cliente, array $delCuerpo): array
+    {
+        $tipo = in_array($delCuerpo['document_type'] ?? null, self::DOCUMENTOS, true) ? $delCuerpo['document_type'] : 'CEDULA';
+        $numero = preg_replace('/[^0-9A-Za-z]/', '', (string) ($delCuerpo['document_number'] ?? '')) ?: '1234567890';
+
+        return $cliente + [
+            'person_type' => $tipo === 'NIT' ? 'LEGAL_PERSON' : 'NATURAL_PERSON',
+            'document_type' => $tipo,
+            'document_number' => $numero,
+        ];
     }
 
     // La venta guarda solo el municipio; el departamento sale de la dirección de la persona.
@@ -208,6 +228,8 @@ class PagoEnLinea
                 'bank_code' => (int) ($medio['bank_code'] ?? 0),
                 'bank_name' => (string) ($medio['bank_name'] ?? ''),
             ],
+            // Bold le manda la solicitud a la app Nequi de ese celular; ahí se aprueba.
+            self::NEQUI => ['name' => 'NEQUI', 'phone' => (string) preg_replace('/\D/', '', (string) ($medio['phone'] ?? ''))],
             default => ['name' => 'QR', 'qr_format' => 'BOLD_BASE64'],
         };
     }
