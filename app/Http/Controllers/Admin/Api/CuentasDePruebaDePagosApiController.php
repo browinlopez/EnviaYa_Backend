@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AgregarCuentaDePruebaDePagosRequest;
 use App\Models\Payment\CuentaDePruebaDePagos;
 use App\Services\MediosDePago;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 // La lista de cuentas que ven los medios en «Solo cuentas de prueba».
@@ -31,9 +31,9 @@ class CuentasDePruebaDePagosApiController extends Controller
         ])]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(AgregarCuentaDePruebaDePagosRequest $request): JsonResponse
     {
-        $datos = $request->validate(['email' => ['required', 'string', 'email', 'max:255']]);
+        $datos = $request->validated();
         $usuario = DB::table('users')->whereRaw('LOWER(email) = ?', [mb_strtolower(trim($datos['email']))])->first(['id', 'name']);
 
         if (! $usuario) {
