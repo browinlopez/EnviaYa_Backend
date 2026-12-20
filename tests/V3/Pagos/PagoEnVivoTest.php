@@ -14,7 +14,7 @@ use Tests\V3\Pagos\Bold;
 
 beforeEach(fn () => Bold::falso());
 
-function qrDelMostrador(): array
+function qrDelMostradorEnVivo(): array
 {
     [$dueno, $negocio] = Tiendas::conDueno();
     $arroz = Surtido::oferta($negocio, 3500, 10);
@@ -33,7 +33,7 @@ it('el aviso del pago sale en el acto y no espera a la cola', function () {
 });
 
 it('el QR del mostrador cobrado por el aviso de Bold se anuncia en el canal de la venta', function () {
-    [, $id] = qrDelMostrador();
+    [, $id] = qrDelMostradorEnVivo();
     Event::fake([PaymentStatusUpdated::class]);
 
     Bold::avisar(Bold::referencia($id))->assertOk()->assertJsonPath('resultado', 'cobrado');
@@ -45,7 +45,7 @@ it('el QR del mostrador cobrado por el aviso de Bold se anuncia en el canal de l
 });
 
 it('el QR rechazado también se anuncia, para que el panel lo diga sin esperar', function () {
-    [, $id] = qrDelMostrador();
+    [, $id] = qrDelMostradorEnVivo();
     Event::fake([PaymentStatusUpdated::class]);
 
     Bold::$estado = 'REJECTED';
@@ -59,7 +59,7 @@ it('el canal de la venta del mostrador lo oye su tendero y no el de otra tienda'
     config(['broadcasting.default' => 'reverb']);
     app(Factory::class)->forgetDrivers();
     require base_path('routes/channels.php');
-    [$dueno, $id] = qrDelMostrador();
+    [$dueno, $id] = qrDelMostradorEnVivo();
     [$otro] = Tiendas::conDueno();
 
     foreach ([[$dueno, 200], [$otro, 403]] as [$quien, $estado]) {
