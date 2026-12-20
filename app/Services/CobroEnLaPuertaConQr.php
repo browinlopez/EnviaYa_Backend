@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Events\OrderStatusUpdated;
+use App\Events\PaymentStatusUpdated;
 use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
@@ -139,6 +140,44 @@ class CobroEnLaPuertaConQr
         self::avisarAlTablero($venta);
 
         return $efectivo;
+    }
+
+    // El QR venció y Bold no lo da por pagado: se cierra con el pago bloqueado, así un aviso que entre a la vez no se pierde.
+    public function cerrarVencido(Payment $qr): bool
+    {
+        $venta = DB::transaction(function () use ($qr) {
+            $pago = Payment::whereKey($qr->id)->lockForUpdate()->first();
+            if ($pago === null || $pago->status !== 'pending') {
+                return null;
+            }
+
+            $venta = OrdersSales::whereKey($pago->sale_id)->lockForUpdate()->first();
+            if ($venta === null || $venta->status !== 'confirmed') {
+                return null;
+            }
+
+            $pago->forceFill(['status' => 'failed'])->save();
+            DB::table('payment_transactions')->where('payment_intent_id', $pago->payment_intent_id)->where('status', 'pending')
+                ->update(['status' => 'failed']);
+            DB::table('payment_intents')->where('id', $pago->payment_intent_id)->whereIn('status', ['pending', 'active'])
+                ->update(['status' => 'expired']);
+            self::efectivoPendiente($venta);
+
+            return $venta;
+        });
+
+        if ($venta === null) {
+            return false;
+        }
+
+        self::avisarAlTablero($venta);
+        try {
+            PaymentStatusUpdated::dispatch($qr->fresh() ?? $qr);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo avisar el QR vencido', ['sale_id' => $venta->id, 'error' => $e->getMessage()]);
+        }
+
+        return true;
     }
 
     // El efectivo por cobrar de la venta; vuelve con el «paga con» que había dicho el cliente.

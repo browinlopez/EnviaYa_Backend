@@ -29,4 +29,20 @@ final class CaducidadDelQr
 
         return is_numeric($segundos) ? now()->addSeconds((int) $segundos) : null;
     }
+
+    // Para el barrido: `expires_in` cuenta desde que Bold abrió el QR, no desde que se mira.
+    /** @param array<string, mixed> $siguiente */
+    public static function desdeElAlta(array $siguiente, Carbon $alta): Carbon
+    {
+        if (is_numeric($siguiente['expires_at'] ?? null) && ($absoluta = self::desde(['expires_at' => $siguiente['expires_at']])) !== null) {
+            return $absoluta;
+        }
+
+        $segundos = $siguiente['expires_in'] ?? ($siguiente['qr']['expires_in'] ?? null);
+
+        return $alta->copy()->addSeconds(is_numeric($segundos) ? (int) $segundos : self::SEGUNDOS_DE_BOLD);
+    }
+
+    // ADR-006: el QR de Bold vence a los 10 minutos (medido en el sandbox el 2026-12-20).
+    public const SEGUNDOS_DE_BOLD = 600;
 }

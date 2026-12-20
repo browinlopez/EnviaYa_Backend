@@ -178,6 +178,23 @@ quedaron aprobadas tal como se implementaron; la 8 es **temporal hasta finanzas 
     `GET /v1/admin/payments` trae `captura_resolucion`, `captura_nota`, `captura_resuelta_at` y
     `captura_resuelta_por`; `status_group=sin_capturar_resueltos` lista lo resuelto. Las tres rutas
     (`POST /v1/admin/payments/{id}/sin-capturar/{devolver|asignar|descartar}`) piden `pagos` con nivel gestor.
+18. **El QR de la puerta abandonado vence solo** (revisión del 2026-12-20). VERIFIED: el QR de Bold vence a
+    los 10 minutos (`next_actions.expires_at` en nanosegundos, medido en el sandbox) y nada cerraba el que el
+    domiciliario dejaba en pantalla: la entrega quedaba trabada hasta volver a efectivo a mano. El barrido
+    del hecho 14 toma también los pagos QR `pending` con referencia `DOM-` de un pedido `confirmed` cuyo QR
+    venció hace más de 2 minutos, y le pregunta a Bold: `APPROVED` captura; `REJECTED`/`EXPIRED`/404 es el
+    rechazo de siempre (vuelve a efectivo); si sigue «en curso», se cierra igual (`failed`, intento
+    `expired`) con el pago bloqueado y el pedido vuelve a efectivo por cobrar con su «paga con». En todos
+    los casos sale `OrderStatusUpdated` al tablero y al pedido. Si Bold no contesta, se reintenta en la
+    vuelta siguiente. Un aprobado que llegue después es el cobro sin capturar del hecho 15: no se cobra
+    dos veces y el administrador lo devuelve desde Bold y lo descarta con la nota (hecho 17).
+19. **La comisión de Bold se estima y se congela en cada pago** (revisión del 2026-12-20). VERIFIED: ni
+    `GET /v1/payment/{referencia}` ni el aviso traen comisión o neto (consulta real al sandbox y
+    developers.bold.co/webhook). Se estima con la tarifa de Ajustes → «Comisión de Bold (estimada)»
+    (porcentaje + fijo por medio, más IVA opcional; el QR arranca en el 2,89 % de antes) y se guarda en
+    `payments.gateway_fee` al capturar (los triggers no dejan tocarla después). La tienda solo la asume en
+    el QR del mostrador, como antes; en los pedidos la asume la plataforma. `GET /v1/admin/payments` trae
+    `gateway_fee`, `gateway_fee_estimada` y `summary.comisionBold`.
 
 ## Validation and rollback/recovery
 

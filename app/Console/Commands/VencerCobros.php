@@ -12,7 +12,7 @@ class VencerCobros extends Command
 {
     protected $signature = 'pagos:vencer-cobros';
 
-    protected $description = 'Consulta a Bold los cobros en línea abiertos hace más de una hora: captura o vence';
+    protected $description = 'Consulta a Bold los cobros en línea abiertos hace más de una hora y los QR de la puerta ya vencidos: captura o vence';
 
     public function handle(CobrosVencidos $vencidos): int
     {

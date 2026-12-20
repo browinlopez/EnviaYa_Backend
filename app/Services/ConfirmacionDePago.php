@@ -12,6 +12,7 @@ use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
 use App\Services\Inventario\InventarioV3;
+use App\Support\ComisionDeBold;
 use App\Support\Moneda;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -121,6 +122,8 @@ class ConfirmacionDePago
             'paid_at' => now(),
             'payment_transaction_id' => $transaccion->id,
             'provider_payment_id' => $idBold !== '' ? $idBold : null,
+            // Se congela al cobrar: después el pago ya no se puede tocar y cambiar la tarifa no lo reescribe.
+            'gateway_fee' => ComisionDeBold::estimar((int) $pago->payment_method_id, (float) $pago->amount),
         ])->save();
 
         // El pedido escondido mientras esperaba el pago pasa a existir para la tienda.
@@ -146,7 +149,7 @@ class ConfirmacionDePago
             'paid_at' => now(),
             'payment_transaction_id' => $transaccion->id,
             'provider_payment_id' => $idBold !== '' ? $idBold : null,
-            'gateway_fee' => round((float) $pago->amount * (float) config('operacion.comision_qr', 0.0289), 2),
+            'gateway_fee' => ComisionDeBold::estimar((int) $pago->payment_method_id, (float) $pago->amount),
         ])->save();
         $venta->forceFill(['status' => 'completed', 'completed_at' => now()])->save();
 
