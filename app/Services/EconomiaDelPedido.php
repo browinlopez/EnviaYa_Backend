@@ -303,10 +303,11 @@ class EconomiaDelPedido
 
         // Bono de bienvenida: en la primera compra, un % del subtotal con tope, lo pone la plataforma.
         $bono = $this->bienvenida->evaluar($compradorId, $esRecogida);
+        // En pesos enteros: con centavos Bold cobraba otro monto y la captura lo rechazaba.
         $descuentoBienvenida = $bono['primera']
             ? min(
                 (float) Ajustes::valor('operacion.bono_bienvenida_tope'),
-                round($subtotal * (float) Ajustes::valor('operacion.bono_bienvenida_porcentaje'), 2),
+                round($subtotal * (float) Ajustes::valor('operacion.bono_bienvenida_porcentaje')),
             )
             : 0.0;
 

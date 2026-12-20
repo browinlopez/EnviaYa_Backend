@@ -71,7 +71,8 @@ class TarifaPorDistancia
         $a = sin($dLat / 2) ** 2
             + cos(deg2rad($latA)) * cos(deg2rad($latB)) * sin($dLon / 2) ** 2;
 
-        return self::RADIO_TIERRA_KM * 2 * atan2(sqrt($a), sqrt(1 - $a));
+        // Al metro, como se enseña: sin esto 4,5 km con ruido de coma flotante cobraba un escalón más.
+        return round(self::RADIO_TIERRA_KM * 2 * atan2(sqrt($a), sqrt(1 - $a)), 3);
     }
 
     /**
