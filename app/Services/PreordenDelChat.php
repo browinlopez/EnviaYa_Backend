@@ -31,7 +31,7 @@ class PreordenDelChat
 
     public function __construct(
         private readonly NegocioDelUsuario $negocios,
-        private readonly DescuentoPorPromocion $promociones,
+        private readonly CuentaDeLaPreorden $cuenta,
     ) {}
 
     /** @return array<string, mixed>|null */
@@ -196,18 +196,20 @@ class PreordenDelChat
     /** @param  array<string, mixed>  $t */
     private function copiarALaTarjeta(Message $m, Preorden $f, array $t, ?string $canceladaPor = null): void
     {
+        $f->unsetRelation('lineas');
         $items = $this->itemsDe($f, $t);
-        $subtotal = self::total($items);
-        $descuento = $this->descuentoDe($f, $items, $subtotal);
-        // `cancelada_por` lo pone solo el servidor: el que manda la tarjeta no lo puede traer escrito.
-        unset($t['subtotal'], $t['descuento'], $t['cancelada_por']);
+        $cuenta = $this->cuentaDe($f);
+        // `cancelada_por` y la cuenta los pone solo el servidor: el que manda la tarjeta no los trae escritos.
+        unset($t['subtotal'], $t['descuento'], $t['cancelada_por'], $t['cuenta']);
         $m->content = (string) json_encode([
             ...$t,
             'preorden_id' => $f->id,
             'status' => $f->estado(),
             'items' => $items,
-            ...($descuento > 0 ? ['subtotal' => $subtotal, 'descuento' => $descuento] : []),
-            'total' => round($subtotal - $descuento, 2),
+            // `subtotal`, `descuento` y `total` (de productos) los lee la app de antes; `cuenta` trae el resto.
+            ...($cuenta['descuento'] > 0 ? ['subtotal' => $cuenta['subtotal'], 'descuento' => $cuenta['descuento']] : []),
+            'total' => $cuenta['total_productos'],
+            'cuenta' => $cuenta,
             'ajustada' => $f->is_adjusted,
             ...($f->sale_id ? ['order_id' => $f->sale_id] : []),
             ...($canceladaPor !== null ? ['cancelada_por' => $canceladaPor] : []),
@@ -215,23 +217,23 @@ class PreordenDelChat
         $m->save();
     }
 
-    // Decisión del dueño (2026-12-06): la tarjeta enseña la promoción que el pedido cobrará al pagarla.
-    /** @param  list<array<string, mixed>>  $items */
-    private function descuentoDe(Preorden $f, array $items, float $subtotal): float
+    // Decisión del dueño (2026-12-20): la tarjeta enseña lo que se cobrará, con la cuenta del pago.
+    /** @return array<string, mixed> */
+    private function cuentaDe(Preorden $f): array
     {
-        if ($f->sale_id !== null) {
-            return round((float) DB::table('sales')->where('id', $f->sale_id)->value('discount'), 2);
+        return ($f->sale_id !== null ? $this->cuenta->delPedido((int) $f->sale_id) : null)
+            ?? $this->cuenta->paraLaTarjeta($f);
+    }
+
+    // Vuelve a cotizar la tarjeta sin cambiar su estado: la usa el cobro cuando el total cambió.
+    public function recotizar(Message $m): void
+    {
+        $fila = $this->fila($m, true);
+        $t = self::tarjeta((string) $m->content);
+
+        if ($fila !== null && $t !== null) {
+            $this->copiarALaTarjeta($m, $fila, $t, $t['cancelada_por'] ?? null);
         }
-
-        $deLista = DB::table('business_products')->where('business_id', $f->business_id)
-            ->whereIn('product_id', array_map(fn (array $i) => (int) ($i['product_id'] ?? 0), $items))->pluck('price', 'product_id');
-        $aMano = self::preciosAMano($deLista, ['items' => $items]);
-        $conPromocion = array_filter($items, fn (array $i) => ! in_array((int) ($i['product_id'] ?? 0), $aMano, true));
-        $lineas = array_map(fn (array $i) => ['product_id' => (int) ($i['product_id'] ?? 0),
-            'amount' => (int) ($i['quantity'] ?? 0), 'pedido_por' => $i['pedido_por'] ?? null], array_values($conPromocion));
-        $precios = collect($items)->mapWithKeys(fn (array $i) => [(int) ($i['product_id'] ?? 0) => (float) ($i['price'] ?? 0)]);
-
-        return round(min($subtotal, (float) $this->promociones->paraElCarrito((int) $f->business_id, $lineas, $precios)['descuento']), 2);
     }
 
     /**
@@ -417,7 +419,7 @@ class PreordenDelChat
 
     /**
      * @param  list<array<string, mixed>>  $productos
-     * @return array{0: Message, 1: array<string, mixed>}|string
+     * @return array{0: Message, 1: array<string, mixed>, 2: Preorden}|string
      */
     public function paraPagar(int $messageId, int $compradorId, int $negocioId, array $productos): array|string
     {
@@ -452,7 +454,7 @@ class PreordenDelChat
             return 'preorden_distinta';
         }
 
-        return [$m, $t];
+        return [$m, $t, $fila];
     }
 
     // Lo que vale cada producto según `preorder_items`: al peso, la plata pactada y no precio × toques.
@@ -511,49 +513,6 @@ class PreordenDelChat
         }
 
         return true;
-    }
-
-    // Como en el mostrador: el precio distinto al de lista lo puso el dueño y no lleva promoción.
-    /**
-     * @param  Collection<int, mixed>  $deLista  producto => precio de lista
-     * @param  array<string, mixed>  $t
-     * @return list<int>
-     */
-    public static function preciosAMano(Collection $deLista, array $t): array
-    {
-        $ids = [];
-
-        foreach ($t['items'] ?? [] as $i) {
-            $id = (int) ($i['product_id'] ?? 0);
-            $precio = round((float) ($i['price'] ?? 0), 2);
-
-            if ($precio > 0 && $deLista->has($id) && $precio !== round((float) $deLista[$id], 2)) {
-                $ids[] = $id;
-            }
-        }
-
-        return array_values(array_unique($ids));
-    }
-
-    // El precio pactado sale de `preorder_items` (ADR-005 §4), no del catálogo de hoy.
-    /**
-     * @param  Collection<int, mixed>  $precios
-     * @param  array<string, mixed>  $t
-     * @return Collection<int, mixed>
-     */
-    public static function conPreciosPactados(Collection $precios, array $t): Collection
-    {
-        $pactados = clone $precios;
-
-        foreach ($t['items'] ?? [] as $i) {
-            $id = (int) ($i['product_id'] ?? 0);
-
-            if ($pactados->has($id) && (float) ($i['price'] ?? 0) > 0) {
-                $pactados->put($id, (float) $i['price']);
-            }
-        }
-
-        return $pactados;
     }
 
     public static function respuestaQueNoSePaga(string $motivo, int $messageId): JsonResponse

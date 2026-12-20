@@ -33,7 +33,7 @@ it('la preorden del chat se arma, se ajusta, se paga con el precio pactado y res
     expect($fila->status)->toBe('pending')->and($fila->origin)->toBe('cliente')
         ->and($fila->buyer_user_id)->toBe($e->vecino->getKey())
         ->and(DB::table('preorder_items')->where('preorder_id', $fila->id)->count())->toBe(2)
-        ->and(array_keys($carta))->toEqualCanonicalizing([...array_keys($tarjeta), 'preorden_id', 'ajustada'])
+        ->and(array_keys($carta))->toEqualCanonicalizing([...array_keys($tarjeta), 'preorden_id', 'ajustada', 'cuenta'])
         ->and($carta['status'])->toBe('pending')->and($carta['items'][0]['image'])->toBeNull();
 
     $pagar = fn (int $cantidad = 2) => $e->pedir([Pedidos::unidades($e->arroz->product_id, $cantidad)], [
