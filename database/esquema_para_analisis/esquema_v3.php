@@ -1239,6 +1239,7 @@ return new class extends Migration
             $table->string('name');
             $table->smallInteger('status');
             $table->string('code');
+            $table->boolean('only_testers');
             $table->integer('methods_id');
             $table->integer('state');
         });
@@ -1255,6 +1256,12 @@ return new class extends Migration
             $table->timestamp('created_at');
             $table->timestamp('confirmed_at')->nullable();
             $table->bigInteger('return_id')->nullable();
+        });
+
+        Schema::create('payment_test_accounts', function (Blueprint $table) {
+            $table->bigInteger('user_id');
+            $table->bigInteger('added_by')->nullable();
+            $table->timestamp('created_at');
         });
 
         Schema::create('payment_transactions', function (Blueprint $table) {

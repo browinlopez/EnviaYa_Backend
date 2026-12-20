@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\Api\CobrosSinPedidoApiController;
 use App\Http\Controllers\Admin\Api\ConjuntosApiController;
 use App\Http\Controllers\Admin\Api\CreditosDeDomicilioController;
 use App\Http\Controllers\Admin\Api\CuadreConBoldApiController;
+use App\Http\Controllers\Admin\Api\CuentasDePruebaDePagosApiController;
 use App\Http\Controllers\Admin\Api\CuponesApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosApiController;
@@ -1229,6 +1230,11 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->whereNumber('id')->middleware('modulo:ajustes,gestionar');
         Route::put('payment-forms/{id}', [MetodosDePagoApiController::class, 'updateForm'])
             ->whereNumber('id')->middleware('modulo:ajustes,gestionar');
+        Route::get('payment-test-accounts', [CuentasDePruebaDePagosApiController::class, 'index'])->middleware('modulo:ajustes');
+        Route::post('payment-test-accounts', [CuentasDePruebaDePagosApiController::class, 'store'])
+            ->middleware('modulo:ajustes,gestionar');
+        Route::delete('payment-test-accounts/{userId}', [CuentasDePruebaDePagosApiController::class, 'destroy'])
+            ->whereNumber('userId')->middleware('modulo:ajustes,gestionar');
         // `medios` traduce la entidad de la URL a su módulo y exige `ver` para
         // consultar y `gestionar` para tocar. Sin esto eran las únicas rutas de
         // /admin sin puerta: cualquiera del equipo podía borrar el logo de un
