@@ -518,7 +518,8 @@ class OrdersSales extends Audit
     /** @return HasOne<Payment, $this> */
     public function pago(): HasOne
     {
-        return $this->hasOne(Payment::class, 'sale_id')->latestOfMany('id');
+        // La forma de pago real, no el último intento: ver `Payment::vigenteSql`.
+        return $this->hasOne(Payment::class, 'sale_id')->whereRaw('payments.id = '.Payment::vigenteSql('payments.sale_id'));
     }
 
     // La clave `payments` era el pago ya cobrado: hasta entregar salía nula, y así sigue.

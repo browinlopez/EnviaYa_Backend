@@ -6,6 +6,7 @@ namespace App\Services\Inversionista;
 
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
+use App\Models\Payment\Payment;
 use App\Queries\PedidosComoAntes;
 use App\Services\CreditoDeTienda;
 use App\Services\GeneradorDeReportes;
@@ -401,11 +402,11 @@ abstract class BaseDelInversionista
     /** `orderssales` de antes con lo que la plata y la operación necesitan además del pedido. */
     protected function tablaPedidos(string $alias = 'o'): Builder
     {
-        // El estado del pago sale del último pago de la venta, como `OrdersSales::payment_state`.
+        // El estado del pago sale de la forma de pago real, como `OrdersSales::payment_state`.
         $pago = '(SELECT CASE WHEN p.payment_method_id = '.CreditoDeTienda::METODO." THEN '".OrdersSales::A_CREDITO."'"
             ." WHEN p.status = 'succeeded' THEN 'paid' WHEN p.status = 'failed' THEN '".OrdersSales::PAGO_RECHAZADO."'"
             ." WHEN p.payment_intent_id IS NOT NULL THEN '".OrdersSales::ESPERANDO_PAGO."' ELSE 'pending_cash' END"
-            .' FROM payments p WHERE p.sale_id = sales.id ORDER BY p.id DESC LIMIT 1)';
+            .' FROM payments p WHERE p.id = '.Payment::vigenteSql('sales.id').')';
 
         return DB::query()->fromSub(PedidosComoAntes::consulta()->addSelect([
             'sales.platform_fee', 'sales.delivery_subsidy',

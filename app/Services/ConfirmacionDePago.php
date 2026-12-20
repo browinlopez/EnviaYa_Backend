@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Events\OrderStatusUpdated;
 use App\Events\PaymentStatusUpdated;
 use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
@@ -170,6 +171,9 @@ class ConfirmacionDePago
                 ->update(['status' => 'released']);
         } elseif ($venta->channel === 'pos' && $venta->status === 'pending') {
             $venta->forceFill(['status' => 'cancelled', 'cancelled_at' => now(), 'cancellation_reason' => 'No se pagó con QR'])->save();
+        } elseif (str_starts_with((string) $intento->provider_reference, CobroEnLaPuertaConQr::PREFIJO)) {
+            // El QR de la puerta rechazado o vencido: el pedido vuelve a efectivo por cobrar, sin esperar al domiciliario.
+            CobroEnLaPuertaConQr::efectivoPendiente($venta);
         }
     }
 
@@ -238,6 +242,11 @@ class ConfirmacionDePago
 
             if ($pago !== null) {
                 PaymentStatusUpdated::dispatch($pago);
+            }
+
+            // El pedido que ya estaba en el tablero cambió de forma de pago: se avisa a la tienda.
+            if (! $nuevo && $venta !== null && $venta->channel !== 'pos' && ! $venta->esperandoPago()) {
+                OrderStatusUpdated::dispatch($venta);
             }
         } catch (\Throwable $e) {
             Log::warning('No se pudo anunciar el cambio del pago', ['intent_id' => $intento->id, 'error' => $e->getMessage()]);

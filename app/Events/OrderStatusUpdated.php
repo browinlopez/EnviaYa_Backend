@@ -90,6 +90,9 @@ class OrderStatusUpdated implements ShouldBroadcastNow
             // Para quien escucha por el canal del negocio y no por el del
             // pedido: sin esto no sabría de qué tienda viene el aviso.
             'business_id' => $this->order->busines_id,
+            // La forma de pago real (`Payment::vigenteSql`): el QR cobrado en la puerta la cambia.
+            'methods_id' => $this->order->methods_id,
+            'payment_state' => $this->order->payment_state,
         ];
     }
 }

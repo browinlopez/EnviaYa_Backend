@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Negocio;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\HistorialDePedidosRequest;
 use App\Models\Order\OrdersSales;
+use App\Models\Payment\Payment;
 use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
 use Illuminate\Support\Carbon;
@@ -81,8 +82,8 @@ class HistorialDePedidosController extends Controller
          */
         $pago = $datos['pago'] ?? 'todos';
 
-        // El medio vive en `payments` (ADR-005): se filtra por el pago más reciente de la venta.
-        $medio = '(SELECT p.payment_method_id FROM payments p WHERE p.sale_id = sales.id ORDER BY p.id DESC LIMIT 1)';
+        // El medio vive en `payments` (ADR-005): se filtra por la forma de pago real de la venta.
+        $medio = '(SELECT p.payment_method_id FROM payments p WHERE p.id = '.Payment::vigenteSql('sales.id').')';
 
         if ($pago === 'efectivo') {
             $consulta->whereRaw("{$medio} = 1");

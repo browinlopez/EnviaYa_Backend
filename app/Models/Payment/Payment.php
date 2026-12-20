@@ -66,6 +66,25 @@ class Payment extends Audit
 
     public const METODO_TARJETA = 2;
 
+    /**
+     * LA FORMA DE PAGO REAL DE UNA VENTA: el `id` del pago que manda, como subconsulta SQL.
+     *
+     * Era «el último pago», y con el QR de la puerta el último no es cómo se pagó: mientras el
+     * cliente no lo paga el pedido sigue siendo efectivo por cobrar, y si Bold lo rechaza vuelve
+     * a efectivo. Por eso manda el pago cobrado; si no hay, el último que no sea un QR de la
+     * puerta sin pagar. La usan `OrdersSales::pago`, la lista del panel, el historial y los
+     * reportes: todos leen el mismo dato.
+     */
+    public static function vigenteSql(string $venta): string
+    {
+        return "(SELECT pv.id FROM payments pv WHERE pv.sale_id = {$venta} ORDER BY "
+            ."(pv.status = 'succeeded') DESC, "
+            // El COALESCE no es adorno: sin intento el IN da NULL, y NULL se ordena al final.
+            ."COALESCE(pv.status <> 'succeeded' AND pv.payment_intent_id IN (SELECT pi.id FROM payment_intents pi "
+            ."WHERE pi.sale_id = pv.sale_id AND pi.provider_reference LIKE 'DOM-%'), false) ASC, "
+            .'pv.id DESC LIMIT 1)';
+    }
+
     protected $fillable = [
         'sale_id', 'business_id', 'payment_method_id', 'payment_form_id', 'payment_intent_id',
         'payment_transaction_id', 'provider', 'provider_payment_id', 'amount', 'currency', 'status',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Events\OrderStatusUpdated;
 use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
@@ -11,6 +12,7 @@ use App\Models\Payment\PaymentIntent;
 use App\Support\CorreoParaBold;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 // El cliente prefiere QR en la puerta: el efectivo pendiente se cambia por un cobro de Bold.
@@ -118,7 +120,7 @@ class CobroEnLaPuertaConQr
     // El cliente no pudo pagar con QR: se anula y el pedido se cobra en efectivo como estaba.
     public function volverAEfectivo(OrdersSales $venta): Payment
     {
-        return DB::transaction(function () use ($venta) {
+        $efectivo = DB::transaction(function () use ($venta) {
             $pagado = Payment::where('sale_id', $venta->id)->where('status', 'succeeded')->exists();
             if ($pagado) {
                 throw new RuntimeException('Este pedido ya está pagado.');
@@ -131,19 +133,48 @@ class CobroEnLaPuertaConQr
             DB::table('payment_intents')->where('sale_id', $venta->id)->whereIn('status', ['pending', 'active'])
                 ->update(['status' => 'cancelled']);
 
-            $efectivo = Payment::where('sale_id', $venta->id)->where('status', 'pending')
-                ->where('payment_method_id', self::EFECTIVO)->first();
-
-            return $efectivo ?? Payment::create([
-                'sale_id' => $venta->id,
-                'business_id' => $venta->business_id,
-                'payment_method_id' => self::EFECTIVO,
-                'amount' => $venta->total,
-                'currency' => $venta->currency ?? 'COP',
-                'status' => 'pending',
-                'idempotency_key' => 'efectivo-puerta:'.$venta->id.':'.now()->getTimestamp(),
-            ]);
+            return self::efectivoPendiente($venta);
         });
+
+        self::avisarAlTablero($venta);
+
+        return $efectivo;
+    }
+
+    // El efectivo por cobrar de la venta; vuelve con el «paga con» que había dicho el cliente.
+    public static function efectivoPendiente(OrdersSales $venta): Payment
+    {
+        $pendiente = Payment::where('sale_id', $venta->id)->where('status', 'pending')
+            ->where('payment_method_id', self::EFECTIVO)->first();
+
+        if ($pendiente !== null) {
+            return $pendiente;
+        }
+
+        $antes = Payment::where('sale_id', $venta->id)->where('payment_method_id', self::EFECTIVO)
+            ->orderByDesc('id')->value('cash_tendered');
+
+        return Payment::create([
+            'sale_id' => $venta->id,
+            'business_id' => $venta->business_id,
+            'payment_method_id' => self::EFECTIVO,
+            'amount' => $venta->total,
+            'currency' => $venta->currency ?? 'COP',
+            'status' => 'pending',
+            'cash_tendered' => $antes,
+            // Con la hora a secas, volver dos veces a efectivo en el mismo segundo chocaba en la base.
+            'idempotency_key' => 'efectivo-puerta:'.$venta->id.':'.Str::ulid(),
+        ]);
+    }
+
+    // La forma de pago cambió: la tarjeta de Pedidos y Efectivo de la tienda se ponen al día solas.
+    public static function avisarAlTablero(OrdersSales $venta): void
+    {
+        try {
+            OrderStatusUpdated::dispatch($venta->fresh() ?? $venta);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo avisar el cambio de la forma de pago', ['sale_id' => $venta->id, 'error' => $e->getMessage()]);
+        }
     }
 
     private function qrVivo(OrdersSales $venta): ?Payment
