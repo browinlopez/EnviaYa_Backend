@@ -6,6 +6,10 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
+    private const REPORTES = [
+        'reportes.financiero', 'reportes.comercial', 'reportes.operacional', 'reportes.negocios', 'reportes.conjuntos',
+    ];
+
     // Área comercial: prospectos captados en campo, su bitácora y el pago al impulsador por celular.
     public function up(): void
     {
@@ -95,6 +99,7 @@ return new class extends Migration
             $db->table('area_modules')->where('module', "marketing.{$llave}")->update(['module' => "comercial.{$llave}"]);
         }
 
+        $this->repartirReportes($db);
         $this->sembrarAreasComerciales($db);
     }
 
@@ -105,10 +110,12 @@ return new class extends Migration
         foreach (['impulsadores', 'referidos'] as $llave) {
             $db->table('area_modules')->where('module', "comercial.{$llave}")->update(['module' => "marketing.{$llave}"]);
         }
-        $db->table('area_modules')->whereIn('module', ['comercial', 'comercial.prospectos', 'comercial.captacion', 'reportes.comercial'])->delete();
+        $db->table('area_modules')->whereIn('module', ['comercial', 'comercial.prospectos', 'comercial.captacion', ...self::REPORTES])->delete();
         $db->table('areas')->whereIn('code', ['asesores_comerciales', 'impulsadores'])->delete();
         $db->table('areas')->where('code', 'comercial')->update(['name' => 'Comercial']);
-        $db->table('area_modules')->insertOrIgnore(['area_id' => $db->table('areas')->where('code', 'comercial')->value('id'), 'module' => 'reportes', 'can_view' => true, 'can_manage' => false]);
+        foreach ($db->table('areas')->whereIn('code', ['gerencia', 'contabilidad', 'marketing', 'comercial', 'sst', 'calidad'])->pluck('id') as $id) {
+            $db->table('area_modules')->insertOrIgnore(['area_id' => $id, 'module' => 'reportes', 'can_view' => true, 'can_manage' => false]);
+        }
 
         $db->unprepared(<<<'SQL'
             DROP INDEX IF EXISTS app.uq_promoter_downloads_user_id;
@@ -119,6 +126,26 @@ return new class extends Migration
             DROP INDEX IF EXISTS app.uq_promoters_user_id;
             ALTER TABLE app.promoters DROP COLUMN IF EXISTS user_id;
             SQL);
+    }
+
+    // La llave única se parte: cada área conocida recibe los suyos; una creada a mano conserva todos.
+    private function repartirReportes($db): void
+    {
+        $definiciones = AreasSemilla::definiciones();
+        $areas = $db->table('area_modules as m')->join('areas as a', 'a.id', '=', 'm.area_id')
+            ->where('m.module', 'reportes')->pluck('a.code', 'a.id');
+
+        foreach ($areas as $id => $codigo) {
+            $suyos = isset($definiciones[$codigo]) && ! $definiciones[$codigo]['is_system']
+                ? array_intersect(self::REPORTES, $definiciones[$codigo]['ver'])
+                : self::REPORTES;
+
+            foreach ($suyos as $modulo) {
+                $db->table('area_modules')->insertOrIgnore(['area_id' => $id, 'module' => $modulo, 'can_view' => true, 'can_manage' => false]);
+            }
+        }
+
+        $db->table('area_modules')->where('module', 'reportes')->delete();
     }
 
     // Gerencia comercial se reescribe con su reparto nuevo; asesores e impulsadores nacen aquí.

@@ -1481,19 +1481,20 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * "desglose" y respondería "tipo de reporte no válido".
          */
         Route::get('reports-desglose', [ReportesApiController::class, 'desglose'])
-            ->middleware('modulo:reportes');
+            ->middleware('modulo:reportes.financiero');
         // El informe con la marca (PDF o Excel); arma cinco reportes, así que se le pone techo.
         Route::get('reports-informe', [ReportesApiController::class, 'informe'])
-            ->middleware(['modulo:reportes', 'throttle:10,1']);
+            ->middleware(['reporte', 'throttle:10,1']);
         Route::post('reports-informe/enviar', [ReportesApiController::class, 'enviarInforme'])
-            ->middleware(['modulo:reportes', 'throttle:5,1']);
-        Route::get('reports-metas', [ReportesApiController::class, 'metas'])->middleware('modulo:reportes');
+            ->middleware(['reporte', 'throttle:5,1']);
+        Route::get('reports-metas', [ReportesApiController::class, 'metas'])
+            ->middleware(['modulo:reportes.financiero', 'modulo:reportes.operacional']);
         // Qué mirar para decidir arriba de cada módulo, con el permiso de ese módulo.
         foreach (LecturaDeModulos::MODULOS as $modulo => $permiso) {
             Route::get("lectura/{$modulo}", LecturaDelModuloController::class)
                 ->defaults('modulo', $modulo)->middleware("modulo:{$permiso}");
         }
-        Route::get('reports-cohortes', [ReportesApiController::class, 'cohortes'])->middleware('modulo:reportes');
+        Route::get('reports-cohortes', [ReportesApiController::class, 'cohortes'])->middleware('modulo:reportes.comercial');
 
         Route::get('reports/{kind}', [ReportesApiController::class, 'report'])->middleware('reporte');
         // El libro de Excel multi-hoja. Vivía en el panel anterior en Blade, con

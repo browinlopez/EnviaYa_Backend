@@ -79,9 +79,12 @@ class PanelModules
         // domiciliario: es alguien de fuera pidiendo entrar.
         'solicitudes' => ['Solicitudes de la web', 'Comunidad'],
 
-        'reportes' => ['Reportes', 'Control'],
-        // Solo la pestaña comercial de Reportes, para quien no debe ver las cifras de toda la empresa.
+        // Una llave por reporte: cada área abre solo los que le pertenecen.
+        'reportes.financiero' => ['Reporte financiero', 'Control'],
         'reportes.comercial' => ['Reporte comercial', 'Control'],
+        'reportes.operacional' => ['Reporte operacional', 'Control'],
+        'reportes.negocios' => ['Reporte por negocio', 'Control'],
+        'reportes.conjuntos' => ['Reporte por conjunto', 'Control'],
         'auditoria' => ['Auditoría', 'Control'],
         /*
          * Lo que se rompe en el telefono de la gente. Va en Control y junto a
@@ -91,6 +94,15 @@ class PanelModules
         'fallos' => ['Fallos de la app', 'Control'],
         'areas' => ['Roles y accesos', 'Control'],
         'ajustes' => ['Ajustes', 'Control'],
+    ];
+
+    /** Tipo de reporte en la API => módulo que lo abre */
+    public const REPORTES = [
+        'financial' => 'reportes.financiero',
+        'commercial' => 'reportes.comercial',
+        'operational' => 'reportes.operacional',
+        'businesses' => 'reportes.negocios',
+        'complexes' => 'reportes.conjuntos',
     ];
 
     /** @return list<string> */

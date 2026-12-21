@@ -2251,7 +2251,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:reportes"
+            "modulo:reportes.comercial"
         ]
     },
     {
@@ -2264,7 +2264,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:reportes"
+            "modulo:reportes.financiero"
         ]
     },
     {
@@ -2277,7 +2277,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:reportes",
+            "reporte",
             "throttle:10,1"
         ]
     },
@@ -2291,7 +2291,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:reportes",
+            "reporte",
             "throttle:5,1"
         ]
     },
@@ -2305,7 +2305,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:reportes"
+            "modulo:reportes.financiero",
+            "modulo:reportes.operacional"
         ]
     },
     {

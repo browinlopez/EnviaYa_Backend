@@ -230,7 +230,7 @@ it('la gerencia comercial ve el tablero y solo el reporte comercial', function (
     $this->getJson('/v1/admin/impulsadores?desde=2020-01-01&hasta=2020-01-31')->assertOk()->assertJsonPath('impulsadores.0.downloads', 0);
     $this->getJson('/v1/admin/marketing/referidos?desde=2020-01-01&hasta=2020-01-31')->assertOk();
 
-    foreach (['reports/financial', 'reports/financial/excel', 'reports/operational', 'reports-metas', 'reports-cohortes', 'reports-desglose', 'reports-informe'] as $ruta) {
+    foreach (['reports/financial', 'reports/financial/excel', 'reports/operational', 'reports-metas', 'reports-desglose', 'reports-informe?formato=xlsx&seccion=financial'] as $ruta) {
         $this->getJson("/v1/admin/{$ruta}")->assertForbidden();
     }
 });

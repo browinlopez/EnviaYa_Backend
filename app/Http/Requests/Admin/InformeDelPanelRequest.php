@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Middleware\EnsureReportAccess;
 use App\Services\Reportes\InformeDelPanel;
 use Illuminate\Foundation\Http\FormRequest;
 
 // Qué informe y en qué formato; la ventana y los filtros los lee el generador como en la pantalla.
 class InformeDelPanelRequest extends FormRequest
 {
-    // El permiso lo pone el middleware `modulo:reportes` de la ruta.
+    // Pedir una pestaña ajena se niega; «todo» son las del área.
     public function authorize(): bool
     {
-        return true;
+        $s = $this->input('seccion', 'todo');
+
+        return ! isset(InformeDelPanel::SECCIONES[$s]) || in_array($s, EnsureReportAccess::reportesDe($this->user()), true);
     }
 
     /** @return array<string, mixed> */
@@ -41,6 +44,6 @@ class InformeDelPanelRequest extends FormRequest
     {
         $s = (string) $this->validated('seccion', 'todo');
 
-        return $s === 'todo' ? array_keys(InformeDelPanel::SECCIONES) : [$s];
+        return $s === 'todo' ? EnsureReportAccess::reportesDe($this->user()) : [$s];
     }
 }

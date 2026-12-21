@@ -9003,7 +9003,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:reportes"
+                    "modulo:reportes.comercial"
                 ],
                 "security": [
                     {
@@ -9036,7 +9036,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:reportes"
+                    "modulo:reportes.financiero"
                 ],
                 "security": [
                     {
@@ -9069,7 +9069,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:reportes",
+                    "reporte",
                     "throttle:10,1"
                 ],
                 "security": [
@@ -9103,7 +9103,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:reportes",
+                    "reporte",
                     "throttle:5,1"
                 ],
                 "security": [
@@ -9203,7 +9203,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:reportes"
+                    "modulo:reportes.financiero",
+                    "modulo:reportes.operacional"
                 ],
                 "security": [
                     {

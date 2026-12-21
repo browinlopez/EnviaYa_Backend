@@ -68,7 +68,9 @@ class AreasSemilla
                     'marketing.destacados', 'marketing.notificaciones',
                     'usuarios', 'propietarios', 'conjuntos', 'resenas', 'chats',
                     'solicitudes',
-                    'reportes', 'auditoria',
+                    // El comercial es solo de la gerencia comercial.
+                    'reportes.financiero', 'reportes.operacional', 'reportes.negocios', 'reportes.conjuntos',
+                    'auditoria',
                 ],
                 // Deliberadamente vacío. Gerencia necesita la foto completa,
                 // pero que pueda editarlo todo convierte su cuenta en una
@@ -83,7 +85,7 @@ class AreasSemilla
                 'ver' => [
                     'panel', 'ordenes', 'pagos', 'facturas', 'liquidaciones',
                     'negocios', 'propietarios', 'domiciliarios',
-                    'reportes', 'auditoria', 'marketing',
+                    'reportes.financiero', 'reportes.negocios', 'auditoria', 'marketing',
                 ],
                 // Los pedidos los ve para cuadrar, pero cambiarles el estado es
                 // una decisión operativa que no le corresponde.
@@ -101,7 +103,7 @@ class AreasSemilla
                 'description' => 'Pauta, cupones, destacados y notificaciones. Consulta el catálogo y la comunidad para segmentar.',
                 'is_system' => false,
                 'ver' => [
-                    'panel', 'reportes',
+                    'panel',
                     'marketing', 'marketing.anunciantes', 'marketing.campanas',
                     'marketing.banners', 'marketing.cupones',
                     'marketing.destacados', 'marketing.notificaciones',
@@ -169,7 +171,7 @@ class AreasSemilla
                 'description' => 'Seguridad y salud en el trabajo: vinculación, documentación y condiciones de los domiciliarios.',
                 'is_system' => false,
                 'ver' => [
-                    'panel', 'domiciliarios', 'ordenes', 'reportes',
+                    'panel', 'domiciliarios', 'ordenes', 'reportes.operacional',
                     'sst.documentos', 'sst.incidentes',
                 ],
                 // Gestiona la ficha del domiciliario porque ahí viven el acuerdo
@@ -188,7 +190,7 @@ class AreasSemilla
                     // comprobante de ese pedido; sin acceso hay que pedírselo a
                     // Contabilidad y el reclamo espera un día más.
                     'facturas',
-                    'domiciliarios', 'negocios', 'reportes',
+                    'domiciliarios', 'negocios', 'reportes.operacional',
                     /*
                      * Las solicitudes de eliminación de cuenta entran por la
                      * web y tienen plazo legal. No son un asunto comercial:
