@@ -1473,6 +1473,8 @@ return new class extends Migration
             $table->integer('amount');
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+            $table->string('via');
+            $table->bigInteger('prospect_id')->nullable();
         });
 
         Schema::create('promoters', function (Blueprint $table) {
@@ -1492,6 +1494,7 @@ return new class extends Migration
             $table->string('payout_account_type')->nullable();
             $table->string('payout_account')->nullable();
             $table->timestamp('data_consent_at')->nullable();
+            $table->bigInteger('user_id')->nullable();
         });
 
         Schema::create('promotion_products', function (Blueprint $table) {
@@ -1526,6 +1529,49 @@ return new class extends Migration
             $table->string('tipo');
             $table->integer('lleva')->nullable();
             $table->integer('paga')->nullable();
+        });
+
+        Schema::create('prospect_events', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('prospect_id');
+            $table->string('type');
+            $table->string('from_stage')->nullable();
+            $table->string('to_stage')->nullable();
+            $table->string('note')->nullable();
+            $table->bigInteger('user_id')->nullable();
+            $table->timestamp('created_at');
+        });
+
+        Schema::create('prospects', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->string('kind');
+            $table->string('source');
+            $table->string('stage');
+            $table->string('name');
+            $table->string('phone')->nullable();
+            $table->string('phone_raw')->nullable();
+            $table->string('email')->nullable();
+            $table->bigInteger('complex_id')->nullable();
+            $table->string('tower_unit')->nullable();
+            $table->string('business_name')->nullable();
+            $table->string('neighborhood')->nullable();
+            $table->bigInteger('municipality_id')->nullable();
+            $table->decimal('latitude')->nullable();
+            $table->decimal('longitude')->nullable();
+            $table->string('notes')->nullable();
+            $table->bigInteger('promoter_id')->nullable();
+            $table->bigInteger('captured_by')->nullable();
+            $table->bigInteger('assigned_to')->nullable();
+            $table->timestamp('captured_at');
+            $table->timestamp('data_consent_at');
+            $table->bigInteger('converted_user_id')->nullable();
+            $table->timestamp('registered_at')->nullable();
+            $table->timestamp('first_purchase_at')->nullable();
+            $table->bigInteger('converted_business_id')->nullable();
+            $table->bigInteger('converted_complex_id')->nullable();
+            $table->bigInteger('landing_request_id')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
         });
 
         Schema::create('purchase_order_items', function (Blueprint $table) {

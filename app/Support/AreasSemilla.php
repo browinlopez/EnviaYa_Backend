@@ -118,11 +118,14 @@ class AreasSemilla
             ],
 
             'comercial' => [
-                'name' => 'Comercial',
-                'description' => 'Capta y mantiene negocios, propietarios y catálogo. Vende el posicionamiento destacado.',
+                'name' => 'Gerencia comercial',
+                'description' => 'Dirige la captación de compradores, tiendas y conjuntos con prospectos, impulsadores y referidos. Mantiene negocios y catálogo.',
                 'is_system' => false,
                 'ver' => [
-                    'panel', 'ordenes', 'reportes',
+                    // De Reportes solo el comercial: las cifras de toda la empresa no son de su área.
+                    'panel', 'ordenes', 'reportes.comercial',
+                    'comercial', 'comercial.prospectos', 'comercial.captacion',
+                    'comercial.impulsadores', 'comercial.referidos',
                     'negocios', 'productos', 'categorias', 'categorias-negocio',
                     'propietarios', 'conjuntos', 'resenas',
                     // Las quejas sobre un negocio son información comercial:
@@ -139,7 +142,26 @@ class AreasSemilla
                     // El destaque lo vende Comercial aunque el módulo viva en
                     // Marketing: quien negocia el precio es quien lo carga.
                     'marketing.destacados',
+                    'comercial', 'comercial.prospectos', 'comercial.captacion',
+                    'comercial.impulsadores', 'comercial.referidos',
                 ],
+            ],
+
+            'asesores_comerciales' => [
+                'name' => 'Asesores comerciales',
+                'description' => 'Siguen los prospectos que tienen asignados y atienden las solicitudes de la web. Sin tablero ni reportes.',
+                'is_system' => false,
+                // Sin `comercial` (el tablero): así la lista de prospectos les muestra solo los suyos.
+                'ver' => ['comercial.prospectos', 'comercial.captacion', 'solicitudes', 'negocios', 'conjuntos'],
+                'gestionar' => ['comercial.prospectos', 'comercial.captacion', 'solicitudes'],
+            ],
+
+            'impulsadores' => [
+                'name' => 'Impulsadores',
+                'description' => 'Personal en campo: anota desde el celular a quien visita en la calle o en un conjunto. Solo ve lo que captó.',
+                'is_system' => false,
+                'ver' => ['comercial.captacion'],
+                'gestionar' => ['comercial.captacion'],
             ],
 
             'sst' => [

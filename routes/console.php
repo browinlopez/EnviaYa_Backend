@@ -195,3 +195,9 @@ Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
 Schedule::command('alertas:revisar')
     ->everyFiveMinutes()
     ->withoutOverlapping(10);
+
+// Antes de abrir el día: quien se registró o compró sin que se le reconociera por el celular.
+Schedule::command('comercial:emparejar')
+    ->dailyAt('05:30')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();

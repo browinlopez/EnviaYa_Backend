@@ -5,24 +5,42 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\Comercial\DarAccesoAlImpulsadorRequest;
 use App\Http\Requests\Admin\CrearImpulsorRequest;
 use App\Http\Requests\Admin\EditarImpulsorRequest;
 use App\Models\Marketing\Promoter;
+use App\Queries\ProspectosDelPanel;
 use App\Services\Ajustes;
+use App\Services\Comercial\AccesoDelImpulsador;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class ImpulsoresApiController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $rango = RangoDeFechas::opcional($request);
+        $enRango = fn ($q, string $columna = 'created_at') => $rango ? $q->whereBetween($columna, $rango) : $q;
+
         $impulsadores = Promoter::query()
-            ->withCount('downloads')
-            ->withSum('downloads', 'amount')
+            ->withCount([
+                'downloads' => fn ($q) => $enRango($q),
+                'downloads as por_codigo' => fn ($q) => $enRango($q)->where('via', 'codigo'),
+                'downloads as por_telefono' => fn ($q) => $enRango($q)->where('via', 'telefono'),
+                'prospectos as captados' => fn ($q) => $enRango($q, 'captured_at'),
+                'prospectos as convertidos' => fn ($q) => $enRango($q, 'captured_at')->whereNotNull('registered_at'),
+            ])
+            ->withSum(['downloads' => fn ($q) => $enRango($q)], 'amount')
             ->orderByDesc('id')
             ->get()
             ->map(fn (Promoter $p) => $p->paraElPanel() + [
                 'downloads' => (int) $p->downloads_count,
                 'commission' => (int) ($p->downloads_sum_amount ?? 0),
+                'captados' => (int) $p->getAttribute('captados'),
+                'registrados_codigo' => (int) $p->getAttribute('por_codigo'),
+                'registrados_telefono' => (int) $p->getAttribute('por_telefono'),
+                'conversion' => ProspectosDelPanel::porcentaje((int) $p->getAttribute('convertidos'), (int) $p->getAttribute('captados')),
                 'created_at' => $p->created_at,
             ]);
 
@@ -61,6 +79,13 @@ class ImpulsoresApiController extends Controller
         $impulsador->fill($this->sinBancoSiNoEsBanco($datos))->save();
 
         return response()->json(['message' => 'Impulsador actualizado.'] + $impulsador->paraElPanel());
+    }
+
+    public function acceso(DarAccesoAlImpulsadorRequest $request, AccesoDelImpulsador $acceso, int $id): JsonResponse
+    {
+        $userId = $acceso->crear($id, $request->validated('email'), $request->validated('password'));
+
+        return response()->json(['user_id' => $userId], 201);
     }
 
     // Nequi y Daviplata van al celular: al pasar a uno, el banco y el tipo de cuenta viejos sobran.

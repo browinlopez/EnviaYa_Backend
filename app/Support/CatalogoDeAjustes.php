@@ -346,6 +346,15 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:0',
             ],
 
+            'comercial.vigencia_captacion_dias' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Días que vale una captación',
+                'tipo' => 'entero',
+                'ayuda' => 'Si la persona captada se registra con su celular dentro de estos días, la descarga se le paga al impulsador aunque no escriba el código.',
+                'defecto' => 60,
+                'reglas' => 'required|integer|min:1|max:365',
+            ],
+
             /*
              * El tope existe para proteger al CLIENTE, no al servidor.
              *

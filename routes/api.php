@@ -47,6 +47,9 @@ use App\Http\Controllers\Admin\Api\SeguridadApiController;
 use App\Http\Controllers\Admin\Api\SolicitudesApiController;
 use App\Http\Controllers\Admin\Api\UnidadesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\UsuariosApiController;
+use App\Http\Controllers\Admin\Comercial\CaptacionController;
+use App\Http\Controllers\Admin\Comercial\ProspectosController;
+use App\Http\Controllers\Admin\Comercial\TableroComercialController;
 use App\Http\Controllers\AppConfigController;
 use App\Http\Controllers\Auth\AccesoBiometricoController;
 use App\Http\Controllers\Auth\AuthController;
@@ -1192,9 +1195,28 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('users/{id}', [UsuariosApiController::class, 'showUser'])->middleware('modulo:usuarios');
         Route::put('users/{id}', [UsuariosApiController::class, 'updateUser'])->middleware('modulo:usuarios,gestionar');
 
-        Route::get('impulsadores', [ImpulsoresApiController::class, 'index'])->middleware('modulo:marketing.impulsadores');
-        Route::post('impulsadores', [ImpulsoresApiController::class, 'store'])->middleware('modulo:marketing.impulsadores,gestionar');
-        Route::put('impulsadores/{id}', [ImpulsoresApiController::class, 'update'])->whereNumber('id')->middleware('modulo:marketing.impulsadores,gestionar');
+        Route::get('impulsadores', [ImpulsoresApiController::class, 'index'])->middleware('modulo:comercial.impulsadores');
+        Route::post('impulsadores', [ImpulsoresApiController::class, 'store'])->middleware('modulo:comercial.impulsadores,gestionar');
+        Route::put('impulsadores/{id}', [ImpulsoresApiController::class, 'update'])->whereNumber('id')->middleware('modulo:comercial.impulsadores,gestionar');
+        Route::post('impulsadores/{id}/acceso', [ImpulsoresApiController::class, 'acceso'])->whereNumber('id')->middleware('modulo:comercial.impulsadores,gestionar');
+
+        // El tablero es de gerencia, los prospectos del equipo y la captación de quien anda en campo.
+        Route::prefix('comercial')->group(function () {
+            Route::get('resumen', TableroComercialController::class)->middleware('modulo:comercial');
+            Route::get('asesores', [ProspectosController::class, 'asesores'])->middleware('modulo:comercial');
+
+            Route::get('prospectos', [ProspectosController::class, 'index'])->middleware('modulo:comercial.prospectos');
+            Route::get('prospectos/{id}', [ProspectosController::class, 'show'])->whereNumber('id')->middleware('modulo:comercial.prospectos');
+            Route::post('prospectos', [ProspectosController::class, 'store'])->middleware('modulo:comercial.prospectos,gestionar');
+            Route::put('prospectos/{id}', [ProspectosController::class, 'update'])->whereNumber('id')->middleware('modulo:comercial.prospectos,gestionar');
+            Route::post('prospectos/{id}/eventos', [ProspectosController::class, 'anotar'])->whereNumber('id')->middleware('modulo:comercial.prospectos,gestionar');
+            Route::post('prospectos/desde-solicitud/{solicitudId}', [ProspectosController::class, 'desdeSolicitud'])
+                ->whereNumber('solicitudId')->middleware(['modulo:comercial.prospectos,gestionar', 'modulo:solicitudes']);
+
+            Route::post('captacion', [CaptacionController::class, 'store'])->middleware(['modulo:comercial.captacion,gestionar', 'throttle:30,1']);
+            Route::get('captacion/mias', [CaptacionController::class, 'mias'])->middleware('modulo:comercial.captacion');
+            Route::get('conjuntos', [CaptacionController::class, 'conjuntos'])->middleware('modulo:comercial.captacion');
+        });
 
         /*
          * Dar por bueno un correo sin que su dueño abra el enlace.
@@ -1473,10 +1495,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         }
         Route::get('reports-cohortes', [ReportesApiController::class, 'cohortes'])->middleware('modulo:reportes');
 
-        Route::get('reports/{kind}', [ReportesApiController::class, 'report'])->middleware('modulo:reportes');
+        Route::get('reports/{kind}', [ReportesApiController::class, 'report'])->middleware('reporte');
         // El libro de Excel multi-hoja. Vivía en el panel anterior en Blade, con
         // sesión web y sin autorización por área; acá queda detrás del módulo.
-        Route::get('reports/{kind}/excel', ReportesExcelController::class)->middleware('modulo:reportes');
+        Route::get('reports/{kind}/excel', ReportesExcelController::class)->middleware('reporte');
 
         /*
         |------------------------------------------------------------------
@@ -1562,7 +1584,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
                 ->middleware('modulo:marketing');
 
             // «Veci invita Veci» (P14): monitor de quién invitó a quién y premios dados.
-            Route::get('referidos', [ReferidosApiController::class, 'index'])->middleware('modulo:marketing.referidos');
+            Route::get('referidos', [ReferidosApiController::class, 'index'])->middleware('modulo:comercial.referidos');
 
             Route::get('advertisers', [AnunciantesApiController::class, 'advertisers'])->middleware('modulo:marketing.anunciantes');
             Route::post('advertisers', [AnunciantesApiController::class, 'storeAdvertiser'])->middleware('modulo:marketing.anunciantes,gestionar');

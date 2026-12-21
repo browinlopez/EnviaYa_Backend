@@ -60,8 +60,13 @@ class PanelModules
         'marketing.cupones' => ['Cupones', 'Marketing'],
         'marketing.destacados' => ['Destacados', 'Marketing'],
         'marketing.notificaciones' => ['Notificaciones', 'Marketing'],
-        'marketing.impulsadores' => ['Impulsadores', 'Marketing'],
-        'marketing.referidos' => ['Referidos', 'Marketing'],
+
+        // Captación de clientes; el impulsador en campo solo tiene `comercial.captacion`.
+        'comercial' => ['Tablero comercial', 'Comercial'],
+        'comercial.prospectos' => ['Prospectos', 'Comercial'],
+        'comercial.captacion' => ['Captación', 'Comercial'],
+        'comercial.impulsadores' => ['Impulsadores', 'Comercial'],
+        'comercial.referidos' => ['Referidos', 'Comercial'],
 
         'usuarios' => ['Usuarios', 'Comunidad'],
         'propietarios' => ['Propietarios', 'Comunidad'],
@@ -75,6 +80,8 @@ class PanelModules
         'solicitudes' => ['Solicitudes de la web', 'Comunidad'],
 
         'reportes' => ['Reportes', 'Control'],
+        // Solo la pestaña comercial de Reportes, para quien no debe ver las cifras de toda la empresa.
+        'reportes.comercial' => ['Reporte comercial', 'Control'],
         'auditoria' => ['Auditoría', 'Control'],
         /*
          * Lo que se rompe en el telefono de la gente. Va en Control y junto a

@@ -11,6 +11,7 @@ use App\Models\Marketing\Promoter;
 use App\Models\User;
 use App\Models\User\UserAddress;
 use App\Rules\CorreoReal;
+use App\Services\Comercial\Captacion;
 use App\Services\Conjuntos\CatalogoDelConjunto;
 use App\Services\Identidad\EsperaDeVerificacion;
 use App\Services\Identidad\RolesDelUsuario;
@@ -207,6 +208,9 @@ class RegistroController extends Controller
                 if (! empty($codigoImpulsor)) {
                     Promoter::atribuir($codigoImpulsor, $user->user_id);
                 }
+
+                // Sin código también cuenta: si un impulsador lo captó con este celular, se convierte y se le paga.
+                app(Captacion::class)->convertirPorRegistro($user);
 
                 return $user;
             });
