@@ -23,6 +23,9 @@ class Prospect extends Model
     // Mientras está en una de estas, el celular todavía puede convertirse en un registro.
     public const ABIERTAS = ['captado', 'contactado', 'interesado'];
 
+    // Al cerrarse el prospecto ya no hay a quién llamar: el recordatorio se borra solo.
+    public const SIN_SEGUIMIENTO = ['activo', 'descartado'];
+
     protected $fillable = [
         'kind', 'source', 'stage', 'name', 'phone', 'phone_raw', 'email',
         'complex_id', 'tower_unit', 'business_name', 'neighborhood', 'municipality_id',
@@ -30,6 +33,7 @@ class Prospect extends Model
         'promoter_id', 'captured_by', 'assigned_to', 'captured_at', 'data_consent_at',
         'converted_user_id', 'registered_at', 'first_purchase_at',
         'converted_business_id', 'converted_complex_id', 'landing_request_id',
+        'next_contact_at', 'next_contact_note',
     ];
 
     protected $casts = [
@@ -37,6 +41,7 @@ class Prospect extends Model
         'data_consent_at' => 'datetime',
         'registered_at' => 'datetime',
         'first_purchase_at' => 'datetime',
+        'next_contact_at' => 'date:Y-m-d',
     ];
 
     /** @return HasMany<ProspectEvent, $this> */

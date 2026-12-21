@@ -47,8 +47,15 @@ class ProspectosDelPanel
                 'p.latitude', 'p.longitude', 'p.promoter_id', 'i.name as promoter_name', 'i.code as promoter_code',
                 'p.captured_by', 'cap.name as captured_by_name', 'p.assigned_to', 'ase.name as assigned_to_name',
                 'p.captured_at', 'p.registered_at', 'p.first_purchase_at', 'p.converted_user_id', 'p.landing_request_id',
+                'p.next_contact_at', 'p.next_contact_note',
             ])
             ->selectRaw('round((extract(epoch from (p.registered_at - p.captured_at)) / 86400)::numeric, 1)::float as dias_a_registro');
+    }
+
+    // Vencidos y de hoy, en días de Colombia: lo que el asesor tiene que mover antes de irse.
+    public static function paraHoy(Builder $q): Builder
+    {
+        return $q->where('p.next_contact_at', '<=', Carbon::now(self::ZONA)->toDateString());
     }
 
     public function fila(int $id): ?object
@@ -121,17 +128,19 @@ class ProspectosDelPanel
     public function mias(User $usuario): array
     {
         $id = (int) $usuario->getKey();
-        $impulsador = Promoter::where('user_id', $id)->first(['id', 'name', 'code']);
+        $impulsador = Promoter::where('user_id', $id)->first(['id', 'name', 'code', 'monthly_goal']);
         $hoy = Carbon::now(self::ZONA)->startOfDay();
         $mes = $hoy->copy()->startOfMonth();
         $propias = fn () => DB::table('prospects')->where('captured_by', $id);
 
         return [
-            'impulsador' => $impulsador ? ['id' => $impulsador->id, 'nombre' => $impulsador->name, 'codigo' => $impulsador->code] : null,
+            'impulsador' => $impulsador ? ['id' => $impulsador->id, 'nombre' => $impulsador->name, 'codigo' => $impulsador->code, 'meta' => $impulsador->meta()] : null,
             'cifras' => [
                 'hoy' => $propias()->where('captured_at', '>=', $hoy)->count(),
                 'mes' => $propias()->where('captured_at', '>=', $mes)->count(),
                 'registrados_mes' => $propias()->where('registered_at', '>=', $mes)->count(),
+                'atribuidos_mes' => $impulsador ? DB::table('promoter_downloads')
+                    ->where('promoter_id', $impulsador->id)->where('created_at', '>=', $mes)->count() : 0,
                 'comision_mes' => $impulsador ? (int) DB::table('promoter_downloads')
                     ->where('promoter_id', $impulsador->id)->where('created_at', '>=', $mes)->sum('amount') : 0,
             ],

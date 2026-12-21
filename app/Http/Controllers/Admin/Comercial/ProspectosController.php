@@ -33,7 +33,8 @@ class ProspectosController extends Controller
             ->when($request->query('tipo'), fn (Builder $w, $v) => $w->where('p.kind', $v))
             ->when($request->integer('promoter_id'), fn (Builder $w, $v) => $w->where('p.promoter_id', $v))
             ->when($request->integer('complex_id'), fn (Builder $w, $v) => $w->where('p.complex_id', $v))
-            ->when($rango, fn (Builder $w, $v) => $w->whereBetween('p.captured_at', $v));
+            ->when($rango, fn (Builder $w, $v) => $w->whereBetween('p.captured_at', $v))
+            ->when($request->query('seguimiento') === 'hoy', fn (Builder $w) => ProspectosDelPanel::paraHoy($w));
 
         // El conteo por etapa va sin el filtro de etapa: son las pestañas de la lista.
         $porEtapa = DB::query()->fromSub(clone $q, 't')->groupBy('stage')->selectRaw('stage, count(*) as n')->pluck('n', 'stage');
@@ -46,11 +47,17 @@ class ProspectosController extends Controller
             $request,
             $q,
             ['p.name', 'p.phone', 'p.email', 'p.business_name', 'p.neighborhood', 'c.name'],
-            ['captured_at' => 'p.captured_at', 'name' => 'p.name', 'stage' => 'p.stage', 'registered_at' => 'p.registered_at'],
+            ['captured_at' => 'p.captured_at', 'name' => 'p.name', 'stage' => 'p.stage', 'registered_at' => 'p.registered_at', 'next_contact_at' => 'p.next_contact_at'],
             'captured_at',
             'desc',
             fn () => ['por_etapa' => $porEtapa, 'total' => (int) $porEtapa->sum()],
         ));
+    }
+
+    // El contador del menú: solo los de quien pregunta, con la misma regla de la lista.
+    public function paraHoy(Request $request): JsonResponse
+    {
+        return response()->json(['total' => ProspectosDelPanel::paraHoy($this->prospectos->visiblesPara($request->user()))->count()]);
     }
 
     public function show(Request $request, int $id): JsonResponse

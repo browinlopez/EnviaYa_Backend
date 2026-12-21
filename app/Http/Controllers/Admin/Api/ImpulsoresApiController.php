@@ -15,6 +15,7 @@ use App\Services\Comercial\AccesoDelImpulsador;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class ImpulsoresApiController extends Controller
 {
@@ -30,6 +31,8 @@ class ImpulsoresApiController extends Controller
                 'downloads as por_telefono' => fn ($q) => $enRango($q)->where('via', 'telefono'),
                 'prospectos as captados' => fn ($q) => $enRango($q, 'captured_at'),
                 'prospectos as convertidos' => fn ($q) => $enRango($q, 'captured_at')->whereNotNull('registered_at'),
+                // La meta es del mes en curso, sea cual sea el rango que se mire.
+                'downloads as del_mes' => fn ($q) => $q->where('created_at', '>=', Carbon::now('America/Bogota')->startOfMonth()),
             ])
             ->withSum(['downloads' => fn ($q) => $enRango($q)], 'amount')
             ->orderByDesc('id')
@@ -41,6 +44,7 @@ class ImpulsoresApiController extends Controller
                 'registrados_codigo' => (int) $p->getAttribute('por_codigo'),
                 'registrados_telefono' => (int) $p->getAttribute('por_telefono'),
                 'conversion' => ProspectosDelPanel::porcentaje((int) $p->getAttribute('convertidos'), (int) $p->getAttribute('captados')),
+                'registrados_mes' => (int) $p->getAttribute('del_mes'),
                 'created_at' => $p->created_at,
             ]);
 

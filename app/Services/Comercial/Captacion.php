@@ -103,6 +103,12 @@ class Captacion
                 $this->anotar($prospecto, 'asignacion', $nombre ? "Asignado a {$nombre}." : 'Sin asesor.', $autor);
             }
 
+            if (in_array($cambios['stage'] ?? null, Prospect::SIN_SEGUIMIENTO, true)) {
+                $cambios['next_contact_at'] = null;
+                $cambios['next_contact_note'] = null;
+            }
+            $this->anotarRecordatorio($prospecto, $cambios, $autor);
+
             $prospecto->fill($cambios)->save();
 
             if (isset($cambios['stage']) && $cambios['stage'] !== $antes) {
@@ -279,8 +285,26 @@ class Captacion
     private function activar(Prospect $prospecto, Carbon $cuando): void
     {
         $antes = $prospecto->stage;
-        $prospecto->forceFill(['first_purchase_at' => $cuando, 'stage' => 'activo'])->save();
+        $prospecto->forceFill(['first_purchase_at' => $cuando, 'stage' => 'activo', 'next_contact_at' => null, 'next_contact_note' => null])->save();
         $this->evento($prospecto, 'conversion', 'Hizo su primera compra.', null, $antes, 'activo');
+    }
+
+    /** @param  array<string, mixed>  $cambios */
+    private function anotarRecordatorio(Prospect $prospecto, array $cambios, User $autor): void
+    {
+        if (! array_key_exists('next_contact_at', $cambios)) {
+            return;
+        }
+        $antes = $prospecto->next_contact_at?->toDateString();
+        $nueva = $cambios['next_contact_at'];
+        $nota = $cambios['next_contact_note'] ?? null;
+
+        if ($nueva === $antes && $nota === $prospecto->next_contact_note) {
+            return;
+        }
+        $this->anotar($prospecto, 'recordatorio', $nueva === null
+            ? 'Sin recordatorio.'
+            : 'Contactar el '.Carbon::parse($nueva)->locale('es')->isoFormat('D [de] MMMM').($nota ? ": {$nota}" : '.'), $autor);
     }
 
     private function usuarioConCelular(?string $celular): ?User

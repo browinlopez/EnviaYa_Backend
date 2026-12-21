@@ -346,6 +346,16 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:0',
             ],
 
+            'comercial.meta_impulsador_mes' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Meta mensual de cada impulsador',
+                'tipo' => 'entero',
+                'sufijo' => 'registros',
+                'ayuda' => 'Registros atribuidos que se espera de cada impulsador en el mes. A uno se le puede poner otra en su ficha. En 0 no se sigue.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:100000',
+            ],
+
             'comercial.vigencia_captacion_dias' => [
                 'grupo' => 'operacion',
                 'etiqueta' => 'Días que vale una captación',

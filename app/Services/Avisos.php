@@ -67,6 +67,7 @@ class Avisos
         'residencia_confirmada' => 'Ya puedes autorizar visitas',
         'residencia_rechazada' => 'No confirmaron tu residencia',
         'residente_por_confirmar' => 'Un vecino espera confirmación',
+        'cupon_de_regreso' => 'Un regalo para tu próximo pedido',
     ];
 
     /*

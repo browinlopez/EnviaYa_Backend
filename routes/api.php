@@ -31,6 +31,7 @@ use App\Http\Controllers\Admin\Api\MediosApiController;
 use App\Http\Controllers\Admin\Api\MetodosDePagoApiController;
 use App\Http\Controllers\Admin\Api\NegociosApiController;
 use App\Http\Controllers\Admin\Api\NovedadesYEvidenciaController;
+use App\Http\Controllers\Admin\Api\OpcionesDeFiltroController;
 use App\Http\Controllers\Admin\Api\OperacionApiController;
 use App\Http\Controllers\Admin\Api\PagosApiController;
 use App\Http\Controllers\Admin\Api\PedidosApiController;
@@ -48,6 +49,8 @@ use App\Http\Controllers\Admin\Api\SolicitudesApiController;
 use App\Http\Controllers\Admin\Api\UnidadesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\UsuariosApiController;
 use App\Http\Controllers\Admin\Comercial\CaptacionController;
+use App\Http\Controllers\Admin\Comercial\ClientesInactivosController;
+use App\Http\Controllers\Admin\Comercial\PagosDeImpulsadoresController;
 use App\Http\Controllers\Admin\Comercial\ProspectosController;
 use App\Http\Controllers\Admin\Comercial\TableroComercialController;
 use App\Http\Controllers\AppConfigController;
@@ -1206,6 +1209,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('asesores', [ProspectosController::class, 'asesores'])->middleware('modulo:comercial');
 
             Route::get('prospectos', [ProspectosController::class, 'index'])->middleware('modulo:comercial.prospectos');
+            Route::get('prospectos/para-hoy', [ProspectosController::class, 'paraHoy'])->middleware('modulo:comercial.prospectos');
             Route::get('prospectos/{id}', [ProspectosController::class, 'show'])->whereNumber('id')->middleware('modulo:comercial.prospectos');
             Route::post('prospectos', [ProspectosController::class, 'store'])->middleware('modulo:comercial.prospectos,gestionar');
             Route::put('prospectos/{id}', [ProspectosController::class, 'update'])->whereNumber('id')->middleware('modulo:comercial.prospectos,gestionar');
@@ -1216,6 +1220,19 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('captacion', [CaptacionController::class, 'store'])->middleware(['modulo:comercial.captacion,gestionar', 'throttle:30,1']);
             Route::get('captacion/mias', [CaptacionController::class, 'mias'])->middleware('modulo:comercial.captacion');
             Route::get('conjuntos', [CaptacionController::class, 'conjuntos'])->middleware('modulo:comercial.captacion');
+
+            // Genera quien gestiona impulsadores; paga quien gestiona los cortes (Contabilidad).
+            Route::get('pagos', [PagosDeImpulsadoresController::class, 'index'])->middleware('modulo:comercial.pagos');
+            Route::get('pagos/pendientes', [PagosDeImpulsadoresController::class, 'pendientes'])->middleware('modulo:comercial.pagos');
+            Route::get('pagos/excel', [PagosDeImpulsadoresController::class, 'excel'])->middleware('modulo:comercial.pagos');
+            Route::get('pagos/{id}', [PagosDeImpulsadoresController::class, 'show'])->whereNumber('id')->middleware('modulo:comercial.pagos');
+            Route::post('pagos', [PagosDeImpulsadoresController::class, 'generar'])->middleware(['modulo:comercial.pagos', 'modulo:comercial.impulsadores,gestionar']);
+            Route::post('pagos/{id}/pagado', [PagosDeImpulsadoresController::class, 'pagar'])->whereNumber('id')->middleware('modulo:comercial.pagos,gestionar');
+            Route::post('pagos/{id}/anular', [PagosDeImpulsadoresController::class, 'anular'])->whereNumber('id')->middleware(['modulo:comercial.pagos', 'modulo:comercial.impulsadores,gestionar']);
+
+            Route::get('inactivos', [ClientesInactivosController::class, 'index'])->middleware('modulo:comercial.inactivos');
+            Route::get('inactivos/cupones', [ClientesInactivosController::class, 'cupones'])->middleware('modulo:comercial.inactivos');
+            Route::post('inactivos/cupon', [ClientesInactivosController::class, 'enviar'])->middleware(['modulo:comercial.inactivos,gestionar', 'throttle:10,1']);
         });
 
         /*
@@ -1329,6 +1346,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->whereNumber('id')->middleware('modulo:ordenes');
         // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se comería «torre-de-control».
         Route::get('orders/torre-de-control', [PedidosApiController::class, 'torre'])->middleware('modulo:ordenes');
+        // SST ve órdenes sin el módulo de negocios: trae solo los nombres. También va antes del comodín.
+        Route::get('orders-opciones', [OpcionesDeFiltroController::class, 'ordenes'])->middleware('modulo:ordenes');
         Route::get('orders/{id}', [PedidosApiController::class, 'showOrder'])->middleware('modulo:ordenes');
         // Intervenir el despacho mueve dinero y estado, así que pide gestión del módulo.
         Route::post('orders/{id}/asignar-domiciliario', [PedidosApiController::class, 'asignarDomiciliario'])
@@ -1496,6 +1515,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         }
         Route::get('reports-cohortes', [ReportesApiController::class, 'cohortes'])->middleware('modulo:reportes.comercial');
 
+        Route::get('reports-opciones', [OpcionesDeFiltroController::class, 'reportes'])->middleware('reporte');
         Route::get('reports/{kind}', [ReportesApiController::class, 'report'])->middleware('reporte');
         // El libro de Excel multi-hoja. Vivía en el panel anterior en Blade, con
         // sesión web y sin autorización por área; acá queda detrás del módulo.

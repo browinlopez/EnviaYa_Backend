@@ -95,7 +95,7 @@ class AreasSemilla
                  * mal. Se le da a Contabilidad porque es quien detecta el error
                  * al cuadrar, y anular deja constancia en vez de borrar.
                  */
-                'gestionar' => ['pagos', 'facturas', 'liquidaciones', 'efectivo'],
+                'gestionar' => ['pagos', 'facturas', 'liquidaciones', 'efectivo', 'comercial.pagos'],
             ],
 
             'marketing' => [
@@ -127,7 +127,7 @@ class AreasSemilla
                     // De Reportes solo el comercial: las cifras de toda la empresa no son de su área.
                     'panel', 'ordenes', 'reportes.comercial',
                     'comercial', 'comercial.prospectos', 'comercial.captacion',
-                    'comercial.impulsadores', 'comercial.referidos',
+                    'comercial.impulsadores', 'comercial.referidos', 'comercial.pagos',
                     'negocios', 'productos', 'categorias', 'categorias-negocio',
                     'propietarios', 'conjuntos', 'resenas',
                     // Las quejas sobre un negocio son información comercial:
@@ -145,7 +145,7 @@ class AreasSemilla
                     // Marketing: quien negocia el precio es quien lo carga.
                     'marketing.destacados',
                     'comercial', 'comercial.prospectos', 'comercial.captacion',
-                    'comercial.impulsadores', 'comercial.referidos',
+                    'comercial.impulsadores', 'comercial.referidos', 'comercial.inactivos',
                 ],
             ],
 

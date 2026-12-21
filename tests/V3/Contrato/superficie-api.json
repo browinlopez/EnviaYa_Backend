@@ -497,6 +497,139 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/comercial/inactivos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.inactivos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/comercial/inactivos/cupon",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.inactivos,gestionar",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/comercial/inactivos/cupones",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.inactivos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/comercial/pagos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.pagos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/comercial/pagos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.impulsadores,gestionar",
+            "modulo:comercial.pagos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/comercial/pagos/excel",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.pagos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/comercial/pagos/pendientes",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.pagos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/comercial/pagos/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.pagos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/comercial/pagos/{id}/anular",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.impulsadores,gestionar",
+            "modulo:comercial.pagos"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/comercial/pagos/{id}/pagado",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/comercial/prospectos",
         "nombre": null,
         "middleware": [
@@ -533,6 +666,19 @@
             "cuenta.habilitada",
             "modulo:comercial.prospectos,gestionar",
             "modulo:solicitudes"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/comercial/prospectos/para-hoy",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.prospectos"
         ]
     },
     {
@@ -1679,6 +1825,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/orders-opciones",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/orders/torre-de-control",
         "nombre": null,
         "middleware": [
@@ -2307,6 +2466,19 @@
             "cuenta.habilitada",
             "modulo:reportes.financiero",
             "modulo:reportes.operacional"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/reports-opciones",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "reporte"
         ]
     },
     {

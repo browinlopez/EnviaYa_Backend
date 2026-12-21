@@ -67,6 +67,9 @@ class PanelModules
         'comercial.captacion' => ['Captación', 'Comercial'],
         'comercial.impulsadores' => ['Impulsadores', 'Comercial'],
         'comercial.referidos' => ['Referidos', 'Comercial'],
+        // Contabilidad paga los cortes que genera la gerencia comercial; no ve prospectos ni tablero.
+        'comercial.pagos' => ['Pagos a impulsadores', 'Comercial'],
+        'comercial.inactivos' => ['Clientes inactivos', 'Comercial'],
 
         'usuarios' => ['Usuarios', 'Comunidad'],
         'propietarios' => ['Propietarios', 'Comunidad'],
