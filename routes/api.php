@@ -1430,6 +1430,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('payments/cuadres/correr', [CuadreConBoldApiController::class, 'correr'])->middleware('modulo:pagos,gestionar');
         Route::post('payments/cuadres/renglones/{id}/resolver', [CuadreConBoldApiController::class, 'resolver'])
             ->whereNumber('id')->middleware('modulo:pagos,gestionar');
+        Route::post('payments/{id}/consultar-bold', [PagosApiController::class, 'consultarEnBold'])
+            ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
         // Devoluciones atascadas: mueven plata, así que piden `gestionar` y aceptan `Idempotency-Key`.
         Route::post('payments/refunds/{id}/reintentar', [PagosApiController::class, 'reintentarDevolucion'])
             ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);

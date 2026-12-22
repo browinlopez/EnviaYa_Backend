@@ -2139,6 +2139,20 @@
     },
     {
         "verbo": "POST",
+        "uri": "v1/admin/payments/{id}/consultar-bold",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:pagos,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
         "uri": "v1/admin/payments/{id}/sin-capturar/asignar",
         "nombre": null,
         "middleware": [
