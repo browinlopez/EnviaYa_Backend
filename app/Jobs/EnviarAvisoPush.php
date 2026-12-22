@@ -43,6 +43,12 @@ class EnviarAvisoPush implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [30, 120];
 
+    // Fuera del constructor: un aviso encolado antes de este cambio no las trae.
+    public int $intento = 1;
+
+    /** @var list<string>|null */
+    public ?array $soloTokens = null;
+
     /**
      * @param  array<string, mixed>  $datos  A dónde lleva al tocarla.
      */
@@ -70,6 +76,7 @@ class EnviarAvisoPush implements ShouldQueue
 
         $tokens = DeviceToken::vivos()
             ->where('user_id', $this->userId)
+            ->when($this->soloTokens !== null, fn ($q) => $q->whereIn('token', $this->soloTokens))
             ->pluck('token')
             ->all();
 
@@ -81,6 +88,7 @@ class EnviarAvisoPush implements ShouldQueue
 
         $muertos = [];
         $entregados = [];
+        $reintentar = [];
 
         foreach ($resultados as $token => $r) {
             if ($r->ok) {
@@ -96,6 +104,8 @@ class EnviarAvisoPush implements ShouldQueue
              */
             if ($r->permanente) {
                 $muertos[$token] = $r->motivo;
+            } elseif ($r->reintentable) {
+                $reintentar[] = (string) $token;
             }
         }
 
@@ -109,6 +119,15 @@ class EnviarAvisoPush implements ShouldQueue
         // Sirve para limpiar después los que llevan meses sin recibir nada.
         if ($entregados !== []) {
             DeviceToken::whereIn('token', $entregados)->update(['last_seen_at' => now()]);
+        }
+
+        // Solo los que fallaron: repetir el trabajo entero sonaría dos veces en los demás.
+        if ($reintentar !== [] && $this->intento < $this->tries) {
+            $otro = new self($this->userId, $this->titulo, $this->cuerpo, $this->datos);
+            $otro->intento = $this->intento + 1;
+            $otro->soloTokens = $reintentar;
+
+            dispatch($otro->delay($this->backoff[$this->intento - 1] ?? 120));
         }
     }
 }
