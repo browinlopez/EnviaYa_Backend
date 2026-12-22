@@ -10574,6 +10574,12 @@
                                             "type": "object"
                                         }
                                     },
+                                    "conjunto": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object"
+                                        }
+                                    },
                                     "comercial": {
                                         "type": "array",
                                         "items": {
@@ -13574,6 +13580,157 @@
                 ]
             }
         },
+        "/v1/conjunto/cartelera": {
+            "get": {
+                "operationId": "get_v1_conjunto_cartelera",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\CarteleraController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_conjunto_cartelera",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\CarteleraController@publicar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada",
+                    "throttle:10,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "title": {
+                                        "type": "string"
+                                    },
+                                    "body": {
+                                        "type": "string"
+                                    },
+                                    "tower": {
+                                        "type": "string"
+                                    },
+                                    "is_important": {
+                                        "type": "boolean"
+                                    },
+                                    "ends_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    }
+                                },
+                                "required": [
+                                    "title",
+                                    "body"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\PublicarComunicadoRequest"
+            }
+        },
+        "/v1/conjunto/cartelera/{id}/retirar": {
+            "post": {
+                "operationId": "post_v1_conjunto_cartelera_id_retirar",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\CarteleraController@retirar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/conjunto/celadores": {
             "get": {
                 "operationId": "get_v1_conjunto_celadores",
@@ -13821,6 +13978,222 @@
                         "description": "La sesion no alcanza este recurso."
                     }
                 }
+            }
+        },
+        "/v1/conjunto/paquetes": {
+            "get": {
+                "operationId": "get_v1_conjunto_paquetes",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\PaquetesController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_conjunto_paquetes",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\PaquetesController@registrar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "cuenta.habilitada",
+                    "en.turno",
+                    "throttle:60,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "tower": {
+                                        "type": "string"
+                                    },
+                                    "apartment": {
+                                        "type": "string"
+                                    },
+                                    "carrier": {
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "type": "string"
+                                    },
+                                    "photo": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "required": [
+                                    "tower",
+                                    "apartment"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\RegistrarPaqueteRequest"
+            }
+        },
+        "/v1/conjunto/paquetes/{id}/devolver": {
+            "post": {
+                "operationId": "post_v1_conjunto_paquetes_id_devolver",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\PaquetesController@devolver",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "cuenta.habilitada",
+                    "en.turno"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/conjunto/paquetes/{id}/entregar": {
+            "post": {
+                "operationId": "post_v1_conjunto_paquetes_id_entregar",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\PaquetesController@entregar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "cuenta.habilitada",
+                    "en.turno"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "delivered_to": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "delivered_to"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\EntregarPaqueteRequest"
             }
         },
         "/v1/conjunto/perfil": {
@@ -14879,6 +15252,363 @@
                         "description": "La sesion no alcanza este recurso."
                     }
                 }
+            }
+        },
+        "/v1/conjunto/zonas": {
+            "get": {
+                "operationId": "get_v1_conjunto_zonas",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_conjunto_zonas",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@crear",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "capacity": {
+                                        "type": "integer"
+                                    },
+                                    "opens_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "closes_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "slot_minutes": {
+                                        "type": "integer"
+                                    },
+                                    "rules": {
+                                        "type": "string"
+                                    },
+                                    "is_active": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "opens_at",
+                                    "closes_at",
+                                    "slot_minutes"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\GuardarZonaRequest"
+            }
+        },
+        "/v1/conjunto/zonas/reservas": {
+            "get": {
+                "operationId": "get_v1_conjunto_zonas_reservas",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@reservas",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_conjunto_zonas_reservas",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@reservar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada",
+                    "throttle:30,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "area_id": {
+                                        "type": "integer"
+                                    },
+                                    "tower": {
+                                        "type": "string"
+                                    },
+                                    "apartment": {
+                                        "type": "string"
+                                    },
+                                    "starts_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "ends_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "note": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "area_id",
+                                    "tower",
+                                    "apartment",
+                                    "starts_at",
+                                    "ends_at"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\ReservarZonaRequest"
+            }
+        },
+        "/v1/conjunto/zonas/reservas/{id}/cancelar": {
+            "post": {
+                "operationId": "post_v1_conjunto_zonas_reservas_id_cancelar",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@cancelar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/conjunto/zonas/{id}": {
+            "put": {
+                "operationId": "put_v1_conjunto_zonas_id_",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@editar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "capacity": {
+                                        "type": "integer"
+                                    },
+                                    "opens_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "closes_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "slot_minutes": {
+                                        "type": "integer"
+                                    },
+                                    "rules": {
+                                        "type": "string"
+                                    },
+                                    "is_active": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "opens_at",
+                                    "closes_at",
+                                    "slot_minutes"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\GuardarZonaRequest"
             }
         },
         "/v1/creditos": {

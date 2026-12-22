@@ -72,8 +72,10 @@ use App\Http\Controllers\Chat\ChatController;
 use App\Http\Controllers\Chat\PreordenesPendientesController;
 use App\Http\Controllers\CoberturaController;
 use App\Http\Controllers\Conjunto\AutorizacionesController;
+use App\Http\Controllers\Conjunto\CarteleraController;
 use App\Http\Controllers\Conjunto\CeladoresController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
+use App\Http\Controllers\Conjunto\PaquetesController;
 use App\Http\Controllers\Conjunto\PorteriaController;
 use App\Http\Controllers\Conjunto\ResidenciasController;
 use App\Http\Controllers\Conjunto\ResidentesController;
@@ -81,6 +83,7 @@ use App\Http\Controllers\Conjunto\ResumenDelConjuntoController;
 use App\Http\Controllers\Conjunto\SolicitudDeCambioController;
 use App\Http\Controllers\Conjunto\TurnosController;
 use App\Http\Controllers\Conjunto\VisitantesController;
+use App\Http\Controllers\Conjunto\ZonasController;
 use App\Http\Controllers\DeviceTokenController;
 use App\Http\Controllers\Domiciliary\CobroEnLaPuertaController;
 use App\Http\Controllers\Domiciliary\ContratoDelDomiciliarioController;
@@ -767,6 +770,25 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('turno/terminar', [TurnosController::class, 'terminar'])->middleware('throttle:20,1');
         Route::get('turnos', [TurnosController::class, 'index'])
             ->middleware('conjunto:dueno');
+
+        // Cartelera: publica el administrador; el tope diario lo pone Ajustes.
+        Route::get('cartelera', [CarteleraController::class, 'index'])->middleware('conjunto:dueno');
+        Route::post('cartelera', [CarteleraController::class, 'publicar'])->middleware(['conjunto:dueno', 'throttle:10,1']);
+        Route::post('cartelera/{id}/retirar', [CarteleraController::class, 'retirar'])->middleware('conjunto:dueno')->whereNumber('id');
+
+        // Paquetes: el celador los mueve con el turno abierto, igual que la portería.
+        Route::get('paquetes', [PaquetesController::class, 'index']);
+        Route::post('paquetes', [PaquetesController::class, 'registrar'])->middleware(['en.turno', 'throttle:60,1']);
+        Route::post('paquetes/{id}/entregar', [PaquetesController::class, 'entregar'])->middleware('en.turno')->whereNumber('id');
+        Route::post('paquetes/{id}/devolver', [PaquetesController::class, 'devolver'])->middleware('en.turno')->whereNumber('id');
+
+        // Zonas comunes: el celador ve las reservas de hoy; el resto es del administrador.
+        Route::get('zonas/reservas', [ZonasController::class, 'reservas']);
+        Route::get('zonas', [ZonasController::class, 'index'])->middleware('conjunto:dueno');
+        Route::post('zonas', [ZonasController::class, 'crear'])->middleware('conjunto:dueno');
+        Route::put('zonas/{id}', [ZonasController::class, 'editar'])->middleware('conjunto:dueno')->whereNumber('id');
+        Route::post('zonas/reservas', [ZonasController::class, 'reservar'])->middleware(['conjunto:dueno', 'throttle:30,1']);
+        Route::post('zonas/reservas/{id}/cancelar', [ZonasController::class, 'cancelar'])->middleware('conjunto:dueno')->whereNumber('id');
     });
 
     /*

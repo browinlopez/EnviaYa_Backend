@@ -346,6 +346,16 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:0',
             ],
 
+            'conjunto.comunicados_por_dia' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comunicados por día de cada conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'comunicados',
+                'ayuda' => 'Cuántos comunicados puede publicar un conjunto en un día. Más de tres cansan al vecino. En 0 no hay tope.',
+                'defecto' => 3,
+                'reglas' => 'required|integer|min:0|max:50',
+            ],
+
             'comercial.meta_impulsador_mes' => [
                 'grupo' => 'operacion',
                 'etiqueta' => 'Meta mensual de cada impulsador',

@@ -527,6 +527,52 @@ return new class extends Migration
             $table->timestamp('created_at');
         });
 
+        Schema::create('complex_announcements', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('title');
+            $table->string('body');
+            $table->string('tower_code')->nullable();
+            $table->boolean('is_important');
+            $table->timestamp('ends_at')->nullable();
+            $table->integer('recipients_count');
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('withdrawn_by')->nullable();
+            $table->timestamp('withdrawn_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
+        Schema::create('complex_area_bookings', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_area_id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->timestamp('starts_at');
+            $table->timestamp('ends_at');
+            $table->string('status');
+            $table->string('note')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('cancelled_by')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
+        Schema::create('complex_areas', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('name');
+            $table->integer('capacity')->nullable();
+            $table->time('opens_at');
+            $table->time('closes_at');
+            $table->integer('slot_minutes');
+            $table->string('rules')->nullable();
+            $table->boolean('is_active');
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
         Schema::create('complex_change_requests', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -582,6 +628,23 @@ return new class extends Migration
             $table->bigInteger('id');
             $table->bigInteger('complex_entry_id');
             $table->bigInteger('sale_id');
+        });
+
+        Schema::create('complex_packages', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('carrier')->nullable();
+            $table->string('description')->nullable();
+            $table->string('status');
+            $table->integer('notified_count');
+            $table->bigInteger('received_by')->nullable();
+            $table->timestamp('received_at');
+            $table->bigInteger('delivered_by')->nullable();
+            $table->string('delivered_to')->nullable();
+            $table->timestamp('delivered_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
         });
 
         Schema::create('complex_role_memberships', function (Blueprint $table) {

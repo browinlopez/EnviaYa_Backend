@@ -68,6 +68,11 @@ class Avisos
         'residencia_rechazada' => 'No confirmaron tu residencia',
         'residente_por_confirmar' => 'Un vecino espera confirmación',
         'cupon_de_regreso' => 'Un regalo para tu próximo pedido',
+        'comunicado_conjunto' => 'Comunicado de tu conjunto',
+        'paquete_en_porteria' => 'Te llegó un paquete',
+        'paquete_entregado' => 'Entregaron tu paquete',
+        'reserva_confirmada' => 'Reserva confirmada',
+        'reserva_cancelada' => 'Cancelaron tu reserva',
     ];
 
     /*
