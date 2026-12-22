@@ -189,6 +189,18 @@ return new class extends Migration
             $table->boolean('is_active');
         });
 
+        Schema::create('business_inventory_settings', function (Blueprint $table) {
+            $table->bigInteger('business_id');
+            $table->boolean('low_stock_alerts');
+            $table->boolean('expiry_alerts');
+            $table->integer('expiry_days');
+            $table->boolean('waitlist');
+            $table->boolean('purchases');
+            $table->integer('default_min_stock');
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
         Schema::create('business_memberships', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('user_id');
@@ -225,6 +237,7 @@ return new class extends Migration
             $table->string('sku')->nullable();
             $table->string('currency');
             $table->string('display_unit')->nullable();
+            $table->decimal('min_stock')->nullable();
             $table->integer('busines_products_id');
             $table->integer('busines_id');
             $table->integer('products_id');
@@ -947,6 +960,12 @@ return new class extends Migration
             $table->timestamp('expires_at');
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+        });
+
+        Schema::create('inventory_alerts_sent', function (Blueprint $table) {
+            $table->bigInteger('business_product_id');
+            $table->string('kind');
+            $table->timestamp('sent_at');
         });
 
         Schema::create('inventory_batches', function (Blueprint $table) {
@@ -1681,6 +1700,10 @@ return new class extends Migration
             $table->timestamp('purchase_date')->nullable();
             $table->decimal('total')->nullable();
             $table->bigInteger('business_id');
+            $table->string('status');
+            $table->string('notes')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at')->nullable();
         });
 
         Schema::create('purchase_receipt_items', function (Blueprint $table) {
@@ -2056,6 +2079,14 @@ return new class extends Migration
             $table->decimal('cash_charged')->nullable();
         });
 
+        Schema::create('stock_waitlist', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_product_id');
+            $table->bigInteger('user_id');
+            $table->timestamp('created_at');
+            $table->timestamp('notified_at')->nullable();
+        });
+
         Schema::create('store_credit_movements', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('store_credit_id');
@@ -2088,9 +2119,10 @@ return new class extends Migration
             $table->bigInteger('id');
             $table->string('name');
             $table->string('phone')->nullable();
-            $table->string('email');
+            $table->string('email')->nullable();
             $table->string('address')->nullable();
             $table->smallInteger('status')->nullable();
+            $table->string('notes')->nullable();
         });
 
         Schema::create('support_request_notes', function (Blueprint $table) {

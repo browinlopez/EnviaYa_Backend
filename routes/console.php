@@ -151,6 +151,12 @@ Schedule::command('visitantes:anonimizar')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// Un resumen por tienda a primera hora, antes de abrir: lo que se acaba y lo que vence.
+Schedule::command('inventario:avisar')
+    ->dailyAt('06:30')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
 // La foto del paquete solo sirve mientras se aclara la entrega: a los 90 días sobra.
 Schedule::command('paquetes:podar-fotos')
     ->dailyAt('04:12')

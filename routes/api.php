@@ -102,6 +102,8 @@ use App\Http\Controllers\Negocio\CancelacionDelPedidoController;
 use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
+use App\Http\Controllers\Negocio\ComprasDelNegocioController;
+use App\Http\Controllers\Negocio\ConteoDelNegocioController;
 use App\Http\Controllers\Negocio\CreditosDelNegocioController;
 use App\Http\Controllers\Negocio\CuantoTeQuedaController;
 use App\Http\Controllers\Negocio\DesempenoDeDomiciliariosController;
@@ -110,6 +112,7 @@ use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
 use App\Http\Controllers\Negocio\FichaDelDomiciliarioController;
 use App\Http\Controllers\Negocio\HistorialDePedidosController;
 use App\Http\Controllers\Negocio\HorarioDelNegocioController;
+use App\Http\Controllers\Negocio\InventarioDelNegocioController;
 use App\Http\Controllers\Negocio\MasVendidosController;
 use App\Http\Controllers\Negocio\MiNegocioController;
 use App\Http\Controllers\Negocio\PesajeDelPedidoController;
@@ -909,6 +912,28 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * no es un número.
          */
         Route::put('productos/precios', [ProductosDelNegocioController::class, 'precios']);
+
+        // Inventario opcional: interruptores, alertas, proveedores y compras; el conteo siempre está.
+        Route::get('inventario/ajustes', [InventarioDelNegocioController::class, 'ajustes']);
+        Route::put('inventario/ajustes', [InventarioDelNegocioController::class, 'guardar']);
+        Route::get('inventario/alertas', [InventarioDelNegocioController::class, 'alertas']);
+        Route::put('productos/{id}/minimo', [InventarioDelNegocioController::class, 'minimo'])->whereNumber('id');
+        Route::get('inventario/proveedores', [ComprasDelNegocioController::class, 'proveedores']);
+        Route::post('inventario/proveedores', [ComprasDelNegocioController::class, 'crearProveedor']);
+        Route::put('inventario/proveedores/{id}', [ComprasDelNegocioController::class, 'editarProveedor'])->whereNumber('id');
+        Route::delete('inventario/proveedores/{id}', [ComprasDelNegocioController::class, 'retirarProveedor'])->whereNumber('id');
+        Route::get('inventario/compras', [ComprasDelNegocioController::class, 'index']);
+        Route::post('inventario/compras', [ComprasDelNegocioController::class, 'crear']);
+        Route::get('inventario/compras/{id}', [ComprasDelNegocioController::class, 'ver'])->whereNumber('id');
+        Route::post('inventario/compras/{id}/cancelar', [ComprasDelNegocioController::class, 'cancelar'])->whereNumber('id');
+        Route::post('inventario/compras/{id}/recibir', [ComprasDelNegocioController::class, 'recibir'])->whereNumber('id');
+        Route::get('inventario/conteos', [ConteoDelNegocioController::class, 'index']);
+        Route::post('inventario/conteos', [ConteoDelNegocioController::class, 'abrir']);
+        Route::get('inventario/conteos/{id}', [ConteoDelNegocioController::class, 'ver'])->whereNumber('id');
+        Route::put('inventario/conteos/{id}', [ConteoDelNegocioController::class, 'anotar'])->whereNumber('id');
+        Route::delete('inventario/conteos/{id}/productos/{producto}', [ConteoDelNegocioController::class, 'quitar'])->whereNumber(['id', 'producto']);
+        Route::post('inventario/conteos/{id}/cancelar', [ConteoDelNegocioController::class, 'cancelar'])->whereNumber('id');
+        Route::post('inventario/conteos/{id}/aprobar', [ConteoDelNegocioController::class, 'aprobar'])->whereNumber('id');
 
         /*
          * «CUÁNTO TE QUEDA»: la cuenta del negocio (ventas, costo de lo

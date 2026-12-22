@@ -46,6 +46,7 @@ class MiNegocioController extends Controller
     private const PERMISOS = [
         'pedidos' => ['view' => true, 'manage' => true],
         'productos' => ['view' => true, 'manage' => true],
+        'inventario' => ['view' => true, 'manage' => true],
         'domiciliarios' => ['view' => true, 'manage' => true],
         'torre' => ['view' => true, 'manage' => false],
         'chats' => ['view' => true, 'manage' => true],

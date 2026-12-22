@@ -77,6 +77,8 @@ class ProductoDeLaTiendaResource extends JsonResource
             // Lo que le cuesta a la tienda: sólo lo ve ella, en su catálogo.
             'costo' => $pb->costo !== null ? (float) $pb->costo : null,
             'amount' => (int) $pb->amount,
+            // El mínimo propio para «se está acabando», en la unidad del tendero; null usa el de la tienda.
+            'min_stock' => $pb->getAttribute('min_stock') !== null ? (float) $pb->getAttribute('min_stock') : null,
             /*
              * Como lo vende ESTA tienda. Con una unidad de peso, `price` es el
              * precio por esa medida y las existencias estan en `stock_weight`:
