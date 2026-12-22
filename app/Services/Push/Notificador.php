@@ -8,6 +8,8 @@ use App\Jobs\EnviarLotePush;
 use App\Models\DeviceToken;
 use App\Models\Marketing\PushCampaign;
 use App\Models\Product\Product;
+use App\Services\Identidad\RolesDelUsuario;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,94 +40,111 @@ class Notificador
 
     public function __construct(private TransportePush $transporte) {}
 
+    // Lo que un lote ocupa el worker antes de ceder el turno a los avisos de pedidos.
+    private const SEGUNDOS_POR_TURNO = 10;
+
     /**
-     * Encola el envío de una campaña ya resuelta.
-     *
-     * @param  list<int>  $usuarios  destinatarios del segmento
+     * @param  list<int>  $usuarios
      * @return int dispositivos a los que se va a intentar
      */
     public function encolar(PushCampaign $campana, array $usuarios): int
     {
-        $tokens = DeviceToken::vivos()
-            ->whereIn('user_id', $usuarios)
-            ->pluck('token')
-            ->all();
+        $total = 0;
 
-        if ($tokens === []) {
-            return 0;
+        // Por tandas: PostgreSQL no admite más de 65.535 parámetros en una consulta.
+        foreach (array_chunk($usuarios, 1000) as $tanda) {
+            $tokens = DeviceToken::vivos()->whereIn('user_id', $tanda)->pluck('token')->all();
+            $total += count($tokens);
+
+            foreach (array_chunk($tokens, self::POR_LOTE) as $lote) {
+                EnviarLotePush::dispatch($campana->id, $lote);
+            }
         }
 
-        foreach (array_chunk($tokens, self::POR_LOTE) as $lote) {
-            EnviarLotePush::dispatch($campana->id, $lote);
-        }
-
-        return count($tokens);
+        return $total;
     }
 
     /**
-     * Envía un lote y anota el resultado.
-     *
-     * Los contadores se suman con `increment` y no leyendo-sumando-guardando:
-     * varios lotes de la misma campaña corren a la vez y dos trabajos que leen
-     * el mismo valor antes de escribirlo perderían uno de los dos incrementos.
+     * @param  list<string>  $tokens
+     * @return array{pendientes: list<string>, reintentar: list<string>}
      */
-    public function enviarLote(PushCampaign $campana, array $tokens): void
+    public function enviarLote(PushCampaign $campana, array $tokens, bool $ultimoIntento = true): array
     {
-        $resultados = $this->transporte->enviar(
-            $tokens,
-            $campana->title,
-            $campana->body,
-            $this->datosDelEnlace($campana),
-        );
+        $datos = $this->datosDelEnlace($campana) + [
+            'tipo' => EnvioDeCampana::TIPO_DE_AVISO,
+            // Si un reintento repite uno que sí llegó, el teléfono lo reemplaza en vez de sumarlo.
+            EntregaDelPush::ETIQUETA => 'campana-'.$campana->id,
+        ];
+        // Con el rol, tocar el aviso abre la campana del comprador o la del negocio.
+        $roles = DB::table('device_tokens as t')->whereIn('t.token', $tokens)
+            ->selectRaw('t.token, '.RolesDelUsuario::sqlDelRol('t.user_id').' as rol')->pluck('rol', 'token');
 
-        $entregados = 0;
+        $limite = microtime(true) + self::SEGUNDOS_POR_TURNO;
+        $entregados = $muertos = $reintentar = $pendientes = [];
         $fallidos = 0;
-        $muertos = [];
 
-        foreach ($resultados as $token => $r) {
-            if ($r->ok) {
-                $entregados++;
+        foreach (array_values($tokens) as $i => $token) {
+            if (microtime(true) >= $limite) {
+                $pendientes = array_slice(array_values($tokens), $i);
+                break;
+            }
 
+            // Se marca antes de enviar: si el worker muere a medias, el reintento no lo repite.
+            $marca = "push:{$campana->id}:".sha1($token);
+
+            if (! Cache::add($marca, 1, now()->addDay())) {
                 continue;
             }
 
-            $fallidos++;
+            $r = $this->transporte->enviar(
+                [$token], $campana->title, $campana->body, $datos + ['rol' => (string) ($roles[$token] ?? '')],
+            )[$token];
 
-            // Solo los permanentes: un fallo de red no puede costar la
-            // suscripción de alguien que sigue teniendo la app instalada.
-            if ($r->permanente) {
-                $muertos[$token] = $r->motivo;
+            if ($r->ok) {
+                $entregados[] = $token;
+            } elseif ($r->reintentable && ! $ultimoIntento) {
+                Cache::forget($marca);
+                $reintentar[] = $token;
+            } else {
+                $fallidos++;
+                if ($r->permanente) {
+                    $muertos[$token] = $r->motivo;
+                }
             }
         }
 
+        $this->anotar($campana, $entregados, $fallidos, $muertos);
+
+        return ['pendientes' => $pendientes, 'reintentar' => $reintentar];
+    }
+
+    /**
+     * @param  list<string>  $entregados
+     * @param  array<string, string|null>  $muertos
+     */
+    private function anotar(PushCampaign $campana, array $entregados, int $fallidos, array $muertos): void
+    {
         if ($muertos !== []) {
-            DeviceToken::whereIn('token', array_keys($muertos))->update([
+            DeviceToken::whereIn('token', array_map('strval', array_keys($muertos)))->update([
                 'failed_at' => now(),
                 'fail_reason' => substr((string) reset($muertos), 0, 120),
             ]);
         }
 
+        if ($entregados !== []) {
+            DeviceToken::whereIn('token', $entregados)->update(['last_seen_at' => now()]);
+        }
+
+        // Suma en la base y no en PHP: varios lotes de la misma campaña corren a la vez.
         DB::table('push_campaigns')->where('id', $campana->id)->update([
-            'delivered_count' => DB::raw('COALESCE(delivered_count, 0) + '.$entregados),
+            'delivered_count' => DB::raw('COALESCE(delivered_count, 0) + '.count($entregados)),
             'failed_count' => DB::raw('COALESCE(failed_count, 0) + '.$fallidos),
         ]);
-
-        // Los tokens que sí funcionaron se marcan vistos: es lo que permite
-        // limpiar después los que llevan meses sin recibir nada.
-        if ($entregados > 0) {
-            DeviceToken::whereIn('token', array_keys(array_filter(
-                $resultados,
-                fn ($r) => $r->ok,
-            )))->update(['last_seen_at' => now()]);
-        }
     }
 
-    /**
-     * A dónde lleva la notificación al tocarla.
-     *
-     * Misma convención que los banners: la app ya sabe interpretar este par.
-     */
-    private function datosDelEnlace(PushCampaign $campana): array
+    // Misma convención que los banners: la app ya sabe interpretar este par.
+    /** @return array<string, string> */
+    public function datosDelEnlace(PushCampaign $campana): array
     {
         if (($campana->link_type ?? 'none') === 'none' || ! $campana->link_value) {
             return ['campaign_id' => (string) $campana->id];

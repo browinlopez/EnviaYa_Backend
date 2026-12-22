@@ -20,6 +20,7 @@ class ResultadoPush
         public readonly bool $ok,
         public readonly bool $permanente,
         public readonly ?string $motivo,
+        public readonly bool $reintentable = false,
     ) {}
 
     public static function entregado(): self
@@ -34,8 +35,8 @@ class ResultadoPush
     }
 
     /** Fallo pasajero: red, cuota, error del proveedor. Se puede reintentar. */
-    public static function falloTemporal(string $motivo): self
+    public static function falloTemporal(string $motivo, bool $reintentable = false): self
     {
-        return new self(false, false, $motivo);
+        return new self(false, false, $motivo, $reintentable);
     }
 }

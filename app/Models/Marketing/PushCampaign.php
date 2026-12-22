@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Models\Marketing;
 
 use App\Models\Concerns\NombresDeAntes;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -41,6 +43,9 @@ class PushCampaign extends Model
      */
     public const ESTADOS_A_MANO = [self::BORRADOR, self::PROGRAMADA, self::CANCELADA];
 
+    // Una programada que nadie envió en este plazo ya no sale sola: llegaría a destiempo.
+    public const HORAS_DE_GRACIA = 2;
+
     protected $fillable = [
         'title',
         'body',
@@ -60,6 +65,25 @@ class PushCampaign extends Model
         'status' => 'integer',
         'created_by' => 'integer',
     ];
+
+    /** @param  Builder<PushCampaign>  $q */
+    public function scopePorEnviar(Builder $q): void
+    {
+        $q->where('status', self::PROGRAMADA)->whereNull('sent_at')
+            ->whereBetween('scheduled_at', [now()->subHours(self::HORAS_DE_GRACIA), now()]);
+    }
+
+    public function leToca(): bool
+    {
+        return $this->state === self::PROGRAMADA && $this->sent_at === null && $this->scheduled_at !== null
+            && $this->scheduled_at->between(now()->subHours(self::HORAS_DE_GRACIA), now());
+    }
+
+    // El panel recorta la fecha para su campo de hora: en UTC, editar la correría cinco horas.
+    protected function serializeDate(DateTimeInterface $date): string
+    {
+        return $date->format(DateTimeInterface::ATOM);
+    }
 
     /**
      * Una campaña ya enviada no se toca.

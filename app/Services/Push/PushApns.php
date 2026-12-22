@@ -190,11 +190,11 @@ class PushApns implements TransportePush
              */
             return in_array($motivo, ['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic'], true)
                 ? ResultadoPush::tokenMuerto($motivo)
-                : ResultadoPush::falloTemporal($motivo);
+                : ResultadoPush::falloTemporal($motivo, $r->status() === 429 || $r->serverError());
         } catch (\Throwable $e) {
             Log::warning('APNs: fallo al enviar', ['error' => $e->getMessage()]);
 
-            return ResultadoPush::falloTemporal($e->getMessage());
+            return ResultadoPush::falloTemporal($e->getMessage(), reintentable: true);
         }
     }
 

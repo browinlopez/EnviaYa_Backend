@@ -200,7 +200,7 @@ case "$ROL" in
     # memoria, y reiniciarlo a propósito sale más barato que perseguir la fuga.
     log "Arrancando el trabajador de la cola."
     exec php artisan queue:work \
-      --queue=default \
+      --queue=default,campanas \
       --tries=3 \
       --backoff=10 \
       --max-time=3600 \
