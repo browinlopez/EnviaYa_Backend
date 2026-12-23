@@ -29,6 +29,7 @@ final class PedidosComoAntes
             ->leftJoin('user_addresses as ua', 'ua.id', '=', 'sa.user_address_id')
             ->whereIn('sales.channel', OrdersSales::CANALES_DE_PEDIDO)
             ->where('sales.status', '!=', 'draft')
+            ->whereRaw(OrdersSales::NUNCA_FUE_PEDIDO_SQL)
             ->select([
                 'sales.id as orderSales_id', 'sales.business_id as busines_id', 'sales.buyer_id',
                 DB::raw('('.OrdersSales::ESTADO_SQL.') as state'), 'sales.created_at as sale_date', 'f.dispatched_at',

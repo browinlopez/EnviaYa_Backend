@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AppEnMantenimiento;
 use App\Http\Middleware\AuditApiRequest;
+use App\Http\Middleware\CabecerasDeSeguridad;
 use App\Http\Middleware\CeladorEnTurno;
 use App\Http\Middleware\ClaveProvisional;
 use App\Http\Middleware\ContarErroresDelServidor;
@@ -70,6 +71,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Cuenta las respuestas 5xx para la alerta de errores de `alertas:revisar`.
         $middleware->append(ContarErroresDelServidor::class);
+
+        // nosniff, sin marcos y HSTS en producción: también en los 404 y en lo que sirve la web.
+        $middleware->append(CabecerasDeSeguridad::class);
 
         /*
          * Modo mantenimiento de la app móvil, encendido desde el panel.
