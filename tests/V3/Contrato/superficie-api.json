@@ -5069,8 +5069,44 @@
         ]
     },
     {
+        "verbo": "PUT",
+        "uri": "v1/negocio/inventario/compras/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/negocio/inventario/compras/{id}/cancelar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/inventario/compras/{id}/confirmar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/inventario/compras/{id}/devolver",
         "nombre": null,
         "middleware": [
             "api",

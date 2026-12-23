@@ -238,6 +238,7 @@ return new class extends Migration
             $table->string('currency');
             $table->string('display_unit')->nullable();
             $table->decimal('min_stock')->nullable();
+            $table->decimal('avg_cost')->nullable();
             $table->integer('busines_products_id');
             $table->integer('busines_id');
             $table->integer('products_id');

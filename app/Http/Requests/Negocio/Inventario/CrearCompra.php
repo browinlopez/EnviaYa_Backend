@@ -22,6 +22,7 @@ class CrearCompra extends FormRequest
             'supplier_id' => 'required|integer',
             'borrador' => 'sometimes|boolean',
             'notes' => 'nullable|string|max:300',
+            'forma_de_pago' => 'nullable|in:efectivo,transferencia,credito',
             'lineas' => 'required|array|min:1|max:200',
             'lineas.*.products_id' => 'required|integer|distinct',
             'lineas.*.cantidad' => 'required|numeric|gt:0|max:1000000',

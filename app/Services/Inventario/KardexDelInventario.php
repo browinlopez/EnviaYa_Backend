@@ -16,8 +16,8 @@ final class KardexDelInventario
     // El tendero ve libras y la V3 guarda gramos: toda cantidad se divide por esto al mostrarse.
     private const FACTOR = "(CASE WHEN bp.display_unit = 'lb' THEN 500 ELSE 1 END)";
 
-    // El costo con que vale el inventario; el promedio llega con las compras (fase 3).
-    private const COSTO = 'bp.unit_cost';
+    // El inventario vale a costo promedio; sin compras registradas, al costo de referencia.
+    private const COSTO = 'coalesce(bp.avg_cost, bp.unit_cost)';
 
     public const MOTIVOS = ['merma', 'dano', 'vencido', 'consumo_propio', 'regalo', 'robo', 'correccion'];
 

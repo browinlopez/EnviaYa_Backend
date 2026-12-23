@@ -18,6 +18,9 @@ trait RespuestasDeInventario
         'cerrada' => [409, 'Esa compra ya está cerrada.'],
         'cerrado' => [409, 'Ese conteo ya está cerrado.'],
         'no_cancelable' => [409, 'Solo se cancela una compra que no ha empezado a llegar.'],
+        'no_editable' => [409, 'Solo se edita una compra que no ha empezado a llegar.'],
+        'no_confirmable' => [409, 'Solo se confirma una compra en borrador.'],
+        'no_devolvible' => [409, 'Solo se devuelve mercancía de una compra que ya llegó.'],
     ];
 
     private function responder(Closure $hacer): JsonResponse

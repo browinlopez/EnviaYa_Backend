@@ -288,7 +288,7 @@ class VentaDeMostradorController extends Controller
             'requested_quantity' => $por !== null ? $cantidad : null,
             'requested_by_unit' => $por,
             'unit_price' => $unitario,
-            'unit_cost' => $pb->getRawOriginal('unit_cost'),
+            'unit_cost' => $pb->costoDeLaVenta(),
             'importe' => round($importe, 2),
         ];
     }

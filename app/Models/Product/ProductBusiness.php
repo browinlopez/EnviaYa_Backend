@@ -111,4 +111,12 @@ class ProductBusiness extends Audit
     {
         return (float) ($this->disponibilidad->sellable_available ?? 0);
     }
+
+    // Lo que se congela en la línea vendida: el promedio de las compras o, sin él, el de referencia.
+    public function costoDeLaVenta(): ?string
+    {
+        $promedio = $this->getRawOriginal('avg_cost');
+
+        return $promedio !== null ? (string) $promedio : $this->getRawOriginal('unit_cost');
+    }
 }

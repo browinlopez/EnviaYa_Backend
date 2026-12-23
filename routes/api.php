@@ -928,6 +928,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('inventario/compras', [ComprasDelNegocioController::class, 'index']);
         Route::post('inventario/compras', [ComprasDelNegocioController::class, 'crear']);
         Route::get('inventario/compras/{id}', [ComprasDelNegocioController::class, 'ver'])->whereNumber('id');
+        Route::put('inventario/compras/{id}', [ComprasDelNegocioController::class, 'editar'])->whereNumber('id');
+        Route::post('inventario/compras/{id}/confirmar', [ComprasDelNegocioController::class, 'confirmar'])->whereNumber('id');
+        Route::post('inventario/compras/{id}/devolver', [ComprasDelNegocioController::class, 'devolver'])->whereNumber('id');
         Route::post('inventario/compras/{id}/cancelar', [ComprasDelNegocioController::class, 'cancelar'])->whereNumber('id');
         Route::post('inventario/compras/{id}/recibir', [ComprasDelNegocioController::class, 'recibir'])->whereNumber('id');
         Route::get('inventario/conteos', [ConteoDelNegocioController::class, 'index']);

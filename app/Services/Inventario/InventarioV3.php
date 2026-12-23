@@ -94,6 +94,7 @@ final class InventarioV3
     public function recibir(ProductBusiness $oferta, float $cantidadV3, string $evento, ?int $autor, ?float $costo): int
     {
         $this->crearFilaDeSaldo($oferta);
+        $this->promediar($oferta, $cantidadV3, $costo);
 
         $loteId = Lote::where('business_product_id', $oferta->id)->value('id');
 
@@ -107,6 +108,26 @@ final class InventarioV3
             'notes' => 'Compra recibida',
             'created_by' => $autor,
         ]);
+    }
+
+    // Promedio ponderado antes de la entrada; lo vendido de más (stock negativo) cuenta como cero.
+    public function promediar(ProductBusiness $oferta, float $cantidadV3, ?float $costo): void
+    {
+        if ($costo === null || $cantidadV3 <= 0) {
+            return;
+        }
+
+        DB::transaction(function () use ($oferta, $cantidadV3, $costo) {
+            // La fila de la oferta es la cerradura: el rol de la app no puede bloquear `inventory_stocks`.
+            $fila = DB::table('business_products')->where('id', $oferta->id)->lockForUpdate()->first(['avg_cost', 'unit_cost']);
+            $fisico = max((float) DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->value('on_hand'), 0.0);
+            $antes = $fila->avg_cost ?? $fila->unit_cost;
+            // Sin costo previo, lo que ya había vale lo mismo que lo que entra.
+            $antes = $antes === null ? $costo : (float) $antes;
+            $nuevo = ($fisico * $antes + $cantidadV3 * $costo) / ($fisico + $cantidadV3);
+
+            DB::table('business_products')->where('id', $oferta->id)->update(['avg_cost' => round($nuevo, 4)]);
+        });
     }
 
     // Un lote sin código por oferta; al nacer se lleva el saldo suelto para que la vista lo vea vencer.

@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Negocio;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Negocio\Concerns\RespuestasDeInventario;
 use App\Http\Requests\Negocio\Inventario\CrearCompra;
+use App\Http\Requests\Negocio\Inventario\DevolverCompra;
+use App\Http\Requests\Negocio\Inventario\EditarCompra;
 use App\Http\Requests\Negocio\Inventario\FiltroDeCompras;
 use App\Http\Requests\Negocio\Inventario\GuardarProveedor;
 use App\Http\Requests\Negocio\Inventario\RecibirCompra;
@@ -65,9 +67,43 @@ class ComprasDelNegocioController extends Controller
     {
         return $this->siEstaEncendido($request, function ($n) use ($request) {
             $d = $request->validated();
-            $id = $this->compras->crearCompra($n, (int) $d['supplier_id'], $d['lineas'], $d['notes'] ?? null, (bool) ($d['borrador'] ?? false), $request->user()?->getKey());
+            $id = $this->compras->crearCompra($n, (int) $d['supplier_id'], $d['lineas'], $d['notes'] ?? null,
+                (bool) ($d['borrador'] ?? false), $request->user()?->getKey(), $d['forma_de_pago'] ?? null);
 
             return response()->json(['compra' => $this->compras->compra($n, $id), 'message' => 'Compra guardada.'], 201);
+        });
+    }
+
+    public function editar(EditarCompra $request, int $id): JsonResponse
+    {
+        return $this->siEstaEncendido($request, function ($n) use ($request, $id) {
+            $this->compras->editarCompra($n, $id, $request->validated());
+
+            return response()->json(['compra' => $this->compras->compra($n, $id), 'message' => 'Compra actualizada.']);
+        });
+    }
+
+    public function confirmar(Request $request, int $id): JsonResponse
+    {
+        return $this->siEstaEncendido($request, function ($n) use ($id) {
+            $this->compras->confirmar($n, $id);
+
+            return response()->json(['compra' => $this->compras->compra($n, $id), 'message' => 'Compra confirmada.']);
+        });
+    }
+
+    public function devolver(DevolverCompra $request, int $id): JsonResponse
+    {
+        return $this->siEstaEncendido($request, function ($n) use ($request, $id) {
+            $d = $request->validated();
+            $cantidades = [];
+            foreach ($d['lineas'] as $l) {
+                $cantidades[(int) $l['id']] = (float) $l['cantidad'];
+            }
+            $r = $this->compras->devolver($n, $id, $cantidades, $d['clave'], $d['nota'] ?? null, $request->user()?->getKey());
+
+            return response()->json($r + ['compra' => $this->compras->compra($n, $id),
+                'message' => $r['repetida'] ? 'Esa devolución ya estaba registrada.' : 'Devolución registrada: salió de tus existencias.']);
         });
     }
 

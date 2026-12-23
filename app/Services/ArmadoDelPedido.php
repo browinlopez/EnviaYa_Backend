@@ -149,7 +149,7 @@ class ArmadoDelPedido
             'requested_quantity' => $alPeso ? $cantidad : null,
             'requested_by_unit' => $alPeso ? (($p['pedido_por'] ?? null) === 'valor' ? 'valor' : 'cantidad') : null,
             'unit_price' => $unitario,
-            'unit_cost' => $oferta->getRawOriginal('unit_cost'),
+            'unit_cost' => $oferta->costoDeLaVenta(),
         ]);
     }
 
