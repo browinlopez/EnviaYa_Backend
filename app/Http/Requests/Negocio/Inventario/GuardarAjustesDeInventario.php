@@ -22,7 +22,6 @@ class GuardarAjustesDeInventario extends FormRequest
             'low_stock_alerts' => 'sometimes|boolean',
             'expiry_alerts' => 'sometimes|boolean',
             'expiry_days' => 'sometimes|integer|min:1|max:365',
-            'purchases' => 'sometimes|boolean',
             'default_min_stock' => 'sometimes|integer|min:0|max:100000',
             'waitlist' => 'sometimes|boolean|declined',
         ];

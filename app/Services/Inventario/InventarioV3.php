@@ -48,12 +48,12 @@ final class InventarioV3
         return DB::transaction(function () use ($oferta, $cantidad, $autor) {
             $this->crearFilaDeSaldo($oferta);
 
-            return $this->mover($oferta, 'opening', $cantidad, 'apertura', $autor, 'Saldo inicial');
+            return $this->mover($oferta, 'opening', $cantidad, 'apertura', $autor, 'Existencias iniciales');
         });
     }
 
-    // «Tengo N»: N es lo que queda libre (como el `amount` de antes); la diferencia es un ajuste.
-    public function ajustarA(ProductBusiness $oferta, float $saldoNuevo, ?int $autor, ?string $clave = null): ?int
+    // «Tengo N» compara con lo libre (el `amount` de antes); el conteo, `$fisico`, con lo que hay.
+    public function ajustarA(ProductBusiness $oferta, float $saldoNuevo, ?int $autor, ?string $clave = null, bool $fisico = false): ?int
     {
         $objetivo = $this->enLaV3($oferta, $saldoNuevo);
 
@@ -64,7 +64,8 @@ final class InventarioV3
         for ($intento = 1; ; $intento++) {
             $fila = DB::table('inventory_stocks')->where('business_product_id', $oferta->id)
                 ->first(['on_hand', 'reserved']);
-            $delta = round($objetivo - ((float) $fila->on_hand - (float) $fila->reserved), 3);
+            $base = (float) $fila->on_hand - ($fisico ? 0.0 : (float) $fila->reserved);
+            $delta = round($objetivo - $base, 3);
 
             if ($delta == 0.0) {
                 return null;
@@ -93,6 +94,7 @@ final class InventarioV3
     public function recibir(ProductBusiness $oferta, float $cantidadV3, string $evento, ?int $autor, ?float $costo): int
     {
         $this->crearFilaDeSaldo($oferta);
+        $this->promediar($oferta, $cantidadV3, $costo);
 
         $loteId = Lote::where('business_product_id', $oferta->id)->value('id');
 
@@ -106,6 +108,26 @@ final class InventarioV3
             'notes' => 'Compra recibida',
             'created_by' => $autor,
         ]);
+    }
+
+    // Promedio ponderado antes de la entrada; lo vendido de más (stock negativo) cuenta como cero.
+    public function promediar(ProductBusiness $oferta, float $cantidadV3, ?float $costo): void
+    {
+        if ($costo === null || $cantidadV3 <= 0) {
+            return;
+        }
+
+        DB::transaction(function () use ($oferta, $cantidadV3, $costo) {
+            // La fila de la oferta es la cerradura: el rol de la app no puede bloquear `inventory_stocks`.
+            $fila = DB::table('business_products')->where('id', $oferta->id)->lockForUpdate()->first(['avg_cost', 'unit_cost']);
+            $fisico = max((float) DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->value('on_hand'), 0.0);
+            $antes = $fila->avg_cost ?? $fila->unit_cost;
+            // Sin costo previo, lo que ya había vale lo mismo que lo que entra.
+            $antes = $antes === null ? $costo : (float) $antes;
+            $nuevo = ($fisico * $antes + $cantidadV3 * $costo) / ($fisico + $cantidadV3);
+
+            DB::table('business_products')->where('id', $oferta->id)->update(['avg_cost' => round($nuevo, 4)]);
+        });
     }
 
     // Un lote sin código por oferta; al nacer se lleva el saldo suelto para que la vista lo vea vencer.
@@ -257,7 +279,7 @@ final class InventarioV3
 
             $this->mover($oferta, $delta > 0 ? 'adjustment_in' : 'adjustment_out', $delta,
                 'cambio-de-unidad:v'.$version.':'.($lote->batch_id ?? 'suelto'), null,
-                'Cambia cómo se vende: sale el saldo anterior', $lote->batch_id === null ? null : (int) $lote->batch_id);
+                'Cambia cómo se vende: salen las existencias anteriores', $lote->batch_id === null ? null : (int) $lote->batch_id);
         }
     }
 
@@ -286,14 +308,44 @@ final class InventarioV3
         ]);
     }
 
+    // Merma, ajuste o traslado con motivo; la misma clave dos veces devuelve el primero.
+    /** @return array{id: int, repetido: bool} */
+    public function registrar(
+        ProductBusiness $oferta,
+        string $tipo,
+        float $delta,
+        string $evento,
+        ?int $autor,
+        ?string $nota,
+        ?string $motivo,
+        ?float $costo = null,
+    ): array {
+        $ya = DB::table('inventory_movements')->where('business_product_id', $oferta->id)->where('event_key', $evento)->value('id');
+        if ($ya !== null) {
+            return ['id' => (int) $ya, 'repetido' => true];
+        }
+
+        $this->crearFilaDeSaldo($oferta);
+
+        try {
+            return ['id' => $this->mover($oferta, $tipo, $delta, $evento, $autor, $nota, false, $motivo, $costo), 'repetido' => false];
+        } catch (UniqueConstraintViolationException) {
+            $id = DB::table('inventory_movements')->where('business_product_id', $oferta->id)->where('event_key', $evento)->value('id');
+
+            return ['id' => (int) $id, 'repetido' => true];
+        }
+    }
+
     private function mover(
         ProductBusiness $oferta,
         string $tipo,
         float $delta,
         string $evento,
         ?int $autor,
-        string $nota,
+        ?string $nota,
         int|false|null $loteId = false,
+        ?string $motivo = null,
+        ?float $costo = null,
     ): int {
         $loteId = $loteId === false ? Lote::where('business_product_id', $oferta->id)->value('id') : $loteId;
 
@@ -303,8 +355,10 @@ final class InventarioV3
                 'batch_id' => $loteId,
                 'movement_type' => $tipo,
                 'quantity_delta' => $delta,
+                'unit_cost' => $costo,
                 'event_key' => $evento,
                 'notes' => $nota,
+                'reason' => $motivo,
                 'created_by' => $autor,
             ])));
     }

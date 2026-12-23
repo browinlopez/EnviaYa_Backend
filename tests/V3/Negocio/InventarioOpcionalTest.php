@@ -14,16 +14,16 @@ function avisosDeInventario(int $usuario): int
     return DB::table('notifications')->where('user_id', $usuario)->where('type', 'inventario_resumen')->count();
 }
 
-it('con todo apagado la tienda no recibe avisos ni puede usar compras, pero sí contar', function () {
+it('con todo apagado la tienda no recibe avisos, pero sí cuenta y usa compras', function () {
     [$dueno, $negocio] = Tiendas::conDueno();
     Surtido::oferta($negocio, 2000, 1);
     Sanctum::actingAs($dueno);
 
     $this->getJson('/v1/negocio/inventario/ajustes')->assertOk()
-        ->assertJsonPath('ajustes.low_stock_alerts', false)->assertJsonPath('ajustes.purchases', false)
+        ->assertJsonPath('ajustes.low_stock_alerts', false)->assertJsonMissingPath('ajustes.purchases')
         ->assertJsonPath('waitlist_disponible', false);
     $this->getJson('/v1/negocio/inventario/alertas')->assertOk()->assertJsonPath('bajos', [])->assertJsonPath('por_vencer', []);
-    $this->getJson('/v1/negocio/inventario/proveedores')->assertForbidden();
+    $this->getJson('/v1/negocio/inventario/proveedores')->assertOk()->assertJsonCount(0, 'proveedores');
     $this->postJson('/v1/negocio/inventario/conteos')->assertCreated();
 
     Artisan::call('inventario:avisar');
@@ -89,7 +89,6 @@ it('proveedores y compras: ninguna tienda ve las de otra y recibir dos veces sum
     [$otro] = Tiendas::conDueno();
     $oferta = Surtido::oferta($negocio, 3000, 2);
     Sanctum::actingAs($dueno);
-    $this->putJson('/v1/negocio/inventario/ajustes', ['purchases' => true])->assertOk();
 
     $proveedor = $this->postJson('/v1/negocio/inventario/proveedores', ['name' => 'Distribuidora La 14', 'phone' => '3001234567'])
         ->assertCreated()->json('id');
@@ -118,7 +117,6 @@ it('proveedores y compras: ninguna tienda ve las de otra y recibir dos veces sum
     ])->assertConflict();
 
     Sanctum::actingAs($otro);
-    $this->putJson('/v1/negocio/inventario/ajustes', ['purchases' => true])->assertOk();
     $this->getJson('/v1/negocio/inventario/proveedores')->assertOk()->assertJsonCount(0, 'proveedores');
     $this->getJson("/v1/negocio/inventario/compras/{$compra->json('compra.id')}")->assertNotFound();
     $this->postJson('/v1/negocio/inventario/compras', [
@@ -131,7 +129,6 @@ it('dos tiendas pueden tener un proveedor sin correo o con el mismo correo', fun
     [$b] = Tiendas::conDueno();
     foreach ([$a, $b] as $dueno) {
         Sanctum::actingAs($dueno);
-        $this->putJson('/v1/negocio/inventario/ajustes', ['purchases' => true])->assertOk();
         $this->postJson('/v1/negocio/inventario/proveedores', ['name' => 'Huevos Don Pedro'])->assertCreated();
         $this->postJson('/v1/negocio/inventario/proveedores', ['name' => 'Lácteos', 'email' => 'ventas@lacteos.co'])->assertCreated();
     }

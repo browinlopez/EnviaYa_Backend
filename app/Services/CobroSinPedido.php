@@ -8,7 +8,6 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
-use App\Services\Inventario\SinExistencias;
 use App\Support\ComisionDeBold;
 use App\Support\Moneda;
 use DomainException;
@@ -84,12 +83,8 @@ class CobroSinPedido
                 ?? throw new DomainException('Ese pedido no existe.');
             $this->exigirQueCuadre($cobro, $origen, $destino);
 
-            try {
-                // Lo apartado se soltó al vencer el cobro: se aparta otra vez antes de mostrarlo.
-                $this->existencias->descontar($destino);
-            } catch (SinExistencias) {
-                throw new DomainException('No se puede asignar: la tienda ya no tiene existencias para ese pedido. Devuélvelo.');
-            }
+            // Lo apartado se soltó al vencer el cobro: se aparta otra vez, aunque el stock quede negativo.
+            $this->existencias->descontar($destino);
 
             $asignado = $this->capturarEn($destino, $pago, $cobro);
             $destino->forceFill(['status' => 'pending'])->save();

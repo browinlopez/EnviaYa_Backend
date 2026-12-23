@@ -14,11 +14,10 @@ final class AjustesDeInventario
         'expiry_alerts' => false,
         'expiry_days' => 30,
         'waitlist' => false,
-        'purchases' => false,
         'default_min_stock' => 5,
     ];
 
-    /** @return array{low_stock_alerts: bool, expiry_alerts: bool, expiry_days: int, waitlist: bool, purchases: bool, default_min_stock: int} */
+    /** @return array{low_stock_alerts: bool, expiry_alerts: bool, expiry_days: int, waitlist: bool, default_min_stock: int} */
     public function de(int $negocioId): array
     {
         $fila = DB::table('business_inventory_settings')->where('business_id', $negocioId)->first();
@@ -28,7 +27,6 @@ final class AjustesDeInventario
             'expiry_alerts' => (bool) $fila->expiry_alerts,
             'expiry_days' => (int) $fila->expiry_days,
             'waitlist' => (bool) $fila->waitlist,
-            'purchases' => (bool) $fila->purchases,
             'default_min_stock' => (int) $fila->default_min_stock,
         ];
     }

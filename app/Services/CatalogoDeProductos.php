@@ -249,8 +249,14 @@ class CatalogoDeProductos
 
         if (array_key_exists('costo', $api)) {
             $columnas['unit_cost'] = $api['costo'] === null ? null : round((float) $api['costo'] / $factor, 4);
+            $columnas += $oferta->promedioDesdeElCostoManual($columnas['unit_cost']);
         } elseif ($oferta->exists && $unidadNueva && $oferta->costo !== null) {
             $columnas['unit_cost'] = round($oferta->costo / $factor, 4);
+        }
+
+        // Con otra unidad el promedio viejo (por gramo o por unidad) ya no dice nada.
+        if ($oferta->exists && $unidadNueva && ! array_key_exists('avg_cost', $columnas)) {
+            $columnas['avg_cost'] = $columnas['unit_cost'] ?? null;
         }
 
         if (array_key_exists('category_id', $api)) {
