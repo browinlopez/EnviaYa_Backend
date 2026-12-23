@@ -49,7 +49,7 @@ function cierreDeHoy(Pedidos $e): array
     return test()->getJson('/v1/negocio/cierre-del-dia')->assertOk()->json();
 }
 
-function ventaDeMostrador(Pedidos $e, string $forma, int $cuantas = 1): int
+function ventaDeMostradorDelCierre(Pedidos $e, string $forma, int $cuantas = 1): int
 {
     Sanctum::actingAs($e->dueno);
 
@@ -153,7 +153,7 @@ function ventaDeAntes(Pedidos $e, int $cuantas, array $pagos): int
 it('la transferencia vieja del mostrador va aparte del QR y se resta como plata que ya es de la tienda', function () {
     $e = Pedidos::armar();
     ventaDeAntes($e, 2, [[7000, 4]]);
-    ventaDeMostrador($e, 'efectivo');
+    ventaDeMostradorDelCierre($e, 'efectivo');
 
     $c = cierreDeHoy($e);
 
@@ -168,7 +168,7 @@ it('la transferencia vieja del mostrador va aparte del QR y se resta como plata 
 it('Ingresos por medio de pago cuenta una sola vez la venta con dos pagos aprobados', function () {
     $e = Pedidos::armar();
     ventaDeAntes($e, 2, [[3000, 1], [4000, 5]]);
-    ventaDeMostrador($e, 'efectivo');
+    ventaDeMostradorDelCierre($e, 'efectivo');
     Sanctum::actingAs($e->dueno);
 
     $ingresos = $this->getJson('/v1/negocio/ingresos')->assertOk()->json();
@@ -192,7 +192,7 @@ it('el mostrador ya no acepta ventas nuevas por transferencia', function () {
 it('la comisión de Bold del QR del mostrador la paga VeciPa\'Ya: la tienda recibe lo cobrado menos el 1,5 %', function () {
     Bold::falso();
     $e = Pedidos::armar();
-    $venta = ventaDeMostrador($e, 'qr', 2);
+    $venta = ventaDeMostradorDelCierre($e, 'qr', 2);
     Bold::$estado = 'APPROVED';
     $this->getJson("/v1/negocio/ventas-mostrador/{$venta}/pago")->assertOk()->assertJsonPath('data.estado_pago', 'pagada');
     $bold = (float) DB::table('payments')->where('sale_id', $venta)->where('status', 'succeeded')->value('gateway_fee');
