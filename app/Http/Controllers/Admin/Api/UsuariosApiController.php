@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Area;
 use App\Models\User;
+use App\Queries\ResumenDelUsuario;
 use App\Services\AltasYCambiosDeUsuario;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\ListadoPaginado;
@@ -116,5 +117,12 @@ class UsuariosApiController extends Controller
     public function showUser($id)
     {
         return $this->personas->showUser($id);
+    }
+
+    public function resumenUser(int $id)
+    {
+        abort_unless(DB::table('users')->where('id', $id)->exists(), 404, 'El usuario no existe.');
+
+        return response()->json(ResumenDelUsuario::de($id));
     }
 }

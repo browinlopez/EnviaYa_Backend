@@ -1243,6 +1243,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->whereNumber('credit')->middleware('modulo:usuarios,gestionar');
         Route::post('users', [UsuariosApiController::class, 'storeUser'])->middleware('modulo:usuarios,gestionar');
         Route::get('users/{id}', [UsuariosApiController::class, 'showUser'])->middleware('modulo:usuarios');
+        Route::get('users/{id}/resumen', [UsuariosApiController::class, 'resumenUser'])->whereNumber('id')->middleware('modulo:usuarios');
         Route::put('users/{id}', [UsuariosApiController::class, 'updateUser'])->middleware('modulo:usuarios,gestionar');
 
         Route::get('impulsadores', [ImpulsoresApiController::class, 'index'])->middleware('modulo:comercial.impulsadores');

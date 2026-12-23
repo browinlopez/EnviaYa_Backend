@@ -3049,6 +3049,19 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/users/{id}/resumen",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/admin/users/{id}/verify-email",
         "nombre": null,
