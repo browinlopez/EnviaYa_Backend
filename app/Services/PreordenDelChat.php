@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\Ventas\CicloDeLaVenta;
 use App\Support\Pesos;
+use App\Support\Texto;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
@@ -204,7 +205,7 @@ class PreordenDelChat
         $items = $this->itemsDe($f, $t);
         $cuenta = $this->cuentaDe($f);
         // `cancelada_por` y la cuenta los pone solo el servidor: el que manda la tarjeta no los trae escritos.
-        unset($t['subtotal'], $t['descuento'], $t['cancelada_por'], $t['cuenta']);
+        unset($t['subtotal'], $t['descuento'], $t['cancelada_por'], $t['cuenta'], $t['order_id']);
         $m->content = (string) json_encode([
             ...$t,
             'preorden_id' => $f->id,
@@ -251,25 +252,34 @@ class PreordenDelChat
         ]);
     }
 
-    // Guarda la respuesta ya validada por `responder`: líneas, estado, historial y copia en la tarjeta.
+    // Guarda la respuesta ya validada por `responder`; si el negocio la ajustó, devuelve su resumen.
     /** @param  array<string, mixed>  $nueva */
-    public function aplicar(Message $m, array $nueva, int $yo): void
+    public function aplicar(Message $m, array $nueva, int $yo): ?Message
     {
         $fila = $this->fila($m, true);
 
         if ($fila === null) {
-            return;
+            return null;
         }
 
         $t = self::tarjeta((string) $m->content) ?? [];
         $antes = ['status' => $fila->estado(), 'items' => $this->itemsDe($fila, $t), 'total' => $fila->total()];
         $confirmada = $nueva['status'] === self::CONFIRMADA;
+        // El «Antes» del resumen es la cuenta de la tarjeta sin ajustar, con promociones y al 100.
+        $totalAntes = $confirmada && ($nueva['ajustada'] ?? false) ? (float) $this->cuentaDe($fila)['total_productos'] : 0.0;
 
         if (isset($nueva['items'])) {
             $this->guardarLineas($fila, array_values($nueva['items']));
         }
 
+        // Reajustada tras un cobro fallido: esa venta escondida se anula y el cliente paga la nueva.
+        $reajusteConVenta = $confirmada && $fila->sale_id !== null;
+        if ($reajusteConVenta) {
+            $this->soltarIntentoAnterior((int) $fila->sale_id);
+        }
+
         $fila->fill([
+            ...($reajusteConVenta ? ['sale_id' => null] : []),
             'status' => $confirmada ? 'pending' : 'cancelled',
             'is_adjusted' => (bool) ($nueva['ajustada'] ?? $fila->is_adjusted),
             'confirmed_at' => $confirmada ? now() : $fila->confirmed_at,
@@ -281,6 +291,100 @@ class PreordenDelChat
         // Sin esto el vecino que la retiraba leía «El negocio no pudo atenderlo».
         $quien = $yo === (int) $fila->buyer_user_id ? 'cliente' : 'negocio';
         $this->copiarALaTarjeta($m, $fila, $nueva, $confirmada ? null : $quien);
+
+        return $confirmada && $fila->is_adjusted ? $this->avisarDelAjuste($m, $fila, $antes['items'], $totalAntes, $yo) : null;
+    }
+
+    // El cliente valida: le llega por escrito qué cambió y por qué, y la app de hoy lo pinta.
+    /** @param  list<array<string, mixed>>  $antes */
+    private function avisarDelAjuste(Message $m, Preorden $fila, array $antes, float $totalAntes, int $yo): ?Message
+    {
+        $tarjeta = self::tarjeta((string) $m->content) ?? [];
+        $firma = md5((string) json_encode($tarjeta['items'] ?? []));
+        $ultimo = PreordenEvento::where('preorder_id', $fila->id)->where('action', 'aviso_de_ajuste')->orderByDesc('id')->first();
+
+        // Uno por ajuste: la misma versión de la tarjeta no se avisa dos veces; un reajuste, sí.
+        if (($ultimo?->after_data['firma'] ?? null) === $firma) {
+            return null;
+        }
+
+        $texto = self::resumenDelAjuste($antes, $tarjeta['items'] ?? [], $totalAntes, (float) ($tarjeta['cuenta']['total_productos'] ?? 0));
+
+        if ($texto === null) {
+            return null;
+        }
+
+        $aviso = Message::create([
+            'chat_id' => $m->chat_id,
+            'user_id' => $yo,
+            'role_id' => User::find($yo)?->rol,
+            'content' => $texto,
+            'created_at' => now(),
+        ]);
+        $this->anotar($fila, $yo, 'aviso_de_ajuste', null, ['message_id' => $aviso->id, 'firma' => $firma]);
+
+        return $aviso;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $antes
+     * @param  array<int, array<string, mixed>>  $despues
+     */
+    public static function resumenDelAjuste(array $antes, array $despues, float $totalAntes, float $totalAhora): ?string
+    {
+        $quedan = collect($despues)->keyBy(fn ($i) => (int) ($i['product_id'] ?? 0));
+        $reemplazos = collect($despues)->filter(fn ($i) => isset($i['reemplaza']))->keyBy(fn ($i) => (int) $i['reemplaza']);
+        $lineas = [];
+
+        foreach ($antes as $i) {
+            $id = (int) ($i['product_id'] ?? 0);
+            $nombre = (string) ($i['name'] ?? 'Producto');
+            $nueva = $reemplazos->get($id);
+            $sigue = $nueva === null ? $quedan->get($id) : null;
+
+            if ($nueva !== null) {
+                $lineas[] = Texto::tachado(self::conImporte($i)).' → '.self::conImporte($nueva);
+            } elseif ($sigue === null) {
+                $lineas[] = Texto::tachado($nombre).' — no lo tenemos';
+            } else {
+                $cambios = array_filter([
+                    (float) $sigue['quantity'] !== (float) $i['quantity'] ? self::numero($i['quantity']).' → '.self::numero($sigue['quantity']) : null,
+                    round((float) $sigue['price'], 2) !== round((float) $i['price'], 2)
+                        ? Pesos::texto((float) $i['price']).' → '.Pesos::texto((float) $sigue['price']).' c/u' : null,
+                ]);
+                if ($cambios !== []) {
+                    $lineas[] = $nombre.': '.implode(', ', $cambios);
+                }
+            }
+        }
+
+        if ($lineas === []) {
+            return null;
+        }
+
+        return implode("\n", [
+            'Cambiamos tu pedido:',
+            ...$lineas,
+            'Antes '.Pesos::texto($totalAntes).' · Ahora '.Pesos::texto($totalAhora),
+            'Si estás de acuerdo, toca «Ir a pagar». Si no, «Ya no lo quiero».',
+            'Si prefieres otra cosa, escríbenos aquí y lo cambiamos.',
+        ]);
+    }
+
+    // El importe de la línea al 100, como `LineaDePreorden::importe`; la cantidad solo si pasa de uno.
+    /** @param  array<string, mixed>  $i */
+    private static function conImporte(array $i): string
+    {
+        $precio = (float) ($i['price'] ?? 0);
+        $como = $i['pedido_por'] ?? null;
+        $importe = match (true) {
+            $como === 'valor' => Pesos::alCien((float) ($i['requested_value'] ?? 0)),
+            $como === 'cantidad' && isset($i['requested_qty']) => Pesos::alCien($precio * (float) $i['requested_qty']),
+            default => Pesos::linea($precio, (float) ($i['quantity'] ?? 0)),
+        };
+        $veces = $como === null && (float) ($i['quantity'] ?? 1) > 1 ? ' ×'.self::numero($i['quantity']) : '';
+
+        return ($i['name'] ?? 'Producto').$veces.' ('.Pesos::texto($importe).')';
     }
 
     /** @param  array<string, mixed>  $t */
@@ -316,7 +420,11 @@ class PreordenDelChat
         $estado = $despues['status'] ?? null;
 
         if ($fila->estado() !== self::PENDIENTE) {
-            return $this->retiraLaConfirmada($fila, $yo, $antes, $despues) ? [...$antes, 'status' => self::CANCELADA] : 'cerrada';
+            if ($this->retiraLaConfirmada($fila, $yo, $antes, $despues)) {
+                return [...$antes, 'status' => self::CANCELADA];
+            }
+
+            return $this->reajuste($fila, $yo, $antes, $despues) ?? 'cerrada';
         }
 
         if (! in_array($estado, [self::CONFIRMADA, self::CANCELADA], true)) {
@@ -355,6 +463,56 @@ class PreordenDelChat
             'total' => self::total($items),
             'ajustada' => $items != ($antes['items'] ?? []),
         ];
+    }
+
+    // Mientras el cliente no pague, el negocio la puede volver a cambiar: el cliente pidió otra cosa.
+    /**
+     * @param  array<string, mixed>  $antes
+     * @param  array<string, mixed>  $despues
+     * @return array<string, mixed>|string|null null si no es un reajuste del negocio.
+     */
+    private function reajuste(Preorden $fila, int $yo, array $antes, array $despues): array|string|null
+    {
+        $negocioId = (int) $fila->business_id;
+
+        if (($despues['status'] ?? null) !== self::CONFIRMADA || self::deQuien($antes) !== 'cliente'
+            || ! in_array($fila->estado(), [self::CONFIRMADA, self::PAGADA], true)
+            || ! $this->negocios->administra($yo, $negocioId)) {
+            return null;
+        }
+
+        $venta = $fila->sale_id === null ? null : (int) $fila->sale_id;
+
+        if ($fila->estado() === self::PAGADA && ! $this->cobroFallido($venta)) {
+            return 'preorden_pagada';
+        }
+
+        // Con el QR o el enlace abiertos, cambiar el total dejaría al cliente pagando otra cosa.
+        if ($venta !== null && DB::table('payments')->where('sale_id', $venta)->where('status', 'pending')->exists()) {
+            return 'cobro_en_curso';
+        }
+
+        $items = $this->ajustar($antes['items'] ?? [], $despues['items'] ?? $antes['items'] ?? [], $negocioId);
+
+        if (is_string($items)) {
+            return $items;
+        }
+
+        // La misma tarjeta otra vez no es un reajuste: no cambia nada ni le llega otro mensaje.
+        if (! $this->cambiaLaTarjeta($antes['items'] ?? [], $items)) {
+            return 'cerrada';
+        }
+
+        return [...$antes, 'status' => self::CONFIRMADA, 'items' => $items, 'total' => self::total($items), 'ajustada' => true];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $antes
+     * @param  array<int, array<string, mixed>>  $despues
+     */
+    private function cambiaLaTarjeta(array $antes, array $despues): bool
+    {
+        return ! $this->igualSinEstado(['items' => $antes], ['items' => $despues]);
     }
 
     // Confirmada y sin pagar se quedaba para siempre si el pago fallaba: el comprador la puede retirar.

@@ -81,7 +81,8 @@ it('la preorden del chat se arma, se ajusta, se paga con el precio pactado y res
         ->and(json_decode((string) DB::table('messages')->where('id', $mensaje)->value('content'), true))
         ->toMatchArray(['status' => 'paid', 'order_id' => $id])
         ->and(DB::table('preorder_events')->where('preorder_id', $fila->id)->orderBy('id')->pluck('action')->all())
-        ->toBe(['creada', 'ajustada', 'pagada']);
+        // Ajustada, al cliente le llega el resumen por escrito y queda anotado para no repetirlo.
+        ->toBe(['creada', 'ajustada', 'aviso_de_ajuste', 'pagada']);
 
     $pagar()->assertStatus(409)->assertJsonPath('reason', 'preorden_pagada');
     $this->getJson('/v1/preordenes/pendientes')->assertOk()->assertJsonCount(0, 'data');

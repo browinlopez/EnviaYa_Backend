@@ -18,10 +18,10 @@ use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\Message;
 use App\Models\User;
+use App\Services\AnuncioDeMensaje;
 use App\Services\Avisos;
 use App\Services\NegocioDelUsuario;
 use App\Services\PreordenDelChat;
-use App\Support\ResumenDeMensaje;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -121,83 +121,7 @@ class ChatController extends Controller
             // Quien escribe ya vio la conversación hasta su propio mensaje.
             $this->marcarLeido($chat->chat_id, (int) $sender->user_id);
 
-            /*
-             * El mensaje sale por el websocket, además de guardarse.
-             *
-             * Esta línea llevaba comentada desde siempre, así que el chat no
-             * era en tiempo real: la app preguntaba al servidor cada 10
-             * segundos. Eso significaba hasta 10 s de retraso para ver una
-             * respuesta y una petición constante por cada persona con el chat
-             * abierto, cliente, tienda o domiciliario.
-             *
-             * Se emite dentro de la transacción a propósito NO: va después de
-             * guardar, y si el envío por socket falla —Reverb caído, red
-             * intermitente— el mensaje ya está en la base y la app lo verá en
-             * la siguiente consulta. Perder el aviso es tolerable; perder el
-             * mensaje no.
-             */
-            try {
-                broadcast(new MessageSent($message));
-            } catch (\Throwable $e) {
-                Log::warning('No se pudo anunciar el mensaje de chat', [
-                    'message_id' => $message->message_id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-
-            /*
-             * Y al telefono del otro, que es lo que faltaba.
-             *
-             * Igual que el resto del chat, esto solo salia por websocket: alguien
-             * preguntaba «tiene leche deslactosada?» y si el otro lado tenia la
-             * app cerrada, el mensaje esperaba a que la abriera. En un pedido en
-             * curso eso es un cliente esperando una respuesta que nadie va a ver.
-             *
-             * EL TITULO ES EL NOMBRE DE QUIEN ESCRIBE, no «Mensaje nuevo»: en la
-             * barra de notificaciones es lo unico que se lee entero, y saber
-             * quien escribe es la mitad de la decision de abrir.
-             *
-             * Se recorta el cuerpo porque un mensaje largo se corta igual en la
-             * pantalla bloqueada, y mandarlo entero solo gasta carga util.
-             *
-             * Y NO SE MANDA EL CONTENIDO TAL CUAL. El chat tambien lleva
-             * tarjetas --el pedido que arma el tendero viaja como JSON-- y
-             * copiarlas al aviso ponia esto en la campana del cliente:
-             *
-             *     {"type":"preorder","preorder_id":1792531797473,...
-             *
-             * `ResumenDeMensaje` traduce esas tarjetas a una frase y deja el
-             * texto normal como estaba.
-             */
-            /*
-             * Si escribe LA TIENDA, el aviso dice el nombre de la tienda. El
-             * cliente le escribió a «Tienda de prueba», no a la persona que la
-             * atiende: ver «Geovanny Boom» en la campana no le dice nada.
-             */
-            $deQuien = (string) ($sender->name ?? '');
-            if ($chat->busines_id && (int) $sender->rol === 2) {
-                $deQuien = (string) ($chat->negocio()->value('name') ?: $deQuien);
-            }
-
-            Avisos::para(
-                $recipient->user_id,
-                'mensaje_nuevo',
-                ResumenDeMensaje::para((string) $message->content),
-                [
-                    'chat_id' => $chat->chat_id,
-                    // Para que tocar el aviso abra ESE chat: la pantalla necesita
-                    // saber con quien se habla, no solo el numero del chat.
-                    'remitente_id' => $sender->user_id,
-                    'remitente_nombre' => $deQuien,
-                    // Con quién se habla: el chat abierto desde el aviso dice
-                    // «Cliente», «Negocio» o «Domiciliario» bajo el nombre.
-                    'remitente_rol' => (int) $sender->rol,
-                    // De qué negocio es el chat: abierto desde el aviso, una
-                    // pre-orden vieja sin negocio no se podía repetir.
-                    'business_id' => $chat->busines_id,
-                ],
-                titulo: $deQuien !== '' ? $deQuien : 'Mensaje nuevo',
-            );
+            app(AnuncioDeMensaje::class)->anunciar($message, $chat, $sender, (int) $recipient->user_id);
 
             return response()->json([
                 'message' => 'Mensaje enviado',
@@ -319,20 +243,21 @@ class ChatController extends Controller
         $resultado = DB::transaction(function () use ($message, $yo, $request) {
             $fresco = Message::whereKey($message->message_id)->lockForUpdate()->firstOrFail();
             $nueva = app(PreordenDelChat::class)->responder($fresco, $yo, (array) $request->input('content'));
+            $resumen = null;
             if (is_array($nueva)) {
-                app(PreordenDelChat::class)->aplicar($fresco, $nueva, $yo);
+                $resumen = app(PreordenDelChat::class)->aplicar($fresco, $nueva, $yo);
                 $fresco->refresh();
                 $nueva = PreordenDelChat::tarjeta((string) $fresco->content) ?? $nueva;
             }
 
-            return [$fresco, $nueva];
+            return [$fresco, $nueva, $resumen];
         });
 
-        [$message, $nueva] = $resultado;
+        [$message, $nueva, $resumen] = $resultado;
 
         if (is_string($nueva)) {
             $codigo = match ($nueva) {
-                'cerrada' => 409,
+                'cerrada', 'preorden_pagada', 'cobro_en_curso' => 409,
                 'ajena', 'no_permitido' => 403,
                 default => 422,
             };
@@ -342,15 +267,21 @@ class ChatController extends Controller
                 'reemplazo_invalido' => 'Solo puedes reemplazar un producto que quitas, y una vez.',
                 'reemplazo_no_disponible' => 'Ese producto no está a la venta en tu tienda o no tiene precio.',
                 'reemplazo_otra_unidad' => 'El reemplazo debe venderse igual: por unidades, o al peso en la misma medida.',
+                'preorden_pagada' => 'El cliente ya pagó este pedido: ya no se puede cambiar.',
+                'cobro_en_curso' => 'El cliente está pagando este pedido. Espera a que termine o a que el pago venza.',
             ];
 
             return response()->json([
-                'message' => $codigo === 409 ? 'Ese pedido ya se contestó.' : ($porQue[$nueva] ?? 'No puedes cambiar ese pedido así.'),
+                'message' => $porQue[$nueva] ?? ($codigo === 409 ? 'Ese pedido ya se contestó.' : 'No puedes cambiar ese pedido así.'),
                 'reason' => $nueva,
             ], $codigo);
         }
 
-        $this->anunciarRespuesta($message, $nueva, $yo);
+        $this->anunciarRespuesta($message, $nueva, $yo, $resumen === null);
+
+        if ($resumen !== null) {
+            $this->anunciarResumen($resumen, $yo);
+        }
 
         return response()->json([
             'success' => true,
@@ -358,8 +289,25 @@ class ChatController extends Controller
         ]);
     }
 
+    // El resumen del ajuste sale como cualquier mensaje del negocio: en vivo y con push.
+    private function anunciarResumen(Message $resumen, int $yo): void
+    {
+        $chat = Chat::find($resumen->chat_id);
+        $autor = User::find($yo);
+
+        if ($chat === null || $autor === null) {
+            return;
+        }
+
+        $this->marcarLeido((int) $chat->chat_id, $yo);
+        $otros = ChatParticipant::where('chat_id', $chat->chat_id)->where('user_id', '!=', $yo)->pluck('user_id');
+        foreach ($otros as $otro) {
+            app(AnuncioDeMensaje::class)->anunciar($resumen, $chat, $autor, (int) $otro);
+        }
+    }
+
     /** @param  array<string, mixed>  $tarjeta */
-    private function anunciarRespuesta(Message $message, array $tarjeta, int $yo): void
+    private function anunciarRespuesta(Message $message, array $tarjeta, int $yo, bool $conAviso = true): void
     {
         // Sin esto el otro teléfono solo veía el cambio al minuto, con el sondeo.
         try {
@@ -382,7 +330,8 @@ class ChatController extends Controller
             default => 'Canceló el pedido.',
         };
 
-        $otros = ChatParticipant::where('chat_id', $message->chat_id)->where('user_id', '!=', $yo)->pluck('user_id');
+        // Con resumen del ajuste ya le llega su push: «Ya puedes pagar» encima diría lo contrario.
+        $otros = $conAviso ? ChatParticipant::where('chat_id', $message->chat_id)->where('user_id', '!=', $yo)->pluck('user_id') : [];
         foreach ($otros as $otro) {
             Avisos::para((int) $otro, 'preorden_respondida', $texto, [
                 'chat_id' => $message->chat_id,
