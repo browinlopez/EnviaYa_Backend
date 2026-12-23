@@ -80,7 +80,7 @@ class AreasSemilla
 
             'contabilidad' => [
                 'name' => 'Contabilidad',
-                'description' => 'Cuadra la caja: pagos, liquidaciones a negocios y domiciliarios, y lo comprometido en pauta.',
+                'description' => 'Cuadra la caja: pagos, liquidaciones a negocios y lo comprometido en pauta.',
                 'is_system' => false,
                 'ver' => [
                     'panel', 'ordenes', 'pagos', 'facturas', 'liquidaciones',
