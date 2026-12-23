@@ -5009,6 +5009,18 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/negocio/inventario/ajustes-manuales",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/negocio/inventario/alertas",
         "nombre": null,
@@ -5155,6 +5167,30 @@
     {
         "verbo": "DELETE",
         "uri": "v1/negocio/inventario/conteos/{id}/productos/{producto}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/inventario/existencias",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/inventario/movimientos",
         "nombre": null,
         "middleware": [
             "api",

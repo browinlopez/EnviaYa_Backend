@@ -1011,6 +1011,7 @@ return new class extends Migration
             $table->timestamp('created_at');
             $table->bigInteger('sale_item_id')->nullable();
             $table->bigInteger('return_item_id')->nullable();
+            $table->string('reason')->nullable();
         });
 
         Schema::create('inventory_reservations', function (Blueprint $table) {

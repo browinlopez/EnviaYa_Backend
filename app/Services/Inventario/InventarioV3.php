@@ -287,14 +287,44 @@ final class InventarioV3
         ]);
     }
 
+    // Merma, ajuste o traslado con motivo; la misma clave dos veces devuelve el primero.
+    /** @return array{id: int, repetido: bool} */
+    public function registrar(
+        ProductBusiness $oferta,
+        string $tipo,
+        float $delta,
+        string $evento,
+        ?int $autor,
+        ?string $nota,
+        ?string $motivo,
+        ?float $costo = null,
+    ): array {
+        $ya = DB::table('inventory_movements')->where('business_product_id', $oferta->id)->where('event_key', $evento)->value('id');
+        if ($ya !== null) {
+            return ['id' => (int) $ya, 'repetido' => true];
+        }
+
+        $this->crearFilaDeSaldo($oferta);
+
+        try {
+            return ['id' => $this->mover($oferta, $tipo, $delta, $evento, $autor, $nota, false, $motivo, $costo), 'repetido' => false];
+        } catch (UniqueConstraintViolationException) {
+            $id = DB::table('inventory_movements')->where('business_product_id', $oferta->id)->where('event_key', $evento)->value('id');
+
+            return ['id' => (int) $id, 'repetido' => true];
+        }
+    }
+
     private function mover(
         ProductBusiness $oferta,
         string $tipo,
         float $delta,
         string $evento,
         ?int $autor,
-        string $nota,
+        ?string $nota,
         int|false|null $loteId = false,
+        ?string $motivo = null,
+        ?float $costo = null,
     ): int {
         $loteId = $loteId === false ? Lote::where('business_product_id', $oferta->id)->value('id') : $loteId;
 
@@ -304,8 +334,10 @@ final class InventarioV3
                 'batch_id' => $loteId,
                 'movement_type' => $tipo,
                 'quantity_delta' => $delta,
+                'unit_cost' => $costo,
                 'event_key' => $evento,
                 'notes' => $nota,
+                'reason' => $motivo,
                 'created_by' => $autor,
             ])));
     }
