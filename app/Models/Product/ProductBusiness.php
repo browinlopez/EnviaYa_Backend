@@ -66,6 +66,7 @@ class ProductBusiness extends Audit
         'step_qty',
         'allows_value_based_sale',
         'unit_cost',
+        'avg_cost',
         'qualification',
         'is_active',
     ];
@@ -118,5 +119,16 @@ class ProductBusiness extends Audit
         $promedio = $this->getRawOriginal('avg_cost');
 
         return $promedio !== null ? (string) $promedio : $this->getRawOriginal('unit_cost');
+    }
+
+    // El dueño manda: el costo puesto a mano reinicia el promedio; las compras promedian desde ahí.
+    /** @return array{avg_cost?: float|null} */
+    public function promedioDesdeElCostoManual(?float $unitario): array
+    {
+        $antes = $this->getRawOriginal('unit_cost');
+        $igual = $antes === null ? $unitario === null : $unitario !== null && round((float) $antes, 4) === round($unitario, 4);
+
+        // El panel reenvía el costo al guardar el precio: si no cambió, el promedio de las compras sigue.
+        return $this->exists && $igual ? [] : ['avg_cost' => $unitario];
     }
 }

@@ -113,8 +113,8 @@ class CuantoTeQuedaController extends Controller
             // El costo va por la unidad en que se guarda: el de la libra se pasa a gramos.
             if ($oferta) {
                 $costo = $c['costo'] ?? null;
-                $oferta->fill(['unit_cost' => $costo === null ? null : round((float) $costo / $oferta->factorDeLaUnidad(), 4)])
-                    ->save();
+                $unitario = $costo === null ? null : round((float) $costo / $oferta->factorDeLaUnidad(), 4);
+                $oferta->fill(['unit_cost' => $unitario] + $oferta->promedioDesdeElCostoManual($unitario))->save();
                 $cambiados++;
             }
         }
