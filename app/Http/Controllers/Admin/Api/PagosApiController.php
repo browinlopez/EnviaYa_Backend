@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ConsultarCobroEnBoldRequest;
 use App\Http\Requests\Admin\DevolucionHechaRequest;
 use App\Http\Requests\Admin\ReintentarDevolucionRequest;
 use App\Models\Payment\Payment;
+use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentRefund;
 use App\Queries\PedidosComoAntes;
+use App\Services\CobrosVencidos;
 use App\Services\ConfirmacionDePago;
 use App\Services\DevolucionDelPedido;
 use App\Support\ListadoPaginado;
@@ -36,8 +39,9 @@ class PagosApiController extends Controller
         $proveedor = '(COALESCE(p.provider, CASE WHEN p.payment_method_id = '.self::METODO_EFECTIVO." THEN '".self::EFECTIVO."' END))";
         $pagos = DB::table('payments as p')
             ->join('sales as s', 's.id', '=', 'p.sale_id')
-            // El borrador no es un pedido (ADR-006 hecho 3), salvo que Bold cobrara y haya que devolverlo.
-            ->where(fn ($w) => $w->where('s.status', '!=', 'draft')->orWhereExists(self::marca()))
+            // El borrador no es un pedido (ADR-006 hecho 3), salvo que Bold cobrara o aún deba contestar.
+            ->where(fn ($w) => $w->where('s.status', '!=', 'draft')->orWhereExists(self::marca())
+                ->orWhere(fn ($e) => $e->where('p.status', 'pending')->whereNotNull('p.payment_intent_id')))
             ->leftJoin('unmatched_capture_resolutions as ucr', 'ucr.payment_intent_id', '=', 'p.payment_intent_id')
             ->leftJoin('payment_refunds as pr', fn ($j) => $j->on('pr.payment_id', '=', 'p.id')
                 ->whereRaw('pr.id = (SELECT MAX(r2.id) FROM payment_refunds r2 WHERE r2.payment_id = p.id)'))
@@ -58,7 +62,8 @@ class PagosApiController extends Controller
             ->selectRaw("{$proveedor} as provider")
             ->selectRaw("(CASE WHEN p.status = 'succeeded' THEN 1 ELSE 0 END) as payment_status")
             ->selectRaw('('.self::ESTADO_SQL.') as status')
-            ->selectRaw('COALESCE(p.paid_at, p.created_at) as payment_date');
+            ->selectRaw('COALESCE(p.paid_at, p.created_at) as payment_date')
+            ->selectRaw("(p.payment_intent_id IS NOT NULL AND p.status IN ('pending', 'cancelled')) as consultable");
 
         $q = DB::query()->fromSub($pagos, 'p')
             ->leftJoin('buyers as by', 'by.id', '=', 'p.buyer_id')
@@ -87,6 +92,8 @@ class PagosApiController extends Controller
             // Cobrado por Bold sin casar con el pedido (tarde, cancelado u otro monto): devolver a mano.
             ->selectRaw('(p.sin_capturar IS NOT NULL) as cobro_sin_capturar')
             ->addSelect('p.sin_capturar as cobro_sin_capturar_motivo')
+            // Con cobro en Bold sin cerrar: el panel ofrece «Consultar a Bold».
+            ->selectRaw("(p.provider = 'bold' AND p.consultable) as consultable_en_bold")
             ->selectRaw('(CASE WHEN p.refund_id IS NULL THEN NULL ELSE '.self::devolucionComoAntes().' END) as refund_status');
 
         $this->filtrarPagos($q, $request);
@@ -198,6 +205,29 @@ class PagosApiController extends Controller
             'comisionBold' => round((float) ($r->comision_bold ?? 0), 2),
             'comisionBoldEstimada' => true,
         ];
+    }
+
+    // Le pregunta a Bold por un cobro sin cerrar; si cobró, el pedido sigue su flujo como con el aviso.
+    public function consultarEnBold(ConsultarCobroEnBoldRequest $request, int $id, CobrosVencidos $cobros)
+    {
+        $pago = Payment::findOr($id, fn () => abort(404, 'El pago no existe.'));
+        $intento = $pago->payment_intent_id ? PaymentIntent::find($pago->payment_intent_id) : null;
+
+        if ($intento === null || $intento->provider !== 'bold') {
+            return response()->json(['message' => 'Ese pago no pasó por Bold.'], 409);
+        }
+
+        ['resultado' => $resultado, 'bold' => $bold] = $cobros->consultarAhora($intento);
+
+        $mensaje = match ($resultado) {
+            ConfirmacionDePago::COBRADO => 'Bold confirmó el pago: el pedido ya le aparece a la tienda.',
+            ConfirmacionDePago::RECHAZADO => 'Bold dice que este cobro no se logró.',
+            ConfirmacionDePago::EN_CURSO => 'Bold aún lo tiene en curso. Vuelve a consultar en unos minutos.',
+            CobrosVencidos::SIN_RESPUESTA => 'Bold no contestó. Intenta de nuevo en un momento.',
+            default => 'Bold contestó, pero el cobro quedó para revisar en «Cobros sin pedido».',
+        };
+
+        return response()->json(['message' => $mensaje, 'resultado' => $resultado, 'bold' => $bold], $resultado === CobrosVencidos::SIN_RESPUESTA ? 502 : 200);
     }
 
     // Una devolución de tarjeta que Bold no tomó (`pendiente`) o rechazó, otra vez a la pasarela.

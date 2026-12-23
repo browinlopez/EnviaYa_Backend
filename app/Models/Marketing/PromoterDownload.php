@@ -11,7 +11,7 @@ class PromoterDownload extends Model
 {
     protected $table = 'promoter_downloads';
 
-    protected $fillable = ['promoter_id', 'user_id', 'amount'];
+    protected $fillable = ['promoter_id', 'user_id', 'amount', 'via', 'prospect_id'];
 
     /** @return BelongsTo<Promoter, $this> */
     public function promoter(): BelongsTo

@@ -14,7 +14,7 @@ use Tests\V3\Negocios\Tiendas;
 
 const CLAVES_DE_LA_TIENDA = [
     'products_id', 'name', 'barcode', 'brand', 'description', 'image', 'category', 'state', 'price', 'costo',
-    'amount', 'sale_unit', 'stock_weight', 'min_qty', 'step_qty', 'por_valor', 'sin_precio', 'expiration_date',
+    'amount', 'min_stock', 'sale_unit', 'stock_weight', 'min_qty', 'step_qty', 'por_valor', 'sin_precio', 'expiration_date',
     'qualification', 'compartido', 'group_id', 'variante', 'grupo', 'datos_del_tipo', 'detalles',
 ];
 

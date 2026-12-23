@@ -9,31 +9,28 @@ use App\Services\Push\Notificador;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
-/**
- * UN LOTE DE CIEN TELÉFONOS
- *
- * Va en cola porque Firebase manda un mensaje por petición: mil dispositivos son
- * mil llamadas HTTP, y hacerlas dentro de la petición del panel es un tiempo de
- * espera agotado seguro — con la campaña marcada como enviada a medias.
- *
- * SE PASAN LOS TOKENS Y NO LOS USUARIOS. Si el trabajo volviera a resolver el
- * segmento, un usuario que se registra entre el encolado y la ejecución
- * recibiría una notificación que la campaña no contó, y el número de la pantalla
- * dejaría de cuadrar con lo que salió.
- *
- * Tres intentos con espera creciente: los fallos de Firebase suelen ser cuota o
- * un 503 momentáneo. Los tokens muertos ya no se reintentan —se marcan en la
- * primera pasada—, así que un reintento no gasta envíos en teléfonos que no
- * existen.
- */
 class EnviarLotePush implements ShouldQueue
 {
     use Queueable;
 
+    // El worker la atiende después de `default`: un pedido nunca espera a una campaña.
+    public const COLA = 'campanas';
+
+    public const INTENTOS_POR_TELEFONO = 3;
+
+    /** @var list<int> */
+    private const ESPERAS = [30, 120];
+
     public int $tries = 3;
+
+    // Por debajo del `retry_after` de 90 s: si no, otro worker lo tomaría a medias.
+    public int $timeout = 75;
 
     /** @var list<int> */
     public array $backoff = [30, 120];
+
+    // Fuera del constructor: un lote encolado antes de este cambio no la trae y se rompería.
+    public int $intento = 1;
 
     /**
      * @param  list<string>  $tokens
@@ -41,18 +38,36 @@ class EnviarLotePush implements ShouldQueue
     public function __construct(
         public int $campanaId,
         public array $tokens,
-    ) {}
+    ) {
+        $this->onQueue(self::COLA);
+    }
 
     public function handle(Notificador $notificador): void
     {
         $campana = PushCampaign::find($this->campanaId);
 
-        // La campaña pudo borrarse entre el encolado y la ejecución. Mandar una
-        // notificación de algo que ya no existe es peor que no mandarla.
         if (! $campana) {
             return;
         }
 
-        $notificador->enviarLote($campana, $this->tokens);
+        $ultimo = $this->intento >= self::INTENTOS_POR_TELEFONO;
+        $quedan = $notificador->enviarLote($campana, $this->tokens, $ultimo);
+
+        if ($quedan['pendientes'] !== []) {
+            $this->otro($quedan['pendientes'], $this->intento, 0);
+        }
+
+        if ($quedan['reintentar'] !== []) {
+            $this->otro($quedan['reintentar'], $this->intento + 1, self::ESPERAS[$this->intento - 1] ?? 120);
+        }
+    }
+
+    /** @param  list<string>  $tokens */
+    private function otro(array $tokens, int $intento, int $espera): void
+    {
+        $lote = new self($this->campanaId, $tokens);
+        $lote->intento = $intento;
+
+        dispatch($lote->delay($espera));
     }
 }

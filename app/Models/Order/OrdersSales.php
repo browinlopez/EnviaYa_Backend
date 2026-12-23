@@ -200,17 +200,21 @@ class OrdersSales extends Audit
             ->max('r.preparation_minutes');
     }
 
+    // El intento de pago que el cliente reemplazó pasa de borrador a cancelado: nunca fue un pedido.
+    public const NUNCA_FUE_PEDIDO_SQL = 'NOT EXISTS (SELECT 1 FROM sale_status_history h WHERE h.sale_id = sales.id'
+        ." AND h.previous_status = 'draft' AND h.status = 'cancelled')";
+
     /** @param Builder<OrdersSales> $query */
     public function scopeConfirmados(Builder $query): Builder
     {
-        return $query->whereIn('sales.channel', self::CANALES_DE_PEDIDO)->where('sales.status', '!=', 'draft');
+        return $query->whereIn('sales.channel', self::CANALES_DE_PEDIDO)->sinBorrador();
     }
 
     // ADR-006 hecho 3: el borrador que espera a Bold no existe para la tienda ni para el vecino.
     /** @param Builder<OrdersSales> $query */
     public function scopeSinBorrador(Builder $query): Builder
     {
-        return $query->where('sales.status', '!=', 'draft');
+        return $query->where('sales.status', '!=', 'draft')->whereRaw(self::NUNCA_FUE_PEDIDO_SQL);
     }
 
     // La entrega unida como `f`, una sola vez, para filtrar por estado o por fechas en SQL.

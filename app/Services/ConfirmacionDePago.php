@@ -11,6 +11,7 @@ use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
+use App\Services\Comercial\Captacion;
 use App\Services\Inventario\InventarioV3;
 use App\Support\ComisionDeBold;
 use App\Support\Moneda;
@@ -155,6 +156,7 @@ class ConfirmacionDePago
 
         // Primera compra completada: si el comprador fue referido, su padrino cobra la meta (P14).
         $this->referidos->calificarPorVenta($venta);
+        app(Captacion::class)->marcarPrimeraCompra($venta);
 
         return self::COBRADO;
     }

@@ -346,6 +346,35 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:0',
             ],
 
+            'conjunto.comunicados_por_dia' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Comunicados por día de cada conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'comunicados',
+                'ayuda' => 'Cuántos comunicados puede publicar un conjunto en un día. Más de tres cansan al vecino. En 0 no hay tope.',
+                'defecto' => 3,
+                'reglas' => 'required|integer|min:0|max:50',
+            ],
+
+            'comercial.meta_impulsador_mes' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Meta mensual de cada impulsador',
+                'tipo' => 'entero',
+                'sufijo' => 'registros',
+                'ayuda' => 'Registros atribuidos que se espera de cada impulsador en el mes. A uno se le puede poner otra en su ficha. En 0 no se sigue.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:100000',
+            ],
+
+            'comercial.vigencia_captacion_dias' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Días que vale una captación',
+                'tipo' => 'entero',
+                'ayuda' => 'Si la persona captada se registra con su celular dentro de estos días, la descarga se le paga al impulsador aunque no escriba el código.',
+                'defecto' => 60,
+                'reglas' => 'required|integer|min:1|max:365',
+            ],
+
             /*
              * El tope existe para proteger al CLIENTE, no al servidor.
              *

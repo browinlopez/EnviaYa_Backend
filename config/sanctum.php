@@ -37,7 +37,8 @@ return [
     |
     */
 
-    'guard' => ['web'],
+    // Sin sesión web: ese login no pide segundo factor y todos los clientes entran con token.
+    'guard' => [],
 
     /*
     |--------------------------------------------------------------------------

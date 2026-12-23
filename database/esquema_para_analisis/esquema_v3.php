@@ -189,6 +189,18 @@ return new class extends Migration
             $table->boolean('is_active');
         });
 
+        Schema::create('business_inventory_settings', function (Blueprint $table) {
+            $table->bigInteger('business_id');
+            $table->boolean('low_stock_alerts');
+            $table->boolean('expiry_alerts');
+            $table->integer('expiry_days');
+            $table->boolean('waitlist');
+            $table->boolean('purchases');
+            $table->integer('default_min_stock');
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
         Schema::create('business_memberships', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('user_id');
@@ -225,6 +237,7 @@ return new class extends Migration
             $table->string('sku')->nullable();
             $table->string('currency');
             $table->string('display_unit')->nullable();
+            $table->decimal('min_stock')->nullable();
             $table->integer('busines_products_id');
             $table->integer('busines_id');
             $table->integer('products_id');
@@ -527,6 +540,52 @@ return new class extends Migration
             $table->timestamp('created_at');
         });
 
+        Schema::create('complex_announcements', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('title');
+            $table->string('body');
+            $table->string('tower_code')->nullable();
+            $table->boolean('is_important');
+            $table->timestamp('ends_at')->nullable();
+            $table->integer('recipients_count');
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('withdrawn_by')->nullable();
+            $table->timestamp('withdrawn_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
+        Schema::create('complex_area_bookings', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_area_id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->timestamp('starts_at');
+            $table->timestamp('ends_at');
+            $table->string('status');
+            $table->string('note')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('cancelled_by')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
+        Schema::create('complex_areas', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('name');
+            $table->integer('capacity')->nullable();
+            $table->time('opens_at');
+            $table->time('closes_at');
+            $table->integer('slot_minutes');
+            $table->string('rules')->nullable();
+            $table->boolean('is_active');
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
         Schema::create('complex_change_requests', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -582,6 +641,23 @@ return new class extends Migration
             $table->bigInteger('id');
             $table->bigInteger('complex_entry_id');
             $table->bigInteger('sale_id');
+        });
+
+        Schema::create('complex_packages', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('carrier')->nullable();
+            $table->string('description')->nullable();
+            $table->string('status');
+            $table->integer('notified_count');
+            $table->bigInteger('received_by')->nullable();
+            $table->timestamp('received_at');
+            $table->bigInteger('delivered_by')->nullable();
+            $table->string('delivered_to')->nullable();
+            $table->timestamp('delivered_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
         });
 
         Schema::create('complex_role_memberships', function (Blueprint $table) {
@@ -884,6 +960,12 @@ return new class extends Migration
             $table->timestamp('expires_at');
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+        });
+
+        Schema::create('inventory_alerts_sent', function (Blueprint $table) {
+            $table->bigInteger('business_product_id');
+            $table->string('kind');
+            $table->timestamp('sent_at');
         });
 
         Schema::create('inventory_batches', function (Blueprint $table) {
@@ -1473,6 +1555,33 @@ return new class extends Migration
             $table->integer('amount');
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+            $table->string('via');
+            $table->bigInteger('prospect_id')->nullable();
+            $table->bigInteger('payout_id')->nullable();
+        });
+
+        Schema::create('promoter_payouts', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('promoter_id');
+            $table->date('period_from');
+            $table->date('period_to');
+            $table->integer('downloads_count');
+            $table->integer('total');
+            $table->string('status');
+            $table->string('document_type')->nullable();
+            $table->string('document_number')->nullable();
+            $table->string('payout_method')->nullable();
+            $table->string('payout_bank')->nullable();
+            $table->string('payout_account_type')->nullable();
+            $table->string('payout_account')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('paid_by')->nullable();
+            $table->timestamp('paid_at')->nullable();
+            $table->string('payment_reference')->nullable();
+            $table->bigInteger('cancelled_by')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
         });
 
         Schema::create('promoters', function (Blueprint $table) {
@@ -1492,6 +1601,8 @@ return new class extends Migration
             $table->string('payout_account_type')->nullable();
             $table->string('payout_account')->nullable();
             $table->timestamp('data_consent_at')->nullable();
+            $table->bigInteger('user_id')->nullable();
+            $table->integer('monthly_goal')->nullable();
         });
 
         Schema::create('promotion_products', function (Blueprint $table) {
@@ -1528,6 +1639,51 @@ return new class extends Migration
             $table->integer('paga')->nullable();
         });
 
+        Schema::create('prospect_events', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('prospect_id');
+            $table->string('type');
+            $table->string('from_stage')->nullable();
+            $table->string('to_stage')->nullable();
+            $table->string('note')->nullable();
+            $table->bigInteger('user_id')->nullable();
+            $table->timestamp('created_at');
+        });
+
+        Schema::create('prospects', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->string('kind');
+            $table->string('source');
+            $table->string('stage');
+            $table->string('name');
+            $table->string('phone')->nullable();
+            $table->string('phone_raw')->nullable();
+            $table->string('email')->nullable();
+            $table->bigInteger('complex_id')->nullable();
+            $table->string('tower_unit')->nullable();
+            $table->string('business_name')->nullable();
+            $table->string('neighborhood')->nullable();
+            $table->bigInteger('municipality_id')->nullable();
+            $table->decimal('latitude')->nullable();
+            $table->decimal('longitude')->nullable();
+            $table->string('notes')->nullable();
+            $table->bigInteger('promoter_id')->nullable();
+            $table->bigInteger('captured_by')->nullable();
+            $table->bigInteger('assigned_to')->nullable();
+            $table->timestamp('captured_at');
+            $table->timestamp('data_consent_at');
+            $table->bigInteger('converted_user_id')->nullable();
+            $table->timestamp('registered_at')->nullable();
+            $table->timestamp('first_purchase_at')->nullable();
+            $table->bigInteger('converted_business_id')->nullable();
+            $table->bigInteger('converted_complex_id')->nullable();
+            $table->bigInteger('landing_request_id')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+            $table->date('next_contact_at')->nullable();
+            $table->string('next_contact_note')->nullable();
+        });
+
         Schema::create('purchase_order_items', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('purchase_order_id');
@@ -1544,6 +1700,10 @@ return new class extends Migration
             $table->timestamp('purchase_date')->nullable();
             $table->decimal('total')->nullable();
             $table->bigInteger('business_id');
+            $table->string('status');
+            $table->string('notes')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at')->nullable();
         });
 
         Schema::create('purchase_receipt_items', function (Blueprint $table) {
@@ -1919,6 +2079,14 @@ return new class extends Migration
             $table->decimal('cash_charged')->nullable();
         });
 
+        Schema::create('stock_waitlist', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_product_id');
+            $table->bigInteger('user_id');
+            $table->timestamp('created_at');
+            $table->timestamp('notified_at')->nullable();
+        });
+
         Schema::create('store_credit_movements', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('store_credit_id');
@@ -1951,9 +2119,10 @@ return new class extends Migration
             $table->bigInteger('id');
             $table->string('name');
             $table->string('phone')->nullable();
-            $table->string('email');
+            $table->string('email')->nullable();
             $table->string('address')->nullable();
             $table->smallInteger('status')->nullable();
+            $table->string('notes')->nullable();
         });
 
         Schema::create('support_request_notes', function (Blueprint $table) {
@@ -2195,6 +2364,16 @@ return new class extends Migration
             $table->decimal('credit_limit')->nullable();
             $table->decimal('balance')->nullable();
             $table->decimal('available')->nullable();
+        });
+
+        Schema::create('winback_sends', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('user_id');
+            $table->bigInteger('coupon_id')->nullable();
+            $table->string('coupon_code');
+            $table->integer('inactive_days');
+            $table->bigInteger('sent_by')->nullable();
+            $table->timestamp('sent_at');
         });
     }
 };
