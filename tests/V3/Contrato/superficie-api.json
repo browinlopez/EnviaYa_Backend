@@ -4584,6 +4584,18 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/negocio/cierre-del-dia",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/negocio/clientes/buscar",
         "nombre": null,
         "middleware": [

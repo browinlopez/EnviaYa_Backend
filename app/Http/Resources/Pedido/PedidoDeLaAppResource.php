@@ -106,6 +106,8 @@ class PedidoDeLaAppResource extends JsonResource
             ),
             'buyer.user',
             'promotions',
+            // Quién pagó cada descuento: el bono de VeciPa'Ya no es plata que pierda la tienda.
+            'descuentos',
             'payments',
             'domiciliary.user',
             /*
@@ -201,6 +203,10 @@ class PedidoDeLaAppResource extends JsonResource
             'subtotal' => $order->subtotal,
             // La tarjeta del dueño resta la promoción: sin esto enseñaba el precio de antes del descuento.
             'discount' => $order->discount,
+            // Lo que puso VeciPa'Ya (bono de bienvenida y sus cupones) y se le repone a la tienda.
+            'puso_vecipaya' => round((float) $order->descuentos
+                ->whereIn('funding_source', ['platform', 'advertiser'])->sum('amount'), 2),
+            'bono_bienvenida' => round((float) $order->descuentos->where('type', 'welcome')->sum('amount'), 2),
             'domicilio' => $order->domicilio,
             /*
                      * LO QUE GANA EL DOMICILIARIO NO VA EN SU PROPIA PANTALLA.
