@@ -1038,6 +1038,30 @@ return new class extends Migration
             $table->string('unit_code');
         });
 
+        Schema::create('inventory_transfer_items', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('transfer_id');
+            $table->bigInteger('product_id');
+            $table->decimal('quantity');
+            $table->decimal('unit_cost')->nullable();
+            $table->decimal('received_quantity')->nullable();
+        });
+
+        Schema::create('inventory_transfers', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('from_business_id');
+            $table->bigInteger('to_business_id');
+            $table->string('status');
+            $table->string('notes')->nullable();
+            $table->string('client_key')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('received_by')->nullable();
+            $table->bigInteger('cancelled_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('received_at')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+        });
+
         Schema::create('invoices', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('sale_id')->nullable();

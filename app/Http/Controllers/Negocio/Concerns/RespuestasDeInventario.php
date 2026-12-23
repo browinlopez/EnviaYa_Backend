@@ -21,6 +21,9 @@ trait RespuestasDeInventario
         'no_editable' => [409, 'Solo se edita una compra que no ha empezado a llegar.'],
         'no_confirmable' => [409, 'Solo se confirma una compra en borrador.'],
         'no_devolvible' => [409, 'Solo se devuelve mercancía de una compra que ya llegó.'],
+        'no_es_tuya' => [403, 'Las dos tiendas deben ser tuyas para trasladar mercancía.'],
+        'solo_destino' => [409, 'El traslado se recibe desde la tienda a la que llega.'],
+        'traslado_cerrado' => [409, 'Ese traslado ya no está en camino.'],
     ];
 
     private function responder(Closure $hacer): JsonResponse

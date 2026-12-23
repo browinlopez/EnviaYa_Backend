@@ -123,6 +123,7 @@ use App\Http\Controllers\Negocio\PromocionesController;
 use App\Http\Controllers\Negocio\RendimientoDeDomiciliariosController;
 use App\Http\Controllers\Negocio\ResumenPorDiaController;
 use App\Http\Controllers\Negocio\TorreDeControlController;
+use App\Http\Controllers\Negocio\TrasladosDelNegocioController;
 use App\Http\Controllers\Negocio\VentaDeMostradorController;
 use App\Http\Controllers\Negocio\VentasDeMisNegociosController;
 use App\Http\Controllers\Operacion\EfectivoController;
@@ -943,6 +944,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('inventario/existencias', [KardexDelNegocioController::class, 'existencias']);
         Route::get('inventario/movimientos', [KardexDelNegocioController::class, 'movimientos']);
         Route::post('inventario/ajustes-manuales', [KardexDelNegocioController::class, 'ajustar']);
+        Route::get('inventario/traslados', [TrasladosDelNegocioController::class, 'index']);
+        Route::post('inventario/traslados', [TrasladosDelNegocioController::class, 'crear']);
+        Route::get('inventario/traslados/por-recibir', [TrasladosDelNegocioController::class, 'porRecibir']);
+        Route::get('inventario/traslados/{id}', [TrasladosDelNegocioController::class, 'ver'])->whereNumber('id');
+        Route::post('inventario/traslados/{id}/recibir', [TrasladosDelNegocioController::class, 'recibir'])->whereNumber('id');
+        Route::post('inventario/traslados/{id}/cancelar', [TrasladosDelNegocioController::class, 'cancelar'])->whereNumber('id');
 
         /*
          * «CUÁNTO TE QUEDA»: la cuenta del negocio (ventas, costo de lo
