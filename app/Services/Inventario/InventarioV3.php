@@ -205,6 +205,43 @@ final class InventarioV3
             : (int) $lote->id;
     }
 
+    // Antes de cambiar la unidad: el saldo de cada lote sale entero, salvo que haya pedidos en curso.
+    public function vaciarParaCambiarDeUnidad(ProductBusiness $oferta): void
+    {
+        $enCurso = DB::table('sale_items as i')->join('sales as s', 's.id', '=', 'i.sale_id')
+            ->where('i.business_product_id', $oferta->id)
+            ->where(fn ($q) => $q->whereIn('s.status', ['pending', 'confirmed'])
+                ->orWhere(fn ($d) => $d->where('s.status', 'draft')->where('s.created_at', '>', now()->subDay())))
+            ->exists();
+        $apartado = DB::table('inventory_reservations')->where('business_product_id', $oferta->id)
+            ->where('status', 'active')->exists();
+
+        if ($enCurso || $apartado) {
+            throw new UnidadQueNoCambia('Este producto está en pedidos que aún no se entregan. '
+                .'Cambia cómo lo vendes cuando se entreguen.');
+        }
+
+        if (! $this->tieneSaldo($oferta)) {
+            return;
+        }
+
+        $porLote = DB::table('inventory_movements')->where('business_product_id', $oferta->id)
+            ->groupBy('batch_id')->selectRaw('batch_id, sum(quantity_delta) as saldo')->get();
+        $version = (int) DB::table('inventory_movements')->where('business_product_id', $oferta->id)->max('id');
+
+        foreach ($porLote as $lote) {
+            $delta = -round((float) $lote->saldo, 3);
+
+            if ($delta == 0.0) {
+                continue;
+            }
+
+            $this->mover($oferta, $delta > 0 ? 'adjustment_in' : 'adjustment_out', $delta,
+                'cambio-de-unidad:v'.$version.':'.($lote->batch_id ?? 'suelto'), null,
+                'Cambia cómo se vende: sale el saldo anterior', $lote->batch_id === null ? null : (int) $lote->batch_id);
+        }
+    }
+
     public function tieneSaldo(ProductBusiness $oferta): bool
     {
         return DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->exists();

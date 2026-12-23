@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Models\Product\Product;
 use App\Models\Product\ProductBusiness;
 use App\Services\Inventario\InventarioV3;
-use App\Services\Inventario\UnidadQueNoCambia;
 use App\Support\UnidadDeVenta;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -210,9 +209,9 @@ class CatalogoDeProductos
         $v3 = UnidadDeVenta::aLaV3($unidad);
         $cambia = $oferta->exists && $v3['sale_unit'] !== $oferta->unidadEnLaV3();
 
-        if ($cambia && $this->inventario->tieneSaldo($oferta)) {
-            throw new UnidadQueNoCambia('Este producto ya tiene existencias registradas por '.$antes
-                .'. Para venderlo de otra forma, pide ayuda al equipo.');
+        // Las existencias no se convierten entre medidas: sale el saldo viejo y la tienda carga el nuevo.
+        if ($cambia) {
+            $this->inventario->vaciarParaCambiarDeUnidad($oferta);
         }
 
         $factor = UnidadDeVenta::factor($v3['display_unit']);
