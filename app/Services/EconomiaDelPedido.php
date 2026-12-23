@@ -349,11 +349,10 @@ class EconomiaDelPedido
             $tarifaBase * (float) Ajustes::valor('operacion.reparto_domiciliario')
         );
 
-        // ADR-009 hecho 41: va sobre lo que recibe la tienda; el descuento que no paga ella no la baja.
+        // ADR-009 hecho 41: sobre lo que recibe la tienda, en pesos enteros para que el neto cuadre.
         $platformFee = round(
             max(0.0, $subtotal - $this->descuentoDeLaTienda($cupon, round($descuentoCupon, 2), (float) $promo['descuento'], $descuento))
-            * (float) Ajustes::valor('operacion.comision_plataforma'),
-            2
+            * (float) Ajustes::valor('operacion.comision_plataforma')
         );
 
         return [

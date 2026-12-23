@@ -88,3 +88,14 @@ it('un producto a $0 en el carrito no entra: 422 y no se crea el pedido', functi
     $this->postJson('/v1/orders/cotizar', ['busines_id' => $e->negocio->id, 'address_id' => $e->direccion->id,
         'products' => [Pedidos::unidades($gratis->product_id, 1)]])->assertStatus(422);
 });
+
+it('la comisión va en pesos enteros: al 1,5 % un arroz de $3.500 deja $53 y el neto cuadra al peso', function () {
+    Ajustes::guardar(['operacion.comision_plataforma' => 0.015], null);
+    $e = Pedidos::armar();
+    $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
+    $v = DB::table('sales')->where('id', $id)->first();
+
+    expect((float) $v->subtotal)->toBe(3500.0)
+        ->and((float) $v->platform_fee)->toBe(53.0)
+        ->and(fmod((float) $v->subtotal - (float) $v->platform_fee, 1.0))->toBe(0.0);
+});

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ConsultarCobroEnBoldRequest;
 use App\Http\Requests\Admin\DevolucionHechaRequest;
 use App\Http\Requests\Admin\ReintentarDevolucionRequest;
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentRefund;
@@ -49,6 +50,9 @@ class PagosApiController extends Controller
                 'p.id as payments_id', 'p.sale_id as orderSales_id', 'p.provider_payment_id', 'p.amount', 'p.gateway_fee',
                 's.subtotal', 's.total', 's.delivery_fee as domicilio', 's.courier_fee as domiciliary_fee',
                 's.discount as descuento', 's.tax_total as impuestos', 'p.created_at', 'p.payment_method_id', 's.business_id', 's.buyer_id',
+                's.platform_fee as comision_plataforma',
+                // Lo que pone la tienda del descuento: el resto lo asume VeciPa'Ya y no le baja el neto.
+                DB::raw(DescuentoDeLaVenta::pagadoPorSql('business', 's.id').' as descuento_negocio'),
                 'pr.id as refund_id', 'pr.status as refund_v3', 'pr.provider_refund_id',
                 // El buscador compara texto: el número del pedido se busca como texto.
                 DB::raw('p.sale_id::text as pedido_texto'),
@@ -76,6 +80,7 @@ class PagosApiController extends Controller
             ->select([
                 'p.payments_id', 'p.orderSales_id', 'p.provider', 'p.provider_payment_id',
                 'p.amount', 'p.subtotal', 'p.total', 'p.domicilio', 'p.domiciliary_fee', 'p.descuento', 'p.impuestos',
+                'p.comision_plataforma', 'p.descuento_negocio',
                 'p.payment_status', 'p.status', 'p.payment_date', 'p.created_at',
                 'bu.name as buyer_name', 'pm.name as method_name',
                 'b.id as busines_id', 'b.name as business_name', 'b.logo as business_logo',
