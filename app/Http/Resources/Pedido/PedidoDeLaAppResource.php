@@ -137,6 +137,8 @@ class PedidoDeLaAppResource extends JsonResource
             'address.alias',
             // `tower` y `apartment` de la dirección se leen de su unidad y de la torre.
             'address.unit.tower',
+            // El ticket de un residente dice el conjunto y su dirección, no lo que escribió a mano.
+            'address.complex',
         ];
     }
 
@@ -307,6 +309,10 @@ class PedidoDeLaAppResource extends JsonResource
                     $order->address->address,
                 ]))),
                 'street' => $order->address->street,
+                'complex' => $order->address->complex ? [
+                    'name' => $order->address->complex->name,
+                    'address' => $order->address->complex->address,
+                ] : null,
                 'tower' => $order->address->tower,
                 'apartment' => $order->address->apartment,
                 'alias' => $order->address->alias?->name,

@@ -81,6 +81,7 @@
             "orders[].delivery_address.address_id": "int",
             "orders[].delivery_address.alias": "null",
             "orders[].delivery_address.apartment": "null",
+            "orders[].delivery_address.complex": "null",
             "orders[].delivery_address.country": "null",
             "orders[].delivery_address.department": "null",
             "orders[].delivery_address.latitude": "null",
@@ -136,7 +137,10 @@
             "orders[].state": "int",
             "orders[].subtotal": "string",
             "orders[].total": "string",
-            "orders[].weighing_state": "int"
+            "orders[].weighing_state": "int",
+            "totales.cobrado": "int",
+            "totales.entregados": "int",
+            "totales.vendido": "int"
         }
     },
     "POST /v1/orders/orders": {
