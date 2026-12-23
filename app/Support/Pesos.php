@@ -19,6 +19,12 @@ final class Pesos
         return self::alCien(self::alCien($precio) * $cantidad);
     }
 
+    // Como lo lee el cliente en el chat: $4.200, con punto de miles y sin centavos.
+    public static function texto(float $valor): string
+    {
+        return '$'.number_format($valor, 0, ',', '.');
+    }
+
     // Se redondea lo que queda por pagar y el descuento es la resta: los dos redondos y nunca en 50.
     public static function rebaja(float $base, float $bruto): int
     {
