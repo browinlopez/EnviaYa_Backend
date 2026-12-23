@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Chat;
 
+use App\Support\Pesos;
 use Illuminate\Database\Eloquent\Model;
 
 // Lo pactado en la preorden, en la unidad de la tarjeta: de aquí sale lo que se paga.
@@ -25,11 +26,11 @@ class LineaDePreorden extends Model
 
     protected $fillable = ['preorder_id', 'product_id', 'product_name', 'quantity', 'unit_price', 'requested_by_unit', 'agreed_amount'];
 
-    // Al peso o por valor manda el importe pactado: el peso guardado va redondeado a milésimas.
+    // Al peso manda el importe pactado; al 100 como lo cobra el pedido (`EconomiaDelPedido`).
     public function importe(): float
     {
-        return $this->agreed_amount !== null
-            ? (float) $this->agreed_amount
-            : round((float) $this->quantity * (float) $this->unit_price, 2);
+        return (float) ($this->agreed_amount !== null
+            ? Pesos::alCien((float) $this->agreed_amount)
+            : Pesos::linea((float) $this->unit_price, (float) $this->quantity));
     }
 }

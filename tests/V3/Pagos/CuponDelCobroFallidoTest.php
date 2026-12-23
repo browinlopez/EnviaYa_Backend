@@ -109,7 +109,8 @@ it('la promoción tampoco se gasta con el cobro fallido', function () {
     $this->getJson('/v1/negocio/promociones')->assertOk()->assertJsonPath('promociones.0.usos', 0);
 
     $venta = (int) $e->pedir($linea)->assertCreated()->json('order.order_id');
-    expect((float) DB::table('sales')->where('id', $venta)->value('discount'))->toBe(700.0);
+    // Al 100: el arroz de 3.500 al 10 % = 3.150 → 3.200, −300 por unidad.
+    expect((float) DB::table('sales')->where('id', $venta)->value('discount'))->toBe(600.0);
     Sanctum::actingAs($e->dueno);
     $this->getJson('/v1/negocio/promociones')->assertOk()->assertJsonPath('promociones.0.usos', 1);
 });

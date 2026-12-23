@@ -14,6 +14,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\User;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\Ventas\CicloDeLaVenta;
+use App\Support\Pesos;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -501,9 +502,10 @@ class PreordenDelChat
 
             // Al peso se cobra lo pedido en plata o en peso, no las unidades: tampoco pasa de lo pactado.
             $precio = (float) ($items->first()['price'] ?? 0);
+            // Cada línea al 100, como `LineaDePreorden::importe`: si no, $2.437 pedido no cabe en $2.400.
             $alPeso = $lineas->sum(fn ($p) => match (true) {
-                ($p['pedido_por'] ?? null) === 'valor' => (float) ($p['requested_value'] ?? 0),
-                isset($p['requested_qty']) => $precio * (float) $p['requested_qty'],
+                ($p['pedido_por'] ?? null) === 'valor' => Pesos::alCien((float) ($p['requested_value'] ?? 0)),
+                isset($p['requested_qty']) => Pesos::alCien($precio * (float) $p['requested_qty']),
                 default => 0.0,
             });
 

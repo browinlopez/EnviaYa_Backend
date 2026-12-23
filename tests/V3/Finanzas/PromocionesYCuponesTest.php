@@ -94,7 +94,8 @@ it('la promoción agotada no rebaja, y quien llega tarde con la cotización viej
     expect($vieja['promociones'][0]['promotion_id'])->toBe($id);
 
     $primero = (int) $e->pedir($lineas)->assertCreated()->json('order.order_id');
-    expect((float) DB::table('sales')->where('id', $primero)->value('discount'))->toBe(700.0);
+    // Al 100: el arroz de 3.500 al 10 % = 3.150 → 3.200, −300 por unidad.
+    expect((float) DB::table('sales')->where('id', $primero)->value('discount'))->toBe(600.0);
 
     $segundo = (int) $e->pedir($lineas)->assertCreated()->json('order.order_id');
     expect((float) DB::table('sales')->where('id', $segundo)->value('discount'))->toBe(0.0);

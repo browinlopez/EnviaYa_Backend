@@ -35,7 +35,8 @@ it('dos promociones sobre el mismo producto no se suman: gana la mejor', functio
 
     $id = pedirArroz($e, 2);
 
-    expect(descuentoDe($id))->toBe(2100.0)
+    // Al 100: 3.500 al 30 % = 2.450 → 2.500 (la mitad sube), −1.000 por unidad.
+    expect(descuentoDe($id))->toBe(2000.0)
         ->and(DB::table('sale_discounts')->where('sale_id', $id)->pluck('promotion_id')->all())->toBe([$mejor]);
 });
 
