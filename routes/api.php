@@ -101,6 +101,7 @@ use App\Http\Controllers\Negocio\CajaDeLaTiendaController;
 use App\Http\Controllers\Negocio\CancelacionDelPedidoController;
 use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
+use App\Http\Controllers\Negocio\CierreDelDiaController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
 use App\Http\Controllers\Negocio\ComprasDelNegocioController;
 use App\Http\Controllers\Negocio\ConteoDelNegocioController;
@@ -941,6 +942,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * gastos fijos y sueltos.
          */
         Route::get('cuanto-te-queda', [CuantoTeQuedaController::class, 'cuenta']);
+        // El Cierre del día: la caja de hoy pedido por pedido y la cuenta con VeciPa'Ya.
+        Route::get('cierre-del-dia', CierreDelDiaController::class);
         /*
          * LA VENTA EN EL MOSTRADOR: lo que se vende en persona, sin app.
          * Entra en «Cuánto te queda» y descuenta el inventario. Ver

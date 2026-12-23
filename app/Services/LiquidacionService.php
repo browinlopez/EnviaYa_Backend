@@ -47,7 +47,8 @@ class LiquidacionService
                 'created_by' => $creadoPor,
             ]);
 
-            $t = ['gross' => 0.0, 'delivery' => 0.0, 'discounts' => 0.0, 'net' => 0.0, 'retenido' => 0.0, 'credito' => 0.0];
+            $t = ['gross' => 0.0, 'delivery' => 0.0, 'discounts' => 0.0, 'net' => 0.0, 'retenido' => 0.0, 'credito' => 0.0,
+                'en_tienda' => 0.0];
 
             foreach ($ventas as $v) {
                 [$bruto, $domicilio, $descuento, $neto, $retenido, $credito] = $this->repartir($tipoV3, $v);
@@ -66,6 +67,10 @@ class LiquidacionService
                     $t['credito'] += $credito;
                 }
                 $t['net'] += $neto;
+                // Recogido y pagado en efectivo en la tienda: esa plata ya la tiene, no se le gira otra vez.
+                if ($tipoV3 === 'business') {
+                    $t['en_tienda'] += self::efectivoCobradoEnLaTienda($v);
+                }
             }
 
             $arrastre = $tipoV3 === 'business' ? app(CreditoDeTienda::class)->corteEnRojoPendiente($destinatarioId) : null;
@@ -75,7 +80,9 @@ class LiquidacionService
             }
             $arrastrado = $arrastre !== null && $arrastre->id !== $liq->id ? (float) $arrastre->net_payable : 0.0;
 
-            $mostrador = $tipoV3 === 'business' ? $this->tomarEntregasDelMostrador($destinatarioId, (int) $liq->id) : 0.0;
+            $mostrador = $tipoV3 === 'business'
+                ? $this->tomarEntregasDelMostrador($destinatarioId, (int) $liq->id) + $t['en_tienda']
+                : 0.0;
 
             // El tope de la V3 exige neto = ventas + arrastre: mostrador y efectivo entran restando ahí.
             $liq->update([
@@ -168,7 +175,7 @@ class LiquidacionService
             ->tap(fn ($q) => FiltroDeFechas::desde($q, 's.created_at', $desde))
             ->tap(fn ($q) => FiltroDeFechas::hasta($q, 's.created_at', $hasta))
             ->orderBy('s.id')
-            ->select(['s.id', 's.business_id', 's.channel', 's.subtotal', 's.delivery_fee', 's.courier_fee', 's.discount',
+            ->select(['s.id', 's.business_id', 's.channel', 's.fulfillment_type', 's.subtotal', 's.delivery_fee', 's.courier_fee', 's.discount',
                 's.platform_fee', 's.total', 'cobro.payment_method_id as methods_id', 'cobro.gateway_fee',
                 DB::raw(DescuentoDeLaVenta::pagadoPorSql('business', 's.id').' as discount_business')])
             ->joinLateral(DB::table('payments as p')->whereColumn('p.sale_id', 's.id')->where('p.status', 'succeeded')
@@ -207,13 +214,33 @@ class LiquidacionService
         return round((float) $entregas->sum('amount'), 2);
     }
 
+    // Lo que le toca a la tienda por una venta; el Cierre del día usa este mismo cálculo.
+    public static function netoParaLaTienda(object $v): float
+    {
+        if ($v->channel === 'pos') {
+            return round((float) $v->total - (float) ($v->gateway_fee ?? 0), 2);
+        }
+
+        $credito = (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? (float) $v->total : 0.0;
+
+        return round((float) $v->subtotal - (float) $v->discount_business - (float) $v->platform_fee - $credito, 2);
+    }
+
+    // El efectivo del pedido recogido y pagado en la tienda: no llega como entrega del mostrador.
+    public static function efectivoCobradoEnLaTienda(object $v): float
+    {
+        $enEfectivo = (int) ($v->methods_id ?? 0) === 1;
+
+        return $v->channel !== 'pos' && $enEfectivo && ($v->fulfillment_type ?? null) === 'pickup'
+            ? round((float) $v->total, 2)
+            : 0.0;
+    }
+
     /** @return array{0: float, 1: float, 2: float, 3: float, 4: float, 5: float} */
     private function repartir(string $tipoV3, object $v): array
     {
         if ($v->channel === 'pos') {
-            $total = (float) $v->total;
-
-            return [$total, 0.0, 0.0, round($total - (float) ($v->gateway_fee ?? 0), 2), 0.0, 0.0];
+            return [(float) $v->total, 0.0, 0.0, self::netoParaLaTienda($v), 0.0, 0.0];
         }
 
         if ($tipoV3 === 'business') {
@@ -223,7 +250,7 @@ class LiquidacionService
             $descuento = (float) $v->discount_business;
             $retencion = (float) $v->platform_fee;
 
-            return [$subtotal, 0.0, $descuento, round($subtotal - $descuento - $retencion - $credito, 2), $retencion, $credito];
+            return [$subtotal, 0.0, $descuento, self::netoParaLaTienda($v), $retencion, $credito];
         }
 
         // Al domiciliario el renglón le paga solo la comisión; el efectivo se cobra en el corte.

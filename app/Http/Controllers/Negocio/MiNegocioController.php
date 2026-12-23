@@ -230,6 +230,7 @@ class MiNegocioController extends Controller
          * Resumen económico: la app y el mostrador, entregadas y cobradas.
          */
         $ventas = VentasDelNegocio::entre($businessId, $ahora->copy()->startOfDay(), $ahora->copy()->endOfDay());
+        $desglose = VentasDelNegocio::desglose($businessId, $ahora->copy()->startOfDay(), $ahora->copy()->endOfDay());
         $delDia = VentasDelNegocio::pedidosDelDia($businessId, $ahora);
         $enCurso = VentasDelNegocio::enCurso($businessId, $ahora);
 
@@ -257,6 +258,11 @@ class MiNegocioController extends Controller
             // cobradas, sin el domicilio (es del domiciliario).
             'venta_hoy' => $ventas['ventas'],
             'venta_hoy_mostrador' => $ventas['ventas_mostrador'],
+            // La venta explicada: lo que pagaron los clientes (sin domicilio) y lo que puso VeciPa'Ya.
+            'venta_hoy_app_clientes' => round($desglose['pagado_por_clientes']
+                - $desglose['formas_de_pago']['mostrador_efectivo'] - $desglose['formas_de_pago']['mostrador_qr'], 2),
+            'venta_hoy_puso_vecipaya' => $desglose['puso_vecipaya'],
+            'venta_hoy_bono' => $desglose['bono_bienvenida'],
         ];
     }
 
