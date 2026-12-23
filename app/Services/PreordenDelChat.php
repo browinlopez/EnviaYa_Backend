@@ -11,10 +11,12 @@ use App\Models\Chat\Message;
 use App\Models\Chat\Preorden;
 use App\Models\Chat\PreordenEvento;
 use App\Models\Order\OrdersSales;
+use App\Models\Product\ProductBusiness;
 use App\Models\User;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\Ventas\CicloDeLaVenta;
 use App\Support\Pesos;
+use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +35,7 @@ class PreordenDelChat
     public function __construct(
         private readonly NegocioDelUsuario $negocios,
         private readonly CuentaDeLaPreorden $cuenta,
+        private readonly EconomiaDelPedido $economia,
     ) {}
 
     /** @return array<string, mixed>|null */
@@ -339,7 +342,7 @@ class PreordenDelChat
             return 'no_permitido';
         }
 
-        $items = $this->ajustar($antes['items'] ?? [], $despues['items'] ?? $antes['items'] ?? []);
+        $items = $this->ajustar($antes['items'] ?? [], $despues['items'] ?? $antes['items'] ?? [], (int) $negocioId);
 
         if (is_string($items)) {
             return $items;
@@ -370,21 +373,33 @@ class PreordenDelChat
         return ! $esDelNegocio && (int) $fila->buyer_user_id === $yo && $this->igualSinEstado($antes, $despues);
     }
 
+    // Bajar, quitar o corregir precio; una línea nueva solo entra si reemplaza una que se quita.
     /**
      * @param  array<int, array<string, mixed>>  $antes
      * @param  array<int, array<string, mixed>>  $despues
      * @return list<array<string, mixed>>|string
      */
-    private function ajustar(array $antes, array $despues): array|string
+    private function ajustar(array $antes, array $despues, int $negocioId): array|string
     {
         $pedidas = collect($antes)->keyBy(fn ($i) => (int) ($i['product_id'] ?? 0));
+        $siguen = array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $despues);
+        $reemplazadas = [];
         $quedan = [];
 
         foreach ($despues as $i) {
             $original = $pedidas->get((int) ($i['product_id'] ?? 0));
 
             if ($original === null) {
-                return 'producto_no_pedido';
+                $nueva = $this->reemplazo($i, $pedidas, $siguen, $reemplazadas, $negocioId);
+
+                if (is_string($nueva)) {
+                    return $nueva;
+                }
+
+                $reemplazadas[] = (int) $nueva['reemplaza'];
+                $quedan[] = $nueva;
+
+                continue;
             }
 
             $cantidad = (float) ($i['quantity'] ?? 0);
@@ -403,6 +418,59 @@ class PreordenDelChat
         }
 
         return $quedan === [] ? 'sin_productos' : $quedan;
+    }
+
+    // Lo que pidió el cliente, con otro producto: misma cantidad o peso y el precio de la tienda.
+    /**
+     * @param  array<string, mixed>  $i
+     * @param  Collection<int, array<string, mixed>>  $pedidas
+     * @param  list<int>  $siguen
+     * @param  list<int>  $hechas
+     * @return array<string, mixed>|string
+     */
+    private function reemplazo(array $i, Collection $pedidas, array $siguen, array $hechas, int $negocioId): array|string
+    {
+        if (! isset($i['reemplaza'])) {
+            return 'producto_no_pedido';
+        }
+
+        $de = (int) $i['reemplaza'];
+        $original = $pedidas->get($de);
+
+        // Agregar sin quitar sería cobrarle algo que no pidió; dos reemplazos de uno, también.
+        if ($original === null || in_array($de, $siguen, true) || in_array($de, $hechas, true)) {
+            return 'reemplazo_invalido';
+        }
+
+        $id = (int) ($i['product_id'] ?? 0);
+        // El mismo filtro del cobro: de esta tienda, activo y con precio; si no, no se podría pagar.
+        [$precios, , $surtido] = $this->economia->preciosDelServidor([['product_id' => $id]], $negocioId);
+
+        if (! $precios->has($id)) {
+            return 'reemplazo_no_disponible';
+        }
+
+        $nueva = $surtido[$id];
+        $delOriginal = ProductBusiness::where('business_id', $negocioId)->where('product_id', $de)->first();
+        $unidad = $delOriginal->sale_unit ?? UnidadDeVenta::UNIDAD;
+        $alPeso = UnidadDeVenta::esPeso($unidad) || isset($original['pedido_por']);
+
+        // Al peso el peso pedido está en la unidad del producto: 1 kg no se vuelve 1 libra.
+        if ($alPeso ? $nueva->sale_unit !== $unidad : UnidadDeVenta::esPeso($nueva->sale_unit)) {
+            return 'reemplazo_otra_unidad';
+        }
+
+        // Precio de lista: la promoción y el redondeo al 100 los pone `CuentaDeLaPreorden`.
+        $linea = [
+            ...$original,
+            'product_id' => $id,
+            'name' => (string) ($nueva->product->name ?? 'Producto'),
+            'image' => $nueva->product->image ?? null,
+            'price' => self::numero($precios[$id]),
+            'reemplaza' => $de,
+        ];
+
+        return $this->economia->lineasQueNoSePuedenPedirAsi([$linea], $surtido) === null ? $linea : 'reemplazo_otra_unidad';
     }
 
     /**

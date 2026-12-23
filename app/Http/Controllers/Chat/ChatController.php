@@ -337,8 +337,15 @@ class ChatController extends Controller
                 default => 422,
             };
 
+            // El reemplazo dice por qué no: el tendero puede escoger otro producto en vez de adivinar.
+            $porQue = [
+                'reemplazo_invalido' => 'Solo puedes reemplazar un producto que quitas, y una vez.',
+                'reemplazo_no_disponible' => 'Ese producto no está a la venta en tu tienda o no tiene precio.',
+                'reemplazo_otra_unidad' => 'El reemplazo debe venderse igual: por unidades, o al peso en la misma medida.',
+            ];
+
             return response()->json([
-                'message' => $codigo === 409 ? 'Ese pedido ya se contestó.' : 'No puedes cambiar ese pedido así.',
+                'message' => $codigo === 409 ? 'Ese pedido ya se contestó.' : ($porQue[$nueva] ?? 'No puedes cambiar ese pedido así.'),
                 'reason' => $nueva,
             ], $codigo);
         }
