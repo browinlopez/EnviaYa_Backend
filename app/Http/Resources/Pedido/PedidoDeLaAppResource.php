@@ -210,6 +210,8 @@ class PedidoDeLaAppResource extends JsonResource
                 ->whereIn('funding_source', ['platform', 'advertiser'])->sum('amount'), 2),
             'bono_bienvenida' => round((float) $order->descuentos->where('type', 'welcome')->sum('amount'), 2),
             'domicilio' => $order->domicilio,
+            // El domicilio que regaló VeciPa'Ya: sin esto el panel mostraba $0 sin decir por qué.
+            'domicilio_gratis' => round((float) $order->delivery_subsidy, 2),
             /*
                      * LO QUE GANA EL DOMICILIARIO NO VA EN SU PROPIA PANTALLA.
                      *

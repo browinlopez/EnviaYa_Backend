@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Http\Resources\Pedido\PedidoDeLaAppResource;
+use App\Models\Order\OrdersSales;
 use App\Services\Ajustes;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -64,6 +66,17 @@ it('con envío gratis el cliente no paga domicilio, la plataforma lo subsidia y 
         ->and((float) $gratis->courier_fee)->toBe((float) $normal->courier_fee)->toBeGreaterThan(0.0)
         ->and((float) $gratis->discount)->toBe(0.0)
         ->and((float) $gratis->total)->toBe(10500.0);
+});
+
+it('el pedido le dice a la tienda cuánto domicilio regaló VeciPa\'Ya', function () {
+    cuponDeLaPlataforma('ENVIOGRATIS', 'free_shipping', 0);
+    $e = Pedidos::armar();
+    $normal = ventaDeTresArroces($e);
+    $gratis = ventaDeTresArroces($e, ['coupon_code' => 'ENVIOGRATIS']);
+    $ver = fn ($v) => (new PedidoDeLaAppResource(OrdersSales::findOrFail($v->id)))->resolve();
+
+    expect($ver($gratis)['domicilio_gratis'])->toBe((float) $normal->delivery_fee)
+        ->and($ver($normal)['domicilio_gratis'])->toBe(0.0);
 });
 
 it('para recoger no hay domicilio, subsidio ni pago al domiciliario', function () {
