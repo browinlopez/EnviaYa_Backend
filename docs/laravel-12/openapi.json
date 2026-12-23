@@ -9331,6 +9331,12 @@
                                             "type": "object"
                                         }
                                     },
+                                    "pasarela": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object"
+                                        }
+                                    },
                                     "metas": {
                                         "type": "array",
                                         "items": {
