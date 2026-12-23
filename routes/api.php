@@ -101,6 +101,7 @@ use App\Http\Controllers\Negocio\CajaDeLaTiendaController;
 use App\Http\Controllers\Negocio\CancelacionDelPedidoController;
 use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
+use App\Http\Controllers\Negocio\CierreDelDiaController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
 use App\Http\Controllers\Negocio\ComprasDelNegocioController;
 use App\Http\Controllers\Negocio\ConteoDelNegocioController;
@@ -941,6 +942,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * gastos fijos y sueltos.
          */
         Route::get('cuanto-te-queda', [CuantoTeQuedaController::class, 'cuenta']);
+        // El Cierre del día: la caja de hoy pedido por pedido y la cuenta con VeciPa'Ya.
+        Route::get('cierre-del-dia', CierreDelDiaController::class);
         /*
          * LA VENTA EN EL MOSTRADOR: lo que se vende en persona, sin app.
          * Entra en «Cuánto te queda» y descuenta el inventario. Ver
@@ -1637,6 +1640,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             // ADR-009 §2: cada giro del corte aprobado va aparte, con su referencia, hasta el tope.
             Route::post('{id}/payouts', [OperacionApiController::class, 'registrarGiro'])
                 ->whereNumber('id')->middleware(['modulo:liquidaciones,gestionar', 'idempotente']);
+            Route::post('{id}/adjustments', [OperacionApiController::class, 'registrarAjuste'])
+                ->whereNumber('id')->middleware(['modulo:liquidaciones,gestionar', 'idempotente']);
+            Route::delete('{id}/adjustments/{ajuste}', [OperacionApiController::class, 'anularAjuste'])
+                ->whereNumber(['id', 'ajuste'])->middleware('modulo:liquidaciones,gestionar');
         });
 
         /*
