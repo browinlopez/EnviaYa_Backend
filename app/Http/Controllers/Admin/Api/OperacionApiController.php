@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ActualizarLiquidacionRequest;
 use App\Http\Requests\Admin\FiltrarLiquidacionesRequest;
 use App\Http\Requests\Admin\GenerarLiquidacionRequest;
+use App\Http\Requests\Admin\RegistrarAjusteRequest;
 use App\Http\Requests\Admin\RegistrarGiroRequest;
 use App\Models\Operacion\Settlement;
 use App\Services\LiquidacionService;
@@ -63,7 +64,7 @@ class OperacionApiController extends Controller
 
     public function showLiquidacion($id): JsonResponse
     {
-        return response()->json($this->corte($id)->load(['items', 'payouts']));
+        return response()->json($this->corte($id)->load(['items', 'payouts', 'adjustments.autor', 'adjustments.anulador']));
     }
 
     public function generarLiquidacion(GenerarLiquidacionRequest $request): JsonResponse
@@ -153,6 +154,47 @@ class OperacionApiController extends Controller
             'outstanding' => number_format($fresco->pendiente(), 2, '.', ''),
             'state' => $fresco->estadoDeAntes(),
         ], 201);
+    }
+
+    public function registrarAjuste(RegistrarAjusteRequest $request, $id): JsonResponse
+    {
+        $s = $this->corte($id);
+        $datos = $request->validated();
+
+        try {
+            $ajuste = $this->liquidaciones->agregarAjuste($s, (float) $datos['amount'], $datos['reason'], (int) $request->user()->getKey());
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
+        }
+
+        return response()->json($this->conAjustes($id, 'Ajuste agregado.', $ajuste->id), 201);
+    }
+
+    public function anularAjuste($id, $ajuste): JsonResponse
+    {
+        $s = $this->corte($id);
+
+        try {
+            $this->liquidaciones->anularAjuste($s, (int) $ajuste, (int) request()->user()->getKey());
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
+        }
+
+        return response()->json($this->conAjustes($id, 'Ajuste anulado.', (int) $ajuste));
+    }
+
+    /** @return array<string, mixed> */
+    private function conAjustes(mixed $id, string $mensaje, int $ajusteId): array
+    {
+        $fresco = $this->corte($id)->toArray();
+
+        return [
+            'message' => $mensaje,
+            'adjustment_id' => $ajusteId,
+            'adjustments_total' => $fresco['adjustments_total'],
+            'net_payable' => $fresco['net_payable'],
+            'outstanding' => $fresco['outstanding'],
+        ];
     }
 
     private function corte(mixed $id): Settlement

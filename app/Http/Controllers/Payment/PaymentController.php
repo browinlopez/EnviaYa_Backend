@@ -43,10 +43,18 @@ class PaymentController extends Controller
         $datos = $respuesta->getData(true);
 
         if ($respuesta->getStatusCode() === 200) {
-            $datos['status'] = $datos['payment_status'] ?? null;
+            $datos['status'] = self::paraLaApp((string) ($datos['payment_status'] ?? ''));
         }
 
         return response()->json($datos, $respuesta->getStatusCode());
+    }
+
+    // La app instalada da por rechazado lo que no sea APPROVED, RUNNING o ACTIVE; PROCESSING es espera.
+    public static function paraLaApp(string $estado): string
+    {
+        $estado = strtoupper($estado);
+
+        return $estado === 'APPROVED' || in_array($estado, ConfirmacionDePago::FALLIDOS, true) ? $estado : 'RUNNING';
     }
 
     public function checkStatus(Request $request, string $ref, BoldService $bold): JsonResponse

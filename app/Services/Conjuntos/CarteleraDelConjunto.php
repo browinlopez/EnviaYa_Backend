@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Conjuntos;
+
+use App\Jobs\AvisarAlConjunto;
+use App\Models\Conjunto\ComplexAnnouncement;
+use App\Services\Ajustes;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+// Cartelera del edificio: lo que publica el administrador llega a los vecinos confirmados.
+final class CarteleraDelConjunto
+{
+    public const TOPE_DE_LISTA = 100;
+
+    /** @return Collection<int, ComplexAnnouncement> */
+    public function lista(int $complexId): Collection
+    {
+        return ComplexAnnouncement::where('complex_id', $complexId)->orderByDesc('id')->limit(self::TOPE_DE_LISTA)->get();
+    }
+
+    /** @param array<string, mixed> $datos */
+    public function publicar(int $complexId, int $porQuien, array $datos): ComplexAnnouncement
+    {
+        // Tope diario: tres avisos al día ya cansan al vecino y empieza a silenciar la app entera.
+        $tope = (int) Ajustes::valor('conjunto.comunicados_por_dia');
+        $hoy = ComplexAnnouncement::where('complex_id', $complexId)->where('created_at', '>=', now()->startOfDay())->count();
+        if ($tope > 0 && $hoy >= $tope) {
+            throw new RuntimeException("Hoy ya se publicaron {$tope} comunicados. Mañana puedes publicar otro.");
+        }
+
+        $torre = isset($datos['tower']) && trim((string) $datos['tower']) !== ''
+            ? UnidadDelConjunto::codigoDeTorre((string) $datos['tower']) : null;
+        $vecinos = VecinosDelConjunto::de($complexId, $torre);
+
+        $comunicado = ComplexAnnouncement::create([
+            'complex_id' => $complexId,
+            'title' => trim((string) $datos['title']),
+            'body' => trim((string) $datos['body']),
+            'tower_code' => $torre,
+            'is_important' => (bool) ($datos['is_important'] ?? false),
+            'ends_at' => $datos['ends_at'] ?? null,
+            'recipients_count' => count($vecinos),
+            'created_by' => $porQuien,
+        ]);
+
+        if ($vecinos !== []) {
+            AvisarAlConjunto::dispatch($vecinos, 'comunicado_conjunto', $comunicado->title.': '.Str::limit($comunicado->body, 140), [
+                'complex_id' => $complexId, 'announcement_id' => (int) $comunicado->id,
+            ])->afterCommit();
+        }
+
+        return $comunicado;
+    }
+
+    public function retirar(int $complexId, int $id, int $porQuien): ?ComplexAnnouncement
+    {
+        $comunicado = ComplexAnnouncement::where('complex_id', $complexId)->whereKey($id)->first();
+        if ($comunicado && $comunicado->withdrawn_at === null) {
+            $comunicado->update(['withdrawn_at' => now(), 'withdrawn_by' => $porQuien]);
+        }
+
+        return $comunicado;
+    }
+
+    /** @return array<string, mixed> */
+    public static function paraElPanel(ComplexAnnouncement $c): array
+    {
+        $vigente = $c->withdrawn_at === null && ($c->ends_at === null || $c->ends_at->isFuture());
+
+        return [
+            'id' => (int) $c->id, 'title' => $c->title, 'body' => $c->body, 'tower' => $c->tower_code,
+            'is_important' => $c->is_important, 'ends_at' => $c->ends_at?->toIso8601String(),
+            'recipients_count' => $c->recipients_count, 'created_at' => $c->created_at?->toIso8601String(),
+            'withdrawn_at' => $c->withdrawn_at?->toIso8601String(), 'vigente' => $vigente,
+        ];
+    }
+}

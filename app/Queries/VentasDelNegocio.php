@@ -6,6 +6,8 @@ namespace App\Queries;
 
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
+use App\Models\Payment\Payment;
+use App\Services\CreditoDeTienda;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
@@ -79,6 +81,68 @@ final class VentasDelNegocio
             'cuantas_app' => $cuantasApp,
             'cuantas_mostrador' => $cuantasMostrador,
             'ticket_promedio' => $cuantas ? round($ventas / $cuantas, 2) : 0.0,
+        ];
+    }
+
+    // El bono de bienvenida: lo pone VeciPa'Ya y a la tienda se le paga igual.
+    public const BONO_SQL = "COALESCE((SELECT SUM(d.amount) FROM sale_discounts d WHERE d.sale_id = sales.id AND d.type = 'welcome'), 0)";
+
+    // Cupones que no paga la tienda (de VeciPa'Ya o de una marca): también se le reponen.
+    public const OTROS_DE_VECIPAYA_SQL = "COALESCE((SELECT SUM(d.amount) FROM sale_discounts d WHERE d.sale_id = sales.id AND d.type <> 'welcome' AND d.funding_source IN ('platform', 'advertiser')), 0)";
+
+    // Cuadra con `entre()`: ventas = pagado por clientes (sin domicilio) + bono + otros de VeciPa'Ya.
+    /** @return array{ventas: float, pagado_por_clientes: float, puso_vecipaya: float, bono_bienvenida: float, otros_de_vecipaya: float, promociones_tienda: float, pedidos_con_bono: int, formas_de_pago: array{efectivo: float, en_linea: float, fiado: float, mostrador_efectivo: float, mostrador_qr: float}} */
+    public static function desglose(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): array
+    {
+        // La forma con que de verdad se pagó: la misma fuente que el tablero y la app.
+        $forma = 'CASE WHEN pv.payment_method_id = 1 THEN \'efectivo\' WHEN pv.payment_method_id = '
+            .CreditoDeTienda::METODO." THEN 'fiado' ELSE 'en_linea' END";
+        $clientes = 'sales.subtotal - '.DescuentoDeLaVenta::DE_LA_TIENDA_SQL.' - '.self::BONO_SQL.' - '.self::OTROS_DE_VECIPAYA_SQL;
+
+        $app = self::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
+            ->leftJoin('payments as pv', 'pv.id', '=', DB::raw(Payment::vigenteSql('sales.id')))
+            ->selectRaw("{$forma} as forma")
+            ->selectRaw("COALESCE(SUM({$clientes}), 0) as clientes")
+            ->selectRaw('COALESCE(SUM('.self::BONO_SQL.'), 0) as bono')
+            ->selectRaw('COALESCE(SUM('.self::OTROS_DE_VECIPAYA_SQL.'), 0) as otros')
+            ->selectRaw('COALESCE(SUM('.DescuentoDeLaVenta::DE_LA_TIENDA_SQL.'), 0) as promos')
+            ->selectRaw('COUNT(*) FILTER (WHERE '.self::BONO_SQL.' > 0) as con_bono')
+            ->groupBy(DB::raw($forma))
+            ->get();
+
+        // En el mostrador se paga en efectivo, con QR o por transferencia; no hay bono ni comisión.
+        $mostrador = self::delMostrador($negocio, $desde, $hasta)
+            ->leftJoin('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
+            ->leftJoin('payment_methods as pm', 'pm.id', '=', 'p.payment_method_id')
+            ->selectRaw("CASE WHEN pm.code IS NULL OR pm.code = 'cash' THEN 'efectivo' ELSE 'qr' END as forma")
+            ->selectRaw('COALESCE(SUM(sales.total), 0) as total')
+            ->groupBy(DB::raw("CASE WHEN pm.code IS NULL OR pm.code = 'cash' THEN 'efectivo' ELSE 'qr' END"))
+            ->pluck('total', 'forma');
+        // Las promociones también se dan en el mostrador: cuentan en «tus promociones».
+        $promosMostrador = (float) self::delMostrador($negocio, $desde, $hasta)
+            ->sum(DB::raw(DescuentoDeLaVenta::DE_LA_TIENDA_SQL));
+
+        $porForma = $app->pluck('clientes', 'forma');
+        $formas = [
+            'efectivo' => round((float) ($porForma['efectivo'] ?? 0), 2),
+            'en_linea' => round((float) ($porForma['en_linea'] ?? 0), 2),
+            'fiado' => round((float) ($porForma['fiado'] ?? 0), 2),
+            'mostrador_efectivo' => round((float) ($mostrador['efectivo'] ?? 0), 2),
+            'mostrador_qr' => round((float) ($mostrador['qr'] ?? 0), 2),
+        ];
+        $bono = round((float) $app->sum('bono'), 2);
+        $otros = round((float) $app->sum('otros'), 2);
+        $clientesTotal = round(array_sum($formas), 2);
+
+        return [
+            'ventas' => round($clientesTotal + $bono + $otros, 2),
+            'pagado_por_clientes' => $clientesTotal,
+            'puso_vecipaya' => round($bono + $otros, 2),
+            'bono_bienvenida' => $bono,
+            'otros_de_vecipaya' => $otros,
+            'promociones_tienda' => round((float) $app->sum('promos') + $promosMostrador, 2),
+            'pedidos_con_bono' => (int) $app->sum('con_bono'),
+            'formas_de_pago' => $formas,
         ];
     }
 

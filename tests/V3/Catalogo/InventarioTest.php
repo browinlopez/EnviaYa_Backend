@@ -10,8 +10,10 @@ use App\Services\Inventario\InventarioV3;
 use App\Services\Inventario\UnidadQueNoCambia;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Negocios\Tiendas;
+use Tests\V3\Ventas\Pedidos;
 
 it('la oferta nace con su saldo inicial como un movimiento de apertura, con autor', function () {
     [$dueno, $negocio] = Tiendas::conDueno();
@@ -94,15 +96,19 @@ it('lo que se vende por unidad no admite saldos con decimales, ni en el servicio
     expect($error)->toBe('23514')->and((float) Surtido::saldo($oferta)->on_hand)->toBe(3.0);
 });
 
-it('una oferta con existencias ya no cambia de unidad, salvo entre gramo y libra', function () {
+it('una oferta con existencias cambia de unidad: el saldo viejo sale y el nuevo entra en la medida nueva', function () {
     $negocio = Tiendas::crear();
     $catalogo = app(CatalogoDeProductos::class);
     $conSaldo = Surtido::oferta($negocio, 1000, 5);
     $sinSaldo = Surtido::oferta($negocio, 1000, 0);
     $gramos = Surtido::oferta($negocio, 20, 1000, ['sale_unit' => 'gramo']);
 
-    expect(fn () => $catalogo->agregarATienda((int) $negocio->id, (int) $conSaldo->product_id, null, null, ['sale_unit' => 'kg']))
-        ->toThrow(UnidadQueNoCambia::class);
+    $aLibra = $catalogo->agregarATienda((int) $negocio->id, (int) $conSaldo->product_id, 15000, 3, ['sale_unit' => 'libra']);
+    $tipos = collect(Surtido::movimientos($conSaldo))->map(fn ($m) => [$m->movement_type, (float) $m->quantity_delta])->all();
+
+    expect($aLibra->sale_unit)->toBe('libra')->and($aLibra->price)->toBe('15000.00')->and($aLibra->stock_weight)->toBe('3.000')
+        ->and(DB::table('inventory_stocks')->where('business_product_id', $conSaldo->id)->value('unit_code'))->toBe('g')
+        ->and($tipos)->toBe([['opening', 5.0], ['adjustment_out', -5.0], ['adjustment_in', 1500.0]]);
 
     $kilo = $catalogo->agregarATienda((int) $negocio->id, (int) $sinSaldo->product_id, 4000, 2.5, ['sale_unit' => 'kg']);
     // Como en MySQL, el número del precio no cambia con la unidad; el saldo sí se convierte.
@@ -111,6 +117,32 @@ it('una oferta con existencias ya no cambia de unidad, salvo entre gramo y libra
     expect($kilo->sale_unit)->toBe('kg')->and($kilo->stock_weight)->toBe('2.500')
         ->and($libra->sale_unit)->toBe('libra')->and($libra->price)->toBe('20.00')
         ->and($libra->stock_weight)->toBe('2.000');
+});
+
+it('con el producto en un pedido sin entregar la unidad no cambia, y lo ya vendido guarda la suya', function () {
+    $e = Pedidos::armar();
+    $catalogo = app(CatalogoDeProductos::class);
+    Sanctum::actingAs($e->vecino);
+    $venta = $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], ['methods_id' => 1])->assertCreated()->json('order.order_id');
+
+    expect(fn () => $catalogo->agregarATienda((int) $e->negocio->id, (int) $e->arroz->product_id, null, null, ['sale_unit' => 'kg']))
+        ->toThrow(UnidadQueNoCambia::class);
+
+    // Entregado o cancelado ya no frena: la línea vieja sigue diciendo «por unidad».
+    $this->putJson("/v1/orders/{$venta}/cancel", ['motivo' => 'prueba'])->assertOk();
+    $kilo = $catalogo->agregarATienda((int) $e->negocio->id, (int) $e->arroz->product_id, 4000, 1.5, ['sale_unit' => 'kg']);
+
+    expect($kilo->sale_unit)->toBe('kg')
+        ->and(DB::table('sale_items')->where('business_product_id', $e->arroz->id)->value('sale_unit'))->toBe('unit');
+});
+
+it('una línea de venta no puede llevar otra unidad que la de su oferta', function () {
+    $e = Pedidos::armar();
+    Sanctum::actingAs($e->vecino);
+    $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['methods_id' => 1])->assertCreated();
+
+    expect(fn () => DB::table('sale_items')->where('business_product_id', $e->arroz->id)->update(['sale_unit' => 'kg']))
+        ->toThrow(QueryException::class);
 });
 
 it('el vencimiento es un solo lote por oferta y lo vencido deja de ser vendible', function () {

@@ -39,7 +39,9 @@ it('el listado trae cada impulsador con sus descargas y su comisión', function 
     $code = $this->postJson('/v1/admin/impulsadores', ['name' => 'Ana', 'data_consent' => true])->json('code');
     $comprador = Personas::con(1);
     Promoter::atribuir($code, $comprador->getKey());
+    // Repetida, no se paga dos veces.
     Promoter::atribuir($code, $comprador->getKey());
+    Promoter::atribuir($code, Personas::con(1)->getKey());
 
     $this->getJson('/v1/admin/impulsadores')->assertOk()
         ->assertJsonPath('comision_por_descarga', 2500)

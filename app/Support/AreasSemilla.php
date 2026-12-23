@@ -68,7 +68,9 @@ class AreasSemilla
                     'marketing.destacados', 'marketing.notificaciones',
                     'usuarios', 'propietarios', 'conjuntos', 'resenas', 'chats',
                     'solicitudes',
-                    'reportes', 'auditoria',
+                    // El comercial es solo de la gerencia comercial.
+                    'reportes.financiero', 'reportes.operacional', 'reportes.negocios', 'reportes.conjuntos',
+                    'auditoria',
                 ],
                 // Deliberadamente vacío. Gerencia necesita la foto completa,
                 // pero que pueda editarlo todo convierte su cuenta en una
@@ -83,7 +85,7 @@ class AreasSemilla
                 'ver' => [
                     'panel', 'ordenes', 'pagos', 'facturas', 'liquidaciones',
                     'negocios', 'propietarios', 'domiciliarios',
-                    'reportes', 'auditoria', 'marketing',
+                    'reportes.financiero', 'reportes.negocios', 'auditoria', 'marketing',
                 ],
                 // Los pedidos los ve para cuadrar, pero cambiarles el estado es
                 // una decisión operativa que no le corresponde.
@@ -93,7 +95,7 @@ class AreasSemilla
                  * mal. Se le da a Contabilidad porque es quien detecta el error
                  * al cuadrar, y anular deja constancia en vez de borrar.
                  */
-                'gestionar' => ['pagos', 'facturas', 'liquidaciones', 'efectivo'],
+                'gestionar' => ['pagos', 'facturas', 'liquidaciones', 'efectivo', 'comercial.pagos'],
             ],
 
             'marketing' => [
@@ -101,7 +103,7 @@ class AreasSemilla
                 'description' => 'Pauta, cupones, destacados y notificaciones. Consulta el catálogo y la comunidad para segmentar.',
                 'is_system' => false,
                 'ver' => [
-                    'panel', 'reportes',
+                    'panel',
                     'marketing', 'marketing.anunciantes', 'marketing.campanas',
                     'marketing.banners', 'marketing.cupones',
                     'marketing.destacados', 'marketing.notificaciones',
@@ -118,11 +120,14 @@ class AreasSemilla
             ],
 
             'comercial' => [
-                'name' => 'Comercial',
-                'description' => 'Capta y mantiene negocios, propietarios y catálogo. Vende el posicionamiento destacado.',
+                'name' => 'Gerencia comercial',
+                'description' => 'Dirige la captación de compradores, tiendas y conjuntos con prospectos, impulsadores y referidos. Mantiene negocios y catálogo.',
                 'is_system' => false,
                 'ver' => [
-                    'panel', 'ordenes', 'reportes',
+                    // De Reportes solo el comercial: las cifras de toda la empresa no son de su área.
+                    'panel', 'ordenes', 'reportes.comercial',
+                    'comercial', 'comercial.prospectos', 'comercial.captacion',
+                    'comercial.impulsadores', 'comercial.referidos', 'comercial.pagos',
                     'negocios', 'productos', 'categorias', 'categorias-negocio',
                     'propietarios', 'conjuntos', 'resenas',
                     // Las quejas sobre un negocio son información comercial:
@@ -139,7 +144,26 @@ class AreasSemilla
                     // El destaque lo vende Comercial aunque el módulo viva en
                     // Marketing: quien negocia el precio es quien lo carga.
                     'marketing.destacados',
+                    'comercial', 'comercial.prospectos', 'comercial.captacion',
+                    'comercial.impulsadores', 'comercial.referidos', 'comercial.inactivos',
                 ],
+            ],
+
+            'asesores_comerciales' => [
+                'name' => 'Asesores comerciales',
+                'description' => 'Siguen los prospectos que tienen asignados y atienden las solicitudes de la web. Sin tablero ni reportes.',
+                'is_system' => false,
+                // Sin `comercial` (el tablero): así la lista de prospectos les muestra solo los suyos.
+                'ver' => ['comercial.prospectos', 'comercial.captacion', 'solicitudes', 'negocios', 'conjuntos'],
+                'gestionar' => ['comercial.prospectos', 'comercial.captacion', 'solicitudes'],
+            ],
+
+            'impulsadores' => [
+                'name' => 'Impulsadores',
+                'description' => 'Personal en campo: anota desde el celular a quien visita en la calle o en un conjunto. Solo ve lo que captó.',
+                'is_system' => false,
+                'ver' => ['comercial.captacion'],
+                'gestionar' => ['comercial.captacion'],
             ],
 
             'sst' => [
@@ -147,7 +171,7 @@ class AreasSemilla
                 'description' => 'Seguridad y salud en el trabajo: vinculación, documentación y condiciones de los domiciliarios.',
                 'is_system' => false,
                 'ver' => [
-                    'panel', 'domiciliarios', 'ordenes', 'reportes',
+                    'panel', 'domiciliarios', 'ordenes', 'reportes.operacional',
                     'sst.documentos', 'sst.incidentes',
                 ],
                 // Gestiona la ficha del domiciliario porque ahí viven el acuerdo
@@ -166,7 +190,7 @@ class AreasSemilla
                     // comprobante de ese pedido; sin acceso hay que pedírselo a
                     // Contabilidad y el reclamo espera un día más.
                     'facturas',
-                    'domiciliarios', 'negocios', 'reportes',
+                    'domiciliarios', 'negocios', 'reportes.operacional',
                     /*
                      * Las solicitudes de eliminación de cuenta entran por la
                      * web y tienen plazo legal. No son un asunto comercial:

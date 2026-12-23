@@ -499,6 +499,8 @@ class OrderController extends Controller
         if ($e instanceof FalloDeLaPasarela) {
             Log::warning('Bold no abrió el cobro del pedido', [
                 'estado' => $e->estado(), 'codigo' => $e->codigo(), 'campo' => $e->campoRechazado(),
+                // Sin lo que dijo Bold no hay cómo saber por qué ningún cobro abre.
+                'respuesta' => mb_substr($e->getMessage(), 0, 500),
             ]);
 
             return response()->json(match ($e->campoRechazado()) {
