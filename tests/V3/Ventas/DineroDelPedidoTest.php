@@ -39,7 +39,8 @@ it('el cupón de la plataforma no baja la comisión: la tienda recibe el subtota
     cuponDeLaPlataforma('MITAD', 'percent', 50);
     $v = ventaDeTresArroces(Pedidos::armar(), ['coupon_code' => 'MITAD']);
 
-    expect((float) $v->discount)->toBe(5250.0)
+    // Al 100: el 50 % de 10.500 deja 5.250 por pagar, que sube a 5.300 (`Pesos::rebaja`).
+    expect((float) $v->discount)->toBe(5200.0)
         ->and((float) $v->platform_fee)->toBe(round(10500 * 0.03, 2));
 });
 

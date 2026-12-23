@@ -12,6 +12,7 @@ use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
 use App\Models\User\UserAddress;
+use App\Support\Pesos;
 use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
 use Carbon\Carbon;
@@ -206,10 +207,11 @@ class ArmadoDelPedido
      */
     private function cantidadPedida(array $linea, Collection $precios): float
     {
+        // El peso sale de lo que se cobra, ya al 100: «$2.437 de queso» se pesa para $2.400.
         if (($linea['pedido_por'] ?? null) === 'valor') {
             $precio = (float) ($precios[$linea['product_id']] ?? 0);
 
-            return $precio > 0 ? ((float) ($linea['requested_value'] ?? 0)) / $precio : 0.0;
+            return $precio > 0 ? Pesos::alCien((float) ($linea['requested_value'] ?? 0)) / $precio : 0.0;
         }
 
         return (float) ($linea['requested_qty'] ?? 0);

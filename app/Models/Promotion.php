@@ -8,6 +8,7 @@ use App\Models\Audit\Audit;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Product\Product;
+use App\Support\Pesos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -237,8 +238,13 @@ class Promotion extends Audit
             return 0.0;
         }
 
+        $unitario = Pesos::alCien($precio);
+
+        // Se redondea el precio rebajado y el ahorro es la resta: $1.400 al 15 % se cobra $1.200.
         if ($this->tipo === self::PORCENTAJE) {
-            return round($cantidad * $precio * (float) $this->percentage_discount);
+            $rebajado = Pesos::alCien($precio * (1 - (float) $this->percentage_discount));
+
+            return (float) (max(0, $unitario - $rebajado) * $cantidad);
         }
 
         // `nxm`: por cada grupo completo de `lleva`, se regalan
@@ -256,8 +262,8 @@ class Promotion extends Audit
 
         $gratis = intdiv($cantidad, $lleva) * ($lleva - $paga);
 
-        // Bold cobra pesos enteros: un descuento con centavos dejaría el total sin poder capturarse.
-        return round($gratis * $precio);
+        // Lo regalado vale el precio que cobra la línea, ya al 100 (`Pesos::linea`).
+        return (float) ($gratis * $unitario);
     }
 
     /**

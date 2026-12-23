@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Marketing\Coupon;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Product\ProductBusiness;
+use App\Support\Pesos;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Collection;
 
@@ -112,16 +113,16 @@ class EconomiaDelPedido
 
         $unidad = $surtido[$id]->sale_unit ?? UnidadDeVenta::UNIDAD;
 
-        // Pesos enteros: Bold no cobra centavos y la captura compara el monto exacto.
+        // Al 100 que paga el cliente; Bold tampoco cobra centavos y la captura compara el monto exacto.
         if (! UnidadDeVenta::esPeso($unidad)) {
-            return round($precio * (float) ($linea['amount'] ?? 0));
+            return (float) Pesos::linea($precio, (float) ($linea['amount'] ?? 0));
         }
 
         if (($linea['pedido_por'] ?? null) === 'valor') {
-            return round((float) ($linea['requested_value'] ?? 0));
+            return (float) Pesos::alCien((float) ($linea['requested_value'] ?? 0));
         }
 
-        return round($precio * (float) ($linea['requested_qty'] ?? 0));
+        return (float) Pesos::alCien($precio * (float) ($linea['requested_qty'] ?? 0));
     }
 
     /**
@@ -305,13 +306,7 @@ class EconomiaDelPedido
 
         // Bono de bienvenida: en la primera compra, un % del subtotal con tope, lo pone la plataforma.
         $bono = $this->bienvenida->evaluar($compradorId, $esRecogida);
-        // En pesos enteros: con centavos Bold cobraba otro monto y la captura lo rechazaba.
-        $descuentoBienvenida = $bono['primera']
-            ? min(
-                (float) Ajustes::valor('operacion.bono_bienvenida_tope'),
-                round($subtotal * (float) Ajustes::valor('operacion.bono_bienvenida_porcentaje')),
-            )
-            : 0.0;
+        $descuentoBienvenida = $bono['primera'] ? $this->bienvenida->descuento($subtotal) : 0.0;
 
         $descuento = min($subtotal, $descuentoCupon + $promo['descuento'] + $descuentoBienvenida);
 

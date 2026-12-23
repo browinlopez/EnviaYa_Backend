@@ -427,7 +427,8 @@ class ConsultaDeNegociosController extends Controller
             // cálculo del carrito —ese lo hace `DescuentoPorPromocion` con las
             // cantidades reales—: acá solo se elige cuál anunciar.
             $mejor = $alcanzan->sortByDesc(
-                fn (Promotion $p) => $p->descuentoSobre($p->minimoParaAplicar(), 1000),
+                // Sobre $100.000: con $1.000 el redondeo al 100 dejaba empatados un 10 % y un 14 %.
+                fn (Promotion $p) => $p->descuentoSobre($p->minimoParaAplicar(), 100000),
             )->first();
 
             return (new PromocionDeLaFichaResource($mejor))->resolve();

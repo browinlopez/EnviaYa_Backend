@@ -8,6 +8,7 @@ use App\Models\Concerns\NombresDeAntes;
 use App\Models\Concerns\SeRetira;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Support\FiltroDeFechas;
+use App\Support\Pesos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -188,6 +189,7 @@ class Coupon extends Model
             $bruto = min($bruto, (float) $this->max_discount);
         }
 
-        return round(min($bruto, $subtotal));
+        // Se redondea lo que paga el cliente, no el descuento: los dos quedan al 100.
+        return (float) Pesos::rebaja($subtotal, $bruto);
     }
 }

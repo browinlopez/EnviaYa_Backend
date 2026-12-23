@@ -17,6 +17,7 @@ use App\Services\DescuentoPorPromocion;
 use App\Services\DescuentosDeLaVenta;
 use App\Services\Inventario\InventarioV3;
 use App\Services\Ventas\CajaAutomatica;
+use App\Support\Pesos;
 use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\Client\ConnectionException;
@@ -229,8 +230,8 @@ class VentaDeMostradorController extends Controller
         if (! UnidadDeVenta::esPeso($unidad)) {
             $cantidad = (float) ($l['amount'] ?? 1);
 
-            // Pesos enteros, como el pedido: el QR de Bold no cobra centavos.
-            $importe = round($precio * $cantidad);
+            // Al 100, como el pedido (`Pesos`): el cliente paga cifras redondas y Bold no cobra centavos.
+            $importe = (float) Pesos::linea($precio, $cantidad);
 
             return $this->renglon($pb, $nombre, null, $cantidad, PrecioDeLaLinea::unitario($importe, $cantidad), $importe);
         }
@@ -256,8 +257,8 @@ class VentaDeMostradorController extends Controller
         }
 
         // En la V3 la cantidad va en la unidad del kardex (gramos para la libra).
-        $importe = round($porValor ? $plata : $precio * $pedida);
-        [$unitario, $cantidad] = PrecioDeLaLinea::pactado($importe, round(($porValor ? $plata / $precio : $pedida) * $factor, 3));
+        $importe = (float) Pesos::alCien($porValor ? $plata : $precio * $pedida);
+        [$unitario, $cantidad] = PrecioDeLaLinea::pactado($importe, round(($porValor ? $importe / $precio : $pedida) * $factor, 3));
 
         return $this->renglon($pb, $nombre, $porValor ? 'valor' : 'cantidad', $cantidad, $unitario, $importe);
     }

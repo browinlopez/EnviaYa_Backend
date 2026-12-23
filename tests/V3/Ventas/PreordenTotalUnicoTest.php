@@ -54,12 +54,13 @@ it('reproduce el $17.680 contra $20.940: la tarjeta armada por la tienda cobra l
     $mensaje = mandarTarjeta($e, $tarjeta, true);
 
     $cuenta = leerTarjeta($mensaje)['cuenta'];
-    expect($cuenta)->toMatchArray(['subtotal' => 22100, 'descuento' => 2660, 'descuento_promo' => 2660,
-        'total_productos' => 19440, 'address_id' => $e->direccion->id])
+    // Al 100: girasol 9.800 al 20 % = 7.840 → 7.800 (−2.000); arroz 3.500 → 2.800 (−700).
+    expect($cuenta)->toMatchArray(['subtotal' => 22100, 'descuento' => 2700, 'descuento_promo' => 2700,
+        'total_productos' => 19400, 'address_id' => $e->direccion->id])
         ->and($cuenta['domicilio'])->toBeGreaterThan(0)
-        ->and($cuenta['total'])->toEqual(19440 + $cuenta['domicilio'])
+        ->and($cuenta['total'])->toEqual(19400 + $cuenta['domicilio'])
         // Lo que ya leía la app: `total` sigue siendo el de productos.
-        ->and(leerTarjeta($mensaje))->toMatchArray(['subtotal' => 22100, 'descuento' => 2660, 'total' => 19440]);
+        ->and(leerTarjeta($mensaje))->toMatchArray(['subtotal' => 22100, 'descuento' => 2700, 'total' => 19400]);
 
     Sanctum::actingAs($e->vecino);
     $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed']])
@@ -74,16 +75,16 @@ it('reproduce el $17.680 contra $20.940: la tarjeta armada por la tienda cobra l
     ];
     $this->postJson('/v1/orders/cotizar', ['busines_id' => $e->negocio->id, 'address_id' => $e->direccion->id,
         'preorder_message_id' => $mensaje, 'products' => $lineas])
-        ->assertOk()->assertJsonPath('total', $cuenta['total'])->assertJsonPath('descuento', 2660);
+        ->assertOk()->assertJsonPath('total', $cuenta['total'])->assertJsonPath('descuento', 2700);
 
     $venta = (int) $e->pedir($lineas, ['preorder_message_id' => $mensaje, 'expected_total' => $cuenta['total']])
         ->assertCreated()->json('order.order_id');
 
     expect(DB::table('sales')->where('id', $venta)->first(['subtotal', 'discount', 'delivery_fee', 'total']))
-        ->toEqual((object) ['subtotal' => '22100.00', 'discount' => '2660.00',
+        ->toEqual((object) ['subtotal' => '22100.00', 'discount' => '2700.00',
             'delivery_fee' => number_format($cuenta['domicilio'], 2, '.', ''), 'total' => number_format($cuenta['total'], 2, '.', '')])
-        ->and(leerTarjeta($mensaje)['cuenta'])->toMatchArray(['total' => $cuenta['total'], 'descuento' => 2660])
-        ->and(leerTarjeta($mensaje))->toMatchArray(['status' => 'paid', 'order_id' => $venta, 'total' => 19440]);
+        ->and(leerTarjeta($mensaje)['cuenta'])->toMatchArray(['total' => $cuenta['total'], 'descuento' => 2700])
+        ->and(leerTarjeta($mensaje))->toMatchArray(['status' => 'paid', 'order_id' => $venta, 'total' => 19400]);
 });
 
 it('con promoción por cantidad, descuento de precio y ajustes del tendero, el total de la tarjeta es el cobrado', function () {
@@ -103,8 +104,8 @@ it('con promoción por cantidad, descuento de precio y ajustes del tendero, el t
             ['product_id' => $e->arroz->product_id, 'name' => 'Arroz', 'quantity' => 2, 'price' => 3500],
         ]];
     $mensaje = mandarTarjeta($e, $tarjeta, false);
-    // Pan 4 × 2.000 con 3x2 (−2.000); leche 8.000 −800; arroz 7.000 −700.
-    expect(leerTarjeta($mensaje)['cuenta'])->toMatchArray(['subtotal' => 23000, 'descuento' => 3500, 'total_productos' => 19500]);
+    // Pan 4 × 2.000 con 3x2 (−2.000); leche 8.000 −800; arroz 3.500 al 10 % = 3.150 → 3.200, −600.
+    expect(leerTarjeta($mensaje)['cuenta'])->toMatchArray(['subtotal' => 23000, 'descuento' => 3400, 'total_productos' => 19600]);
 
     // El tendero baja el pan a 3, quita el arroz y le pone a mano $3.500 a la leche: sin promoción en ella.
     Sanctum::actingAs($e->dueno);

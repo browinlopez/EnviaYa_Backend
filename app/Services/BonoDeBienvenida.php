@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\Pesos;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -56,6 +57,17 @@ class BonoDeBienvenida
         }
 
         return ['gratis' => $gratis, 'primera' => $primera];
+    }
+
+    // El % de la primera compra con su tope; lo que paga el cliente queda al 100 (`Pesos::rebaja`).
+    public function descuento(float $subtotal): float
+    {
+        $bruto = min(
+            (float) Ajustes::valor('operacion.bono_bienvenida_tope'),
+            $subtotal * (float) Ajustes::valor('operacion.bono_bienvenida_porcentaje'),
+        );
+
+        return (float) Pesos::rebaja($subtotal, $bruto);
     }
 
     /**

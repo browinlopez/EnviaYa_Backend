@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\Pesos;
+
 /**
  * Cuánto cuesta el domicilio según lo lejos que esté la puerta.
  *
@@ -86,8 +88,9 @@ class TarifaPorDistancia
     {
         $base = (float) Ajustes::valor('operacion.tarifa_domicilio');
 
+        // El panel deja escribir cualquier entero: lo que paga el cliente sale al 100 (`Pesos`).
         if ($km === null) {
-            return $base;
+            return (float) Pesos::alCien($base);
         }
 
         $radioBase = (float) Ajustes::valor('operacion.radio_base_km');
@@ -95,7 +98,7 @@ class TarifaPorDistancia
         $precioPaso = (float) Ajustes::valor('operacion.paso_precio');
 
         if ($km <= $radioBase || $paso <= 0) {
-            return $base;
+            return (float) Pesos::alCien($base);
         }
 
         /*
@@ -105,7 +108,7 @@ class TarifaPorDistancia
          */
         $escalones = (int) ceil(($km - $radioBase) / $paso);
 
-        return $base + ($escalones * $precioPaso);
+        return (float) Pesos::alCien($base + ($escalones * $precioPaso));
     }
 
     /**
