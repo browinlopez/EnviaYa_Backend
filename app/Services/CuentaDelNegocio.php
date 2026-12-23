@@ -20,6 +20,10 @@ use Illuminate\Support\Facades\DB;
  *   − Los gastos del negocio                  (luz, agua, arriendo…)
  *   = Lo que te queda
  *
+ * «Lo que vendiste» incluye el bono de bienvenida y los cupones que pone
+ * VeciPa'Ya: se los repone a la tienda en el corte, así que no son pérdida.
+ * `pagado_por_clientes` + `puso_vecipaya` = `ventas`.
+ *
  * Se cuentan las VENTAS del periodo con la definición de `VentasDelNegocio`
  * (la misma de Pedidos, Ingresos y el Resumen económico): los pedidos
  * ENTREGADOS, por el día en que se pidieron, y las ventas del MOSTRADOR
@@ -96,6 +100,7 @@ class CuentaDelNegocio
 
         $margen = $ventas - $costo;
         $queda = $margen - $comision - $gastos;
+        $desglose = VentasDelNegocio::desglose($negocio, $desde, $hasta);
 
         return [
             'periodo' => $periodo,
@@ -116,6 +121,17 @@ class CuentaDelNegocio
             'gastos_detalle' => $detalle,
             'queda' => round($queda, 2),
             'sin_costo' => $sinCosto,
+            // Para el cierre de caja: lo vendido menos la comisión, sin productos ni gastos.
+            'te_entra' => round($ventas - $comision, 2),
+            // Lo que pagaron los clientes y lo que puso VeciPa'Ya (el bono se le paga a la tienda).
+            'pagado_por_clientes' => $desglose['pagado_por_clientes'],
+            'puso_vecipaya' => $desglose['puso_vecipaya'],
+            'bono_bienvenida' => $desglose['bono_bienvenida'],
+            'otros_de_vecipaya' => $desglose['otros_de_vecipaya'],
+            'pedidos_con_bono' => $desglose['pedidos_con_bono'],
+            // Lo que regaló la tienda con sus promociones: ya está restado de `ventas`.
+            'promociones_tienda' => $desglose['promociones_tienda'],
+            'formas_de_pago' => $desglose['formas_de_pago'],
         ];
     }
 
