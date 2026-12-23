@@ -78,7 +78,8 @@ it('lo que Bold cobró después de vencido sale marcado en el panel de pagos', f
     $e = Pedidos::armar();
     $venta = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], ['methods_id' => 5])
         ->assertCreated()->json('order.order_id');
-    expect(filaDelPanel($venta))->toBeNull();
+    // Mientras espera a Bold sale como pendiente, para poder consultarlo desde el panel.
+    expect(filaDelPanel($venta))->toMatchArray(['status' => 'pending', 'consultable_en_bold' => true]);
 
     Bold::$estado = 'EXPIRED';
     Carbon::setTestNow(now()->addMinutes(61));

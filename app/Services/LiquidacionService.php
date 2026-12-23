@@ -214,10 +214,7 @@ class LiquidacionService
         return round((float) $entregas->sum('amount'), 2);
     }
 
-    /**
-     * Lo que le toca a la tienda por una venta, antes de restar el efectivo que ya tiene.
-     * El Cierre del día usa este mismo cálculo para decir «VeciPa'Ya te liquida».
-     */
+    // Lo que le toca a la tienda por una venta; el Cierre del día usa este mismo cálculo.
     public static function netoParaLaTienda(object $v): float
     {
         if ($v->channel === 'pos') {
@@ -229,10 +226,7 @@ class LiquidacionService
         return round((float) $v->subtotal - (float) $v->discount_business - (float) $v->platform_fee - $credito, 2);
     }
 
-    /**
-     * El efectivo que la tienda cobró en su mano: el pedido recogido y pagado en la tienda.
-     * No pasa por un domiciliario, así que no llega como entrega en el mostrador.
-     */
+    // El efectivo del pedido recogido y pagado en la tienda: no llega como entrega del mostrador.
     public static function efectivoCobradoEnLaTienda(object $v): float
     {
         $enEfectivo = (int) ($v->methods_id ?? 0) === 1;

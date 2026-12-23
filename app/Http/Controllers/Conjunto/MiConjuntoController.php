@@ -32,6 +32,9 @@ class MiConjuntoController extends Controller
             'reportes' => ['view' => true, 'manage' => false],
             // La ficha del conjunto y sus reglas de portería.
             'perfil' => ['view' => true, 'manage' => true],
+            'cartelera' => ['view' => true, 'manage' => true],
+            'paquetes' => ['view' => true, 'manage' => true],
+            'zonas' => ['view' => true, 'manage' => true],
         ],
         ComplexStaff::CELADOR => [
             /*
@@ -46,6 +49,9 @@ class MiConjuntoController extends Controller
              */
             'porteria' => ['view' => true, 'manage' => true],
             'entradas' => ['view' => true, 'manage' => false],
+            // Recibe y entrega paquetes; de las zonas solo ve las reservas de hoy para abrir el salón.
+            'paquetes' => ['view' => true, 'manage' => true],
+            'zonas' => ['view' => true, 'manage' => false],
         ],
     ];
 

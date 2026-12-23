@@ -46,15 +46,15 @@ class CuentasDePruebaV3 extends Command
     public const SURTIDO = [
         ['2000000000017', 'Arroz blanco 500 g', 'Abarrotes', 'unidad', 3500, 40, null],
         ['2000000000024', 'Aceite de girasol 1 L', 'Abarrotes', 'unidad', 9800, 15, null],
-        ['2000000000031', 'Huevos AA x 30', 'Lácteos y huevos', 'unidad', 18000, 10, null],
-        ['2000000000048', 'Leche entera 1 L', 'Lácteos y huevos', 'unidad', 4200, 24, 10],
+        ['2000000000031', 'Huevos AA x 30', 'Lácteos y Huevos', 'unidad', 18000, 10, null],
+        ['2000000000048', 'Leche entera 1 L', 'Lácteos y Huevos', 'unidad', 4200, 24, 10],
         ['2000000000055', 'Pan tajado 500 g', 'Panadería', 'unidad', 6500, 8, null],
         ['2000000000062', 'Gaseosa 1,5 L', 'Bebidas', 'unidad', 5500, 20, null],
-        ['2000000000079', 'Jabón de barra', 'Aseo', 'unidad', 2800, 30, null],
-        ['2000000000086', 'Queso campesino', 'Lácteos y huevos', 'libra', 9000, 6, null],
-        ['2000000000093', 'Carne molida de res', 'Carnes', 'libra', 14000, 4, null],
+        ['2000000000079', 'Jabón de barra', 'Aseo y Limpieza', 'unidad', 2800, 30, null],
+        ['2000000000086', 'Queso campesino', 'Lácteos y Huevos', 'libra', 9000, 6, null],
+        ['2000000000093', 'Carne molida de res', 'Carnes y Embutidos', 'libra', 14000, 4, null],
         ['2000000000109', 'Frijol cargamanto', 'Abarrotes', 'libra', 6000, 10, null],
-        ['2000000000116', 'Papa pastusa', 'Frutas y verduras', 'kg', 3200, 25, null],
+        ['2000000000116', 'Papa pastusa', 'Frutas y Verduras', 'kg', 3200, 25, null],
         ['2000000000123', 'Aceite a granel', 'Abarrotes', 'litro', 8800, 10, null],
     ];
 

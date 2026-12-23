@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\Ajustes;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class ReferidosApiController extends Controller
         $filas = DB::table('referrals as r')
             ->join('users as u', 'u.id', '=', 'r.referrer_user_id')
             ->when($buscar !== '', fn ($w) => $w->where(fn ($x) => $x->where('u.name', 'like', "%{$buscar}%")->orWhere('u.email', 'like', "%{$buscar}%")))
+            ->when(RangoDeFechas::opcional($request), fn ($w, $rango) => $w->whereBetween('r.created_at', $rango))
             ->groupBy('r.referrer_user_id', 'u.name', 'u.email')
             ->selectRaw("r.referrer_user_id as user_id, u.name, u.email,
                 count(*) as total,

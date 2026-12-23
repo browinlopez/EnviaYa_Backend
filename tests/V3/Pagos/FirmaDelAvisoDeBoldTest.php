@@ -19,6 +19,12 @@ function firmaV3(string $referencia, string $llave): string
     return hash_hmac('sha256', base64_encode($cuerpo), $llave);
 }
 
+// La medición de latencia escribe en su canal al azar: el espía tiene que contestarle también a él.
+function espiarElRegistro(): void
+{
+    Log::spy()->shouldReceive('channel')->andReturnSelf();
+}
+
 function pedidoConQrSinCobrar(): array
 {
     $e = Pedidos::armar();
@@ -34,7 +40,7 @@ beforeEach(function () {
 
 it('sin llave secreta y sin modo pruebas no se guarda ni se cobra nada, firmado o no', function () {
     [$id, $ref] = pedidoConQrSinCobrar();
-    Log::spy();
+    espiarElRegistro();
 
     Bold::avisar($ref, firma: firmaV3($ref, ''))->assertStatus(400);
     Bold::avisar($ref, firma: firmaV3($ref, 'llave-de-otro'))->assertStatus(400);
@@ -56,7 +62,7 @@ it('BOLD_ENTORNO sin poner tampoco abre la puerta', function () {
 it('con modo pruebas se acepta la llave vacía y queda un aviso en el registro', function () {
     config(['services.bold.modo_pruebas' => true]);
     [$id, $ref] = pedidoConQrSinCobrar();
-    Log::spy();
+    espiarElRegistro();
 
     Bold::avisar($ref, firma: firmaV3($ref, ''))->assertOk();
 

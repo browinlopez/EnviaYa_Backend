@@ -21,6 +21,7 @@ class CrearImpulsorRequest extends FormRequest
             'phone' => 'nullable|string|max:30',
             'email' => 'nullable|string|email|max:255',
             'data_consent' => 'accepted',
+            'monthly_goal' => 'sometimes|nullable|integer|min:0|max:100000',
         ] + ReglasDelImpulsador::documentoYPago();
     }
 

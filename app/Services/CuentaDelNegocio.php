@@ -10,31 +10,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
-/**
- * «CUÁNTO TE QUEDA»: EL ESTADO DE PÉRDIDAS Y GANANCIAS, SIN CONTABILIDAD.
- *
- *     Lo que vendiste                         (productos − promociones)
- *   − Lo que te costaron esos productos       (costo × cantidad vendida)
- *   = Lo que le ganaste a los productos
- *   − Lo que cobra VeciPa'Ya                  (la comisión, `platform_fee`)
- *   − Los gastos del negocio                  (luz, agua, arriendo…)
- *   = Lo que te queda
- *
- * «Lo que vendiste» incluye el bono de bienvenida y los cupones que pone
- * VeciPa'Ya: se los repone a la tienda en el corte, así que no son pérdida.
- * `pagado_por_clientes` + `puso_vecipaya` = `ventas`.
- *
- * Se cuentan las VENTAS del periodo con la definición de `VentasDelNegocio`
- * (la misma de Pedidos, Ingresos y el Resumen económico): los pedidos
- * ENTREGADOS, por el día en que se pidieron, y las ventas del MOSTRADOR
- * cobradas. El domicilio no entra: es
- * del domiciliario. Las de mostrador no pagan comisión: no pasaron por la app.
- *
- * El costo de cada línea es el CONGELADO al vender (`unit_cost`); para las
- * ventas de antes de que existiera, el costo que tiene hoy el producto. Las
- * líneas sin ningún costo no se inventan: se cuentan aparte para decirle al
- * tendero cuáles le faltan, porque sin ellas la ganancia sale de más.
- */
+// «Cuánto te queda»: ventas − costo congelado − comisión − gastos; el bono no es pérdida.
 class CuentaDelNegocio
 {
     /**

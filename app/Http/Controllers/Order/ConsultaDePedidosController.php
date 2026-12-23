@@ -62,7 +62,6 @@ class ConsultaDePedidosController extends Controller
         ]);
     }
 
-    // Función para obtener todas las órdenes de un negocio (tendero)
     // El bolsillo del bono de bienvenida y los cupones que paga VeciPa'Ya en «Cómo te pagaron».
     public const LO_PUSO_VECIPAYA = "Bono de VeciPa'Ya";
 
@@ -326,8 +325,7 @@ class ConsultaDePedidosController extends Controller
         $porMedioEntre = fn ($desde, $hasta) => $incomeOrders()
             ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
             ->whereBetween('sales.created_at', [$desde, $hasta])
-            // Cada bolsillo con lo que de verdad pagó el cliente; el bono y los cupones de
-            // VeciPa'Ya van aparte: no llegaron en efectivo ni por la app, los repone el corte.
+            // Lo que de verdad pagó el cliente; el bono y los cupones de VeciPa'Ya los repone el corte.
             ->select('p.payment_method_id as methods_id',
                 DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.' - '.VentasDelNegocio::BONO_SQL.' - '.VentasDelNegocio::OTROS_DE_VECIPAYA_SQL.') as total'),
                 DB::raw('SUM('.VentasDelNegocio::BONO_SQL.' + '.VentasDelNegocio::OTROS_DE_VECIPAYA_SQL.') as de_vecipaya'))

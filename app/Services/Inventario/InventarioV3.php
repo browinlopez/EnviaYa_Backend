@@ -89,6 +89,25 @@ final class InventarioV3
         }
     }
 
+    // El renglón de recepción va en la misma transacción: lo exige un trigger diferido.
+    public function recibir(ProductBusiness $oferta, float $cantidadV3, string $evento, ?int $autor, ?float $costo): int
+    {
+        $this->crearFilaDeSaldo($oferta);
+
+        $loteId = Lote::where('business_product_id', $oferta->id)->value('id');
+
+        return (int) DB::table('inventory_movements')->insertGetId([
+            'business_product_id' => $oferta->id,
+            'batch_id' => $loteId,
+            'movement_type' => 'purchase',
+            'quantity_delta' => $cantidadV3,
+            'unit_cost' => $costo,
+            'event_key' => $evento,
+            'notes' => 'Compra recibida',
+            'created_by' => $autor,
+        ]);
+    }
+
     // Un lote sin código por oferta; al nacer se lleva el saldo suelto para que la vista lo vea vencer.
     public function fijarVencimiento(ProductBusiness $oferta, ?string $fecha, ?int $autor): void
     {

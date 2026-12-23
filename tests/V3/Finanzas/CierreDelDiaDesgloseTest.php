@@ -43,12 +43,8 @@ function cobradoConQrEnLaPuerta(Pedidos $e): int
     return $id;
 }
 
-/**
- * Un día con los tres casos: la primera compra con el bono (efectivo), otra con
- * la promoción de la tienda (pagada con QR en la puerta) y una venta de mostrador.
- *
- * @return array{0: Pedidos, 1: int, 2: int}
- */
+// Un día con bono en efectivo, promoción de la tienda pagada con QR y una venta de mostrador.
+/** @return array{0: Pedidos, 1: int, 2: int} */
 function diaConBonoPromoYMostrador(): array
 {
     Ajustes::guardar(['operacion.bono_bienvenida_activo' => true], null);
@@ -147,12 +143,8 @@ it('Pedidos, Ingresos y la cuenta dicen la misma venta de hoy con el bono aparte
         ->and((float) $tablero[$conPromo]['puso_vecipaya'])->toBe(0.0);
 });
 
-/**
- * El día de la tienda 1 en pequeño: uno recogido y pagado en efectivo en la tienda (con
- * bono), uno en efectivo por domiciliario que ya entregó la plata y uno con QR en la puerta.
- *
- * @return array{0: Pedidos, 1: array<string, int>}
- */
+// Recogido en efectivo con bono, efectivo por domiciliario ya entregado y QR en la puerta.
+/** @return array{0: Pedidos, 1: array<string, int>} */
 function diaConRecogidoEfectivoYQr(): array
 {
     Ajustes::guardar(['operacion.bono_bienvenida_activo' => true], null);

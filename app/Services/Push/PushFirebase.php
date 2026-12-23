@@ -115,7 +115,7 @@ class PushFirebase implements TransportePush
         if (! $acceso) {
             return array_fill_keys(
                 $tokens,
-                ResultadoPush::falloTemporal('No se pudo autenticar contra Firebase.'),
+                ResultadoPush::falloTemporal('No se pudo autenticar contra Firebase.', reintentable: true),
             );
         }
 
@@ -184,13 +184,13 @@ class PushFirebase implements TransportePush
 
             return $muerto
                 ? ResultadoPush::tokenMuerto($motivo)
-                : ResultadoPush::falloTemporal($motivo);
+                : ResultadoPush::falloTemporal($motivo, $r->status() === 429 || $r->serverError());
         } catch (\Throwable $e) {
             Log::warning('Fallo al enviar una notificación por Firebase', [
                 'error' => $e->getMessage(),
             ]);
 
-            return ResultadoPush::falloTemporal('Error de red hacia Firebase.');
+            return ResultadoPush::falloTemporal('Error de red hacia Firebase.', reintentable: true);
         }
     }
 

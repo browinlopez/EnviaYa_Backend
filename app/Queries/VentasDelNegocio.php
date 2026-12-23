@@ -90,18 +90,8 @@ final class VentasDelNegocio
     // Cupones que no paga la tienda (de VeciPa'Ya o de una marca): también se le reponen.
     public const OTROS_DE_VECIPAYA_SQL = "COALESCE((SELECT SUM(d.amount) FROM sale_discounts d WHERE d.sale_id = sales.id AND d.type <> 'welcome' AND d.funding_source IN ('platform', 'advertiser')), 0)";
 
-    /**
-     * LA MISMA VENTA, EXPLICADA. Cuadra siempre con `entre()`:
-     *
-     *   ventas = pagado_por_clientes + bono_bienvenida + otros_de_vecipaya
-     *   pagado_por_clientes = efectivo + en_linea + fiado + mostrador
-     *
-     * Lo de los clientes es lo que pagaron por los productos (sin el domicilio,
-     * que es del domiciliario). Las promociones de la tienda ya no están en la
-     * venta: se dicen aparte para que sepa cuánto regaló.
-     *
-     * @return array{ventas: float, pagado_por_clientes: float, puso_vecipaya: float, bono_bienvenida: float, otros_de_vecipaya: float, promociones_tienda: float, pedidos_con_bono: int, formas_de_pago: array{efectivo: float, en_linea: float, fiado: float, mostrador_efectivo: float, mostrador_qr: float}}
-     */
+    // Cuadra con `entre()`: ventas = pagado por clientes (sin domicilio) + bono + otros de VeciPa'Ya.
+    /** @return array{ventas: float, pagado_por_clientes: float, puso_vecipaya: float, bono_bienvenida: float, otros_de_vecipaya: float, promociones_tienda: float, pedidos_con_bono: int, formas_de_pago: array{efectivo: float, en_linea: float, fiado: float, mostrador_efectivo: float, mostrador_qr: float}} */
     public static function desglose(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): array
     {
         // La forma con que de verdad se pagó: la misma fuente que el tablero y la app.

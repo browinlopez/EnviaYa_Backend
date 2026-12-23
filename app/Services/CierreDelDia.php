@@ -13,21 +13,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
-/**
- * EL CIERRE DEL DÍA: la caja de la tienda, no su ganancia.
- *
- * Pedido por pedido: lo que valen los productos, lo que puso VeciPa'Ya (bono de
- * bienvenida y sus cupones), lo que pagó el cliente y con qué. Después, el
- * efectivo que debe haber en la caja, lo que entró por QR y la cuenta con
- * VeciPa'Ya:
- *
- *   Lo que vendiste − comisión = te corresponde
- *   te corresponde − lo que ya tienes en efectivo (y lo fiado) = VeciPa'Ya te liquida
- *
- * «Te liquida» sale de `LiquidacionService::netoParaLaTienda` y
- * `efectivoCobradoEnLaTienda`, lo mismo que arma el corte de la tienda.
- * El costo de los productos y los gastos no van aquí: son de «Cuánto te queda».
- */
+// La caja del día, no la ganancia: «te liquida» usa el mismo cálculo que el corte de la tienda.
 class CierreDelDia
 {
     public function __construct(private readonly ArqueoDeCaja $caja) {}
