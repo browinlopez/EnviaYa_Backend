@@ -151,6 +151,18 @@ Schedule::command('visitantes:anonimizar')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// Un resumen por tienda a primera hora, antes de abrir: lo que se acaba y lo que vence.
+Schedule::command('inventario:avisar')
+    ->dailyAt('06:30')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
+// La foto del paquete solo sirve mientras se aclara la entrega: a los 90 días sobra.
+Schedule::command('paquetes:podar-fotos')
+    ->dailyAt('04:12')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
 // ADR-008 §3: los avisos leídos de más de 90 días; después de la poda de ubicaciones.
 Schedule::command('avisos:podar')
     ->dailyAt('04:15')
@@ -166,6 +178,11 @@ Schedule::command('pedidos:recordar-programados')
     ->everyMinute()
     ->withoutOverlapping()
     ->after(fn () => Latido::marcar('pedidos:recordar-programados'));
+
+// Candado de 10 min: si un despliegue corta la tarea, no queda parada un día entero.
+Schedule::command('push:enviar-programadas')
+    ->everyMinute()
+    ->withoutOverlapping(10);
 
 // ADR-006 hecho 14: el cobro en línea que nadie pagó en una hora se captura o suelta lo apartado; el QR de la puerta, a sus 10 min + 2.
 Schedule::command('pagos:vencer-cobros')
@@ -195,3 +212,9 @@ Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])
 Schedule::command('alertas:revisar')
     ->everyFiveMinutes()
     ->withoutOverlapping(10);
+
+// Antes de abrir el día: quien se registró o compró sin que se le reconociera por el celular.
+Schedule::command('comercial:emparejar')
+    ->dailyAt('05:30')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();

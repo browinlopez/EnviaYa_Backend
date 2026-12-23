@@ -172,6 +172,35 @@ it('PSE devuelve el enlace del banco y el sondeo de la app cobra; nadie más con
     expect(pagoDe($id)->status)->toBe('succeeded');
 });
 
+it('mientras Bold dice PROCESSING o PENDING la app sigue esperando y no da el pago por rechazado', function () {
+    $e = Pedidos::armar();
+    $r = $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], [
+        'methods_id' => 6, 'payment_method' => ['phone' => '3001234567'],
+    ])->assertCreated();
+    $id = (int) $r->json('order.order_id');
+    Sanctum::actingAs($e->vecino);
+
+    foreach (['PROCESSING', 'PENDING', 'processing'] as $enCurso) {
+        Bold::$estado = $enCurso;
+        $this->getJson('/v1/payment/status?referenceId='.$id)->assertOk()
+            ->assertJsonPath('status', 'RUNNING')->assertJsonPath('payment_status', strtoupper($enCurso));
+        expect(pagoDe($id)->status)->toBe('pending');
+    }
+
+    Bold::$estado = 'APPROVED';
+    $this->getJson('/v1/payment/status?referenceId='.$id)->assertOk()->assertJsonPath('status', 'APPROVED');
+    expect(pagoDe($id)->status)->toBe('succeeded');
+});
+
+it('un rechazo de Bold sí llega a la app como rechazo', function () {
+    $e = Pedidos::armar();
+    $id = conTarjeta($e);
+    Sanctum::actingAs($e->vecino);
+
+    Bold::$estado = 'REJECTED';
+    $this->getJson('/v1/payment/status?referenceId='.$id)->assertOk()->assertJsonPath('status', 'REJECTED');
+});
+
 it('el QR del pedido sale en la respuesta y en la clave del pago', function () {
     $e = Pedidos::armar();
     $r = $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['methods_id' => 5])->assertCreated();

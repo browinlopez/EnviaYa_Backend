@@ -167,6 +167,22 @@ class CobrosVencidos
         };
     }
 
+    // Desde el panel, sin esperar el barrido: lo que Bold conteste pasa por el proceso del aviso.
+    /** @return array{resultado: string, bold: ?string} */
+    public function consultarAhora(PaymentIntent $intento): array
+    {
+        $consulta = $this->consultar($intento);
+
+        if ($consulta === null) {
+            return ['resultado' => self::SIN_RESPUESTA, 'bold' => null];
+        }
+
+        return [
+            'resultado' => $this->confirmacion->aplicar($intento, $consulta),
+            'bold' => strtoupper((string) ($consulta['status'] ?? '')),
+        ];
+    }
+
     // Null si Bold no contestó; la referencia que Bold no conoce es un cobro que nunca llegó.
     /** @return array<string, mixed>|null */
     private function consultar(PaymentIntent $intento): ?array

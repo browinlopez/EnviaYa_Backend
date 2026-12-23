@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AppEnMantenimiento;
 use App\Http\Middleware\AuditApiRequest;
+use App\Http\Middleware\CabecerasDeSeguridad;
 use App\Http\Middleware\CeladorEnTurno;
 use App\Http\Middleware\ClaveProvisional;
 use App\Http\Middleware\ContarErroresDelServidor;
@@ -13,6 +14,7 @@ use App\Http\Middleware\EnsureComplexStaff;
 use App\Http\Middleware\EnsureInvestor;
 use App\Http\Middleware\EnsureMediaAccess;
 use App\Http\Middleware\EnsureModuleAccess;
+use App\Http\Middleware\EnsureReportAccess;
 use App\Http\Middleware\IdempotenciaDelDinero;
 use App\Http\Middleware\IdentidadDeLaSesion;
 use App\Http\Middleware\MedidaDeLaPeticion;
@@ -27,6 +29,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Middleware\HandleCors;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Sentry\Laravel\Integration;
@@ -43,6 +46,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Sin esto todos comparten la IP de Traefik, y con ella los topes de intentos.
+        $middleware->trustProxies(
+            at: ['127.0.0.1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
+            headers: Request::HEADER_X_FORWARDED_FOR,
+        );
+
         $middleware->api(prepend: [
             EnsureFrontendRequestsAreStateful::class,
             HandleCors::class, // 👈 Este es el middleware de CORS
@@ -69,6 +78,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Cuenta las respuestas 5xx para la alerta de errores de `alertas:revisar`.
         $middleware->append(ContarErroresDelServidor::class);
+
+        // nosniff, sin marcos y HSTS en producción: también en los 404 y en lo que sirve la web.
+        $middleware->append(CabecerasDeSeguridad::class);
 
         /*
          * Modo mantenimiento de la app móvil, encendido desde el panel.
@@ -103,6 +115,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // para modificar. Se aplica encima de `admin`, que ya validó que la
             // persona sea del equipo.
             'modulo' => EnsureModuleAccess::class,
+            'reporte' => EnsureReportAccess::class,
             // Puerta del panel de aliados. Aparte de `admin` a propósito: son dos
             // edificios distintos y compartir la puerta ampliaría en silencio
             // quién llega a la administración de la plataforma.

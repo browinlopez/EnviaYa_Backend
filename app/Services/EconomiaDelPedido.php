@@ -299,7 +299,9 @@ class EconomiaDelPedido
          * la compra, y con él un total negativo que el negocio acabaría
          * pagando de su bolsillo.
          */
-        $conPromocion = collect($lineas)->reject(fn ($p) => in_array((int) ($p['product_id'] ?? 0), $sinPromocion, true))->values();
+        // Al peso lo dice el surtido y no la petición: omitir `pedido_por` inflaba el descuento.
+        $conPromocion = collect($lineas)->reject(fn ($p) => in_array((int) ($p['product_id'] ?? 0), $sinPromocion, true)
+            || UnidadDeVenta::esPeso($surtido[(int) ($p['product_id'] ?? 0)]->sale_unit ?? UnidadDeVenta::UNIDAD))->values();
         $promo = $this->promociones->paraElCarrito($negocioId, $conPromocion, $precios);
 
         // Bono de bienvenida: en la primera compra, un % del subtotal con tope, lo pone la plataforma.

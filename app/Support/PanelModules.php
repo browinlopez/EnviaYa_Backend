@@ -60,8 +60,16 @@ class PanelModules
         'marketing.cupones' => ['Cupones', 'Marketing'],
         'marketing.destacados' => ['Destacados', 'Marketing'],
         'marketing.notificaciones' => ['Notificaciones', 'Marketing'],
-        'marketing.impulsadores' => ['Impulsadores', 'Marketing'],
-        'marketing.referidos' => ['Referidos', 'Marketing'],
+
+        // Captación de clientes; el impulsador en campo solo tiene `comercial.captacion`.
+        'comercial' => ['Tablero comercial', 'Comercial'],
+        'comercial.prospectos' => ['Prospectos', 'Comercial'],
+        'comercial.captacion' => ['Captación', 'Comercial'],
+        'comercial.impulsadores' => ['Impulsadores', 'Comercial'],
+        'comercial.referidos' => ['Referidos', 'Comercial'],
+        // Contabilidad paga los cortes que genera la gerencia comercial; no ve prospectos ni tablero.
+        'comercial.pagos' => ['Pagos a impulsadores', 'Comercial'],
+        'comercial.inactivos' => ['Clientes inactivos', 'Comercial'],
 
         'usuarios' => ['Usuarios', 'Comunidad'],
         'propietarios' => ['Propietarios', 'Comunidad'],
@@ -74,7 +82,12 @@ class PanelModules
         // domiciliario: es alguien de fuera pidiendo entrar.
         'solicitudes' => ['Solicitudes de la web', 'Comunidad'],
 
-        'reportes' => ['Reportes', 'Control'],
+        // Una llave por reporte: cada área abre solo los que le pertenecen.
+        'reportes.financiero' => ['Reporte financiero', 'Control'],
+        'reportes.comercial' => ['Reporte comercial', 'Control'],
+        'reportes.operacional' => ['Reporte operacional', 'Control'],
+        'reportes.negocios' => ['Reporte por negocio', 'Control'],
+        'reportes.conjuntos' => ['Reporte por conjunto', 'Control'],
         'auditoria' => ['Auditoría', 'Control'],
         /*
          * Lo que se rompe en el telefono de la gente. Va en Control y junto a
@@ -84,6 +97,15 @@ class PanelModules
         'fallos' => ['Fallos de la app', 'Control'],
         'areas' => ['Roles y accesos', 'Control'],
         'ajustes' => ['Ajustes', 'Control'],
+    ];
+
+    /** Tipo de reporte en la API => módulo que lo abre */
+    public const REPORTES = [
+        'financial' => 'reportes.financiero',
+        'commercial' => 'reportes.comercial',
+        'operational' => 'reportes.operacional',
+        'businesses' => 'reportes.negocios',
+        'complexes' => 'reportes.conjuntos',
     ];
 
     /** @return list<string> */

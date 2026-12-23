@@ -15,8 +15,8 @@ use App\Models\Marketing\Coupon;
 use App\Models\Marketing\FeaturedBusiness;
 use App\Models\Marketing\PushCampaign;
 use App\Models\Order\DescuentoDeLaVenta;
-use App\Queries\PedidosComoAntes;
-use App\Services\Identidad\RolesDelUsuario;
+use App\Queries\DestinatariosDePush;
+use App\Services\Push\EnvioDeCampana;
 use App\Services\Push\Notificador;
 use App\Support\FiltroDeFechas;
 use Carbon\CarbonImmutable;
@@ -189,10 +189,10 @@ class MarketingApiController extends Controller
            espera el CONTENIDO del segmento, no el sobre que lo envuelve. */
         $segmento = $request->validated()['segment'] ?? [];
 
-        $usuarios = $this->consultaSegmento($segmento)->pluck('u.id');
+        $usuarios = DestinatariosDePush::consulta($segmento)->select('u.id');
 
         return response()->json([
-            'recipients' => $usuarios->count(),
+            'recipients' => (clone $usuarios)->count(),
             /*
              * Y a cuántos TELÉFONOS llegaría de verdad. Es el número que importa
              * y el que nadie espera: de 3.000 destinatarios pueden salir 800
@@ -249,7 +249,7 @@ class MarketingApiController extends Controller
      * La respuesta dice cuántos dispositivos se encolaron; lo entregado se ve
      * después, en la propia pantalla.
      */
-    public function sendPushCampaign($id, Notificador $notificador)
+    public function sendPushCampaign($id, Notificador $notificador, EnvioDeCampana $envio)
     {
         $p = PushCampaign::findOr($id, fn () => abort(404, 'La notificación no existe.'));
 
@@ -261,34 +261,13 @@ class MarketingApiController extends Controller
             return response()->json(['message' => 'Esta notificación está cancelada.'], 422);
         }
 
-        $usuarios = $this->consultaSegmento($p->segment ?? [])
-            ->pluck('u.id')
-            ->all();
+        $enviada = $envio->enviar((int) $p->id);
 
-        $destinatarios = count($usuarios);
+        if ($enviada === null) {
+            return response()->json(['message' => 'Esta notificación ya se envió.'], 422);
+        }
 
-        /*
-         * `forceFill` y no `update`: `sent_at` y los contadores quedan fuera de
-         * $fillable a propósito, porque son constancia de lo que hizo el
-         * servidor y no datos que alguien pueda mandar. Con `update` se
-         * descartaban en silencio y la campaña quedaba marcada como enviada
-         * pero sin fecha, con lo que se podía volver a enviar.
-         *
-         * Se marca ANTES de encolar: si se encolara primero, un fallo al guardar
-         * dejaría notificaciones saliendo hacia una campaña que sigue figurando
-         * como no enviada, y volver a pulsar la mandaría dos veces.
-         */
-        $p->forceFill([
-            'state' => PushCampaign::ENVIADA,
-            'sent_at' => now(),
-            'recipients_count' => $destinatarios,
-            'delivered_count' => 0,
-            'failed_count' => 0,
-        ])->save();
-
-        $dispositivos = $notificador->encolar($p, $usuarios);
-
-        $p->forceFill(['devices_count' => $dispositivos])->save();
+        ['recipients' => $destinatarios, 'devices' => $dispositivos] = $enviada;
 
         $transporte = $notificador->transporte();
 
@@ -315,67 +294,11 @@ class MarketingApiController extends Controller
             return response()->json(['message' => 'No se puede cancelar: ya se envió.'], 422);
         }
 
-        $p->update(['state' => PushCampaign::CANCELADA]);
+        // Condicionada: la programada pudo salir entre la lectura de arriba y este cambio.
+        $cancelada = PushCampaign::whereKey($p->id)->whereNull('sent_at')->update(['status' => PushCampaign::CANCELADA]);
 
-        return response()->json(['message' => 'Notificación cancelada.']);
-    }
-
-    /**
-     * Traduce los criterios del segmento a una consulta sobre `user`.
-     *
-     * Se devuelve la consulta y no el resultado para que quien llame decida si
-     * necesita contar o recorrer: la vista previa solo cuenta, y traer miles de
-     * filas para descartarlas sería gratuito solo en apariencia.
-     */
-    private function consultaSegmento(array $s)
-    {
-        $q = DB::table('users as u')->where('u.status', 1)->whereNull('u.deleted_at');
-
-        // El rol de la app ya no es una columna: se calcula con la misma prioridad que al iniciar sesión.
-        if (! empty($s['roles'])) {
-            $q->whereIn(DB::raw(RolesDelUsuario::sqlDelRol('u.id')), array_map('intval', $s['roles']));
-        }
-
-        /*
-         * El municipio del usuario NO está en `user`: vive en `user_address`,
-         * que además admite varias direcciones por persona. Basta con que
-         * alguna caiga en el municipio buscado, así que va como EXISTS y no
-         * como join: un join devolvería la misma persona una vez por dirección
-         * y el conteo de destinatarios saldría inflado.
-         */
-        if (! empty($s['municipalities'])) {
-            $q->whereExists(function ($sub) use ($s) {
-                $sub->from('user_addresses as ua')
-                    ->whereColumn('ua.user_id', 'u.id')
-                    ->whereIn('ua.municipality_id', array_map('intval', $s['municipalities']))
-                    ->selectRaw('1');
-            });
-        }
-
-        // Residencia abierta o cerrada en el conjunto, como `buyer_complex` (hecho 12 de ADR-008).
-        if (! empty($s['complexes'])) {
-            $q->whereExists(fn ($sub) => $sub->from('complex_unit_memberships as m')
-                ->join('complex_units as cu', 'cu.id', '=', 'm.complex_unit_id')
-                ->whereColumn('m.user_id', 'u.id')
-                ->whereIn('cu.complex_id', array_map('intval', $s['complexes']))
-                ->selectRaw('1'));
-        }
-
-        if (! empty($s['only_with_orders'])) {
-            $q->whereExists(fn ($sub) => $sub->fromSub(PedidosComoAntes::consulta(), 'o')
-                ->join('buyers as bo', 'bo.id', '=', 'o.buyer_id')
-                ->whereColumn('bo.user_id', 'u.id')
-                ->selectRaw('1'));
-        }
-
-        /*
-         * No hay filtro por fecha de registro: la tabla `user` no tiene
-         * `created_at` (se creó sin timestamps). Segmentar por antigüedad
-         * exigiría añadir la columna primero, y hacerlo con `email_verified_at`
-         * como sustituto contaría "cuándo verificó" y no "cuándo se registró",
-         * que son cosas distintas para quien arma la campaña.
-         */
-
-        return $q;
+        return $cancelada === 0
+            ? response()->json(['message' => 'No se puede cancelar: ya se envió.'], 422)
+            : response()->json(['message' => 'Notificación cancelada.']);
     }
 }

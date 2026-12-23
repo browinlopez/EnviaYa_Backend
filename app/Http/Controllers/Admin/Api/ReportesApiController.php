@@ -8,6 +8,7 @@ use App\Exports\Reportes\InformeDelPanelExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\InformeDelPanelRequest;
 use App\Mail\InformeDelPanelMail;
+use App\Queries\ProspectosDelPanel;
 use App\Services\GeneradorDeReportes;
 use App\Services\Reportes\CohortesDeClientes;
 use App\Services\Reportes\InformeDelPanel;
@@ -83,7 +84,9 @@ class ReportesApiController extends Controller
 
         $datos = match ($kind) {
             'financial' => $this->reportes->reporteFinanciero($ventana, $filtros),
-            'commercial' => $this->reportes->reporteComercial($ventana, $filtros),
+            'commercial' => $this->reportes->reporteComercial($ventana, $filtros) + [
+                'captacion' => app(ProspectosDelPanel::class)->paraElReporte($ventana['desde'], $ventana['hasta']),
+            ],
             'operational' => $this->reportes->reporteOperacional($ventana, $filtros),
             'businesses' => $this->reportes->reportePorNegocio($ventana, $filtros),
             'complexes' => $this->reportes->reportePorConjunto($ventana, $filtros),

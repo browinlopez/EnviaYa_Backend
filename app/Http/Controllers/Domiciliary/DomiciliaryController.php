@@ -200,6 +200,12 @@ class DomiciliaryController extends Controller
             ], 403);
         }
 
+        // El correo abre la cuenta: quien lo cambia por otro se queda con ella al restablecer la clave.
+        if ($request->filled('email') && (int) $request->user()->user_id !== (int) $user->user_id
+            && mb_strtolower((string) $request->email) !== mb_strtolower((string) $user->email)) {
+            return response()->json(['message' => 'El correo solo lo puede cambiar el domiciliario desde su cuenta.'], 422);
+        }
+
         // Actualizar usuario
         $user->update($request->only([
             'name',
