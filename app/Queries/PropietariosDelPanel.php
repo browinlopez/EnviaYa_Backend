@@ -51,13 +51,19 @@ class PropietariosDelPanel
                 'dt.code as document_type',
             ]);
 
-        // En una consulta aparte y repartidos en memoria; lo vendido va en cero hasta pasar los pedidos.
+        // En una consulta aparte y repartidos en memoria; lo vendido, igual que en el listado de negocios.
         $negocios = DB::table('business_owners as ob')
             ->leftJoin('businesses as b', 'b.id', '=', 'ob.business_id')
+            ->leftJoinSub(
+                DB::table('sales')->where('sales.status', 'completed')->groupBy('sales.business_id')
+                    ->select('sales.business_id')
+                    ->selectRaw('SUM('.VentasDelNegocio::IMPORTE_APP.') as ventas'),
+                'vt', 'vt.business_id', '=', 'b.id'
+            )
             ->orderBy('b.name')
             ->get([
                 'ob.owner_id', 'b.id as busines_id', 'b.name',
-                DB::raw('0 as revenue'),
+                DB::raw('COALESCE(vt.ventas, 0) as revenue'),
             ])
             ->groupBy('owner_id');
 
