@@ -303,7 +303,14 @@ class ChatController extends Controller
             return $no;
         }
 
-        $message->content = json_encode($request->content);
+        $contenido = (string) json_encode($request->content);
+
+        // Una preorden solo entra por `sendMessage`, que mira quién la arma y la deja pendiente.
+        if (PreordenDelChat::tarjeta($contenido) !== null) {
+            return response()->json(['message' => 'Un mensaje no se puede convertir en pedido.'], 403);
+        }
+
+        $message->content = $contenido;
         $message->save();
 
         return response()->json([
