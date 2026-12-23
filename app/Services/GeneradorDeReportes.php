@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Queries\PedidosComoAntes;
 use App\Queries\VentasDeMostrador;
@@ -184,17 +185,25 @@ class GeneradorDeReportes
 
     /* ---------------------------- FINANCIERO --------------------------- */
 
+    private function columnasFinancieras(): array
+    {
+        return [
+            'o.total', 'o.subtotal', 'o.domicilio', 'o.domiciliary_fee', 'o.discount', 'o.sale_date', 'o.platform_fee',
+            DB::raw(DescuentoDeLaVenta::pagadoPorSql('business', 'o."orderSales_id"').' as descuento_negocio'),
+        ];
+    }
+
     public function reporteFinanciero(array $v, array $f): array
     {
         $totales = fn (bool $antes) => $this->cifrasFinancieras(
             $this->pedidosDelPeriodo($v, $f, $antes)
                 ->where('o.state', OrdersSales::ENTREGADO)
-                ->get(['o.total', 'o.subtotal', 'o.domicilio', 'o.domiciliary_fee', 'o.discount', 'o.sale_date'])
+                ->get($this->columnasFinancieras())
         );
 
         $actual = $this->pedidosDelPeriodo($v, $f)
             ->where('o.state', OrdersSales::ENTREGADO)
-            ->get(['o.total', 'o.subtotal', 'o.domicilio', 'o.domiciliary_fee', 'o.discount', 'o.sale_date']);
+            ->get($this->columnasFinancieras());
 
         $porDia = $actual->groupBy(fn ($o) => Carbon::parse($o->sale_date)->toDateString());
 
@@ -240,6 +249,9 @@ class GeneradorDeReportes
     {
         $domicilios = $pedidos->sum('domicilio');
         $comisiones = $pedidos->sum('domiciliary_fee');
+        $ingresos = $pedidos->sum('total');
+        // Lo de la tienda, como en su corte: lo vendido menos comisión y lo que ella descontó.
+        $negocios = $pedidos->sum(fn ($o) => (float) $o->subtotal - (float) $o->platform_fee - (float) $o->descuento_negocio);
 
         return [
             'orders' => $pedidos->count(),
@@ -248,9 +260,10 @@ class GeneradorDeReportes
             'delivery_fees' => round($domicilios, 2),
             'courier_earnings' => round($comisiones, 2),
             'discounts' => round($pedidos->sum('discount'), 2),
-            // Lo que queda para la plataforma y el negocio una vez descontada
-            // la comisión del domiciliario.
-            'business_net' => round($pedidos->sum('subtotal') + ($domicilios - $comisiones), 2),
+            'platform_fees' => round($pedidos->sum('platform_fee'), 2),
+            'business_net' => round($negocios, 2),
+            // Comisión y domicilios, menos el reparto de pedidos viejos y los descuentos de VeciPa'Ya.
+            'platform_net' => round($ingresos - $negocios - $comisiones, 2),
             'avg_ticket' => $pedidos->count()
                 ? round($pedidos->sum('total') / $pedidos->count(), 2)
                 : 0,

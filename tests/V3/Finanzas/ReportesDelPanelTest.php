@@ -34,7 +34,7 @@ function datosDeLosReportes(): object
         'forma_de_pago' => 'efectivo',
     ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
 
-    $venta = DB::table('sales')->where('id', $entregado)->first(['total', 'subtotal', 'delivery_fee', 'courier_fee']);
+    $venta = DB::table('sales')->where('id', $entregado)->first(['total', 'subtotal', 'delivery_fee', 'courier_fee', 'platform_fee']);
 
     return (object) ['e' => $e, 'entregado' => $entregado, 'cancelado' => $cancelado, 'venta' => $venta,
         'q' => ['business_id' => $e->negocio->id, 'from' => now()->subDay()->toDateString(), 'to' => now()->addDay()->toDateString()]];
@@ -59,6 +59,17 @@ it('el financiero suma solo el pedido entregado: ni el cancelado ni el mostrador
         ->and(array_sum(array_column($r['series'], 'orders')))->toBe(1)
         ->and($r['period']['days'])->toBe(3)
         ->and($r['filters'][0]['value'])->toBe($d->e->negocio->name);
+});
+
+it('el reparto del financiero cuadra con lo facturado: negocio como en su corte, el resto para VeciPa\'Ya', function () {
+    $d = datosDeLosReportes();
+    $t = reporteDelPanel($d, 'reports/financial')['totals'];
+    $alNegocio = (float) $d->venta->subtotal - (float) $d->venta->platform_fee;
+
+    expect((float) $t['business_net'])->toEqual($alNegocio)
+        ->and((float) $t['platform_fees'])->toEqual((float) $d->venta->platform_fee)
+        ->and((float) $t['business_net'] + (float) $t['platform_net'] + (float) $t['courier_earnings'])
+        ->toEqual((float) $t['revenue']);
 });
 
 it('el financiero saca el mostrador como su propio canal, sin mezclarlo con la app', function () {

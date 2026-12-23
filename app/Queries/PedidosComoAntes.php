@@ -38,7 +38,7 @@ final class PedidosComoAntes
                 'sales.discount', DB::raw($domiciliario.' as domiciliary_id'),
                 // La puerta es la copia que guardó la venta; el conjunto, el de la dirección de la que salió.
                 'sa.user_address_id as address_id', 'ua.complex_id', 'sa.tower', 'sa.apartment',
-                'sales.complex_fee',
+                'sales.complex_fee', 'sales.platform_fee',
             ]);
     }
 }

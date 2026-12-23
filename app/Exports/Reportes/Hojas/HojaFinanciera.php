@@ -35,9 +35,10 @@ class HojaFinanciera extends HojaDelPanel
             ['Ticket promedio', $this->cifra($t['avg_ticket'] ?? 0, $p['avg_ticket'] ?? 0), self::PESOS],
             ['Ventas de productos (subtotal)', $this->cifra($t['subtotal'] ?? 0, $p['subtotal'] ?? 0), self::PESOS],
             ['Domicilios cobrados', $this->cifra($t['delivery_fees'] ?? 0, $p['delivery_fees'] ?? 0), self::PESOS],
-            ['Para los domiciliarios', $this->cifra($t['courier_earnings'] ?? 0, $p['courier_earnings'] ?? 0), self::PESOS],
+            ['Reparto a domiciliarios (pedidos viejos)', $this->cifra($t['courier_earnings'] ?? 0, $p['courier_earnings'] ?? 0), self::PESOS],
             ['Descuentos', $this->cifra($t['discounts'] ?? 0, $p['discounts'] ?? 0), self::PESOS],
             ['Neto para los negocios', $this->cifra($t['business_net'] ?? 0, $p['business_net'] ?? 0), self::PESOS],
+            ['Para VeciPa\'Ya', $this->cifra($t['platform_net'] ?? 0, $p['platform_net'] ?? 0), self::PESOS],
             ['Ventas de mostrador', $this->cifra($r['pos']['revenue'] ?? 0, $r['pos']['revenue_prev'] ?? 0), self::PESOS],
         ]);
         $this->fila();
