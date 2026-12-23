@@ -22770,6 +22770,9 @@
                                                     "domicilio": {
                                                         "type": "string"
                                                     },
+                                                    "domicilio_gratis": {
+                                                        "type": "integer"
+                                                    },
                                                     "is_scheduled": {
                                                         "type": "boolean"
                                                     },

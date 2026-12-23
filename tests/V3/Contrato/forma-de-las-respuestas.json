@@ -118,6 +118,7 @@
             "orders[].domiciliary.user_id": "int",
             "orders[].domiciliary_fee": "string",
             "orders[].domicilio": "string",
+            "orders[].domicilio_gratis": "int",
             "orders[].is_scheduled": "bool",
             "orders[].llego_at": "null",
             "orders[].methods_id": "int",
