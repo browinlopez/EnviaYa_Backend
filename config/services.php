@@ -196,7 +196,8 @@ return [
      */
     'platform_commission' => (float) env('PLATFORM_COMMISSION', 0.03),
 
-    'domiciliary_share' => env('DOMICILIARY_SHARE', 0.25),
+    // Desde el 2026-12-19 el domiciliario no cobra parte del domicilio: solo bonificaciones aparte.
+    'domiciliary_share' => env('DOMICILIARY_SHARE', 0.0),
 
     // La última versión aprobada en cada tienda; la app ofrece actualizar a quien tenga una anterior.
     'version_tienda' => [
