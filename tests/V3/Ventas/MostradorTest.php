@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Negocios\Tiendas;
+use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
 
 afterEach(fn () => Carbon::setTestNow());
@@ -48,10 +49,13 @@ it('la venta de mostrador abre la caja automática una vez por día, descuenta e
         ->and(DB::table('cash_register_movements')->where('cash_register_session_id', $venta->cash_register_session_id)->sum('amount_delta'))
         ->toEqual(11500);
 
-    // La segunda del día va al mismo turno; la del día siguiente cierra ese sin arqueo y abre otro.
+    // La segunda (QR) va al mismo turno; la del día siguiente cierra ese sin arqueo y abre otro.
+    Bold::falso();
     $otra = $this->postJson('/v1/negocio/ventas-mostrador', [
-        'lineas' => [['products_id' => $arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'transferencia',
+        'lineas' => [['products_id' => $arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'qr',
     ])->assertCreated();
+    $this->getJson('/v1/negocio/ventas-mostrador/'.$otra->json('data.venta_id').'/pago')->assertOk()
+        ->assertJsonPath('data.estado_pago', 'pagada');
     expect(DB::table('sales')->where('id', $otra->json('data.venta_id'))->value('cash_register_session_id'))
         ->toBe($venta->cash_register_session_id)
         ->and(DB::table('cash_registers')->where('business_id', $negocio->id)->count())->toBe(1);

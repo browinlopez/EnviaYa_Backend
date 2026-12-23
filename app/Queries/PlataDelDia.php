@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Queries;
+
+use App\Models\Payment\Payment;
+use App\Services\CreditoDeTienda;
+use App\Services\PagoEnLinea;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+// Regla única: la plata del día va por la creación de la venta en America/Bogota, como el Cierre.
+/** @phpstan-type Fila object{dia: string, origen: string, forma: string, n: int, vendido: float, cobrado: float}&\stdClass */
+final class PlataDelDia
+{
+    public const FORMAS = ['efectivo', 'qr', 'en_linea', 'fiado', 'transferencia'];
+
+    // Los tres bolsillos de los filtros del historial y de Ingresos.
+    public const BOLSILLOS = ['efectivo' => ['efectivo'], 'fiado' => ['fiado'], 'app' => ['qr', 'en_linea', 'transferencia']];
+
+    private const DIA_SQL = "(sales.created_at AT TIME ZONE 'America/Bogota')::date";
+
+    // Una fila por día, origen y forma: lo vendido (como el Cierre) y lo cobrado (`sales.total`).
+    /**
+     * @return Collection<int, Fila>
+     */
+    public static function filas(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): Collection
+    {
+        // La forma con que de verdad se pagó: el pago vigente, igual que el Cierre del día.
+        $formaApp = 'CASE WHEN pv.payment_method_id = 1 THEN \'efectivo\' WHEN pv.payment_method_id = '.PagoEnLinea::QR
+            ." THEN 'qr' WHEN pv.payment_method_id = ".CreditoDeTienda::METODO." THEN 'fiado' ELSE 'en_linea' END";
+        // El mostrador sin pago es efectivo, como en el Cierre; la transferencia vieja va aparte.
+        $formaPos = "CASE WHEN pv.payment_method_id IS NULL OR pv.payment_method_id = 1 THEN 'efectivo' WHEN pv.payment_method_id = "
+            .VentasDelNegocio::TRANSFERENCIA." THEN 'transferencia' ELSE 'qr' END";
+        $vigente = DB::raw(Payment::vigenteSql('sales.id'));
+
+        $app = VentasDelNegocio::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
+            ->leftJoin('payments as pv', 'pv.id', '=', $vigente)
+            ->selectRaw(self::DIA_SQL." as dia, 'app' as origen, {$formaApp} as forma, COUNT(*) as n")
+            ->selectRaw('COALESCE(SUM('.VentasDelNegocio::IMPORTE_APP.'), 0) as vendido, COALESCE(SUM(sales.total), 0) as cobrado')
+            ->groupBy(DB::raw(self::DIA_SQL), DB::raw($formaApp));
+
+        $pos = VentasDelNegocio::delMostrador($negocio, $desde, $hasta)
+            ->leftJoin('payments as pv', 'pv.id', '=', $vigente)
+            ->selectRaw(self::DIA_SQL." as dia, 'pos' as origen, {$formaPos} as forma, COUNT(*) as n")
+            ->selectRaw('COALESCE(SUM(sales.total), 0) as vendido, COALESCE(SUM(sales.total), 0) as cobrado')
+            ->groupBy(DB::raw(self::DIA_SQL), DB::raw($formaPos));
+
+        return $app->get()->concat($pos->get())->map(fn ($f) => (object) [
+            'dia' => (string) $f->dia, 'origen' => (string) $f->origen, 'forma' => (string) $f->forma,
+            'n' => (int) $f->n, 'vendido' => round((float) $f->vendido, 2), 'cobrado' => round((float) $f->cobrado, 2),
+        ]);
+    }
+
+    // Las cifras de un grupo de filas: lo que el panel antes sumaba fila por fila.
+    /**
+     * @param  Collection<int, Fila>  $filas
+     * @return array{vendido: float, cobrado: float, pedidos: int, ventas_mostrador: int, por_forma: array<string, float>}
+     */
+    public static function cifras(Collection $filas): array
+    {
+        $porForma = [];
+        foreach (self::FORMAS as $f) {
+            $porForma[$f] = round((float) $filas->where('forma', $f)->sum('cobrado'), 2);
+        }
+
+        return [
+            'vendido' => round((float) $filas->sum('vendido'), 2),
+            'cobrado' => round((float) $filas->sum('cobrado'), 2),
+            'pedidos' => (int) $filas->where('origen', 'app')->sum('n'),
+            'ventas_mostrador' => (int) $filas->where('origen', 'pos')->sum('n'),
+            'por_forma' => $porForma,
+        ];
+    }
+
+    /** @return array{desde: string, hasta: string, totales: array<string, mixed>, dias: list<array<string, mixed>>} */
+    public static function porDia(int $negocio, CarbonImmutable $desde, CarbonImmutable $hasta): array
+    {
+        $filas = self::filas($negocio, $desde->startOfDay(), $hasta->endOfDay());
+        $dias = [];
+
+        for ($dia = $desde->startOfDay(); $dia->lte($hasta); $dia = $dia->addDay()) {
+            $fecha = $dia->toDateString();
+            $dias[] = ['fecha' => $fecha, ...self::cifras($filas->where('dia', $fecha))];
+        }
+
+        return ['desde' => $desde->toDateString(), 'hasta' => $hasta->toDateString(), 'totales' => self::cifras($filas), 'dias' => $dias];
+    }
+}

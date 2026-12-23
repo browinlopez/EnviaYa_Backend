@@ -36,10 +36,20 @@ class RegistrarVentaDeMostradorRequest extends FormRequest
              * rebaja o redondea --«a usted se lo dejo en $3.000»--: es su
              * venta, en su negocio. Sin él, manda el precio del producto.
              */
-            'lineas.*.price' => 'nullable|numeric|min:1|max:100000000',
-            // `qr`: Bre-B por Bold. Ver `CobroDeMostradorConQr`.
-            'forma_de_pago' => 'nullable|in:efectivo,transferencia,qr',
+            // Mínimo $100: por debajo de $50 el redondeo al 100 lo dejaba en $0.
+            'lineas.*.price' => 'nullable|numeric|min:100|max:100000000',
+            // `qr`: Bre-B por Bold. La transferencia ya no se anota; las viejas se siguen leyendo.
+            'forma_de_pago' => 'nullable|in:efectivo,qr',
             'cash_tendered' => 'nullable|numeric|min:0|max:10000000',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'lineas.*.price.min' => 'El precio por unidad debe ser de al menos $100.',
+            'forma_de_pago.in' => 'En el mostrador se cobra en efectivo o con QR.',
         ];
     }
 }

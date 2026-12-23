@@ -354,8 +354,9 @@ class PreordenDelChat
             } else {
                 $cambios = array_filter([
                     (float) $sigue['quantity'] !== (float) $i['quantity'] ? self::numero($i['quantity']).' → '.self::numero($sigue['quantity']) : null,
-                    round((float) $sigue['price'], 2) !== round((float) $i['price'], 2)
-                        ? Pesos::texto((float) $i['price']).' → '.Pesos::texto((float) $sigue['price']).' c/u' : null,
+                    // Al 100, como se cobra: «$1.150 c/u» se cobraba $1.200.
+                    Pesos::alCien((float) $sigue['price']) !== Pesos::alCien((float) $i['price'])
+                        ? Pesos::texto(Pesos::alCien((float) $i['price'])).' → '.Pesos::texto(Pesos::alCien((float) $sigue['price'])).' c/u' : null,
                 ]);
                 if ($cambios !== []) {
                     $lineas[] = $nombre.': '.implode(', ', $cambios);
@@ -572,8 +573,10 @@ class PreordenDelChat
             }
 
             $precio = (float) ($i['price'] ?? 0);
+            $aMano = round($precio, 2) !== round((float) ($original['price'] ?? 0), 2);
 
-            if ($precio <= 0) {
+            // Mínimo $100 a mano: por debajo de $50 el redondeo al 100 lo dejaba en $0.
+            if ($precio <= 0 || ($aMano && $precio < 100)) {
                 return 'precio_invalido';
             }
 

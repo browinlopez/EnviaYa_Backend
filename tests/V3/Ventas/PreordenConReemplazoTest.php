@@ -68,10 +68,10 @@ it('reemplaza un producto con la misma cantidad y el precio de la tienda, y el t
         ->and($carta['items'][0])->toMatchArray(['product_id' => $frijol->product_id, 'name' => 'Frijol 500 g',
             'image' => 'frijol.jpg', 'quantity' => 2, 'price' => 4450, 'reemplaza' => $e->arroz->product_id])
         ->and($carta['items'][1])->toMatchArray(['product_id' => $pan->product_id])->not->toHaveKey('reemplaza')
-        // Frijol 4.450 → 4.500, con el 15 % 3.800; ×2 = 9.000 − 1.400. Pan 2.000.
-        ->and($carta['cuenta'])->toMatchArray(['subtotal' => 11000, 'descuento' => 1400, 'total_productos' => 9600])
-        ->and($carta['total'])->toEqual(9600)
-        ->and($carta['cuenta']['total'])->toEqual(9600 + $carta['cuenta']['domicilio']);
+        // Frijol 4.450 → 4.500, con el 15 % sube a 3.900 (no pasa del 15 %); ×2 = 9.000 − 1.200. Pan 2.000.
+        ->and($carta['cuenta'])->toMatchArray(['subtotal' => 11000, 'descuento' => 1200, 'total_productos' => 9800])
+        ->and($carta['total'])->toEqual(9800)
+        ->and($carta['cuenta']['total'])->toEqual(9800 + $carta['cuenta']['domicilio']);
 
     // El cliente paga lo que ve con la app de hoy: las líneas de la tarjeta y su total.
     $venta = (int) $e->pedir([Pedidos::unidades($frijol->product_id, 2), Pedidos::unidades($pan->product_id, 1)],

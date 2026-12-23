@@ -178,7 +178,7 @@ it('solo el equipo con el módulo de liquidaciones ve y gira cortes', function (
     corteDe('business', $e->negocio->id)->assertForbidden();
 });
 
-it('lo cobrado con QR en el mostrador entra al corte de la tienda menos la comisión de la pasarela', function () {
+it('lo cobrado con QR en el mostrador entra al corte de la tienda menos el 1,5 %, sin la comisión de Bold', function () {
     Bold::falso();
     $e = Pedidos::armar();
     Sanctum::actingAs($e->dueno);
@@ -192,7 +192,10 @@ it('lo cobrado con QR en el mostrador entra al corte de la tienda menos la comis
     Sanctum::actingAs(Personas::con(4));
     $liq = (int) corteDe('business', $e->negocio->id)->assertCreated()
         ->assertJsonPath('message', 'Liquidación generada con 0 pedido(s).')->json('id');
-    $neto = number_format((float) $pago->amount - (float) $pago->gateway_fee, 2, '.', '');
+    // Bold lo paga VeciPa'Ya (decisión del 2026-12-23): a la tienda solo se le quita su comisión.
+    $comision = (float) DB::table('sales')->where('id', $venta)->value('platform_fee');
+    expect((float) $pago->gateway_fee)->toBeGreaterThan(0.0)->and($comision)->toBeGreaterThan(0.0);
+    $neto = number_format((float) $pago->amount - $comision, 2, '.', '');
     $this->getJson("/v1/admin/settlements/{$liq}")->assertJsonPath('counter_qr', $neto)->assertJsonPath('gross', '0.00')
         ->assertJsonPath('net_payable', $neto)->assertJsonPath('items.0.order_id', $venta);
 });

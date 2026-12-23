@@ -46,6 +46,8 @@ class CierreDelDia
                 'puso_vecipaya' => $puso,
                 'bono_bienvenida' => round((float) $v->bono, 2),
                 'pagado' => round($valor - $puso, 2),
+                // Lo que de verdad se cobró, con domicilio: la base del corte para efectivo y fiado.
+                'cobrado' => round((float) $v->total, 2),
                 'forma' => self::forma((int) $v->methods_id),
                 'recogido' => $v->fulfillment_type === 'pickup',
             ];
@@ -56,7 +58,9 @@ class CierreDelDia
         $porForma = [];
         foreach (['efectivo', 'qr', 'en_linea', 'fiado'] as $f) {
             $de = $pedidos->where('forma', $f);
-            $porForma[$f] = ['total' => round((float) $de->sum('pagado'), 2), 'pedidos' => $de->pluck('order_id')->values()->all()];
+            // Efectivo y fiado con domicilio, como los resta el corte; QR y en línea, lo de la tienda.
+            $base = in_array($f, ['efectivo', 'fiado'], true) ? 'cobrado' : 'pagado';
+            $porForma[$f] = ['total' => round((float) $de->sum($base), 2), 'pedidos' => $de->pluck('order_id')->values()->all()];
         }
 
         $valorPedidos = round((float) $pedidos->sum('valor'), 2);
@@ -70,6 +74,8 @@ class CierreDelDia
         // El mismo cálculo del corte: lo que le toca por cada venta menos el efectivo que ya es suyo.
         $neto = (float) $filas->sum(fn ($v) => LiquidacionService::netoParaLaTienda($v)) + $mostrador['neto_qr'];
         $teLiquida = round($neto - $efectivoPedidos, 2);
+        // te_corresponde − ya_en_efectivo − fiado − transferencia = te_liquida (CierreYCorteCuadranTest).
+        $transferencia = $mostrador['transferencia'];
 
         $efectivo = app(CustodiaDeEfectivo::class);
         $recibido = $this->recibidoDeDomiciliarios($negocio, $desde, $hasta);
@@ -78,6 +84,9 @@ class CierreDelDia
         $base = (float) ($estadoCaja['base'] ?? 0);
 
         $conDomicilioGratis = $filas->filter(fn ($v) => (float) $v->delivery_subsidy > 0);
+        // El domicilio cobrado en efectivo o fiado es de VeciPa'Ya: está en la caja y el corte lo resta.
+        $conDomicilio = $pedidos->whereIn('forma', ['efectivo', 'fiado'])
+            ->map(fn (array $p) => round($p['cobrado'] - $p['pagado'], 2))->filter(fn (float $d) => $d > 0);
 
         return [
             'fecha' => $desde->toDateString(),
@@ -99,7 +108,8 @@ class CierreDelDia
                 'debes_tener' => round($base + $enTienda + $recibido + $mostrador['efectivo'], 2),
                 'pendiente_domiciliarios' => round((float) $this->pendiente($efectivo, $negocio), 2),
             ],
-            'fuera_de_caja' => round($porForma['qr']['total'] + $porForma['en_linea']['total'] + $mostrador['qr'], 2),
+            'fuera_de_caja' => round($porForma['qr']['total'] + $porForma['en_linea']['total'] + $mostrador['qr']
+                + $mostrador['transferencia'], 2),
             'comision' => $comision,
             // El porcentaje congelado en los pedidos; sin pedidos, el del ajuste de hoy.
             'comision_porcentaje' => $valorPedidos > 0
@@ -108,10 +118,18 @@ class CierreDelDia
             'te_corresponde' => $teCorresponde,
             'ya_en_efectivo' => $enEfectivo,
             'fiado' => $porForma['fiado']['total'],
+            // Transferencias viejas del mostrador: esa plata ya es de la tienda.
+            'transferencia' => $transferencia,
             'te_liquida' => $teLiquida,
+            'domicilios_cobrados' => [
+                'pedidos' => $conDomicilio->count(),
+                'total' => round((float) $conDomicilio->sum(), 2),
+                'texto' => "Domicilios cobrados en efectivo: son de VeciPa'Ya y se descuentan de tu corte",
+            ],
             'domicilios_gratis' => [
                 'pedidos' => $conDomicilioGratis->count(),
                 'total' => round((float) $conDomicilioGratis->sum('delivery_subsidy'), 2),
+                'texto' => "Domicilios gratis: los paga VeciPa'Ya, no tocan tu caja",
             ],
         ];
     }
@@ -126,23 +144,26 @@ class CierreDelDia
         };
     }
 
-    /** @return array{ventas: int, total: float, efectivo: float, qr: float, comision: float, neto_qr: float} */
+    /** @return array{ventas: int, total: float, efectivo: float, qr: float, transferencia: float, comision: float, neto_qr: float} */
     private function mostrador(int $negocio, CarbonImmutable $desde, CarbonImmutable $hasta): array
     {
         $filas = VentasDelNegocio::delMostrador($negocio, $desde, $hasta)
-            ->leftJoin('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
-            ->get(['sales.id', 'sales.channel', 'sales.total', 'p.payment_method_id as methods_id', 'p.gateway_fee']);
+            ->leftJoin('payments as p', 'p.id', '=', DB::raw(Payment::vigenteSql('sales.id')))
+            ->get(['sales.id', 'sales.channel', 'sales.total', 'sales.platform_fee', 'p.payment_method_id as methods_id']);
 
         $efectivo = $filas->filter(fn ($v) => $v->methods_id === null || (int) $v->methods_id === 1);
         // Solo el QR del mostrador pasa por el corte: el efectivo y la transferencia ya son de la tienda.
         $qr = $filas->filter(fn ($v) => (int) $v->methods_id === PagoEnLinea::QR);
+        $transferencia = $filas->filter(fn ($v) => (int) $v->methods_id === VentasDelNegocio::TRANSFERENCIA);
 
         return [
             'ventas' => $filas->count(),
             'total' => round((float) $filas->sum('total'), 2),
             'efectivo' => round((float) $efectivo->sum('total'), 2),
-            'qr' => round((float) $filas->sum('total') - (float) $efectivo->sum('total'), 2),
-            'comision' => round((float) $filas->sum('gateway_fee'), 2),
+            'qr' => round((float) $qr->sum('total'), 2),
+            'transferencia' => round((float) $transferencia->sum('total'), 2),
+            // Solo el 1,5 % de VeciPa'Ya: la comisión de Bold la paga la plataforma.
+            'comision' => round((float) $qr->sum('platform_fee'), 2),
             'neto_qr' => round((float) $qr->sum(fn ($v) => LiquidacionService::netoParaLaTienda($v)), 2),
         ];
     }
