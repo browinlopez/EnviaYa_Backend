@@ -48,7 +48,7 @@ final class InventarioV3
         return DB::transaction(function () use ($oferta, $cantidad, $autor) {
             $this->crearFilaDeSaldo($oferta);
 
-            return $this->mover($oferta, 'opening', $cantidad, 'apertura', $autor, 'Saldo inicial');
+            return $this->mover($oferta, 'opening', $cantidad, 'apertura', $autor, 'Existencias iniciales');
         });
     }
 
@@ -279,7 +279,7 @@ final class InventarioV3
 
             $this->mover($oferta, $delta > 0 ? 'adjustment_in' : 'adjustment_out', $delta,
                 'cambio-de-unidad:v'.$version.':'.($lote->batch_id ?? 'suelto'), null,
-                'Cambia cómo se vende: sale el saldo anterior', $lote->batch_id === null ? null : (int) $lote->batch_id);
+                'Cambia cómo se vende: salen las existencias anteriores', $lote->batch_id === null ? null : (int) $lote->batch_id);
         }
     }
 

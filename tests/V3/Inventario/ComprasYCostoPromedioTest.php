@@ -11,7 +11,6 @@ function tiendaConCompras(): array
 {
     [$dueno, $negocio] = Tiendas::conDueno();
     Sanctum::actingAs($dueno);
-    test()->putJson('/v1/negocio/inventario/ajustes', ['purchases' => true])->assertOk();
     $proveedor = (int) test()->postJson('/v1/negocio/inventario/proveedores', ['name' => 'Distribuidora Promedio'])->json('id');
 
     return [$dueno, $negocio, $proveedor];

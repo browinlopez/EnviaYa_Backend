@@ -32,7 +32,6 @@ it('el costo puesto a mano reinicia el promedio y la compra siguiente promedia d
         ->and((float) DB::table('business_products')->where('id', $arroz->id)->value('unit_cost'))->toBe(1000.0);
 
     // Compra de 10 a 2000 sobre 10 a 1000: (10 × 1000 + 10 × 2000) / 20 = 1500.
-    $this->putJson('/v1/negocio/inventario/ajustes', ['purchases' => true])->assertOk();
     $proveedor = $this->postJson('/v1/negocio/inventario/proveedores', ['name' => 'Proveedor Manual'])->json('id');
     $compra = $this->postJson('/v1/negocio/inventario/compras', ['supplier_id' => $proveedor,
         'lineas' => [['products_id' => $arroz->product_id, 'cantidad' => 10, 'precio' => 2000]]])->assertCreated()->json('compra');

@@ -19278,9 +19278,6 @@
                                     "expiry_days": {
                                         "type": "integer"
                                     },
-                                    "purchases": {
-                                        "type": "boolean"
-                                    },
                                     "default_min_stock": {
                                         "type": "integer"
                                     },
