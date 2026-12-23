@@ -62,7 +62,8 @@ DO $t$ BEGIN
     INSERT INTO resultado
     SELECT 'el saldo inicial queda en inventory_stocks', on_hand = 5, 'on_hand = ' || on_hand
     FROM app.inventory_stocks WHERE business_product_id = 9001;
-    PERFORM pg_temp.rechaza('sacar más de lo que hay (sobreventa)',
+    -- El inventario es control y no candado (#236): sacar más de lo que hay deja el saldo en negativo.
+    PERFORM pg_temp.acepta('sacar más de lo que hay deja el saldo en negativo',
         $$INSERT INTO app.inventory_movements (business_product_id, movement_type, quantity_delta, event_key)
           VALUES (9001, 'adjustment_out', -6, 'salida-9001')$$);
     PERFORM pg_temp.rechaza('una entrada con cantidad negativa',
@@ -178,10 +179,10 @@ END $t$;
 
 RESET ROLE;
 INSERT INTO resultado
-SELECT 'el saldo quedó en 6 sin escribirlo a mano', on_hand = 6, 'on_hand = ' || on_hand
+SELECT 'el saldo quedó en 0 sin escribirlo a mano', on_hand = 0, 'on_hand = ' || on_hand
 FROM app.inventory_stocks WHERE business_product_id = 9001;
 
--- Excepción (ADR-005): mostrador y pedidos venden con saldo negativo; los ajustes de salida no.
+-- Mostrador, pedidos y ajustes de salida pasan con saldo negativo; el lote vencido sigue frenando.
 INSERT INTO sales (id, business_id, buyer_id, channel, fulfillment_type)
 VALUES (9003, 9001, 9001, 'app', 'pickup');
 INSERT INTO sale_items (id, sale_id, business_id, business_product_id, product_id, product_name, quantity, unit_price)
@@ -203,13 +204,13 @@ DO $t$ BEGIN
     PERFORM pg_temp.acepta('el mostrador vende más de lo que hay (saldo negativo)',
         $$INSERT INTO app.inventory_movements (business_product_id, sale_item_id, movement_type, quantity_delta, event_key)
           VALUES (9001, 9004, 'sale', -10, 'mostrador-9004')$$);
-    PERFORM pg_temp.rechaza('un ajuste de salida desde el saldo negativo',
+    PERFORM pg_temp.acepta('un ajuste de salida desde el saldo negativo',
         $$INSERT INTO app.inventory_movements (business_product_id, movement_type, quantity_delta, event_key)
           VALUES (9001, 'adjustment_out', -1, 'salida-negativa-9001')$$);
 END $t$;
 
 INSERT INTO resultado
-SELECT 'el mostrador dejó el saldo en -4', on_hand = -4, 'on_hand = ' || on_hand
+SELECT 'el mostrador y el ajuste dejaron el saldo en -11', on_hand = -11, 'on_hand = ' || on_hand
 FROM app.inventory_stocks WHERE business_product_id = 9001;
 
 -- ADR-006: el fiado y lo confirmado por la pasarela se cobran con la venta abierta; el efectivo no.

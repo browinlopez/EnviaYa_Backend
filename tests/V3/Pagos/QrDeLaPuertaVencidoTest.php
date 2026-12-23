@@ -16,7 +16,7 @@ use Tests\V3\Logistica\Flota;
 use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
 
-// El QR que el domiciliario dejó en pantalla sin pagar no traba la entrega: vence solo y vuelve a efectivo.
+// El QR que el domiciliario dejó sin pagar no traba la entrega: vence solo y vuelve a efectivo.
 afterEach(fn () => Carbon::setTestNow());
 
 /** @return array{0: int, 1: PaymentIntent} el pedido en la puerta y el intento del QR */

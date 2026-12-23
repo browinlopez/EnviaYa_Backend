@@ -92,7 +92,7 @@ it('el QR de la puerta guarda su comisión y no le cambia a la tienda lo que le 
 
     expect(comisionDelPago($id))->toBe(round((float) $intento->amount * 0.02, 2));
 
-    // Lo que la tienda ve como comisión del periodo sigue siendo solo la de la plataforma en los pedidos.
+    // La comisión del periodo que ve la tienda sigue siendo solo la de la plataforma en los pedidos.
     Sanctum::actingAs($e->dueno);
     $plataforma = (float) DB::table('sales')->where('id', $id)->value('platform_fee');
     expect((float) $this->getJson('/v1/negocio/cuanto-te-queda?periodo=mes')->assertOk()->json('comision'))->toBe($plataforma);

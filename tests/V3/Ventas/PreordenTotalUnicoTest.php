@@ -8,7 +8,7 @@ use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Ventas\Pedidos;
 
-// Regla del dueño (2026-12-20): la tarjeta dice lo que se cobra, con todos los descuentos y el domicilio.
+// Regla del dueño (2026-12-20): la tarjeta dice lo que se cobra, con descuentos y domicilio.
 
 function promoDeLaTienda(Pedidos $e, array $datos): int
 {
@@ -107,7 +107,7 @@ it('con promoción por cantidad, descuento de precio y ajustes del tendero, el t
     // Pan 4 × 2.000 con 3x2 (−2.000); leche 8.000 −800; arroz 3.500 al 10 % = 3.150 → 3.200, −600.
     expect(leerTarjeta($mensaje)['cuenta'])->toMatchArray(['subtotal' => 23000, 'descuento' => 3400, 'total_productos' => 19600]);
 
-    // El tendero baja el pan a 3, quita el arroz y le pone a mano $3.500 a la leche: sin promoción en ella.
+    // El tendero baja el pan a 3, quita el arroz y pone a mano $3.500 a la leche: sin promoción.
     Sanctum::actingAs($e->dueno);
     $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed',
         'items' => [
