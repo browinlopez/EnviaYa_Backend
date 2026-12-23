@@ -2040,6 +2040,17 @@ return new class extends Migration
             $table->integer('last_activity');
         });
 
+        Schema::create('settlement_adjustments', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('settlement_id');
+            $table->decimal('amount');
+            $table->string('reason');
+            $table->bigInteger('created_by');
+            $table->timestamp('created_at');
+            $table->timestamp('voided_at')->nullable();
+            $table->bigInteger('voided_by')->nullable();
+        });
+
         Schema::create('settlement_items', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('settlement_id');

@@ -1639,6 +1639,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             // ADR-009 §2: cada giro del corte aprobado va aparte, con su referencia, hasta el tope.
             Route::post('{id}/payouts', [OperacionApiController::class, 'registrarGiro'])
                 ->whereNumber('id')->middleware(['modulo:liquidaciones,gestionar', 'idempotente']);
+            Route::post('{id}/adjustments', [OperacionApiController::class, 'registrarAjuste'])
+                ->whereNumber('id')->middleware(['modulo:liquidaciones,gestionar', 'idempotente']);
+            Route::delete('{id}/adjustments/{ajuste}', [OperacionApiController::class, 'anularAjuste'])
+                ->whereNumber(['id', 'ajuste'])->middleware('modulo:liquidaciones,gestionar');
         });
 
         /*

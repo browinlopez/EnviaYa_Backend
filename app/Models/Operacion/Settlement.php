@@ -83,6 +83,19 @@ class Settlement extends Model
         return $this->hasMany(Payout::class, 'settlement_id')->orderBy('id');
     }
 
+    /** @return HasMany<SettlementAdjustment, $this> */
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(SettlementAdjustment::class, 'settlement_id')->orderBy('id');
+    }
+
+    // Suma de los ajustes vivos; viaja dentro de `carried_in` para que el tope de la V3 siga cuadrando.
+    public function ajustes(): float
+    {
+        return round((float) ($this->attributes['ajustes']
+            ?? DB::table('settlement_adjustments')->where('settlement_id', $this->id)->whereNull('voided_at')->sum('amount')), 2);
+    }
+
     /** @return BelongsTo<Business, $this> */
     public function business(): BelongsTo
     {
@@ -117,7 +130,9 @@ class Settlement extends Model
             ->selectSub(DB::table('settlement_items as si')->whereColumn('si.settlement_id', 'settlements.id')
                 ->whereRaw($pos)->selectRaw('COALESCE(SUM(si.net), 0)'), 'por_qr')
             ->selectSub(DB::table('cash_deposits')->whereColumn('settlement_id', 'settlements.id')
-                ->selectRaw('COALESCE(SUM(amount), 0)'), 'en_mostrador');
+                ->selectRaw('COALESCE(SUM(amount), 0)'), 'en_mostrador')
+            ->selectSub(DB::table('settlement_adjustments')->whereColumn('settlement_id', 'settlements.id')
+                ->whereNull('voided_at')->selectRaw('COALESCE(SUM(amount), 0)'), 'ajustes');
     }
 
     public function pagado(): float
@@ -176,7 +191,7 @@ class Settlement extends Model
             'updated_at' => $v3['updated_at'] ?? null,
             'credit_sales' => $v3['credit_sales'] ?? null,
             // En la V3 lo entregado en el mostrador viaja dentro del arrastre (el tope lo exige así).
-            'carried_in' => number_format((float) $this->carried_in + $mostrador + (float) $this->cash_charged, 2, '.', ''),
+            'carried_in' => number_format((float) $this->carried_in + $mostrador + (float) $this->cash_charged - $this->ajustes(), 2, '.', ''),
             'carried_from_id' => $this->carried_from_id,
             'counter_cash' => number_format($mostrador, 2, '.', ''),
             'counter_qr' => number_format((float) ($this->attributes['por_qr'] ?? 0), 2, '.', ''),
@@ -184,9 +199,10 @@ class Settlement extends Model
             'cash_charged' => $v3['cash_charged'] ?? null,
             'paid' => number_format($this->pagado(), 2, '.', ''),
             'outstanding' => number_format($this->pendiente(), 2, '.', ''),
+            'adjustments_total' => number_format($this->ajustes(), 2, '.', ''),
         ];
 
-        foreach (['business_name', 'domiciliary_name', 'items', 'payouts'] as $extra) {
+        foreach (['business_name', 'domiciliary_name', 'items', 'payouts', 'adjustments'] as $extra) {
             if (array_key_exists($extra, $v3)) {
                 $datos[$extra] = $v3[$extra];
             }
