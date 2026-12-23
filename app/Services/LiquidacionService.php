@@ -272,8 +272,9 @@ class LiquidacionService
     // Lo que le toca a la tienda por una venta; el Cierre del día usa este mismo cálculo.
     public static function netoParaLaTienda(object $v): float
     {
+        // Decisión del dueño (2026-12-23): Bold lo paga VeciPa'Ya; a la tienda se le quita solo el 1,5 %.
         if ($v->channel === 'pos') {
-            return round((float) $v->total - (float) ($v->gateway_fee ?? 0), 2);
+            return round((float) $v->total - (float) ($v->platform_fee ?? 0), 2);
         }
 
         $credito = (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? (float) $v->total : 0.0;

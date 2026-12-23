@@ -276,6 +276,7 @@ class ChatController extends Controller
                 'reemplazo_otra_unidad' => 'El reemplazo debe venderse igual: por unidades, o al peso en la misma medida.',
                 'preorden_pagada' => 'El cliente ya pagó este pedido: ya no se puede cambiar.',
                 'cobro_en_curso' => 'El cliente está pagando este pedido. Espera a que termine o a que el pago venza.',
+                'precio_invalido' => 'El precio por unidad debe ser de al menos $100.',
             ];
 
             return response()->json([

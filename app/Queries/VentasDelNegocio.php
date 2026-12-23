@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\DB;
 // Lo vendido de una tienda: la app y el chat entregados, más el mostrador (canal `pos`).
 final class VentasDelNegocio
 {
+    // `bank_transfer`: el mostrador ya no la acepta, pero las ventas viejas se siguen sumando.
+    public const TRANSFERENCIA = 4;
+
     // Lo de la tienda: productos menos el descuento que ella paga; el domicilio no es venta suya.
     public const IMPORTE_APP = 'sales.subtotal - '.DescuentoDeLaVenta::DE_LA_TIENDA_SQL;
 
@@ -45,10 +48,8 @@ final class VentasDelNegocio
         $app = self::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
             ->sum('sales.platform_fee');
 
-        // Lo que cobró la pasarela por los QR del mostrador también sale de la cuenta.
-        $qr = self::delMostrador($negocio, $desde, $hasta)
-            ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
-            ->sum('p.gateway_fee');
+        // Del mostrador, el 1,5 % del QR; la comisión de Bold la paga VeciPa'Ya (decisión del 2026-12-23).
+        $qr = self::delMostrador($negocio, $desde, $hasta)->sum('sales.platform_fee');
 
         return (float) $app + (float) $qr;
     }

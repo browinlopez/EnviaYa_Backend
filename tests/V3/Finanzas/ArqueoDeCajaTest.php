@@ -9,6 +9,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Negocios\Tiendas;
+use Tests\V3\Pagos\Bold;
 
 function ventaEnEfectivo(int $productoId, int $cuantos): int
 {
@@ -36,9 +37,12 @@ it('el dueño ve cuánto debería haber, cuenta, y la diferencia queda guardada'
 
     ventaEnEfectivo($arroz->product_id, 2);
     ventaEnEfectivo($arroz->product_id, 1);
-    $this->postJson('/v1/negocio/ventas-mostrador', [
-        'lineas' => [['products_id' => $arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'transferencia',
-    ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+    // Con QR no entra a la caja: el arqueo cuenta solo el efectivo.
+    Bold::falso();
+    $qr = $this->postJson('/v1/negocio/ventas-mostrador', [
+        'lineas' => [['products_id' => $arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'qr',
+    ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated()->json('data.venta_id');
+    $this->getJson("/v1/negocio/ventas-mostrador/{$qr}/pago")->assertOk()->assertJsonPath('data.estado_pago', 'pagada');
 
     $estado = $this->getJson('/v1/negocio/caja')->assertOk()->assertJsonPath('data.abierta', true)
         ->assertJsonPath('data.ventas_en_efectivo', 2);

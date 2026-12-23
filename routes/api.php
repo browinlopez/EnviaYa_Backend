@@ -120,6 +120,7 @@ use App\Http\Controllers\Negocio\PesajeDelPedidoController;
 use App\Http\Controllers\Negocio\ProductosDelNegocioController;
 use App\Http\Controllers\Negocio\PromocionesController;
 use App\Http\Controllers\Negocio\RendimientoDeDomiciliariosController;
+use App\Http\Controllers\Negocio\ResumenPorDiaController;
 use App\Http\Controllers\Negocio\TorreDeControlController;
 use App\Http\Controllers\Negocio\VentaDeMostradorController;
 use App\Http\Controllers\Negocio\VentasDeMisNegociosController;
@@ -944,6 +945,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('cuanto-te-queda', [CuantoTeQuedaController::class, 'cuenta']);
         // El Cierre del día: la caja de hoy pedido por pedido y la cuenta con VeciPa'Ya.
         Route::get('cierre-del-dia', CierreDelDiaController::class);
+        // La plata día por día con la regla del Cierre: el panel no suma filas del historial.
+        Route::get('resumen-por-dia', ResumenPorDiaController::class);
         /*
          * LA VENTA EN EL MOSTRADOR: lo que se vende en persona, sin app.
          * Entra en «Cuánto te queda» y descuenta el inventario. Ver

@@ -136,7 +136,10 @@
             "orders[].state": "int",
             "orders[].subtotal": "string",
             "orders[].total": "string",
-            "orders[].weighing_state": "int"
+            "orders[].weighing_state": "int",
+            "totales.cobrado": "int",
+            "totales.entregados": "int",
+            "totales.vendido": "int"
         }
     },
     "POST /v1/orders/orders": {

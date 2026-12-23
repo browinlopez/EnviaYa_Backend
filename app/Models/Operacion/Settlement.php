@@ -133,6 +133,8 @@ class Settlement extends Model
                 ->selectRaw('COALESCE(SUM(amount), 0)'), 'en_mostrador')
             ->selectSub(DB::table('settlement_adjustments')->whereColumn('settlement_id', 'settlements.id')
                 ->whereNull('voided_at')->selectRaw('COALESCE(SUM(amount), 0)'), 'ajustes')
+            ->selectSub(DB::table('settlements as origen')->whereColumn('origen.id', 'settlements.carried_from_id')
+                ->select('origen.net_payable'), 'arrastre_de_origen')
             ->selectSub(self::descuentosDeLaPlataforma(true), 'bono_bienvenida')
             ->selectSub(self::descuentosDeLaPlataforma(false), 'otros_de_la_plataforma');
     }
@@ -143,6 +145,31 @@ class Settlement extends Model
         return DB::table('settlement_items as si')->join('sale_discounts as d', 'd.sale_id', '=', 'si.sale_id')
             ->whereColumn('si.settlement_id', 'settlements.id')->where('d.funding_source', 'platform')
             ->where('d.type', $bienvenida ? '=' : '<>', 'welcome')->selectRaw('COALESCE(SUM(d.amount), 0)');
+    }
+
+    // Lo que se arrastró del corte en rojo anterior: su neto, tal como quedó al generarlo.
+    private function arrastrado(): float
+    {
+        if ($this->carried_from_id === null) {
+            return 0.0;
+        }
+
+        return round((float) (array_key_exists('arrastre_de_origen', $this->attributes)
+            ? $this->attributes['arrastre_de_origen']
+            : DB::table('settlements')->where('id', $this->carried_from_id)->value('net_payable')), 2);
+    }
+
+    // Desde el #218 el efectivo de los recogidos va restado dentro de `carried_in`; es lo que sobra.
+    public function cobradoEnTienda(float $mostrador): float
+    {
+        if ($this->type !== 'business') {
+            return 0.0;
+        }
+
+        $visible = (float) $this->carried_in + $mostrador - $this->ajustes();
+
+        // Un corte de antes del #218 no lo restaba: da 0 y el detalle sigue cuadrando con su neto.
+        return max(0.0, round($this->arrastrado() - $visible, 2));
     }
 
     public function pagado(): float
@@ -176,8 +203,11 @@ class Settlement extends Model
     public function toArray()
     {
         $v3 = parent::toArray();
-        $mostrador = round((float) ($this->attributes['en_mostrador'] ?? 0), 2);
+        // Sin `conCuentas` también se suma: si faltara, el cobrado en tienda se tragaría el mostrador.
+        $mostrador = round((float) ($this->attributes['en_mostrador']
+            ?? DB::table('cash_deposits')->where('settlement_id', $this->id)->sum('amount')), 2);
         $pagada = $this->estadoDeAntes() === self::PAGADA;
+        $enTienda = $this->cobradoEnTienda($mostrador);
         $datos = [
             'id' => $this->id,
             'type' => array_search($this->type, self::TIPOS, true) ?: $this->type,
@@ -201,9 +231,12 @@ class Settlement extends Model
             'updated_at' => $v3['updated_at'] ?? null,
             'credit_sales' => $v3['credit_sales'] ?? null,
             // En la V3 lo entregado en el mostrador viaja dentro del arrastre (el tope lo exige así).
-            'carried_in' => number_format((float) $this->carried_in + $mostrador + (float) $this->cash_charged - $this->ajustes(), 2, '.', ''),
+            'carried_in' => number_format((float) $this->carried_in + $mostrador + $enTienda + (float) $this->cash_charged - $this->ajustes(), 2, '.', ''),
             'carried_from_id' => $this->carried_from_id,
             'counter_cash' => number_format($mostrador, 2, '.', ''),
+            // Renglón propio: neto = renglones + carried_in − counter_cash − cobrado_en_tienda + ajustes.
+            'cobrado_en_tienda' => number_format($enTienda, 2, '.', ''),
+            'cobrado_en_tienda_texto' => 'Cobrado en la tienda (recogidos)',
             'counter_qr' => number_format((float) ($this->attributes['por_qr'] ?? 0), 2, '.', ''),
             'cash_balance' => $v3['cash_balance'] ?? null,
             'cash_charged' => $v3['cash_charged'] ?? null,

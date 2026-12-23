@@ -12,6 +12,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
+use App\Services\Ajustes;
 use App\Services\CobroDeMostradorConQr;
 use App\Services\DescuentoPorPromocion;
 use App\Services\DescuentosDeLaVenta;
@@ -65,6 +66,11 @@ class VentaDeMostradorController extends Controller
         [$lineas, $cifras] = $armada;
         $total = $cifras['total'];
         $recibido = isset($datos['cash_tendered']) ? (float) $datos['cash_tendered'] : null;
+
+        // Una venta en $0 quedaría completada sin pago: no se anota.
+        if ($total < 100) {
+            return response()->json(['message' => 'La venta no puede quedar en $0. Revisa los precios.'], 422);
+        }
 
         if ($forma === 'efectivo' && $recibido !== null && $recibido > 0 && $recibido < $total) {
             return response()->json([
@@ -174,7 +180,7 @@ class VentaDeMostradorController extends Controller
     private function conQr(Request $request, int $negocio, array $lineas, array $cifras): JsonResponse
     {
         $quien = (int) $request->user()?->user_id;
-        $venta = DB::transaction(fn () => $this->abrirVenta($negocio, $quien, $lineas, $cifras));
+        $venta = DB::transaction(fn () => $this->abrirVenta($negocio, $quien, $lineas, $cifras, true));
 
         try {
             // Sin transacción alrededor: el cobro confirma sus filas antes de llamar a Bold.
@@ -194,7 +200,7 @@ class VentaDeMostradorController extends Controller
      * @param  list<array<string, mixed>>  $lineas
      * @param  array<string, mixed>  $cifras
      */
-    private function abrirVenta(int $negocio, int $quien, array $lineas, array $cifras): OrdersSales
+    private function abrirVenta(int $negocio, int $quien, array $lineas, array $cifras, bool $conQr = false): OrdersSales
     {
         $venta = OrdersSales::create([
             'business_id' => $negocio,
@@ -212,8 +218,15 @@ class VentaDeMostradorController extends Controller
 
         $venta->forceFill(['subtotal' => (string) DB::table('sale_items')->where('sale_id', $venta->id)->sum('line_total')]);
         $venta->forceFill(['discount' => (string) $this->descuentos->guardar($venta, $cifras)])->save();
+        $venta->refresh();
 
-        return $venta->refresh();
+        // El QR pasa por VeciPa'Ya: lleva el 1,5 % en pesos enteros (#228); Bold lo paga la plataforma.
+        if ($conQr) {
+            $tasa = (float) Ajustes::valor('operacion.comision_plataforma');
+            $venta->forceFill(['platform_fee' => round((float) $venta->total * $tasa)])->save();
+        }
+
+        return $venta;
     }
 
     /**
