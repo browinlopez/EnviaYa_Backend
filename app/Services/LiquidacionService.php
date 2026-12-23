@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Operacion\CashDeposit;
 use App\Models\Operacion\Payout;
 use App\Models\Operacion\Settlement;
+use App\Models\Operacion\SettlementAdjustment;
 use App\Models\Operacion\SettlementItem;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
@@ -124,6 +125,60 @@ class LiquidacionService
                 ->when($partioDeSuSaldo, fn ($q) => $q->orWhere(fn ($q) => $q->where('type', 'courier')
                     ->where('courier_id', $liq->courier_id)->where('id', '>', $liq->id)->whereNotNull('cash_balance'))))
             ->exists();
+    }
+
+    // Ajuste manual del borrador: no toca ventas y entra al neto por el arrastre, como el mostrador.
+    public function agregarAjuste(Settlement $liq, float $monto, string $motivo, int $autor): SettlementAdjustment
+    {
+        return DB::transaction(function () use ($liq, $monto, $motivo, $autor) {
+            $corte = $this->bloquearBorrador($liq);
+            $monto = round($monto, 2);
+
+            $ajuste = SettlementAdjustment::create([
+                'settlement_id' => $corte->id, 'amount' => $monto, 'reason' => trim($motivo), 'created_by' => $autor,
+            ]);
+            $this->moverNeto($corte, $monto);
+
+            return $ajuste;
+        });
+    }
+
+    // Anular deja el renglón en el historial con quién y cuándo; el neto vuelve a como estaba.
+    public function anularAjuste(Settlement $liq, int $ajusteId, int $autor): SettlementAdjustment
+    {
+        return DB::transaction(function () use ($liq, $ajusteId, $autor) {
+            $corte = $this->bloquearBorrador($liq);
+            $ajuste = SettlementAdjustment::where('settlement_id', $corte->id)->whereKey($ajusteId)->lockForUpdate()->first()
+                ?? throw new RuntimeException('Ese ajuste no es de este corte.');
+
+            if ($ajuste->voided_at !== null) {
+                throw new RuntimeException('Ese ajuste ya estaba anulado.');
+            }
+
+            $ajuste->forceFill(['voided_at' => now(), 'voided_by' => $autor])->save();
+            $this->moverNeto($corte, -(float) $ajuste->amount);
+
+            return $ajuste;
+        });
+    }
+
+    private function bloquearBorrador(Settlement $liq): Settlement
+    {
+        $corte = Settlement::whereKey($liq->id)->lockForUpdate()->firstOrFail();
+
+        if (! $corte->editable()) {
+            throw new RuntimeException('Solo se ajusta un corte en borrador. Si ya se aprobó, corrige la diferencia en el siguiente.');
+        }
+
+        return $corte;
+    }
+
+    private function moverNeto(Settlement $corte, float $monto): void
+    {
+        $corte->forceFill([
+            'carried_in' => round((float) $corte->carried_in + $monto, 2),
+            'net_payable' => round((float) $corte->net_payable + $monto, 2),
+        ])->save();
     }
 
     // Un giro de un corte aprobado; si la referencia ya se usó, es el mismo giro y no se repite.

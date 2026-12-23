@@ -2788,6 +2788,33 @@
     },
     {
         "verbo": "POST",
+        "uri": "v1/admin/settlements/{id}/adjustments",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo:liquidaciones,gestionar"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/settlements/{id}/adjustments/{ajuste}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:liquidaciones,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
         "uri": "v1/admin/settlements/{id}/payouts",
         "nombre": null,
         "middleware": [
