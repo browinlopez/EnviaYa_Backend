@@ -132,7 +132,17 @@ class Settlement extends Model
             ->selectSub(DB::table('cash_deposits')->whereColumn('settlement_id', 'settlements.id')
                 ->selectRaw('COALESCE(SUM(amount), 0)'), 'en_mostrador')
             ->selectSub(DB::table('settlement_adjustments')->whereColumn('settlement_id', 'settlements.id')
-                ->whereNull('voided_at')->selectRaw('COALESCE(SUM(amount), 0)'), 'ajustes');
+                ->whereNull('voided_at')->selectRaw('COALESCE(SUM(amount), 0)'), 'ajustes')
+            ->selectSub(self::descuentosDeLaPlataforma(true), 'bono_bienvenida')
+            ->selectSub(self::descuentosDeLaPlataforma(false), 'otros_de_la_plataforma');
+    }
+
+    // Lo que puso VeciPa'Ya en los pedidos: informativo, a la tienda se le liquida el precio entero.
+    private static function descuentosDeLaPlataforma(bool $bienvenida): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('settlement_items as si')->join('sale_discounts as d', 'd.sale_id', '=', 'si.sale_id')
+            ->whereColumn('si.settlement_id', 'settlements.id')->where('d.funding_source', 'platform')
+            ->where('d.type', $bienvenida ? '=' : '<>', 'welcome')->selectRaw('COALESCE(SUM(d.amount), 0)');
     }
 
     public function pagado(): float
@@ -200,6 +210,8 @@ class Settlement extends Model
             'paid' => number_format($this->pagado(), 2, '.', ''),
             'outstanding' => number_format($this->pendiente(), 2, '.', ''),
             'adjustments_total' => number_format($this->ajustes(), 2, '.', ''),
+            'welcome_bonus' => number_format((float) ($this->attributes['bono_bienvenida'] ?? 0), 2, '.', ''),
+            'platform_discounts' => number_format((float) ($this->attributes['otros_de_la_plataforma'] ?? 0), 2, '.', ''),
         ];
 
         foreach (['business_name', 'domiciliary_name', 'items', 'payouts', 'adjustments'] as $extra) {
