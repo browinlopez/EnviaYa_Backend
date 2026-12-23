@@ -138,6 +138,11 @@ class PreordenDelChat
             ->where('role_id', app(RolesDelUsuario::class)->idEnLaV3(RolesDelUsuario::COMPRADOR))
             ->value('user_id');
 
+        // Quien arma el pedido no lo confirma: si no, el cliente se pondría su propio precio.
+        if ($accion === 'creada' && $de === 'cliente') {
+            $t['status'] = self::PENDIENTE;
+        }
+
         $fila = Preorden::create([
             'chat_id' => $m->chat_id,
             'message_id' => $m->id,
