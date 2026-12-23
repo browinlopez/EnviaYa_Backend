@@ -44,7 +44,16 @@ it('el cupón de la plataforma no baja la comisión: la tienda recibe el subtota
         ->and((float) $v->platform_fee)->toBe(round(10500 * 0.03, 2));
 });
 
+it('sin reparto (la regla actual) el domiciliario no cobra parte del domicilio: queda todo para VeciPa\'Ya', function () {
+    $v = ventaDeTresArroces(Pedidos::armar());
+
+    expect((float) $v->delivery_fee)->toBeGreaterThan(0.0)
+        ->and((float) $v->courier_fee)->toBe(0.0);
+});
+
 it('con envío gratis el cliente no paga domicilio, la plataforma lo subsidia y el domiciliario cobra igual', function () {
+    // Si vuelve un reparto, el envío gratis no se lo baja al domiciliario.
+    Ajustes::guardar(['operacion.reparto_domiciliario' => 0.25], null);
     cuponDeLaPlataforma('ENVIOGRATIS', 'free_shipping', 0);
     $e = Pedidos::armar();
     $normal = ventaDeTresArroces($e);
