@@ -22022,6 +22022,38 @@
                 }
             }
         },
+        "/v1/negocio/resumen-por-dia": {
+            "get": {
+                "operationId": "get_v1_negocio_resumen_por_dia",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\ResumenPorDiaController",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
         "/v1/negocio/torre": {
             "get": {
                 "operationId": "get_v1_negocio_torre",
@@ -22150,7 +22182,6 @@
                                         "type": "string",
                                         "enum": [
                                             "efectivo",
-                                            "transferencia",
                                             "qr"
                                         ]
                                     },
@@ -22218,7 +22249,6 @@
                                         "type": "string",
                                         "enum": [
                                             "efectivo",
-                                            "transferencia",
                                             "qr"
                                         ]
                                     },
@@ -22596,6 +22626,10 @@
                                                                 "type": "string",
                                                                 "nullable": true
                                                             },
+                                                            "complex": {
+                                                                "type": "string",
+                                                                "nullable": true
+                                                            },
                                                             "country": {
                                                                 "type": "string",
                                                                 "nullable": true
@@ -22802,6 +22836,20 @@
                                                     "weighing_state": {
                                                         "type": "integer"
                                                     }
+                                                }
+                                            }
+                                        },
+                                        "totales": {
+                                            "type": "object",
+                                            "properties": {
+                                                "cobrado": {
+                                                    "type": "integer"
+                                                },
+                                                "entregados": {
+                                                    "type": "integer"
+                                                },
+                                                "vendido": {
+                                                    "type": "integer"
                                                 }
                                             }
                                         }

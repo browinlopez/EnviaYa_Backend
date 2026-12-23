@@ -5646,6 +5646,18 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/negocio/resumen-por-dia",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/negocio/torre",
         "nombre": null,
         "middleware": [

@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\HistorialDePedidosRequest;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
-use App\Queries\VentasDelNegocio;
+use App\Queries\PlataDelDia;
 use App\Services\CreditoDeTienda;
 use Illuminate\Support\Carbon;
 
@@ -115,21 +115,13 @@ class HistorialDePedidosController extends Controller
                 'domiciliary' => ['user' => ['name' => $p->domiciliary?->user?->name]],
             ]);
 
-        /*
-         * LOS TOTALES SON DEL PERIODO, NO DE LO FILTRADO.
-         *
-         * Dos razones. La primera: un resumen que cambiara al pasar de página
-         * no resume nada. La segunda, y es la que manda: «Cancelados 2» solo
-         * significa algo al lado de «Pedidos 46». Si el filtro de pago o de
-         * estado moviera las cifras, las cuatro dejarían de ser el resumen de
-         * un periodo y pasarían a ser cuatro respuestas a preguntas distintas
-         * con la misma pinta.
-         *
-         * Los filtros acotan la TABLA, que es donde se busca un pedido
-         * concreto.
-         */
+        // Los conteos son del periodo; la plata (`vendido`, `cobrado`, `por_forma`) respeta estado y pago.
         $entregados = (clone $base())->where('sales.status', 'completed');
-        $ventas = VentasDelNegocio::entre($businessId, $desde, $hasta);
+        $plata = PlataDelDia::filas($businessId, $desde, $hasta)
+            ->when($pago !== 'todos', fn ($f) => $f->whereIn('forma', PlataDelDia::BOLSILLOS[$pago] ?? []))
+            ->when(($datos['estado'] ?? 'todos') === 'cancelados', fn ($f) => $f->take(0));
+        $cifras = PlataDelDia::cifras($plata);
+        $deLaApp = $plata->where('origen', 'app');
 
         return response()->json([
             'periodo' => [
@@ -147,11 +139,14 @@ class HistorialDePedidosController extends Controller
                  * misma cifra que «Ventas hoy», Ingresos y Cuánto te queda.
                  * `ventas` cuenta las dos; `entregados`, solo los pedidos.
                  */
-                'vendido' => $ventas['ventas'],
-                'vendido_app' => $ventas['ventas_app'],
-                'vendido_mostrador' => $ventas['ventas_mostrador'],
-                'ventas' => $ventas['cuantas'],
-                'ventas_en_mostrador' => $ventas['cuantas_mostrador'],
+                'vendido' => $cifras['vendido'],
+                'vendido_app' => round((float) $deLaApp->sum('vendido'), 2),
+                'vendido_mostrador' => round($cifras['vendido'] - (float) $deLaApp->sum('vendido'), 2),
+                // Lo que de verdad pagaron, con domicilio; `por_forma` lo reparte y suma lo mismo.
+                'cobrado' => $cifras['cobrado'],
+                'por_forma' => $cifras['por_forma'],
+                'ventas' => $cifras['pedidos'] + $cifras['ventas_mostrador'],
+                'ventas_en_mostrador' => $cifras['ventas_mostrador'],
                 /*
                  * CUÁNTOS LLEGARON A TIEMPO, y sobre cuántos se puede decir.
                  *

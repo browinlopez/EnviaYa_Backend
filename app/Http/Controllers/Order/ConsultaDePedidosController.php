@@ -18,7 +18,9 @@ use App\Models\Business;
 use App\Models\Buyer\Buyer;
 use App\Models\Order\OrderGeolocation;
 use App\Models\Order\OrdersSales;
+use App\Models\Payment\Payment;
 use App\Models\User;
+use App\Queries\PlataDelDia;
 use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
 use Illuminate\Support\Carbon;
@@ -167,10 +169,19 @@ class ConsultaDePedidosController extends Controller
             fn ($order) => (new PedidoDeLaAppResource($order))->resolve()
         );
 
+        // La plata con la regla única (creación de la venta, en Bogotá): el panel no suma tarjetas.
+        $finDelTablero = ($hasta ?? now()->addDay()->startOfDay())->copy()->subSecond();
+        $plata = PlataDelDia::filas((int) $business->id, $desde ?? now()->startOfDay(), $finDelTablero)->where('origen', 'app');
+
         return response()->json([
             'message' => 'Órdenes del negocio encontradas',
             'business' => $businessData,  // incluimos business una sola vez
             'orders' => $formattedOrders,
+            'totales' => [
+                'entregados' => (int) $plata->sum('n'),
+                'vendido' => round((float) $plata->sum('vendido'), 2),
+                'cobrado' => round((float) $plata->sum('cobrado'), 2),
+            ],
         ]);
     }
 
@@ -322,8 +333,10 @@ class ConsultaDePedidosController extends Controller
          * llega directo).
          */
         $bolsilloDelMostrador = fn (string $forma) => $forma === 'efectivo' ? 'Efectivo' : 'QR o transferencia en el mostrador';
+        // El pago vigente y no todos los aprobados: con dos aprobados la venta contaba doble.
+        $vigente = DB::raw(Payment::vigenteSql('sales.id'));
         $porMedioEntre = fn ($desde, $hasta) => $incomeOrders()
-            ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
+            ->leftJoin('payments as p', 'p.id', '=', $vigente)
             ->whereBetween('sales.created_at', [$desde, $hasta])
             // Lo que de verdad pagó el cliente; el bono y los cupones de VeciPa'Ya los repone el corte.
             ->select('p.payment_method_id as methods_id',
@@ -336,10 +349,12 @@ class ConsultaDePedidosController extends Controller
                 ['medio' => $bolsillo((int) $f->methods_id), 'total' => (float) $f->total],
                 ['medio' => self::LO_PUSO_VECIPAYA, 'total' => (float) $f->de_vecipaya],
             ])
+            // El mostrador sin pago cuenta como efectivo, igual que el Cierre del día.
             ->concat($mostrador($desde, $hasta)
-                ->join('payments as p', fn ($j) => $j->on('p.sale_id', '=', 'sales.id')->where('p.status', 'succeeded'))
-                ->join('payment_methods as pm', 'pm.id', '=', 'p.payment_method_id')
-                ->select(DB::raw("CASE WHEN pm.code = 'cash' THEN 'efectivo' ELSE pm.code END as forma_de_pago"), DB::raw('SUM(sales.total) as total'))
+                ->leftJoin('payments as p', 'p.id', '=', $vigente)
+                ->leftJoin('payment_methods as pm', 'pm.id', '=', 'p.payment_method_id')
+                ->select(DB::raw("CASE WHEN pm.code IS NULL OR pm.code = 'cash' THEN 'efectivo' ELSE pm.code END as forma_de_pago"),
+                    DB::raw('SUM(sales.total) as total'))
                 ->groupBy('pm.code')
                 ->get()
                 ->map(fn ($f) => ['medio' => $bolsilloDelMostrador((string) $f->forma_de_pago), 'total' => (float) $f->total]))

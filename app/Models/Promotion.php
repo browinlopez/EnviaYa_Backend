@@ -240,9 +240,9 @@ class Promotion extends Audit
 
         $unitario = Pesos::alCien($precio);
 
-        // Se redondea el precio rebajado y el ahorro es la resta: $1.400 al 15 % se cobra $1.200.
+        // Sobre el precio ya al 100 y subiendo: $1.050 al 10 % se cobra $1.000, nunca más del porcentaje.
         if ($this->tipo === self::PORCENTAJE) {
-            $rebajado = Pesos::alCien($precio * (1 - (float) $this->percentage_discount));
+            $rebajado = (int) (ceil(round($unitario * (1 - (float) $this->percentage_discount), 2) / 100) * 100);
 
             return (float) (max(0, $unitario - $rebajado) * $cantidad);
         }

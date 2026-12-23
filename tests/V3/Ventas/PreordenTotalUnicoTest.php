@@ -54,13 +54,13 @@ it('reproduce el $17.680 contra $20.940: la tarjeta armada por la tienda cobra l
     $mensaje = mandarTarjeta($e, $tarjeta, true);
 
     $cuenta = leerTarjeta($mensaje)['cuenta'];
-    // Al 100: girasol 9.800 al 20 % = 7.840 → 7.800 (−2.000); arroz 3.500 → 2.800 (−700).
-    expect($cuenta)->toMatchArray(['subtotal' => 22100, 'descuento' => 2700, 'descuento_promo' => 2700,
-        'total_productos' => 19400, 'address_id' => $e->direccion->id])
+    // Sin pasar del 20 %: girasol 9.800 → 7.840 sube a 7.900 (−1.900); arroz 3.500 → 2.800 (−700).
+    expect($cuenta)->toMatchArray(['subtotal' => 22100, 'descuento' => 2600, 'descuento_promo' => 2600,
+        'total_productos' => 19500, 'address_id' => $e->direccion->id])
         ->and($cuenta['domicilio'])->toBeGreaterThan(0)
-        ->and($cuenta['total'])->toEqual(19400 + $cuenta['domicilio'])
+        ->and($cuenta['total'])->toEqual(19500 + $cuenta['domicilio'])
         // Lo que ya leía la app: `total` sigue siendo el de productos.
-        ->and(leerTarjeta($mensaje))->toMatchArray(['subtotal' => 22100, 'descuento' => 2700, 'total' => 19400]);
+        ->and(leerTarjeta($mensaje))->toMatchArray(['subtotal' => 22100, 'descuento' => 2600, 'total' => 19500]);
 
     Sanctum::actingAs($e->vecino);
     $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed']])
@@ -75,16 +75,16 @@ it('reproduce el $17.680 contra $20.940: la tarjeta armada por la tienda cobra l
     ];
     $this->postJson('/v1/orders/cotizar', ['busines_id' => $e->negocio->id, 'address_id' => $e->direccion->id,
         'preorder_message_id' => $mensaje, 'products' => $lineas])
-        ->assertOk()->assertJsonPath('total', $cuenta['total'])->assertJsonPath('descuento', 2700);
+        ->assertOk()->assertJsonPath('total', $cuenta['total'])->assertJsonPath('descuento', 2600);
 
     $venta = (int) $e->pedir($lineas, ['preorder_message_id' => $mensaje, 'expected_total' => $cuenta['total']])
         ->assertCreated()->json('order.order_id');
 
     expect(DB::table('sales')->where('id', $venta)->first(['subtotal', 'discount', 'delivery_fee', 'total']))
-        ->toEqual((object) ['subtotal' => '22100.00', 'discount' => '2700.00',
+        ->toEqual((object) ['subtotal' => '22100.00', 'discount' => '2600.00',
             'delivery_fee' => number_format($cuenta['domicilio'], 2, '.', ''), 'total' => number_format($cuenta['total'], 2, '.', '')])
-        ->and(leerTarjeta($mensaje)['cuenta'])->toMatchArray(['total' => $cuenta['total'], 'descuento' => 2700])
-        ->and(leerTarjeta($mensaje))->toMatchArray(['status' => 'paid', 'order_id' => $venta, 'total' => 19400]);
+        ->and(leerTarjeta($mensaje)['cuenta'])->toMatchArray(['total' => $cuenta['total'], 'descuento' => 2600])
+        ->and(leerTarjeta($mensaje))->toMatchArray(['status' => 'paid', 'order_id' => $venta, 'total' => 19500]);
 });
 
 it('con promoción por cantidad, descuento de precio y ajustes del tendero, el total de la tarjeta es el cobrado', function () {

@@ -153,11 +153,11 @@ it('en el Mostrador el precio puesto a mano también se cobra al 100, sin comisi
 
     // 2.370 a mano → 2.400 por unidad: dos son 4.800.
     $r = $this->postJson('/v1/negocio/ventas-mostrador', [
-        'lineas' => [['products_id' => $e->arroz->product_id, 'amount' => 2, 'price' => 2370]], 'forma_de_pago' => 'transferencia',
+        'lineas' => [['products_id' => $e->arroz->product_id, 'amount' => 2, 'price' => 2370]], 'forma_de_pago' => 'efectivo',
     ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
     $v = redondeoVenta((int) $r->json('data.venta_id'));
 
-    // El Mostrador no lleva comisión de VeciPa'Ya: queda en cero, sobre lo cobrado ya redondo.
+    // En efectivo el Mostrador no lleva comisión de VeciPa'Ya: queda en cero, sobre lo cobrado redondo.
     expect((float) $v->total)->toBe(4800.0)
         ->and((float) DB::table('sale_items')->where('sale_id', $v->id)->value('line_total'))->toBe(4800.0)
         ->and((float) $v->platform_fee)->toBe(0.0);

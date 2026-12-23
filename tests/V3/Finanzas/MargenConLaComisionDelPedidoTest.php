@@ -75,5 +75,7 @@ it('el panel de administración y «cuánto te queda» dan la misma comisión, c
 
     expect($pasarela)->toBeGreaterThan(0.0)
         ->and($admin)->toBe($tendero)
-        ->and($admin)->toBe(round((float) DB::table('sales')->where('id', $pedido)->value('platform_fee') + $pasarela, 2));
+        // La comisión de Bold la paga VeciPa'Ya: cuenta solo la de la plataforma, congelada en cada venta.
+        ->and($admin)->toBe(round((float) DB::table('sales')->whereIn('id', [$pedido, $qr])->sum('platform_fee'), 2))
+        ->and((float) DB::table('sales')->where('id', $qr)->value('platform_fee'))->toBe(105.0);
 });
