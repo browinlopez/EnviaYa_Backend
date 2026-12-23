@@ -111,7 +111,10 @@ it('con domicilio cobrado en efectivo, «te liquida» del Cierre es el neto del 
     expect((float) $venta->delivery_fee)->toBeGreaterThan(0.0)
         ->and((float) $cierre['por_forma']['efectivo']['total'])->toBe((float) $venta->total)
         ->and((float) $cierre['te_liquida'])->toBe((float) $corte['net_payable'])
-        ->and(detalleCuadra($corte))->toBe((float) $corte['net_payable']);
+        ->and(detalleCuadra($corte))->toBe((float) $corte['net_payable'])
+        // El domicilio cobrado es de VeciPa'Ya: el Cierre dice cuánto y por qué baja el corte.
+        ->and((float) $cierre['domicilios_cobrados']['total'])->toBe((float) $venta->delivery_fee)
+        ->and($cierre['domicilios_cobrados']['pedidos'])->toBe(1);
 });
 
 // Por dentro del controlador: la puerta ya no deja abrir ventas así, pero las de antes existen.

@@ -84,6 +84,9 @@ class CierreDelDia
         $base = (float) ($estadoCaja['base'] ?? 0);
 
         $conDomicilioGratis = $filas->filter(fn ($v) => (float) $v->delivery_subsidy > 0);
+        // El domicilio cobrado en efectivo o fiado es de VeciPa'Ya: está en la caja y el corte lo resta.
+        $conDomicilio = $pedidos->whereIn('forma', ['efectivo', 'fiado'])
+            ->map(fn (array $p) => round($p['cobrado'] - $p['pagado'], 2))->filter(fn (float $d) => $d > 0);
 
         return [
             'fecha' => $desde->toDateString(),
@@ -118,6 +121,11 @@ class CierreDelDia
             // Transferencias viejas del mostrador: esa plata ya es de la tienda.
             'transferencia' => $transferencia,
             'te_liquida' => $teLiquida,
+            'domicilios_cobrados' => [
+                'pedidos' => $conDomicilio->count(),
+                'total' => round((float) $conDomicilio->sum(), 2),
+                'texto' => "Domicilios cobrados en efectivo: son de VeciPa'Ya y se descuentan de tu corte",
+            ],
             'domicilios_gratis' => [
                 'pedidos' => $conDomicilioGratis->count(),
                 'total' => round((float) $conDomicilioGratis->sum('delivery_subsidy'), 2),
