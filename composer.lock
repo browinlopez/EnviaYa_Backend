@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "dcd11f8a2019f378c6362360fb6bbdcc",
+    "content-hash": "2bdaf82630dc89a5f54df91665c1a884",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -1836,20 +1836,20 @@
         },
         {
             "name": "laminas/laminas-diactoros",
-            "version": "3.10.2",
+            "version": "3.9.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laminas/laminas-diactoros.git",
-                "reference": "b2c57f790a3e3157de8d97e9036a2a5483dde2be"
+                "reference": "ad63548944d487a3d7555088dd3dfd50dd94a0f5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laminas/laminas-diactoros/zipball/b2c57f790a3e3157de8d97e9036a2a5483dde2be",
-                "reference": "b2c57f790a3e3157de8d97e9036a2a5483dde2be",
+                "url": "https://api.github.com/repos/laminas/laminas-diactoros/zipball/ad63548944d487a3d7555088dd3dfd50dd94a0f5",
+                "reference": "ad63548944d487a3d7555088dd3dfd50dd94a0f5",
                 "shasum": ""
             },
             "require": {
-                "php": "~8.3.0 || ~8.4.0 || ~8.5.0 || ~8.6.0",
+                "php": "~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0",
                 "psr/http-factory": "^1.1",
                 "psr/http-message": "^1.1 || ^2.0"
             },
@@ -1921,8 +1921,8 @@
                     "type": "custom"
                 }
             ],
-            "time": "2026-12-16T19:49:14+00:00",
-            "published-time": "2026-12-16T19:56:42+00:00"
+            "time": "2026-12-16T19:48:32+00:00",
+            "published-time": "2026-12-16T19:55:20+00:00"
         },
         {
             "name": "laravel/framework",
@@ -10378,16 +10378,16 @@
         },
         {
             "name": "laravel/pint",
-            "version": "v1.33.0",
+            "version": "v1.30.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/pint.git",
-                "reference": "56b81ee527ee7478615b53ac5c344839f8a9f131"
+                "reference": "87ef1ac58a75f35bc233d6e1fd7af0ae2735f5bd"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/pint/zipball/56b81ee527ee7478615b53ac5c344839f8a9f131",
-                "reference": "56b81ee527ee7478615b53ac5c344839f8a9f131",
+                "url": "https://api.github.com/repos/laravel/pint/zipball/87ef1ac58a75f35bc233d6e1fd7af0ae2735f5bd",
+                "reference": "87ef1ac58a75f35bc233d6e1fd7af0ae2735f5bd",
                 "shasum": ""
             },
             "require": {
@@ -10395,19 +10395,19 @@
                 "ext-mbstring": "*",
                 "ext-tokenizer": "*",
                 "ext-xml": "*",
-                "php": "^8.3.0"
+                "php": "^8.2.0"
             },
             "require-dev": {
-                "composer/semver": "^3.6.2",
+                "composer/semver": "^3.6.1",
                 "friendsofphp/php-cs-fixer": "^3.95.33",
-                "illuminate/view": "^13.47.0",
+                "illuminate/view": "^12.77.0",
                 "larastan/larastan": "^3.16.0",
-                "laravel-zero/framework": "^13.1.0",
+                "laravel-zero/framework": "^12.1.0",
                 "laravel/agent-detector": "^2.0.5",
                 "laravel/prompts": "^0.3.29",
                 "mockery/mockery": "^1.6.15",
                 "nunomaduro/termwind": "^2.4.1",
-                "pestphp/pest": "^4.7.8"
+                "pestphp/pest": "^3.8.7"
             },
             "bin": [
                 "builds/pint"
@@ -10444,8 +10444,8 @@
                 "issues": "https://github.com/laravel/pint/issues",
                 "source": "https://github.com/laravel/pint"
             },
-            "time": "2026-12-15T22:50:58+00:00",
-            "published-time": "2026-12-15T22:54:23+00:00"
+            "time": "2026-12-14T18:03:27+00:00",
+            "published-time": "2026-12-14T18:10:59+00:00"
         },
         {
             "name": "laravel/sail",
@@ -13298,5 +13298,8 @@
         "php": "^8.2"
     },
     "platform-dev": {},
+    "platform-overrides": {
+        "php": "8.2.0"
+    },
     "plugin-api-version": "2.11.0"
 }
