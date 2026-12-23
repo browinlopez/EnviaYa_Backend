@@ -81,9 +81,20 @@ class NegociosDelPanel
                 // La revisión de la central: el panel cuenta y filtra las pendientes con esto.
                 'b.approval_status', 'b.approval_reviewed_at', 'b.approval_rejection_reason',
                 'b.created_at',
-                // Productos y pedidos siguen en MySQL hasta sus módulos (3.3 y ventas): en la V3 van en cero.
-                DB::raw('0 as products_count'), DB::raw('0 as orders_count'), DB::raw('0 as revenue'),
+                DB::raw('COALESCE(vt.pedidos, 0) as orders_count'), DB::raw('COALESCE(vt.ventas, 0) as revenue'),
             ])
+            // Lo vendido y entregado, app y mostrador, con el importe que es de la tienda (sin domicilio).
+            ->leftJoinSub(
+                DB::table('sales')->where('sales.status', 'completed')->groupBy('sales.business_id')
+                    ->select('sales.business_id')->selectRaw('COUNT(*) as pedidos')
+                    ->selectRaw('SUM('.VentasDelNegocio::IMPORTE_APP.') as ventas'),
+                'vt', 'vt.business_id', '=', 'b.id',
+            )
+            ->selectSub(
+                DB::table('business_products as bp')->selectRaw('COUNT(*)')
+                    ->whereColumn('bp.business_id', 'b.id')->where('bp.is_active', true),
+                'products_count',
+            )
             // El dueño en subconsulta: unir `business_owners` repetiría la fila si tuviera dos vínculos.
             ->selectSub(
                 DB::table('business_owners as ob')
