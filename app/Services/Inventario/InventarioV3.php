@@ -52,8 +52,8 @@ final class InventarioV3
         });
     }
 
-    // «Tengo N»: N es lo que queda libre (como el `amount` de antes); la diferencia es un ajuste.
-    public function ajustarA(ProductBusiness $oferta, float $saldoNuevo, ?int $autor, ?string $clave = null): ?int
+    // «Tengo N» compara con lo libre (el `amount` de antes); el conteo, `$fisico`, con lo que hay.
+    public function ajustarA(ProductBusiness $oferta, float $saldoNuevo, ?int $autor, ?string $clave = null, bool $fisico = false): ?int
     {
         $objetivo = $this->enLaV3($oferta, $saldoNuevo);
 
@@ -64,7 +64,8 @@ final class InventarioV3
         for ($intento = 1; ; $intento++) {
             $fila = DB::table('inventory_stocks')->where('business_product_id', $oferta->id)
                 ->first(['on_hand', 'reserved']);
-            $delta = round($objetivo - ((float) $fila->on_hand - (float) $fila->reserved), 3);
+            $base = (float) $fila->on_hand - ($fisico ? 0.0 : (float) $fila->reserved);
+            $delta = round($objetivo - $base, 3);
 
             if ($delta == 0.0) {
                 return null;

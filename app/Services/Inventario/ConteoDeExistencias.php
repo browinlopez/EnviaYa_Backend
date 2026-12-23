@@ -48,12 +48,12 @@ final class ConteoDeExistencias
             ->join('products as p', 'p.id', '=', 'bp.product_id')
             ->leftJoin('v_inventory_availability as a', 'a.business_product_id', '=', 'i.business_product_id')
             ->where('i.inventory_count_id', $id)->orderBy('p.name')
-            ->get(['i.business_product_id', 'bp.product_id', 'p.name', 'p.barcode', 'bp.display_unit', 'i.expected_quantity', 'i.counted_quantity', 'i.notes', 'a.sellable_available'])
+            ->get(['i.business_product_id', 'bp.product_id', 'p.name', 'p.barcode', 'bp.display_unit', 'i.expected_quantity', 'i.counted_quantity', 'i.notes', 'a.on_hand'])
             ->map(function ($r) {
                 $f = UnidadDeVenta::factor($r->display_unit);
                 $esperado = round((float) $r->expected_quantity / $f, 3);
                 $contado = round((float) $r->counted_quantity / $f, 3);
-                $ahora = round((float) ($r->sellable_available ?? 0) / $f, 3);
+                $ahora = round((float) ($r->on_hand ?? 0) / $f, 3);
 
                 return [
                     'products_id' => (int) $r->product_id, 'name' => $r->name, 'barcode' => $r->barcode,
@@ -67,13 +67,13 @@ final class ConteoDeExistencias
             'approved_at' => $conteo->approved_at, 'renglones' => $renglones];
     }
 
-    // Lo esperado se toma al contar; si el producto se vuelve a contar, se reemplaza.
+    // Lo esperado es lo físico al contar (lo apartado también está en el estante); recontar reemplaza.
     public function anotar(int $negocioId, int $id, int $productoId, float $contado, ?string $nota): void
     {
         $this->borrador($negocioId, $id);
         $oferta = $this->oferta($negocioId, $productoId);
         $enV3 = $this->inventario->enLaV3($oferta, $contado);
-        $esperado = (float) ($this->inventario->saldo((int) $oferta->id)['vendible'] ?? 0);
+        $esperado = (float) ($this->inventario->saldo((int) $oferta->id)['on_hand'] ?? 0);
 
         DB::table('inventory_count_items')->upsert([[
             'inventory_count_id' => $id, 'business_id' => $negocioId, 'business_product_id' => $oferta->id,
@@ -115,7 +115,7 @@ final class ConteoDeExistencias
             foreach ($renglones as $r) {
                 $oferta = ProductBusiness::findOrFail((int) $r->business_product_id);
                 $contado = (float) $r->counted_quantity / $oferta->factorDeLaUnidad();
-                if ($this->inventario->ajustarA($oferta, $contado, $autor, "conteo:{$id}") !== null) {
+                if ($this->inventario->ajustarA($oferta, $contado, $autor, "conteo:{$id}", fisico: true) !== null) {
                     $ajustados++;
                 }
             }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Services\Inventario\InventarioV3;
 use App\Services\PinDeEntrega;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -94,15 +93,16 @@ it('el mostrador vende aunque el saldo quede negativo, y «tengo N» lo vuelve a
         ->and((float) DB::table('v_inventory_availability')->where('business_product_id', $arroz->id)->value('sellable_available'))
         ->toBe(-2.0);
 
-    // Un ajuste de salida no puede llevarlo más abajo; «tengo 5» sí lo pone al día.
-    expect(fn () => DB::transaction(fn () => DB::table('inventory_movements')->insert([
+    // Una salida tampoco se frena (el stock es control); «tengo 5» lo pone al día.
+    DB::transaction(fn () => DB::table('inventory_movements')->insert([
         'business_product_id' => $arroz->id, 'movement_type' => 'adjustment_out', 'quantity_delta' => -1,
         'event_key' => 'salida-de-prueba',
-    ])))->toThrow(QueryException::class);
+    ]));
+    expect((float) Surtido::saldo($arroz)->on_hand)->toBe(-3.0);
     app(InventarioV3::class)->ajustarA($arroz->fresh(), 5, null);
     expect((float) Surtido::saldo($arroz)->on_hand)->toBe(5.0)->and($arroz->fresh()->amount)->toBe(5)
         ->and(collect(Surtido::movimientos($arroz))->pluck('movement_type')->all())
-        ->toBe(['opening', 'sale', 'adjustment_in']);
+        ->toBe(['opening', 'sale', 'adjustment_out', 'adjustment_in']);
 
     $this->postJson('/v1/negocio/ventas-mostrador', [
         'lineas' => [['products_id' => $arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'qr',
