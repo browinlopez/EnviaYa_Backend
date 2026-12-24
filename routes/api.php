@@ -46,6 +46,7 @@ use App\Http\Controllers\Admin\Api\ResenasApiController;
 use App\Http\Controllers\Admin\Api\ResidentesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\SeguridadApiController;
 use App\Http\Controllers\Admin\Api\SolicitudesApiController;
+use App\Http\Controllers\Admin\Api\TiendasApiController;
 use App\Http\Controllers\Admin\Api\UnidadesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\UsuariosApiController;
 use App\Http\Controllers\Admin\Comercial\CaptacionController;
@@ -1439,6 +1440,17 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         Route::get('payments', [PagosApiController::class, 'payments'])->middleware('modulo:pagos');
         Route::get('payments/aviso-bold', [PagosApiController::class, 'avisoDeBold'])->middleware('modulo:pagos');
+
+        // Inventario y caja de las tiendas: el panel supervisa, no opera.
+        Route::middleware('modulo:negocios')->prefix('tiendas')->group(function () {
+            Route::get('inventario', [TiendasApiController::class, 'inventario']);
+            Route::get('inventario/negativos', [TiendasApiController::class, 'negativos']);
+            Route::get('inventario/traslados', [TiendasApiController::class, 'traslados']);
+            Route::get('cajas', [TiendasApiController::class, 'cajas']);
+            Route::get('{id}/existencias', [TiendasApiController::class, 'existencias'])->whereNumber('id');
+            Route::get('{id}/movimientos', [TiendasApiController::class, 'movimientos'])->whereNumber('id');
+            Route::get('{id}/cierre-del-dia', [TiendasApiController::class, 'cierre'])->whereNumber('id');
+        });
         // Cobros que Bold hizo sin pedido que los esperara: mueven plata, así que piden `gestionar`.
         Route::post('payments/{id}/sin-capturar/devolver', [CobrosSinPedidoApiController::class, 'devolver'])
             ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);
