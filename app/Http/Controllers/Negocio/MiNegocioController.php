@@ -13,6 +13,9 @@ use App\Http\Resources\Negocio\MiNegocioResource;
 use App\Models\Order\OrdersSales;
 use App\Queries\VentasDelNegocio;
 use App\Services\BusinessMediaService;
+use App\Services\NegocioDelUsuario;
+use App\Services\Negocios\AdministradorDeLaTienda;
+use App\Services\Negocios\ModulosDeLaTienda;
 use App\Support\ErrorParaElCliente;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -55,15 +58,55 @@ class MiNegocioController extends Controller
         'ingresos' => ['view' => true, 'manage' => false],
         'resenas' => ['view' => true, 'manage' => false],
         'negocio' => ['view' => true, 'manage' => true],
+        // Separados de los de arriba para que el administrador tenga los del día y no el resto.
+        'dia' => ['view' => true, 'manage' => true],
+        'horario' => ['view' => true, 'manage' => true],
+        'mostrador' => ['view' => true, 'manage' => true],
+        'creditos' => ['view' => true, 'manage' => true],
+        'equipo' => ['view' => true, 'manage' => true],
         // La cuenta de quien entra: su clave, su segundo factor y sus
         // sesiones. Nunca se le quita a nadie.
         'cuenta' => ['view' => true, 'manage' => true],
     ];
 
+    // Lo que el dueño no comparte: la plata más allá del día, promociones, la ficha y el equipo.
+    private const SOLO_DEL_DUENO = ['ingresos', 'promociones', 'negocio', 'equipo'];
+
+    // Cada módulo que VeciPa'Ya puede apagar y la sección del panel que se esconde con él.
+    private const SECCION_DEL_MODULO = [
+        'mostrador' => 'mostrador', 'domiciliarios' => null, 'inventario' => 'inventario',
+        'creditos' => 'creditos', 'promociones' => 'promociones',
+    ];
+
+    /**
+     * @param  list<string>  $apagados
+     * @return array<string, array{view: bool, manage: bool}>
+     */
+    private function permisos(string $rol, array $apagados): array
+    {
+        $permisos = self::PERMISOS;
+
+        if ($rol === NegocioDelUsuario::ADMINISTRADOR) {
+            foreach (self::SOLO_DEL_DUENO as $modulo) {
+                $permisos[$modulo] = ['view' => false, 'manage' => false];
+            }
+        }
+
+        foreach ($apagados as $modulo) {
+            $seccion = self::SECCION_DEL_MODULO[$modulo] ?? null;
+            if ($seccion !== null) {
+                $permisos[$seccion] = ['view' => false, 'manage' => false];
+            }
+        }
+
+        return $permisos;
+    }
+
     public function mio(Request $request)
     {
         $negocio = $request->attributes->get('negocio');
         $negocios = $request->attributes->get('negocios');
+        $rol = AdministradorDeLaTienda::esAdministrador($request) ? NegocioDelUsuario::ADMINISTRADOR : NegocioDelUsuario::DUENO;
 
         return response()->json([
             'business' => $this->ficha($negocio),
@@ -79,9 +122,14 @@ class MiNegocioController extends Controller
                 // Para que el selector de local pueda marcar el que está en
                 // pausa: con dos tiendas, apagar una y olvidarlo es fácil.
                 'accepting_orders' => (bool) $b->recibiendo_ahora,
+                'business_role' => $b->rol_en_negocio ?? NegocioDelUsuario::DUENO,
             ])->values(),
             'role' => 'tendero',
-            'permissions' => self::PERMISOS,
+            'business_role' => $rol,
+            // Con quién habla la tienda en las conversaciones: el administrador escribe como el dueño.
+            'store_user_id' => (int) $request->user()->user_id,
+            'permissions' => $this->permisos($rol, ModulosDeLaTienda::apagados((int) $negocio->busines_id)),
+            'disabled_modules' => ModulosDeLaTienda::apagados((int) $negocio->busines_id),
             'stats' => $this->resumen((int) $negocio->busines_id),
         ]);
     }

@@ -112,6 +112,8 @@ use App\Http\Controllers\Negocio\CuantoTeQuedaController;
 use App\Http\Controllers\Negocio\DesempenoDeDomiciliariosController;
 use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
+use App\Http\Controllers\Negocio\EntregasAlDuenoController;
+use App\Http\Controllers\Negocio\EquipoDelNegocioController;
 use App\Http\Controllers\Negocio\FichaDelDomiciliarioController;
 use App\Http\Controllers\Negocio\HistorialDePedidosController;
 use App\Http\Controllers\Negocio\HorarioDelNegocioController;
@@ -593,10 +595,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
     // Chat
     Route::prefix('chats')->group(function () {
-        Route::post('/user-chats', [ChatController::class, 'getUserChats'])->middleware('sesion:cuenta,rechazar,user_id'); // listar chats de un user
-        Route::post('/messages', [ChatController::class, 'getMessages'])->middleware('sesion:cuenta,rechazar,user_id');   // listar mensajes
-        Route::post('/updateMessage', [ChatController::class, 'updateMessage']); // Actualizar mensaje estado
-        Route::post('/send-message', [ChatController::class, 'sendMessage'])->middleware('sesion:cuenta,rechazar,user_id'); // enviar mensaje
+        Route::post('/user-chats', [ChatController::class, 'getUserChats'])->middleware(['como-la-tienda', 'sesion:cuenta,rechazar,user_id']); // listar chats de un user
+        Route::post('/messages', [ChatController::class, 'getMessages'])->middleware(['como-la-tienda', 'sesion:cuenta,rechazar,user_id']);   // listar mensajes
+        Route::post('/updateMessage', [ChatController::class, 'updateMessage'])->middleware('como-la-tienda'); // Actualizar mensaje estado
+        Route::post('/send-message', [ChatController::class, 'sendMessage'])->middleware(['como-la-tienda', 'sesion:cuenta,rechazar,user_id']); // enviar mensaje
     });
 
     // Lo que el comprador tiene por pagar o por contestar, para su inicio.
@@ -818,7 +820,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
     Route::prefix('negocio')->middleware('negocio')->group(function () {
         Route::get('me', [MiNegocioController::class, 'mio']);
         Route::get('preordenes/pendientes', [PreordenesPendientesController::class, 'delNegocio']);
-        Route::put('me', [MiNegocioController::class, 'actualizar']);
+        Route::put('me', [MiNegocioController::class, 'actualizar'])->middleware('dueno');
 
         /*
          * «Recibiendo pedidos». Un interruptor, no un formulario: se pulsa
@@ -826,7 +828,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * `MiNegocioController@recibiendo`.
          */
         Route::put('me/recibiendo', [MiNegocioController::class, 'recibiendo']);
-        Route::post('me/logo', [MiNegocioController::class, 'logo']);
+        Route::post('me/logo', [MiNegocioController::class, 'logo'])->middleware('dueno');
 
         // El horario: la costumbre de la semana; arriba está la pausa de ahora. Excepciones de a un día.
         Route::get('horario', [HorarioDelNegocioController::class, 'ver']);
@@ -837,16 +839,16 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         /* El efectivo que los domiciliarios le entregan a la tienda en el
            mostrador. Ver EfectivoDeLaTiendaController. */
-        Route::get('mas-vendidos', [MasVendidosController::class, 'index']);
+        Route::get('mas-vendidos', [MasVendidosController::class, 'index'])->middleware('dueno');
 
         /*
          * TUS VENTAS POR NEGOCIO: todos los negocios del dueno, no el activo.
          * La lista la pone el middleware desde la sesion. Ver el controlador.
          */
-        Route::get('mis-negocios/ventas', [VentasDeMisNegociosController::class, 'index']);
+        Route::get('mis-negocios/ventas', [VentasDeMisNegociosController::class, 'index'])->middleware('dueno');
         // ADR-009 §3: el arqueo es opcional; sin él, el turno se cierra solo con la venta del otro día.
-        Route::get('caja', [CajaDeLaTiendaController::class, 'estado']);
-        Route::post('caja/cerrar', [CajaDeLaTiendaController::class, 'cerrar'])->middleware('idempotente');
+        Route::get('caja', [CajaDeLaTiendaController::class, 'estado'])->middleware('modulo-tienda:mostrador');
+        Route::post('caja/cerrar', [CajaDeLaTiendaController::class, 'cerrar'])->middleware('idempotente')->middleware('modulo-tienda:mostrador');
         Route::get('efectivo', [EfectivoDeLaTiendaController::class, 'index']);
         Route::post('efectivo/{id}/entregas', [EfectivoDeLaTiendaController::class, 'recibir'])
             ->whereNumber('id')->middleware('idempotente');
@@ -889,7 +891,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // El PIN, por si el cliente no lo encuentra; y cerrar una devolución.
         Route::get('pedidos/{id}/pin', [PinDeEntregaController::class, 'delNegocio']);
         Route::post('pedidos/{id}/devolucion', [PinDeEntregaController::class, 'recibirDevolucion']);
-        Route::get('ingresos', [ConsultaDePedidosController::class, 'incomeBusiness']);
+        Route::get('ingresos', [ConsultaDePedidosController::class, 'incomeBusiness'])->middleware('dueno');
 
         /*
          * EL CATÁLOGO, DESDE UNA TIENDA.
@@ -910,55 +912,55 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('catalogo/proponer', [CatalogoController::class, 'proponer']);
 
         Route::get('productos', [ProductosDelNegocioController::class, 'index']);
-        Route::post('productos', [ProductosDelNegocioController::class, 'agregar']);
+        Route::post('productos', [ProductosDelNegocioController::class, 'agregar'])->middleware('sin-precio:costo');
 
         /*
          * Las rutas fijas van ANTES que `productos/{id}`: si no, «precios» y
          * «copiar» entran por el comodín y llegan al controlador como un id que
          * no es un número.
          */
-        Route::put('productos/precios', [ProductosDelNegocioController::class, 'precios']);
+        Route::put('productos/precios', [ProductosDelNegocioController::class, 'precios'])->middleware('dueno');
 
         // Inventario opcional: interruptores, alertas, proveedores y compras; el conteo siempre está.
-        Route::get('inventario/ajustes', [InventarioDelNegocioController::class, 'ajustes']);
-        Route::put('inventario/ajustes', [InventarioDelNegocioController::class, 'guardar']);
-        Route::get('inventario/alertas', [InventarioDelNegocioController::class, 'alertas']);
-        Route::put('productos/{id}/minimo', [InventarioDelNegocioController::class, 'minimo'])->whereNumber('id');
-        Route::get('inventario/proveedores', [ComprasDelNegocioController::class, 'proveedores']);
-        Route::post('inventario/proveedores', [ComprasDelNegocioController::class, 'crearProveedor']);
-        Route::put('inventario/proveedores/{id}', [ComprasDelNegocioController::class, 'editarProveedor'])->whereNumber('id');
-        Route::delete('inventario/proveedores/{id}', [ComprasDelNegocioController::class, 'retirarProveedor'])->whereNumber('id');
-        Route::get('inventario/compras', [ComprasDelNegocioController::class, 'index']);
-        Route::post('inventario/compras', [ComprasDelNegocioController::class, 'crear']);
-        Route::get('inventario/compras/{id}', [ComprasDelNegocioController::class, 'ver'])->whereNumber('id');
-        Route::put('inventario/compras/{id}', [ComprasDelNegocioController::class, 'editar'])->whereNumber('id');
-        Route::post('inventario/compras/{id}/confirmar', [ComprasDelNegocioController::class, 'confirmar'])->whereNumber('id');
-        Route::post('inventario/compras/{id}/devolver', [ComprasDelNegocioController::class, 'devolver'])->whereNumber('id');
-        Route::post('inventario/compras/{id}/cancelar', [ComprasDelNegocioController::class, 'cancelar'])->whereNumber('id');
-        Route::post('inventario/compras/{id}/recibir', [ComprasDelNegocioController::class, 'recibir'])->whereNumber('id');
-        Route::get('inventario/conteos', [ConteoDelNegocioController::class, 'index']);
-        Route::post('inventario/conteos', [ConteoDelNegocioController::class, 'abrir']);
-        Route::get('inventario/conteos/{id}', [ConteoDelNegocioController::class, 'ver'])->whereNumber('id');
-        Route::put('inventario/conteos/{id}', [ConteoDelNegocioController::class, 'anotar'])->whereNumber('id');
-        Route::delete('inventario/conteos/{id}/productos/{producto}', [ConteoDelNegocioController::class, 'quitar'])->whereNumber(['id', 'producto']);
-        Route::post('inventario/conteos/{id}/cancelar', [ConteoDelNegocioController::class, 'cancelar'])->whereNumber('id');
-        Route::post('inventario/conteos/{id}/aprobar', [ConteoDelNegocioController::class, 'aprobar'])->whereNumber('id');
-        Route::get('inventario/existencias', [KardexDelNegocioController::class, 'existencias']);
-        Route::get('inventario/movimientos', [KardexDelNegocioController::class, 'movimientos']);
-        Route::post('inventario/ajustes-manuales', [KardexDelNegocioController::class, 'ajustar']);
-        Route::get('inventario/traslados', [TrasladosDelNegocioController::class, 'index']);
-        Route::post('inventario/traslados', [TrasladosDelNegocioController::class, 'crear']);
-        Route::get('inventario/traslados/por-recibir', [TrasladosDelNegocioController::class, 'porRecibir']);
-        Route::get('inventario/traslados/{id}', [TrasladosDelNegocioController::class, 'ver'])->whereNumber('id');
-        Route::post('inventario/traslados/{id}/recibir', [TrasladosDelNegocioController::class, 'recibir'])->whereNumber('id');
-        Route::post('inventario/traslados/{id}/cancelar', [TrasladosDelNegocioController::class, 'cancelar'])->whereNumber('id');
+        Route::get('inventario/ajustes', [InventarioDelNegocioController::class, 'ajustes'])->middleware('modulo-tienda:inventario');
+        Route::put('inventario/ajustes', [InventarioDelNegocioController::class, 'guardar'])->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::get('inventario/alertas', [InventarioDelNegocioController::class, 'alertas'])->middleware('modulo-tienda:inventario');
+        Route::put('productos/{id}/minimo', [InventarioDelNegocioController::class, 'minimo'])->whereNumber('id')->middleware('modulo-tienda:inventario');
+        Route::get('inventario/proveedores', [ComprasDelNegocioController::class, 'proveedores'])->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::post('inventario/proveedores', [ComprasDelNegocioController::class, 'crearProveedor'])->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::put('inventario/proveedores/{id}', [ComprasDelNegocioController::class, 'editarProveedor'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::delete('inventario/proveedores/{id}', [ComprasDelNegocioController::class, 'retirarProveedor'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::get('inventario/compras', [ComprasDelNegocioController::class, 'index'])->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::post('inventario/compras', [ComprasDelNegocioController::class, 'crear'])->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::get('inventario/compras/{id}', [ComprasDelNegocioController::class, 'ver'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::put('inventario/compras/{id}', [ComprasDelNegocioController::class, 'editar'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::post('inventario/compras/{id}/confirmar', [ComprasDelNegocioController::class, 'confirmar'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::post('inventario/compras/{id}/devolver', [ComprasDelNegocioController::class, 'devolver'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::post('inventario/compras/{id}/cancelar', [ComprasDelNegocioController::class, 'cancelar'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::post('inventario/compras/{id}/recibir', [ComprasDelNegocioController::class, 'recibir'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::get('inventario/conteos', [ConteoDelNegocioController::class, 'index'])->middleware('modulo-tienda:inventario');
+        Route::post('inventario/conteos', [ConteoDelNegocioController::class, 'abrir'])->middleware('modulo-tienda:inventario');
+        Route::get('inventario/conteos/{id}', [ConteoDelNegocioController::class, 'ver'])->whereNumber('id')->middleware('modulo-tienda:inventario');
+        Route::put('inventario/conteos/{id}', [ConteoDelNegocioController::class, 'anotar'])->whereNumber('id')->middleware('modulo-tienda:inventario');
+        Route::delete('inventario/conteos/{id}/productos/{producto}', [ConteoDelNegocioController::class, 'quitar'])->whereNumber(['id', 'producto'])->middleware('modulo-tienda:inventario');
+        Route::post('inventario/conteos/{id}/cancelar', [ConteoDelNegocioController::class, 'cancelar'])->whereNumber('id')->middleware('modulo-tienda:inventario');
+        Route::post('inventario/conteos/{id}/aprobar', [ConteoDelNegocioController::class, 'aprobar'])->whereNumber('id')->middleware('modulo-tienda:inventario');
+        Route::get('inventario/existencias', [KardexDelNegocioController::class, 'existencias'])->middleware('modulo-tienda:inventario');
+        Route::get('inventario/movimientos', [KardexDelNegocioController::class, 'movimientos'])->middleware('modulo-tienda:inventario');
+        Route::post('inventario/ajustes-manuales', [KardexDelNegocioController::class, 'ajustar'])->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::get('inventario/traslados', [TrasladosDelNegocioController::class, 'index'])->middleware('modulo-tienda:inventario');
+        Route::post('inventario/traslados', [TrasladosDelNegocioController::class, 'crear'])->middleware(['dueno', 'modulo-tienda:inventario']);
+        Route::get('inventario/traslados/por-recibir', [TrasladosDelNegocioController::class, 'porRecibir'])->middleware('modulo-tienda:inventario');
+        Route::get('inventario/traslados/{id}', [TrasladosDelNegocioController::class, 'ver'])->whereNumber('id')->middleware('modulo-tienda:inventario');
+        Route::post('inventario/traslados/{id}/recibir', [TrasladosDelNegocioController::class, 'recibir'])->whereNumber('id')->middleware('modulo-tienda:inventario');
+        Route::post('inventario/traslados/{id}/cancelar', [TrasladosDelNegocioController::class, 'cancelar'])->whereNumber('id')->middleware(['dueno', 'modulo-tienda:inventario']);
 
         /*
          * «CUÁNTO TE QUEDA»: la cuenta del negocio (ventas, costo de lo
          * vendido, comisión y gastos), los costos de sus productos y sus
          * gastos fijos y sueltos.
          */
-        Route::get('cuanto-te-queda', [CuantoTeQuedaController::class, 'cuenta']);
+        Route::get('cuanto-te-queda', [CuantoTeQuedaController::class, 'cuenta'])->middleware('dueno');
         // El Cierre del día: la caja de hoy pedido por pedido y la cuenta con VeciPa'Ya.
         Route::get('cierre-del-dia', CierreDelDiaController::class);
         // La plata día por día con la regla del Cierre: el panel no suma filas del historial.
@@ -968,36 +970,36 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * Entra en «Cuánto te queda» y descuenta el inventario. Ver
          * `VentaDeMostradorController`.
          */
-        Route::post('ventas-mostrador', [VentaDeMostradorController::class, 'registrar'])->middleware('idempotente');
-        Route::get('ventas-mostrador', [VentaDeMostradorController::class, 'delDia']);
+        Route::post('ventas-mostrador', [VentaDeMostradorController::class, 'registrar'])->middleware('idempotente')->middleware('modulo-tienda:mostrador');
+        Route::get('ventas-mostrador', [VentaDeMostradorController::class, 'delDia'])->middleware('modulo-tienda:mostrador');
         // La pantalla enseña el descuento de la promoción antes de anotar la venta.
-        Route::post('ventas-mostrador/cotizar', [VentaDeMostradorController::class, 'cotizar']);
+        Route::post('ventas-mostrador/cotizar', [VentaDeMostradorController::class, 'cotizar'])->middleware('modulo-tienda:mostrador');
         // El QR Bre-B: cómo va el pago y cancelarlo si el vecino no pagó.
-        Route::get('ventas-mostrador/{id}/pago', [VentaDeMostradorController::class, 'pago'])->whereNumber('id');
-        Route::post('ventas-mostrador/{id}/cancelar', [VentaDeMostradorController::class, 'cancelar'])->whereNumber('id')->middleware('idempotente');
+        Route::get('ventas-mostrador/{id}/pago', [VentaDeMostradorController::class, 'pago'])->whereNumber('id')->middleware('modulo-tienda:mostrador');
+        Route::post('ventas-mostrador/{id}/cancelar', [VentaDeMostradorController::class, 'cancelar'])->whereNumber('id')->middleware('idempotente')->middleware('modulo-tienda:mostrador');
         /*
          * «Hormiga culona, $3.000»: un producto que el catálogo no tiene,
          * solo para esta tienda, con nombre y precio. Ver `crearPropio`.
          */
-        Route::post('productos/propio', [CatalogoController::class, 'propio']);
-        Route::get('costos', [CuantoTeQuedaController::class, 'costos']);
-        Route::put('costos', [CuantoTeQuedaController::class, 'guardarCostos']);
-        Route::get('gastos', [CuantoTeQuedaController::class, 'gastos']);
-        Route::post('gastos', [CuantoTeQuedaController::class, 'crearGasto'])->middleware('idempotente');
-        Route::put('gastos/{id}', [CuantoTeQuedaController::class, 'actualizarGasto'])->whereNumber('id');
-        Route::delete('gastos/{id}', [CuantoTeQuedaController::class, 'quitarGasto'])->whereNumber('id');
-        Route::get('productos/tiendas-para-copiar', [ProductosDelNegocioController::class, 'tiendasParaCopiar']);
-        Route::post('productos/copiar', [ProductosDelNegocioController::class, 'copiar']);
+        Route::post('productos/propio', [CatalogoController::class, 'propio'])->middleware('sin-precio:costo');
+        Route::get('costos', [CuantoTeQuedaController::class, 'costos'])->middleware('dueno');
+        Route::put('costos', [CuantoTeQuedaController::class, 'guardarCostos'])->middleware('dueno');
+        Route::get('gastos', [CuantoTeQuedaController::class, 'gastos'])->middleware('dueno');
+        Route::post('gastos', [CuantoTeQuedaController::class, 'crearGasto'])->middleware('idempotente')->middleware('dueno');
+        Route::put('gastos/{id}', [CuantoTeQuedaController::class, 'actualizarGasto'])->whereNumber('id')->middleware('dueno');
+        Route::delete('gastos/{id}', [CuantoTeQuedaController::class, 'quitarGasto'])->whereNumber('id')->middleware('dueno');
+        Route::get('productos/tiendas-para-copiar', [ProductosDelNegocioController::class, 'tiendasParaCopiar'])->middleware('dueno');
+        Route::post('productos/copiar', [ProductosDelNegocioController::class, 'copiar'])->middleware('dueno');
         Route::get('productos/esquema', [EsquemaDeProductoController::class, 'schema']);
 
-        Route::get('productos/cargas', [CargaDeCatalogoController::class, 'historial']);
-        Route::post('productos/cargas', [CargaDeCatalogoController::class, 'subir']);
-        Route::get('productos/cargas/plantilla', [CargaDeCatalogoController::class, 'plantilla']);
-        Route::get('productos/cargas/{id}', [CargaDeCatalogoController::class, 'ver']);
+        Route::get('productos/cargas', [CargaDeCatalogoController::class, 'historial'])->middleware('dueno');
+        Route::post('productos/cargas', [CargaDeCatalogoController::class, 'subir'])->middleware('dueno');
+        Route::get('productos/cargas/plantilla', [CargaDeCatalogoController::class, 'plantilla'])->middleware('dueno');
+        Route::get('productos/cargas/{id}', [CargaDeCatalogoController::class, 'ver'])->middleware('dueno');
 
-        Route::put('productos/{id}', [ProductosDelNegocioController::class, 'update']);
+        Route::put('productos/{id}', [ProductosDelNegocioController::class, 'update'])->middleware('sin-precio:price,costo');
         // Sin ruta de foto: las fotos de los productos las pone el equipo desde el panel.
-        Route::post('productos/{id}/variantes', [ProductosDelNegocioController::class, 'crearVariante']);
+        Route::post('productos/{id}/variantes', [ProductosDelNegocioController::class, 'crearVariante'])->middleware('sin-precio:costo');
         Route::delete('productos/{id}', [ProductosDelNegocioController::class, 'quitar']);
 
         Route::get('domiciliarios', [DomiciliaryController::class, 'listDomiciliariesByBusiness']);
@@ -1019,9 +1021,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // Con límite: devuelven nombre y teléfono a partir de un dato exacto,
         // y sin tope se podían probar cédulas en serie.
         Route::get('domiciliarios/buscar', [AltaDeDomiciliarioController::class, 'buscar'])
-            ->middleware('throttle:30,1');
+            ->middleware('throttle:30,1')->middleware('modulo-tienda:domiciliarios');
         Route::post('domiciliarios', [AltaDeDomiciliarioController::class, 'guardar'])
-            ->middleware('throttle:30,1');
+            ->middleware('throttle:30,1')->middleware('modulo-tienda:domiciliarios');
 
         /*
          * QUITARLO DE LA FLOTA. Baja el vínculo, no la persona: su cuenta,
@@ -1033,7 +1035,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * mismo motivo que `buscar`.
          */
         Route::delete('domiciliarios/{id}', [AltaDeDomiciliarioController::class, 'desvincular'])
-            ->whereNumber('id');
+            ->whereNumber('id')->middleware('modulo-tienda:domiciliarios');
 
         /*
          * LA FICHA DE UNO. Solo lectura y recortada a esta tienda: entregas y
@@ -1090,13 +1092,26 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('clientes/{userId}', [ClientesDelNegocioController::class, 'afiliar'])->whereNumber('userId');
         Route::delete('clientes/{userId}', [ClientesDelNegocioController::class, 'desafiliar'])->whereNumber('userId');
 
-        Route::get('creditos', [CreditosDelNegocioController::class, 'index']);
-        Route::put('creditos/{userId}', [CreditosDelNegocioController::class, 'asignar'])->whereNumber('userId');
-        Route::post('creditos/{userId}/abonos', [CreditosDelNegocioController::class, 'abonar'])->whereNumber('userId')->middleware('idempotente');
-        Route::get('creditos/{userId}/movimientos', [CreditosDelNegocioController::class, 'movimientos'])->whereNumber('userId');
-        Route::get('creditos/{userId}/movimientos/{movimientoId}/comprobante', [CreditosDelNegocioController::class, 'comprobante'])->whereNumber(['userId', 'movimientoId']);
+        Route::get('creditos', [CreditosDelNegocioController::class, 'index'])->middleware('modulo-tienda:creditos');
+        Route::put('creditos/{userId}', [CreditosDelNegocioController::class, 'asignar'])->whereNumber('userId')->middleware(['dueno', 'modulo-tienda:creditos']);
+        Route::post('creditos/{userId}/abonos', [CreditosDelNegocioController::class, 'abonar'])->whereNumber('userId')->middleware('idempotente')->middleware('modulo-tienda:creditos');
+        Route::get('creditos/{userId}/movimientos', [CreditosDelNegocioController::class, 'movimientos'])->whereNumber('userId')->middleware('modulo-tienda:creditos');
+        Route::get('creditos/{userId}/movimientos/{movimientoId}/comprobante', [CreditosDelNegocioController::class, 'comprobante'])->whereNumber(['userId', 'movimientoId'])->middleware('modulo-tienda:creditos');
 
         Route::get('resenas', [ResenasDeNegocioController::class, 'listReviewsByBusiness']);
+
+        // El equipo del dueño: sus administradores, a qué tiendas entran y lo que hicieron.
+        Route::middleware('dueno')->group(function () {
+            Route::get('equipo', [EquipoDelNegocioController::class, 'index']);
+            Route::post('equipo', [EquipoDelNegocioController::class, 'crear'])->middleware('throttle:10,1');
+            Route::get('equipo/bitacora', [EquipoDelNegocioController::class, 'bitacora']);
+            Route::put('equipo/{userId}', [EquipoDelNegocioController::class, 'asignar'])->whereNumber('userId');
+            Route::post('equipo/{userId}/clave', [EquipoDelNegocioController::class, 'clave'])
+                ->whereNumber('userId')->middleware('throttle:10,1');
+            Route::post('entregas-al-dueno/{id}/resolver', [EntregasAlDuenoController::class, 'resolver'])->whereNumber('id');
+        });
+        Route::get('entregas-al-dueno', [EntregasAlDuenoController::class, 'index']);
+        Route::post('entregas-al-dueno', [EntregasAlDuenoController::class, 'registrar'])->middleware('idempotente');
 
         /*
          * Promociones escritas.
@@ -1106,10 +1121,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * que ya sonó en su teléfono. Los mensajes de la app lo dicen así en
          * vez de prometer que la promoción desaparece del todo.
          */
-        Route::get('promociones', [PromocionesController::class, 'index']);
-        Route::post('promociones', [PromocionesController::class, 'store']);
-        Route::put('promociones/{id}', [PromocionesController::class, 'update']);
-        Route::delete('promociones/{id}', [PromocionesController::class, 'destroy']);
+        Route::get('promociones', [PromocionesController::class, 'index'])->middleware(['dueno', 'modulo-tienda:promociones']);
+        Route::post('promociones', [PromocionesController::class, 'store'])->middleware(['dueno', 'modulo-tienda:promociones']);
+        Route::put('promociones/{id}', [PromocionesController::class, 'update'])->middleware(['dueno', 'modulo-tienda:promociones']);
+        Route::delete('promociones/{id}', [PromocionesController::class, 'destroy'])->middleware(['dueno', 'modulo-tienda:promociones']);
     });
 
     // Domiciliario
@@ -1451,6 +1466,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('{id}/existencias', [TiendasApiController::class, 'existencias'])->whereNumber('id');
             Route::get('{id}/movimientos', [TiendasApiController::class, 'movimientos'])->whereNumber('id');
             Route::get('{id}/cierre-del-dia', [TiendasApiController::class, 'cierre'])->whereNumber('id');
+            Route::get('{id}/modulos', [TiendasApiController::class, 'modulos'])->whereNumber('id');
+            Route::put('{id}/modulos', [TiendasApiController::class, 'guardarModulos'])
+                ->whereNumber('id')->middleware('modulo:negocios,gestionar');
         });
         // Cobros que Bold hizo sin pedido que los esperara: mueven plata, así que piden `gestionar`.
         Route::post('payments/{id}/sin-capturar/devolver', [CobrosSinPedidoApiController::class, 'devolver'])

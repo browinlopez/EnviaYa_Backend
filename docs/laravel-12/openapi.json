@@ -12540,6 +12540,119 @@
                 ]
             }
         },
+        "/v1/admin/tiendas/{id}/modulos": {
+            "get": {
+                "operationId": "get_v1_admin_tiendas_id_modulos",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\TiendasApiController@modulos",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:negocios"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "put_v1_admin_tiendas_id_modulos",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\TiendasApiController@guardarModulos",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:negocios",
+                    "modulo:negocios,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "modulos": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "motivo": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "modulos"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\ModulosDeLaTiendaRequest"
+            }
+        },
         "/v1/admin/tiendas/{id}/movimientos": {
             "get": {
                 "operationId": "get_v1_admin_tiendas_id_movimientos",
@@ -14195,6 +14308,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "como-la-tienda",
                     "cuenta.habilitada",
                     "sesion:cuenta,rechazar,user_id"
                 ],
@@ -14249,6 +14363,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "como-la-tienda",
                     "cuenta.habilitada",
                     "sesion:cuenta,rechazar,user_id"
                 ],
@@ -14311,6 +14426,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "como-la-tienda",
                     "cuenta.habilitada"
                 ],
                 "security": [
@@ -14368,6 +14484,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "como-la-tienda",
                     "cuenta.habilitada",
                     "sesion:cuenta,rechazar,user_id"
                 ],
@@ -18160,6 +18277,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:mostrador",
                     "negocio"
                 ],
                 "security": [
@@ -18193,6 +18311,7 @@
                     "auth:sanctum",
                     "cuenta.habilitada",
                     "idempotente",
+                    "modulo-tienda:mostrador",
                     "negocio"
                 ],
                 "security": [
@@ -18639,6 +18758,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -18669,6 +18789,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -18726,6 +18847,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:creditos",
                     "negocio"
                 ],
                 "security": [
@@ -18758,6 +18880,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:creditos",
                     "negocio"
                 ],
                 "security": [
@@ -18823,6 +18947,7 @@
                     "auth:sanctum",
                     "cuenta.habilitada",
                     "idempotente",
+                    "modulo-tienda:creditos",
                     "negocio"
                 ],
                 "security": [
@@ -18907,6 +19032,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:creditos",
                     "negocio"
                 ],
                 "security": [
@@ -18949,6 +19075,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:creditos",
                     "negocio"
                 ],
                 "security": [
@@ -18999,6 +19126,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -19061,6 +19189,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:domiciliarios",
                     "negocio",
                     "throttle:30,1"
                 ],
@@ -19098,6 +19227,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:domiciliarios",
                     "negocio",
                     "throttle:30,1"
                 ],
@@ -19195,6 +19325,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:domiciliarios",
                     "negocio"
                 ],
                 "security": [
@@ -19457,6 +19588,451 @@
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
+        "/v1/negocio/entregas-al-dueno": {
+            "get": {
+                "operationId": "get_v1_negocio_entregas_al_dueno",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EntregasAlDuenoController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_negocio_entregas_al_dueno",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EntregasAlDuenoController@registrar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "note": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "amount"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\Equipo\\EntregaAlDuenoRequest"
+            }
+        },
+        "/v1/negocio/entregas-al-dueno/{id}/resolver": {
+            "post": {
+                "operationId": "post_v1_negocio_entregas_al_dueno_id_resolver",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EntregasAlDuenoController@resolver",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "dueno",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "note": {
+                                        "type": "string"
+                                    },
+                                    "accion": {
+                                        "type": "string",
+                                        "enum": [
+                                            "confirmar",
+                                            "rechazar"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "accion"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\Equipo\\ResolverEntregaRequest"
+            }
+        },
+        "/v1/negocio/equipo": {
+            "get": {
+                "operationId": "get_v1_negocio_equipo",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EquipoDelNegocioController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "dueno",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_negocio_equipo",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EquipoDelNegocioController@crear",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "dueno",
+                    "negocio",
+                    "throttle:10,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email"
+                                    },
+                                    "password": {
+                                        "type": "string"
+                                    },
+                                    "phone": {
+                                        "type": "string"
+                                    },
+                                    "tiendas": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "email",
+                                    "password",
+                                    "tiendas"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\Equipo\\CrearAdministradorRequest"
+            }
+        },
+        "/v1/negocio/equipo/bitacora": {
+            "get": {
+                "operationId": "get_v1_negocio_equipo_bitacora",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EquipoDelNegocioController@bitacora",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "dueno",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
+        "/v1/negocio/equipo/{userId}": {
+            "put": {
+                "operationId": "put_v1_negocio_equipo_userId_",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EquipoDelNegocioController@asignar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "dueno",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "tiendas": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\Equipo\\AsignarTiendasRequest"
+            }
+        },
+        "/v1/negocio/equipo/{userId}/clave": {
+            "post": {
+                "operationId": "post_v1_negocio_equipo_userId_clave",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EquipoDelNegocioController@clave",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "dueno",
+                    "negocio",
+                    "throttle:10,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "password": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "password"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\Equipo\\ClaveProvisionalRequest"
+            }
+        },
         "/v1/negocio/gastos": {
             "get": {
                 "operationId": "get_v1_negocio_gastos",
@@ -19469,6 +20045,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -19499,6 +20076,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "idempotente",
                     "negocio"
                 ],
@@ -19584,6 +20162,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -19628,6 +20207,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -19893,6 +20473,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -19925,6 +20506,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -19955,6 +20537,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20018,6 +20602,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20104,6 +20690,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20136,6 +20723,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20166,6 +20755,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20241,6 +20832,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20281,6 +20874,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20359,6 +20954,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20405,6 +21002,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20451,6 +21050,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20525,6 +21126,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20602,6 +21205,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20632,6 +21236,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20668,6 +21273,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20708,6 +21314,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20779,6 +21386,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20825,6 +21433,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20871,6 +21480,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20925,6 +21535,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20957,6 +21568,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -20989,6 +21601,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21019,6 +21633,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21086,6 +21702,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21130,6 +21748,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21207,6 +21827,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21237,6 +21858,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21304,6 +21927,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21336,6 +21960,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21378,6 +22003,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21424,6 +22051,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -21488,6 +22116,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -21550,6 +22179,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -21625,6 +22255,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -21738,6 +22369,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -22264,7 +22896,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "negocio"
+                    "negocio",
+                    "sin-precio:costo"
                 ],
                 "security": [
                     {
@@ -22348,6 +22981,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -22378,6 +23012,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -22436,6 +23071,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -22468,6 +23104,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -22510,6 +23147,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -22596,6 +23234,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -22653,7 +23292,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "negocio"
+                    "negocio",
+                    "sin-precio:costo"
                 ],
                 "security": [
                     {
@@ -22730,6 +23370,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
                     "negocio"
                 ],
                 "security": [
@@ -22832,7 +23473,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "negocio"
+                    "negocio",
+                    "sin-precio:price,costo"
                 ],
                 "security": [
                     {
@@ -22955,6 +23597,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:inventario",
                     "negocio"
                 ],
                 "security": [
@@ -23016,7 +23659,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "negocio"
+                    "negocio",
+                    "sin-precio:costo"
                 ],
                 "security": [
                     {
@@ -23090,6 +23734,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:promociones",
                     "negocio"
                 ],
                 "security": [
@@ -23120,6 +23766,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:promociones",
                     "negocio"
                 ],
                 "security": [
@@ -23207,6 +23855,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:promociones",
                     "negocio"
                 ],
                 "security": [
@@ -23251,6 +23901,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "dueno",
+                    "modulo-tienda:promociones",
                     "negocio"
                 ],
                 "security": [
@@ -23444,6 +24096,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:mostrador",
                     "negocio"
                 ],
                 "security": [
@@ -23475,6 +24128,7 @@
                     "auth:sanctum",
                     "cuenta.habilitada",
                     "idempotente",
+                    "modulo-tienda:mostrador",
                     "negocio"
                 ],
                 "security": [
@@ -23557,6 +24211,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:mostrador",
                     "negocio"
                 ],
                 "security": [
@@ -23625,6 +24280,7 @@
                     "auth:sanctum",
                     "cuenta.habilitada",
                     "idempotente",
+                    "modulo-tienda:mostrador",
                     "negocio"
                 ],
                 "security": [
@@ -23684,6 +24340,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
+                    "modulo-tienda:mostrador",
                     "negocio"
                 ],
                 "security": [

@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Negocios;
+
+use Illuminate\Support\Facades\DB;
+
+// Lo que hizo cada administrador, en palabras del dueño y no como rutas.
+class BitacoraDelNegocio
+{
+    // Del más específico al más general: gana la primera que coincide.
+    private const ACCIONES = [
+        ['POST', '#/ventas-mostrador/\{id\}/cancelar$#', 'venta_anulada'],
+        ['POST', '#/ventas-mostrador$#', 'venta_mostrador'],
+        ['POST', '#/caja/cerrar$#', 'caja_cerrada'],
+        ['PUT', '#/pedidos/\{id\}/cancelar$#', 'pedido_cancelado'],
+        ['PUT', '#/pedidos/estado$#', 'pedido_estado'],
+        ['PUT', '#/pedidos/pesaje$#', 'pedido_pesaje'],
+        ['POST', '#/pedidos/\{id\}/devolucion$#', 'pedido_devolucion'],
+        ['POST', '#/efectivo/\{id\}/entregas$#', 'efectivo_recibido'],
+        ['POST', '#/entregas-al-dueno/\{id\}/resolver$#', 'entrega_resuelta'],
+        ['POST', '#/entregas-al-dueno$#', 'entrega_al_dueno'],
+        ['POST', '#/creditos/\{userId\}/abonos$#', 'abono_credito'],
+        ['PUT', '#/productos/\{id\}$#', 'producto_editado'],
+        ['POST', '#/productos#', 'producto_creado'],
+        ['DELETE', '#/productos/\{id\}$#', 'producto_quitado'],
+        ['POST', '#/inventario/conteos/\{id\}/aprobar$#', 'conteo_aprobado'],
+        ['POST', '#/inventario/traslados/\{id\}/recibir$#', 'traslado_recibido'],
+        ['PUT', '#/me/recibiendo$#', 'tienda_pausa'],
+        ['#', '#/horario#', 'horario'],
+        ['#', '#/domiciliarios#', 'domiciliarios'],
+        ['#', '#/clientes#', 'clientes'],
+        ['POST', '#^/chats/send-message$#', 'mensaje'],
+        ['#', '#/preorden#', 'preorden'],
+    ];
+
+    public const ETIQUETAS = [
+        'venta_anulada' => 'Anuló una venta del Mostrador',
+        'venta_mostrador' => 'Registró una venta en el Mostrador',
+        'caja_cerrada' => 'Cerró la caja',
+        'pedido_cancelado' => 'Canceló un pedido',
+        'pedido_estado' => 'Cambió el estado de un pedido',
+        'pedido_pesaje' => 'Ajustó el pesaje de un pedido',
+        'pedido_devolucion' => 'Recibió una devolución',
+        'efectivo_recibido' => 'Recibió efectivo de un domiciliario',
+        'entrega_al_dueno' => 'Registró una entrega de efectivo al dueño',
+        'entrega_resuelta' => 'Intentó confirmar o rechazar una entrega',
+        'abono_credito' => 'Registró un abono a un crédito',
+        'producto_editado' => 'Editó un producto',
+        'producto_creado' => 'Agregó un producto',
+        'producto_quitado' => 'Quitó un producto',
+        'conteo_aprobado' => 'Aprobó un conteo de inventario',
+        'traslado_recibido' => 'Recibió un traslado',
+        'tienda_pausa' => 'Abrió o pausó la tienda',
+        'horario' => 'Cambió el horario',
+        'domiciliarios' => 'Cambió algo de los domiciliarios',
+        'clientes' => 'Cambió algo de los clientes',
+        'mensaje' => 'Respondió una conversación',
+        'preorden' => 'Ajustó una preorden',
+        'otra' => 'Otro cambio',
+    ];
+
+    public static function accion(string $metodo, string $ruta): string
+    {
+        $ruta = preg_replace('#^/?(v1/)?(negocio/)?#', '/', $ruta) ?? $ruta;
+
+        foreach (self::ACCIONES as [$m, $patron, $accion]) {
+            if (($m === '#' || $m === $metodo) && preg_match($patron, $ruta)) {
+                return $accion;
+            }
+        }
+
+        return 'otra';
+    }
+
+    /** @return array{data: list<array<string, mixed>>, total: int, pagina: int, por_pagina: int} */
+    public static function de(int $negocioId, ?int $userId, int $pagina, int $porPagina): array
+    {
+        $base = DB::table('business_staff_log as l')
+            ->leftJoin('users as u', 'u.id', '=', 'l.user_id')
+            ->where('l.business_id', $negocioId)
+            ->when($userId, fn ($q) => $q->where('l.user_id', $userId));
+
+        $filas = (clone $base)->orderByDesc('l.created_at')->orderByDesc('l.id')
+            ->forPage($pagina, $porPagina)
+            ->get(['l.id', 'l.user_id', 'u.name as user_name', 'l.action', 'l.method', 'l.path', 'l.status', 'l.detail', 'l.created_at']);
+
+        return [
+            'data' => $filas->map(fn ($f) => [
+                'id' => (int) $f->id,
+                'user_id' => $f->user_id !== null ? (int) $f->user_id : null,
+                'user_name' => $f->user_name,
+                'action' => $f->action,
+                'label' => self::ETIQUETAS[$f->action] ?? self::ETIQUETAS['otra'],
+                // Un 4xx o 5xx es un intento que el servidor no dejó pasar: se muestra, pero distinto.
+                'ok' => (int) $f->status < 400,
+                'detail' => $f->detail ? json_decode((string) $f->detail, true) : null,
+                'created_at' => $f->created_at,
+            ])->all(),
+            'total' => (clone $base)->count(),
+            'pagina' => $pagina,
+            'por_pagina' => $porPagina,
+        ];
+    }
+}

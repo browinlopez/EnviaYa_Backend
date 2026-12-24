@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 // Rutas cuyo identificador nombra a OTRO (la tienda que se mira, el domiciliario que se asigna).
 return [
+    'GET v1/negocio/equipo/bitacora' => [
+        'user_id' => 'Filtro del dueño por uno de sus administradores; la bitácora es de la tienda activa.',
+    ],
     'GET v1/negocio/productos/esquema' => [
         'business_id' => 'Esquema del formulario por tipo de negocio; no trae datos de la tienda.',
     ],

@@ -41,7 +41,8 @@ class RolesDelUsuario
             'courier' => 3,
             'buyer' => 1,
         ],
-        'business' => ['owner' => 2],
+        // El administrador de la tienda entra al mismo panel; lo que ve lo recorta EnsureBusinessOwner.
+        'business' => ['owner' => 2, 'manager' => 2],
         'complex' => ['complex_admin' => 5, 'guard' => 6],
     ];
 

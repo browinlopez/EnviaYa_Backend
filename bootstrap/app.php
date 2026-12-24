@@ -5,6 +5,7 @@ use App\Http\Middleware\AuditApiRequest;
 use App\Http\Middleware\CabecerasDeSeguridad;
 use App\Http\Middleware\CeladorEnTurno;
 use App\Http\Middleware\ClaveProvisional;
+use App\Http\Middleware\ComoLaTienda;
 use App\Http\Middleware\ContarErroresDelServidor;
 use App\Http\Middleware\CuentaHabilitada;
 use App\Http\Middleware\EnsureAdmin;
@@ -18,7 +19,10 @@ use App\Http\Middleware\EnsureReportAccess;
 use App\Http\Middleware\IdempotenciaDelDinero;
 use App\Http\Middleware\IdentidadDeLaSesion;
 use App\Http\Middleware\MedidaDeLaPeticion;
+use App\Http\Middleware\ModuloDeLaTienda;
 use App\Http\Middleware\SetContentLengthForDevServer;
+use App\Http\Middleware\SinPrecioDelDueno;
+use App\Http\Middleware\SoloElDueno;
 use App\Http\Middleware\SoloParaCambiarPorSesion;
 use App\Support\Espera;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -129,6 +133,11 @@ return Application::configure(basePath: dirname(__DIR__))
             // para que ningún controlador tenga que creerle un `business_id` al
             // cuerpo de la petición.
             'negocio' => EnsureBusinessOwner::class,
+            // Después de `negocio`: lo que solo ve el dueño y lo que VeciPa'Ya apagó a la tienda.
+            'dueno' => SoloElDueno::class,
+            'modulo-tienda' => ModuloDeLaTienda::class,
+            'sin-precio' => SinPrecioDelDueno::class,
+            'como-la-tienda' => ComoLaTienda::class,
             // Puerta del tablero del inversionista (rol 7): solo cifras
             // agregadas de la plataforma, sin entrar a negocio ni a conjunto.
             'inversionista' => EnsureInvestor::class,

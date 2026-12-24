@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ModulosDeLaTiendaRequest;
 use App\Http\Requests\Admin\SupervisionDeTiendasRequest;
 use App\Queries\Admin\SupervisionDeLasTiendas;
 use App\Services\CierreDelDia;
 use App\Services\Inventario\KardexDelInventario;
+use App\Services\Negocios\ModulosDeLaTienda;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -64,6 +66,31 @@ class TiendasApiController extends Controller
         $dia = Carbon::parse($request->input('fecha') ?? now('America/Bogota')->toDateString(), 'America/Bogota');
 
         return response()->json(['data' => $cierre->de($id, $dia)]);
+    }
+
+    // Lo que VeciPa'Ya le tiene prendido o apagado a esta tienda, y quiénes la administran.
+    public function modulos(int $id): JsonResponse
+    {
+        $this->existe($id);
+
+        return response()->json([
+            'data' => ModulosDeLaTienda::estado($id),
+            'equipo' => DB::table('business_memberships as m')->join('roles as r', 'r.id', '=', 'm.role_id')
+                ->join('users as u', 'u.id', '=', 'm.user_id')
+                ->where('m.business_id', $id)->where('m.is_active', true)->where('r.scope', 'business')
+                ->orderBy('r.name')->orderBy('u.name')
+                ->get(['u.id', 'u.name', 'u.email', 'r.name as rol'])
+                ->map(fn ($f) => ['user_id' => (int) $f->id, 'name' => $f->name, 'email' => $f->email,
+                    'rol' => $f->rol === 'owner' ? 'dueno' : 'administrador'])->values(),
+        ]);
+    }
+
+    public function guardarModulos(ModulosDeLaTiendaRequest $request, int $id): JsonResponse
+    {
+        $this->existe($id);
+        ModulosDeLaTienda::guardar($id, $request->validated('modulos'), $request->validated('motivo'), (int) $request->user()->user_id);
+
+        return response()->json(['message' => 'Módulos de la tienda guardados.', 'data' => ModulosDeLaTienda::estado($id)]);
     }
 
     private function existe(int $id): void

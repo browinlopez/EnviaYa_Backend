@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Services\NegocioDelUsuario;
+use App\Services\Negocios\AdministradorDeLaTienda;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
@@ -88,7 +89,8 @@ class EnsureBusinessOwner
             ], 403);
         }
 
-        $negocios = app(NegocioDelUsuario::class)->negociosDe((int) $usuario->user_id);
+        // Dueño o administrador: el administrador entra solo a las tiendas que el dueño le asignó.
+        $negocios = app(NegocioDelUsuario::class)->negociosDelPanel((int) $usuario->user_id);
 
         if ($negocios->isEmpty()) {
             /*
@@ -120,7 +122,18 @@ class EnsureBusinessOwner
             $activo = $negocios->first();
         }
 
-        $request->attributes->set('busines_id', (int) $activo->busines_id);
+        $negocioId = (int) $activo->busines_id;
+        $tienda = app(AdministradorDeLaTienda::class);
+
+        if ($activo->rol_en_negocio === NegocioDelUsuario::ADMINISTRADOR) {
+            if (! $tienda->actuarComoDueno($request, $usuario, $negocioId)) {
+                return response()->json(['message' => 'Esta tienda no tiene un dueño activo.'], 403);
+            }
+        } else {
+            $request->attributes->set(AdministradorDeLaTienda::ATRIBUTO_ROL, NegocioDelUsuario::DUENO);
+        }
+
+        $request->attributes->set('busines_id', $negocioId);
         $request->attributes->set('negocio', $activo);
         $request->attributes->set('negocios', $negocios);
 
@@ -131,6 +144,10 @@ class EnsureBusinessOwner
 
         App::setLocale('es');
 
-        return $next($request);
+        $respuesta = $tienda->recortar($request, $next($request));
+        $tienda->anotar($request, $respuesta, $negocioId);
+        $tienda->restaurar($request);
+
+        return $respuesta;
     }
 }

@@ -65,6 +65,56 @@ class NegocioDelUsuario
         return $this->membresias($userId)->where('m.business_id', (int) $businessId)->exists();
     }
 
+    public const DUENO = 'dueno';
+
+    public const ADMINISTRADOR = 'administrador';
+
+    /** Los negocios a los que entra por el panel, como dueño o administrador, con su rol. */
+    public function negociosDelPanel(?int $userId): Collection
+    {
+        $roles = $this->rolesPorNegocio($userId);
+
+        if ($roles === []) {
+            return collect();
+        }
+
+        return Business::query()->whereIn('id', array_keys($roles))->orderBy('name')->get()
+            // Como original: si alguien guarda el negocio, el rol no viaja como si fuera una columna.
+            ->each(fn (Business $b) => $b->setAttribute('rol_en_negocio', $roles[(int) $b->id])
+                ->syncOriginalAttribute('rol_en_negocio'));
+    }
+
+    /** Dueño, administrador o nada; quien es las dos cosas en la misma tienda cuenta como dueño. */
+    public function rolEn(?int $userId, $businessId): ?string
+    {
+        return $businessId ? ($this->rolesPorNegocio($userId)[(int) $businessId] ?? null) : null;
+    }
+
+    /** @return array<int, string> */
+    private function rolesPorNegocio(?int $userId): array
+    {
+        if (! $userId) {
+            return [];
+        }
+
+        $roles = app(RolesDelUsuario::class);
+        $dueno = $roles->idDelRol('business', 'owner');
+        $filas = DB::table('business_memberships')
+            ->where('user_id', $userId)->where('is_active', true)
+            ->whereIn('role_id', [$dueno, $roles->idDelRol('business', 'manager')])
+            ->get(['business_id', 'role_id']);
+
+        $porNegocio = [];
+        foreach ($filas as $f) {
+            $id = (int) $f->business_id;
+            if ((int) $f->role_id === $dueno || ! isset($porNegocio[$id])) {
+                $porNegocio[$id] = (int) $f->role_id === $dueno ? self::DUENO : self::ADMINISTRADOR;
+            }
+        }
+
+        return $porNegocio;
+    }
+
     private function membresias(int $userId): Builder
     {
         return DB::table('business_memberships as m')

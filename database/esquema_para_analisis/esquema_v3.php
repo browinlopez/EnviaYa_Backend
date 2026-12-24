@@ -103,6 +103,20 @@ return new class extends Migration
             $table->integer('state');
         });
 
+        Schema::create('business_cash_handovers', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->decimal('amount');
+            $table->string('note')->nullable();
+            $table->string('status');
+            $table->bigInteger('registered_by')->nullable();
+            $table->bigInteger('resolved_by')->nullable();
+            $table->string('resolution_note')->nullable();
+            $table->string('client_key')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('resolved_at')->nullable();
+        });
+
         Schema::create('business_categories', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->string('name');
@@ -140,6 +154,14 @@ return new class extends Migration
             $table->timestamp('created_at');
             $table->bigInteger('address_id')->nullable();
             $table->integer('busines_id');
+        });
+
+        Schema::create('business_disabled_modules', function (Blueprint $table) {
+            $table->bigInteger('business_id');
+            $table->string('module');
+            $table->string('reason')->nullable();
+            $table->bigInteger('disabled_by')->nullable();
+            $table->timestamp('created_at');
         });
 
         Schema::create('business_expenses', function (Blueprint $table) {
@@ -261,6 +283,18 @@ return new class extends Migration
             $table->integer('reviews_id');
             $table->integer('busines_id');
             $table->integer('state');
+        });
+
+        Schema::create('business_staff_log', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->bigInteger('user_id')->nullable();
+            $table->string('action');
+            $table->string('method');
+            $table->string('path');
+            $table->smallInteger('status');
+            $table->json('detail')->nullable();
+            $table->timestamp('created_at');
         });
 
         Schema::create('business_suppliers', function (Blueprint $table) {
