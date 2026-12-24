@@ -170,6 +170,25 @@ it('lo entregado en el mostrador se descuenta y el listado resume lo que falta p
     expect(DB::table('cash_deposits')->where('business_id', $e->negocio->id)->value('settlement_id'))->toBe($liq);
 });
 
+it('el efectivo entregado después del último día del corte queda para el siguiente', function () {
+    $e = Pedidos::armar();
+    entregados($e, 1);
+    $entrega = fn (int $monto, $cuando) => DB::table('cash_deposits')->insertGetId([
+        'courier_id' => Flota::domiId($e->domi), 'channel' => 'store_counter', 'business_id' => $e->negocio->id,
+        'amount' => $monto, 'idempotency_key' => (string) Str::uuid(), 'status' => 'confirmed', 'deposited_at' => $cuando,
+        'confirmed_by' => $e->dueno->getKey(), 'confirmed_at' => $cuando,
+    ]);
+    $hoy = $entrega(500, now());
+    $manana = $entrega(3000, now()->addDay());
+    Sanctum::actingAs(Personas::con(4));
+
+    $liq = (int) corteDe('business', $e->negocio->id)->assertCreated()->json('id');
+
+    $this->getJson("/v1/admin/settlements/{$liq}")->assertJsonPath('counter_cash', '500.00');
+    expect(DB::table('cash_deposits')->where('id', $hoy)->value('settlement_id'))->toBe($liq)
+        ->and(DB::table('cash_deposits')->where('id', $manana)->value('settlement_id'))->toBeNull();
+});
+
 it('solo el equipo con el módulo de liquidaciones ve y gira cortes', function () {
     $e = Pedidos::armar();
     entregados($e, 1);

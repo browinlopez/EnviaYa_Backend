@@ -82,7 +82,7 @@ class LiquidacionService
             $arrastrado = $arrastre !== null && $arrastre->id !== $liq->id ? (float) $arrastre->net_payable : 0.0;
 
             $mostrador = $tipoV3 === 'business'
-                ? $this->tomarEntregasDelMostrador($destinatarioId, (int) $liq->id) + $t['en_tienda']
+                ? $this->tomarEntregasDelMostrador($destinatarioId, (int) $liq->id, $hasta) + $t['en_tienda']
                 : 0.0;
 
             // El tope de la V3 exige neto = ventas + arrastre: mostrador y efectivo entran restando ahí.
@@ -253,12 +253,14 @@ class LiquidacionService
     }
 
     // Lo que el domiciliario ya le entregó a la tienda en la mano: la tienda ya tiene esa plata.
-    private function tomarEntregasDelMostrador(int $negocioId, int $liqId): float
+    private function tomarEntregasDelMostrador(int $negocioId, int $liqId, string $hasta): float
     {
         $entregas = CashDeposit::where('business_id', $negocioId)
             ->where('channel', CashDeposit::MOSTRADOR)
             ->where('status', CashDeposit::CONFIRMADA)
             ->whereNull('settlement_id')
+            // Lo entregado después del último día es de un pedido del corte siguiente.
+            ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'deposited_at', $hasta))
             ->lockForUpdate()
             ->get(['id', 'amount']);
 
