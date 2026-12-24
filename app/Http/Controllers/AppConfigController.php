@@ -90,6 +90,10 @@ class AppConfigController extends Controller
                 'latest_android' => (string) Ajustes::valor('app.version_tienda_android'),
                 'latest_ios' => (string) Ajustes::valor('app.version_tienda_ios'),
             ],
+            // Un solo número en Ajustes: antes estaba escrito a mano en el panel de aliados y en la app.
+            'support' => [
+                'whatsapp' => (string) Ajustes::valor('soporte.whatsapp'),
+            ],
         ]);
     }
 }

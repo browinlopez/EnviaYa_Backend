@@ -36,6 +36,10 @@ class CatalogoDeAjustes
             'titulo' => 'Metas del mes',
             'ayuda' => 'Lo que se espera lograr cada mes. Reportes muestra el avance y a qué ritmo va el mes. En 0, esa meta no se sigue.',
         ],
+        'soporte' => [
+            'titulo' => 'Soporte',
+            'ayuda' => 'Cómo nos escriben tiendas, conjuntos y clientes cuando necesitan ayuda. El panel de aliados lo lee al abrir; la app, desde la versión de enero.',
+        ],
         'app' => [
             'titulo' => 'Control de la aplicación móvil',
             'ayuda' => 'Permite parar la app y exigir una versión mínima sin publicar nada en las tiendas. Lo que se ponga acá lo lee la app al abrir, y el servidor además lo aplica.',
@@ -546,6 +550,15 @@ class CatalogoDeAjustes
                 'ayuda' => 'Lo que lee la persona en la app mientras está parado. Un mensaje con una hora estimada evita la mitad de las llamadas.',
                 'defecto' => 'Estamos en mantenimiento y volvemos en un rato. Gracias por la paciencia.',
                 'reglas' => 'nullable|string|max:300',
+            ],
+
+            'soporte.whatsapp' => [
+                'grupo' => 'soporte',
+                'etiqueta' => 'WhatsApp de soporte',
+                'tipo' => 'telefono',
+                'ayuda' => 'El número al que llevan los botones «Escríbenos por WhatsApp», con el 57 adelante y sin espacios: 573001234567.',
+                'defecto' => '573002464966',
+                'reglas' => 'required|string|regex:/^57\d{10}$/',
             ],
 
             'app.version_minima_android' => [
