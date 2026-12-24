@@ -26,7 +26,7 @@ final class SupervisionDeLasTiendas
             ->selectRaw('(SELECT count(*) FROM inventory_batches ib JOIN business_products bp ON bp.id = ib.business_product_id'
                 .' WHERE bp.business_id = b.id AND ib.expiration_date BETWEEN ?::date AND ?::date + coalesce(s.expiry_days, 30))'
                 .' as por_vencer', [$hoy, $hoy])
-            ->selectRaw("(SELECT count(*) FROM inventory_transfers t WHERE (t.from_business_id = b.id OR t.to_business_id = b.id)"
+            ->selectRaw('(SELECT count(*) FROM inventory_transfers t WHERE (t.from_business_id = b.id OR t.to_business_id = b.id)'
                 ." AND t.status = 'enviado') as traslados_en_camino")
             ->selectRaw("(SELECT max(c.approved_at) FROM inventory_counts c WHERE c.business_id = b.id AND c.status = 'approved')"
                 .' as ultimo_conteo')

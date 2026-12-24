@@ -33,6 +33,7 @@ use App\Http\Controllers\Admin\Api\NegociosApiController;
 use App\Http\Controllers\Admin\Api\NovedadesYEvidenciaController;
 use App\Http\Controllers\Admin\Api\OpcionesDeFiltroController;
 use App\Http\Controllers\Admin\Api\OperacionApiController;
+use App\Http\Controllers\Admin\Api\OperacionDelConjuntoApiController;
 use App\Http\Controllers\Admin\Api\PagosApiController;
 use App\Http\Controllers\Admin\Api\PedidosApiController;
 use App\Http\Controllers\Admin\Api\PqrsApiController;
@@ -1518,6 +1519,22 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          * (`php artisan conjunto:dueno`).
          */
         Route::get('complexes/{id}/staff', [ConjuntosApiController::class, 'complexStaff'])->middleware('modulo:conjuntos');
+
+        // Lo que cada conjunto lleva en Aliados, visto y atendido desde el panel.
+        Route::prefix('complexes/{id}')->whereNumber('id')->group(function () {
+            Route::get('cartelera', [OperacionDelConjuntoApiController::class, 'cartelera'])->middleware('modulo:conjuntos');
+            Route::post('cartelera/{comunicado}/retirar', [OperacionDelConjuntoApiController::class, 'retirarComunicado'])
+                ->whereNumber('comunicado')->middleware('modulo:conjuntos,gestionar');
+            Route::get('paquetes', [OperacionDelConjuntoApiController::class, 'paquetes'])->middleware('modulo:conjuntos');
+            Route::get('zonas', [OperacionDelConjuntoApiController::class, 'zonas'])->middleware('modulo:conjuntos');
+            Route::get('zonas/reservas', [OperacionDelConjuntoApiController::class, 'reservas'])->middleware('modulo:conjuntos');
+            Route::get('celadores', [OperacionDelConjuntoApiController::class, 'celadores'])->middleware('modulo:conjuntos');
+            Route::post('celadores', [OperacionDelConjuntoApiController::class, 'crearCelador'])
+                ->middleware(['modulo:conjuntos,gestionar', 'throttle:10,1']);
+            Route::put('celadores/{celador}', [OperacionDelConjuntoApiController::class, 'cambiarCelador'])
+                ->whereNumber('celador')->middleware('modulo:conjuntos,gestionar');
+            Route::get('entradas', [OperacionDelConjuntoApiController::class, 'entradas'])->middleware('modulo:conjuntos');
+        });
         Route::post('complexes/{id}/owner', [ConjuntosApiController::class, 'assignComplexOwner'])->middleware('modulo:conjuntos,gestionar');
 
         // Torres y apartamentos: se corrigen desde el panel; apagar no borra, y con residentes no se apaga.
