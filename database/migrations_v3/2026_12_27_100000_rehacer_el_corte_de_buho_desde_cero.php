@@ -7,7 +7,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-// Pedido del dueño (23-dic): borrar los cortes de prueba de Búho y dejar uno solo, el #1, desde cero.
+// Pedido del dueño (23-dic): borrar los cortes de prueba de Búho y dejar uno solo, el #1.
 return new class extends Migration
 {
     public function up(): void
