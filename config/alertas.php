@@ -22,6 +22,12 @@ return [
         'revisiones_antes_de_avisar' => (int) (env('ALERTAS_BOLD_REVISIONES') ?: 3),
     ],
 
+    // Cobros de Bold confirmados en la ventana sin ningún aviso de Bold: el aviso no está llegando.
+    'aviso_bold' => [
+        'horas' => (int) (env('ALERTAS_AVISO_BOLD_HORAS') ?: 24),
+        'cobros_minimos' => (int) (env('ALERTAS_AVISO_BOLD_COBROS') ?: 2),
+    ],
+
     'colas' => [
         'fallidos_en_una_hora' => 5,
     ],

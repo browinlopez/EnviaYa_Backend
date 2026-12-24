@@ -16,10 +16,12 @@ use App\Queries\PedidosComoAntes;
 use App\Services\CobrosVencidos;
 use App\Services\ConfirmacionDePago;
 use App\Services\DevolucionDelPedido;
+use App\Services\Pagos\SaludDelAvisoDeBold;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
 use DomainException;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -210,6 +212,12 @@ class PagosApiController extends Controller
             'comisionBold' => round((float) ($r->comision_bold ?? 0), 2),
             'comisionBoldEstimada' => true,
         ];
+    }
+
+    // Si Bold está avisando sus cobros: el panel lo muestra arriba de Pagos cuando no.
+    public function avisoDeBold(SaludDelAvisoDeBold $salud): JsonResponse
+    {
+        return response()->json(['data' => $salud->estado() + ['webhook' => url('/v1/webhooks/bold')]]);
     }
 
     // Le pregunta a Bold por un cobro sin cerrar; si cobró, el pedido sigue su flujo como con el aviso.

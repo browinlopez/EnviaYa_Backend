@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Alertas;
 
 use App\Services\BoldService;
+use App\Services\Pagos\SaludDelAvisoDeBold;
 use App\Support\Alertas\ContadorDeErrores;
 use App\Support\Alertas\Latido;
 use Closure;
@@ -23,6 +24,7 @@ class RevisionesDeLaOperacion
             'errores' => fn () => $this->errores(),
             'colas' => fn () => $this->colas(),
             'bold' => fn () => $this->bold(),
+            'aviso-de-bold' => fn () => $this->avisoDeBold(),
             'respaldo-diario' => fn () => $this->respaldoDiario(),
             'respaldo-horario' => fn () => $this->respaldoHorario(),
             'prueba-de-restauracion' => fn () => $this->pruebaDeRestauracion(),
@@ -117,6 +119,27 @@ class RevisionesDeLaOperacion
             "La consulta de bancos PSE a Bold, que no cobra nada, lleva {$seguidas} revisiones seguidas fallando: ".mb_substr($error, 0, 300),
             'El estado de Bold y su soporte; `php artisan bold:comprobar`; que el servidor tenga salida a '
             .config('services.bold.base_url').'. Mientras tanto los pagos en línea pueden fallar.',
+        );
+    }
+
+    public function avisoDeBold(): ?Hallazgo
+    {
+        if ((string) config('services.bold.api_key') === '') {
+            return null;
+        }
+
+        $e = app(SaludDelAvisoDeBold::class)->estado();
+        if ($e['sano']) {
+            return null;
+        }
+
+        return new Hallazgo(
+            'El aviso de pago de Bold no está llegando',
+            "En las últimas {$e['horas']} h Bold confirmó {$e['cobros']} cobros y no llegó ningún aviso suyo"
+            .($e['ultimo_aviso'] ? " (el último, {$e['ultimo_aviso']})" : ' (nunca ha llegado uno)')
+            .'. Sin aviso, un pago solo se confirma mientras el cliente sigue en la pantalla de pago.',
+            'En el panel de Bold, que el webhook apunte a '.url('/v1/webhooks/bold')
+            .' y esté activo; y que la llave secreta del webhook sea la de BOLD_WEBHOOK_SECRET.',
         );
     }
 

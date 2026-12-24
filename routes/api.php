@@ -1438,6 +1438,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->whereNumber(['id', 'docId'])->middleware('modulo:domiciliarios,gestionar');
 
         Route::get('payments', [PagosApiController::class, 'payments'])->middleware('modulo:pagos');
+        Route::get('payments/aviso-bold', [PagosApiController::class, 'avisoDeBold'])->middleware('modulo:pagos');
         // Cobros que Bold hizo sin pedido que los esperara: mueven plata, así que piden `gestionar`.
         Route::post('payments/{id}/sin-capturar/devolver', [CobrosSinPedidoApiController::class, 'devolver'])
             ->whereNumber('id')->middleware(['modulo:pagos,gestionar', 'idempotente']);

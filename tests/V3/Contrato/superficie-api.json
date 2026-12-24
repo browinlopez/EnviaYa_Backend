@@ -2059,6 +2059,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/payments/aviso-bold",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/payments/cuadres",
         "nombre": null,
         "middleware": [
