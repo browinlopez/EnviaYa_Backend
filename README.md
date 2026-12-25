@@ -3,64 +3,64 @@
 > antes del merge y la regla de comentarios (una línea, solo el porqué) son obligatorios para
 > cualquier persona o herramienta.
 
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Backend de VeciPa'Ya
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+La API que usan la app, el panel de administración, el panel de aliados y la web. También manda los
+avisos, cobra con Bold, atiende el websocket y corre las tareas programadas.
 
-## About Laravel
+- **PHP 8.2** (la versión de la imagen; la CI prueba 8.2 y 8.3) y **Laravel 12**, con Octane y Swoole.
+- **PostgreSQL**: la base V3, con los esquemas `app` y `audit`. Es la única; MySQL se retiró en
+  diciembre de 2026.
+- **Reverb** para el tiempo real y la cola de trabajos en la base.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Levantarlo en local
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Hace falta PHP 8.2 con `pdo_pgsql`, Composer y Docker Desktop abierto.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+1. `composer install`
+2. Copia `.env.example` a `.env` y corre `php artisan key:generate`.
+3. En el `.env`, pon claves tuyas en las `DB_V3_*` y quita el `#` de `AUDIT_TABLE=audit.audits`.
+4. Crea y migra la base local (PostgreSQL 16 en `127.0.0.1:5434`):
 
-## Learning Laravel
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/v3-local.ps1
+   ```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+5. `php artisan serve`
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+Para tener una cuenta de cada rol: `php artisan v3:cuentas-de-prueba`. El detalle está en
+[`database/v3/LEEME.md`](database/v3/LEEME.md).
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Probar
 
-## Laravel Sponsors
+```bash
+vendor/bin/pest --configuration=phpunit.v3.xml
+```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+Corre sobre `vecipaya_v3_test`. La lista completa de revisiones antes de un merge está en
+[REGLAS.md](REGLAS.md) §3, y la CI en `.github/workflows/pruebas-pgsql.yml`.
 
-### Premium Partners
+## Dónde está cada cosa
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+| Carpeta | Qué tiene |
+|---|---|
+| `routes/api.php` | Las rutas de la API, en `/v1` |
+| `routes/console.php` | Las tareas programadas y su hora |
+| `app/Http/Controllers/<Dominio>/` | Los controladores |
+| `app/Services/`, `app/Queries/` | La lógica del negocio y las consultas grandes |
+| `app/Models/` | Los modelos |
+| `database/migrations_v3/` | Las migraciones. Todo cambio de la base va aquí |
+| `tests/V3/` | Las pruebas |
 
-## Contributing
+## Desplegar
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Producción se construye desde `main` con `docker-compose.yml`: cuatro contenedores (`api`, `reverb`,
+`worker` y `scheduler`) con una sola imagen. La `api` aplica las migraciones al arrancar si tiene
+`DB_V3_MIGRATOR_PASSWORD`.
 
-## Code of Conduct
+## Más documentación
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- [`docs/RESTAURAR-LA-BASE.md`](docs/RESTAURAR-LA-BASE.md): qué hacer si se pierde la base.
+- [`docs/bd-v3/`](docs/bd-v3/): las decisiones de la base V3 y el paso desde MySQL.
+- [`AGENTS.md`](AGENTS.md) y [`docs/laravel-12/`](docs/laravel-12/): el estándar de código y sus excepciones.
+- La guía de despliegue, las variables y los comandos están en la carpeta `Documentacion` del proyecto.

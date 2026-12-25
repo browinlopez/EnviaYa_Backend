@@ -5,9 +5,9 @@
 
 - **Project:** VeciPa'Ya (backend `EnviaYa_Backend`, app móvil, panel Aliados y panel admin)
 - **Owner / reviewer:** dueño del producto; revisión técnica en cada PR
-- **Project stage:** MVP en producción sobre MySQL; V3 en adopción local
-- **PostgreSQL version:** 16.x en local (contenedor `vecipaya-pg`) y en CI — VERIFIED (16.15). Producción: NEEDS_EVIDENCE
-- **Deployment / hosting:** local en Docker; producción por definir — NEEDS_EVIDENCE
+- **Project stage:** MVP en producción sobre la V3, según el PR #188 (2026-12-17); MySQL retirado del código
+- **PostgreSQL version:** 16.x en local (contenedor `vecipaya-pg`) y en CI — VERIFIED (16.15). Producción: 18.7 según el PR #147 — NEEDS_EVIDENCE (comprobar en el servidor)
+- **Deployment / hosting:** local en Docker; producción en Dokploy, con el `docker-compose.yml` del repositorio
 - **Framework / ORM:** Laravel 12 / Eloquent
 - **Migration tool and version:** migraciones de Laravel, carpeta `database/migrations_v3`, conexión `pgsql_v3_migrador` (único runner)
 - **PostgREST:** no
@@ -17,10 +17,10 @@
 - **Multi-tenancy:** compartida por negocio y por conjunto, con FK compuestas `(id, business_id)` — VERIFIED en `database/v3/integridad.sql`
 - **Authentication model:** tokens de la API (Sanctum)
 - **Authorization model:** en el backend; la base protege relaciones y privilegios del runtime. RLS: no, porque ningún cliente entra directo a la base
-- **Environments:** local y CI efímero; staging y producción pendientes
+- **Environments:** local, CI efímero y producción; staging — NEEDS_EVIDENCE
 - **Production data sensitivity:** personal (nombres, teléfonos, direcciones, ubicación de domiciliarios, pagos)
 - **Compliance / retention:** Ley 1581 de 2012 (Colombia). Auditoría: dos años (`audit.prune_audits`, ADR-009 hecho 12, decidido el 2026-12-05); el dinero no se poda nunca; resto por tabla — NEEDS_EVIDENCE
-- **Expected workload:** NEEDS_EVIDENCE (medir con la app sobre la V3)
+- **Expected workload:** NEEDS_EVIDENCE (medir con volumen real)
 - **Critical transactions and queries:** Q01–Q21 de la guía de arquitectura; flujos de pedido, pago y despacho
 - **Backup method:** `pg_dump --format=custom` de `app` y `audit` con `vecipaya_respaldo` (solo lectura): copia diaria completa a las 02:30 y copia horaria solo de la base (`respaldos:horario`, se guardan 48 h), cifradas, al bucket de respaldos de R2 (fuera del servidor). Prueba automática de restauración cada mes (`respaldos:probar-restauracion`). Local: sin backup (datos sintéticos)
 - **RPO target:** ≤ 1 hora (decidido por el dueño el 2026-12-05)

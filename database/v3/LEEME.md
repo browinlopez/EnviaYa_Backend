@@ -1,8 +1,9 @@
 # Base V3 en PostgreSQL
 
-La base nueva de VeciPa'Ya: 143 tablas en los esquemas `app` y `audit`. Por ahora solo se usa
-en local; la app y el panel siguen sobre MySQL hasta que cada módulo pase a la V3
-(ver [`docs/bd-v3/`](../../docs/bd-v3/)).
+La base de VeciPa'Ya, y la única del backend: 172 tablas en los esquemas `app` y `audit`, con las
+62 migraciones de `database/migrations_v3/` (medido el 2026-12-24 en una base vacía). MySQL se retiró
+del código en el PR #188, que también dice que producción ya corría sobre la V3. Las decisiones están
+en [`docs/bd-v3/`](../../docs/bd-v3/).
 
 ## Levantarla en tu máquina
 
@@ -29,16 +30,17 @@ pruebas de integridad.
   Bogotá, tipo 1) de `negocio@vecipaya.test` y su domiciliario vinculado. La tienda trae doce
   productos (por unidad, kilo, libra y litro; la leche con vencimiento) con su saldo inicial como
   movimientos de apertura del kardex; repetirlo deja el mismo saldo.
-- Para levantar la app sobre la V3: `DB_CONNECTION=pgsql_v3` y `AUDIT_TABLE=audit.audits`.
+- El `.env` necesita `DB_CONNECTION=pgsql_v3` y `AUDIT_TABLE=audit.audits`; la segunda viene comentada en
+  `.env.example`.
 
 ## Qué hay aquí
 
 | Archivo | Para qué |
 |---|---|
-| `schema_full.sql` | El esquema V3 entregado, con los tres ajustes de [CAMBIOS](../../docs/bd-v3/CAMBIOS-AL-ESQUEMA.md). Lo aplica la migración `database/migrations_v3/…_crear_esquema_v3.php`. |
+| `schema_full.sql` | El esquema V3 entregado (143 tablas), con los tres ajustes de [CAMBIOS](../../docs/bd-v3/CAMBIOS-AL-ESQUEMA.md). Lo aplica la migración `database/migrations_v3/…_crear_esquema_v3.php`. |
 | `aprovisionar.sql` | Roles (migrador, runtime, lector de auditoría y, opcionales, respaldo y restauración) y base; lo corre el superusuario. |
 | `semilla_referencia.sql` | Países, departamentos, municipios, medios y formas de pago, documentos, alias de dirección y tipos de negocio. Sin datos personales. |
-| `integridad.sql` | 87 casos: lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
+| `integridad.sql` | 87 casos (pasan todos, 2026-12-24): lo que la base debe rechazar y lo que debe aceptar, también con el rol de la app. |
 
 ## Tres conexiones y un rol sin login
 
@@ -69,8 +71,7 @@ ni editar una migración ya aplicada.
 
 La imagen trae `pdo_pgsql` y el cliente de PostgreSQL 18 (`pg_dump`, `psql`): el 16 se niega contra un servidor 18 —«aborting because of server version mismatch»— y el 18 sirve contra los dos. Con
 `DB_CONNECTION=pgsql_v3`, `docker/entrypoint.sh` espera a la V3 con el rol de runtime y la API migra solo
-`database/migrations_v3` con `pgsql_v3_migrador`, y solo si tiene `DB_V3_MIGRATOR_PASSWORD`; nunca corre las
-migraciones de MySQL ni migra con el runtime. Variables: las `DB_V3_*` del runtime, `DB_V3_BACKUP_USERNAME`,
+`database/migrations_v3` con `pgsql_v3_migrador`, y solo si tiene `DB_V3_MIGRATOR_PASSWORD`; nunca migra con el runtime. Variables: las `DB_V3_*` del runtime, `DB_V3_BACKUP_USERNAME`,
 `DB_V3_BACKUP_PASSWORD`, opcionales `DB_V3_MIGRATOR_USERNAME`, `DB_V3_MIGRATOR_PASSWORD` y
-`DB_V3_DUMP_BINARY_PATH`. El orden del corte está en
+`DB_V3_DUMP_BINARY_PATH`. El orden que se planeó para el corte está en
 [CHECKLIST-DEL-CORTE](../../docs/bd-v3/CHECKLIST-DEL-CORTE.md).
