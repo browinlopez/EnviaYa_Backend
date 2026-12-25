@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\Api\CreditosDeDomicilioController;
 use App\Http\Controllers\Admin\Api\CuadreConBoldApiController;
 use App\Http\Controllers\Admin\Api\CuentasDePruebaDePagosApiController;
 use App\Http\Controllers\Admin\Api\CuponesApiController;
+use App\Http\Controllers\Admin\Api\DenunciasDeChatApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosDomiciliarioApiController;
@@ -1619,6 +1620,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::put('owners/{id}', [PropietariosApiController::class, 'updateOwner'])->middleware('modulo:propietarios,gestionar');
 
         Route::get('chats', [ChatsApiController::class, 'chats'])->middleware('modulo:chats');
+        // Las denuncias del tendero desde el chat: antes quedaban guardadas sin que nadie las viera.
+        Route::get('chats/denuncias', [DenunciasDeChatApiController::class, 'index'])->middleware('modulo:chats');
+        Route::get('chats/denuncias/{id}', [DenunciasDeChatApiController::class, 'show'])
+            ->whereNumber('id')->middleware('modulo:chats');
+        Route::put('chats/denuncias/{id}', [DenunciasDeChatApiController::class, 'update'])
+            ->whereNumber('id')->middleware('modulo:chats,gestionar');
         Route::get('preordenes/resumen', [ChatsApiController::class, 'preordenes'])->middleware('modulo:chats');
         Route::get('preordenes/{id}', [ChatsApiController::class, 'preorden'])->whereNumber('id')->middleware('modulo:chats');
         Route::get('chats/{chatId}/messages', [ChatsApiController::class, 'chatMessages'])->middleware('modulo:chats');
@@ -1698,6 +1705,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('{id}', [SolicitudesApiController::class, 'showSolicitud'])->middleware('modulo:solicitudes');
             Route::get('{id}/adjunto', [SolicitudesApiController::class, 'adjuntoSolicitud'])->middleware('modulo:solicitudes');
             Route::put('{id}', [SolicitudesApiController::class, 'updateSolicitud'])->middleware('modulo:solicitudes,gestionar');
+            Route::post('{id}/eliminar-cuenta', [SolicitudesApiController::class, 'eliminarCuenta'])
+                ->whereNumber('id')->middleware('modulo:solicitudes,gestionar');
         });
 
         /*
