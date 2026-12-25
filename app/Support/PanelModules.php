@@ -49,6 +49,8 @@ class PanelModules
         'sst.incidentes' => ['Incidentes', 'SST'],
 
         'negocios' => ['Negocios', 'Catálogo'],
+        // Fiado con nombres, gastos, caja e inventario del tendero: no basta con ver el negocio.
+        'negocios.finanzas' => ['Finanzas de las tiendas', 'Catálogo'],
         'productos' => ['Productos', 'Catálogo'],
         'categorias' => ['Categorías', 'Catálogo'],
         'categorias-negocio' => ['Cat. de negocio', 'Catálogo'],

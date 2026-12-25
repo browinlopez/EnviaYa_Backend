@@ -15,13 +15,18 @@ use App\Services\Identidad\BajaDeLaCuenta;
 use App\Support\FiltroDeFechas;
 use App\Support\RangoDeFechas;
 use Illuminate\Support\Facades\Log;
+use App\Support\SolicitudesPorArea;
 use Illuminate\Support\Facades\Storage;
 
 class SolicitudesApiController extends Controller
 {
     public function solicitudes(FiltrarSolicitudesRequest $request)
     {
-        $q = LandingRequest::query()
+        $area = $request->user()?->area;
+        // Cada área ve solo los tipos que atiende; las cifras de arriba también.
+        $suyas = fn () => SolicitudesPorArea::filtrar(LandingRequest::query(), $area);
+
+        $q = $suyas()
             ->leftJoin('users as a', 'a.id', '=', 'landing_requests.assigned_to')
             ->orderByDesc('landing_requests.id');
 
@@ -36,7 +41,7 @@ class SolicitudesApiController extends Controller
         // Por fecha de llegada, en la lista y en las cifras: el periodo no cuenta solicitudes de otro.
         $rango = RangoDeFechas::delPanel($request);
         RangoDeFechas::recortar($q, $rango, 'landing_requests.created_at');
-        $del = fn () => RangoDeFechas::recortar(LandingRequest::query(), $rango, 'created_at');
+        $del = fn () => RangoDeFechas::recortar($suyas(), $rango, 'created_at');
 
         $filas = $q->get([
             'landing_requests.*',
@@ -64,16 +69,17 @@ class SolicitudesApiController extends Controller
                     ->count(),
                 // Con fechas elegidas son las del periodo; sin fechas, las del mes en curso.
                 'mes' => ($rango ? $del() : FiltroDeFechas::elMes(
-                    LandingRequest::query(),
+                    $suyas(),
                     'created_at', (int) now()->year, (int) now()->month,
                 ))->count(),
                 // Cuántas hay de cada tipo, para el tablero del panel.
                 'por_tipo' => $del()->selectRaw('type, count(*) as total')
-
                     ->groupBy('type')
                     ->get()
                     ->mapWithKeys(fn ($f) => [$f->type => (int) $f->getAttributes()['total']]),
             ],
+            // Para que el panel ofrezca en el filtro solo los tipos de esta área.
+            'tipos' => SolicitudesPorArea::tiposDe($area) ?? LandingRequest::TIPOS,
         ]);
     }
 
@@ -81,6 +87,7 @@ class SolicitudesApiController extends Controller
     {
         $s = LandingRequest::with('assignee:id,name')
             ->findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+        $this->exigirQueLeToque($s);
 
         return response()->json($s);
     }
@@ -94,6 +101,7 @@ class SolicitudesApiController extends Controller
     public function adjuntoSolicitud($id)
     {
         $s = LandingRequest::findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+        $this->exigirQueLeToque($s);
 
         $disco = Storage::disk(LandingRequest::ADJUNTO_DISCO);
 
@@ -110,6 +118,7 @@ class SolicitudesApiController extends Controller
     public function updateSolicitud(ActualizarSolicitudRequest $request, $id)
     {
         $s = LandingRequest::findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+        $this->exigirQueLeToque($s);
 
         $datos = $request->validated();
 
@@ -144,6 +153,7 @@ class SolicitudesApiController extends Controller
         if ($s->type !== 'eliminacion') {
             return response()->json(['message' => 'Esta solicitud no pide eliminar una cuenta.'], 422);
         }
+        $this->exigirQueLeToque($s);
         if ($s->state >= LandingRequest::ATENDIDA) {
             return response()->json(['message' => 'Esta solicitud ya se cerró.'], 422);
         }
@@ -194,6 +204,16 @@ class SolicitudesApiController extends Controller
         }
 
         return User::whereRaw('lower(email) = ?', [mb_strtolower(trim((string) $correo))])->first();
+    }
+
+    // Abrir o atender una solicitud de otro tipo se niega igual que la lista la esconde.
+    private function exigirQueLeToque(LandingRequest $s): void
+    {
+        abort_unless(
+            SolicitudesPorArea::leToca(request()->user()?->area, $s),
+            403,
+            'Esta solicitud la atiende otra área.',
+        );
     }
 
     /* ==================================================================
