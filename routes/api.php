@@ -1511,6 +1511,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
                 });
                 // El surtido: precio y existencias por tienda; retirar apaga la oferta.
                 Route::get('surtido', [SurtidoDeLaTiendaApiController::class, 'index']);
+                Route::get('surtido/catalogo', [SurtidoDeLaTiendaApiController::class, 'catalogo']);
                 Route::middleware('modulo:negocios,gestionar')->group(function () {
                     Route::post('surtido', [SurtidoDeLaTiendaApiController::class, 'agregar']);
                     Route::put('surtido/{producto}', [SurtidoDeLaTiendaApiController::class, 'actualizar'])->whereNumber('producto');

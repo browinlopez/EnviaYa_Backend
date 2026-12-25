@@ -65,6 +65,10 @@ it('la central agrega, corrige y retira un producto del surtido sin borrar la of
     Sanctum::actingAs(Personas::con(4));
     $base = "/v1/admin/tiendas/{$negocio->id}/surtido";
 
+    $buscado = collect($this->getJson("{$base}/catalogo?q=".urlencode($producto->name))->assertOk()->json('data'))
+        ->firstWhere('products_id', (int) $producto->id);
+    expect($buscado['ya_lo_tienes'])->toBeFalse();
+
     $this->postJson($base, ['products_id' => $producto->id, 'price' => 2500, 'amount' => 10])->assertCreated()
         ->assertJsonPath('data.price', 2500)->assertJsonPath('data.amount', 10);
     $this->putJson("{$base}/{$producto->id}", ['price' => 3000, 'amount' => 4])->assertOk()

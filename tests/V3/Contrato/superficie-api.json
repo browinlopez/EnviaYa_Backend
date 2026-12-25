@@ -3525,6 +3525,19 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/surtido/catalogo",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/admin/tiendas/{id}/surtido/{producto}",
         "nombre": null,

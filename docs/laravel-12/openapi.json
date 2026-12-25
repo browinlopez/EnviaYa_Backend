@@ -13681,6 +13681,49 @@
                 "x-form-request": "App\\Http\\Requests\\Admin\\SurtidoDeLaTiendaRequest"
             }
         },
+        "/v1/admin/tiendas/{id}/surtido/catalogo": {
+            "get": {
+                "operationId": "get_v1_admin_tiendas_id_surtido_catalogo",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\SurtidoDeLaTiendaApiController@catalogo",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:negocios"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/v1/admin/tiendas/{id}/surtido/{producto}": {
             "put": {
                 "operationId": "put_v1_admin_tiendas_id_surtido_producto_",

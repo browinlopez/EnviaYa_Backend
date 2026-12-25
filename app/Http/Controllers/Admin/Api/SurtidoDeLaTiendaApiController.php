@@ -43,6 +43,14 @@ class SurtidoDeLaTiendaApiController extends Controller
         return response()->json(['data' => $ofertas, 'tope' => self::TOPE]);
     }
 
+    // Para elegir qué agregar: el catálogo que esa tienda puede ofrecer, marcando lo que ya vende.
+    public function catalogo(SupervisionDeTiendasRequest $request, int $id): JsonResponse
+    {
+        $this->existe($id);
+
+        return response()->json(['data' => $this->catalogo->buscar((string) $request->validated('q'), $id)]);
+    }
+
     public function agregar(SurtidoDeLaTiendaRequest $request, int $id): JsonResponse
     {
         $this->existe($id);
