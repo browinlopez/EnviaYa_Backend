@@ -13,6 +13,7 @@ use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\PqrsNote;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\FiltroDeFechas;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -40,6 +41,11 @@ class PqrsApiController extends Controller
             $q->where('support_requests.type', Pqrs::enIngles(Pqrs::TIPOS_V3, (string) $request->query('type')));
         }
 
+        // Por fecha de radicado, en la lista y en las cifras: el periodo no puede contar casos de otro.
+        $rango = RangoDeFechas::delPanel($request);
+        RangoDeFechas::recortar($q, $rango, 'support_requests.created_at');
+        $del = fn () => RangoDeFechas::recortar(Pqrs::query(), $rango, 'created_at');
+
         $filas = $q->get([
             'support_requests.*',
             'u.name as user_name',
@@ -50,18 +56,21 @@ class PqrsApiController extends Controller
         return response()->json([
             'data' => $filas->each(fn ($p) => $p->overdue = $p->vencido()),
             'summary' => [
-                'abiertos' => Pqrs::where('status', Pqrs::ABIERTO)->count(),
-                'en_gestion' => Pqrs::where('status', Pqrs::EN_GESTION)->count(),
-                'sin_asignar' => Pqrs::whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                'abiertos' => $del()->where('status', Pqrs::ABIERTO)->count(),
+                'en_gestion' => $del()->where('status', Pqrs::EN_GESTION)->count(),
+                'sin_asignar' => $del()->whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
                     ->whereNull('assigned_to')->count(),
-                'vencidos' => Pqrs::whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                'vencidos' => $del()->whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())
                     ->count(),
-                'resueltos_mes' => FiltroDeFechas::elMes(
-                    Pqrs::where('status', '>=', Pqrs::RESUELTO),
-                    'resolved_at', (int) now()->year, (int) now()->month,
-                )->count(),
+                // Con fechas elegidas, los resueltos en ellas; sin fechas, los del mes en curso.
+                'resueltos_mes' => ($rango
+                    ? RangoDeFechas::recortar(Pqrs::where('status', '>=', Pqrs::RESUELTO), $rango, 'resolved_at')
+                    : FiltroDeFechas::elMes(
+                        Pqrs::where('status', '>=', Pqrs::RESUELTO),
+                        'resolved_at', (int) now()->year, (int) now()->month,
+                    ))->count(),
                 'plazos' => Pqrs::PLAZOS,
             ],
         ]);

@@ -11,6 +11,7 @@ use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
 use App\Queries\ConjuntosDelPanel;
 use App\Services\AdministradorDeConjunto;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -21,9 +22,11 @@ class ConjuntosApiController extends Controller
     ) {}
 
     /** El listado del panel. La consulta vive en `Queries/ConjuntosDelPanel`. */
-    public function complexes()
+    public function complexes(Request $request)
     {
-        return response()->json((new ConjuntosDelPanel)->listado());
+        // Por fecha de alta: es la única fecha propia que tiene la ficha del conjunto.
+        return response()->json((new ConjuntosDelPanel)->listado(RangoDeFechas::delPanel($request)));
+
     }
 
     public function storeComplex(CrearConjuntoRequest $request)
