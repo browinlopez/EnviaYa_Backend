@@ -8,6 +8,7 @@ use App\Models\Chat\LineaDePreorden;
 use App\Models\Chat\Preorden;
 use App\Models\Chat\PreordenEvento;
 use App\Services\PreordenDelChat;
+use App\Support\PeriodoDelListado;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -15,10 +16,12 @@ use Illuminate\Support\Facades\DB;
 class PreordenesDelPanel
 {
     /** @return array<string, mixed> */
-    public function resumen(int $dias): array
+    /** @param  array{desde: ?string, hasta: ?string}|null  $periodo  Si viene, manda sobre los días. */
+    public function resumen(int $dias, ?array $periodo = null): array
     {
-        $desde = now()->subDays($dias);
-        $filas = Preorden::with('lineas')->where('created_at', '>=', $desde)->get();
+        $filas = $periodo
+            ? PeriodoDelListado::aplicar(Preorden::with('lineas'), $periodo, 'created_at')->get()
+            : Preorden::with('lineas')->where('created_at', '>=', now()->subDays($dias))->get();
 
         $creadas = $filas->count();
         $pagadas = $filas->filter(fn (Preorden $f) => $f->estado() === PreordenDelChat::PAGADA);
@@ -27,6 +30,7 @@ class PreordenesDelPanel
 
         return [
             'days' => $dias,
+            'periodo' => $periodo,
             'creadas' => $creadas,
             'confirmadas' => $filas->whereNotNull('confirmed_at')->count(),
             'pagadas' => $pagadas->count(),

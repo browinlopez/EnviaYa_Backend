@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\IncidenteRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\SafetyIncident;
 use App\Support\FiltroDeFechas;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 
 class IncidentesApiController extends Controller
@@ -24,6 +25,9 @@ class IncidentesApiController extends Controller
         if ($request->filled('state')) {
             $q->where('safety_incidents.status', (int) $request->query('state'));
         }
+
+        // Fecha en que ocurrió el incidente.
+        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'safety_incidents.occurred_at');
 
         $filas = $q->get(['safety_incidents.*', 'u.name as domiciliary_name']);
 

@@ -15,6 +15,7 @@ use App\Models\Operacion\CashMovement;
 use App\Queries\EfectivoDeLaOperacion;
 use App\Services\CustodiaDeEfectivo;
 use App\Support\ErrorParaElCliente;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -121,6 +122,7 @@ class EfectivoController extends Controller
             'data' => (new EfectivoDeLaOperacion)->depositos(
                 estado: $request->query('state'),
                 domiciliario: ((int) $request->query('domiciliary_id')) ?: null,
+                periodo: PeriodoDelListado::leer($request),
             ),
         ]);
     }

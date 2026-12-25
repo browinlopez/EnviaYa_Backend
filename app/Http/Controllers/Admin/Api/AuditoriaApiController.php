@@ -55,6 +55,7 @@ class AuditoriaApiController extends Controller
             ],
             ordenPorDefecto: 'id',
             resumen: fn ($f) => $this->resumenDeAuditoria($f),
+            columnaDelPeriodo: 'a.created_at',
         ));
     }
 

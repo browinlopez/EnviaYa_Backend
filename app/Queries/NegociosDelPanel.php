@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Models\Business;
+use App\Support\PeriodoDelListado;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -58,9 +59,10 @@ class NegociosDelPanel
      *
      * @return Collection<int, stdClass>
      */
-    public function listado(): Collection
+    /** @param  array{desde: ?string, hasta: ?string}|null  $periodo  Fecha de alta del negocio. */
+    public function listado(?array $periodo = null): Collection
     {
-        return DB::table('businesses as b')
+        return PeriodoDelListado::aplicar(DB::table('businesses as b'), $periodo, 'b.created_at')
             ->orderBy('b.name')
             ->leftJoin('organizations as org', 'org.id', '=', 'b.organization_id')
             ->leftJoin('municipalities as m', 'm.id', '=', 'b.municipality_id')

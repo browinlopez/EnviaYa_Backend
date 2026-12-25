@@ -48,6 +48,7 @@ class ProductosApiController extends Controller
             ordenPorDefecto: 'name',
             direccionPorDefecto: 'asc',
             resumen: fn ($f) => $catalogo->resumen($f),
+            columnaDelPeriodo: 'p.created_at',
         );
 
         $r['data'] = $this->conImagenPrincipal(

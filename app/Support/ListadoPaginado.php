@@ -71,7 +71,12 @@ class ListadoPaginado
         string $ordenPorDefecto = '',
         string $direccionPorDefecto = 'desc',
         ?callable $resumen = null,
+        ?string $columnaDelPeriodo = null,
     ): array {
+        // El periodo (`desde`/`hasta`) filtra antes de contar y resumir, igual que la búsqueda.
+        $periodo = $columnaDelPeriodo ? PeriodoDelListado::leer($request) : null;
+        PeriodoDelListado::aplicar($q, $periodo, (string) $columnaDelPeriodo);
+
         /*
          * OPCIONAL A PROPÓSITO.
          *
@@ -163,6 +168,7 @@ class ListadoPaginado
                 'search' => $termino,
                 'sort' => $orden,
                 'dir' => $direccion,
+                'periodo' => $periodo,
             ],
         ];
     }

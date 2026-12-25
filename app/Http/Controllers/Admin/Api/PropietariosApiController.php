@@ -11,6 +11,7 @@ use App\Models\Owner\Owner;
 use App\Models\User;
 use App\Queries\PropietariosDelPanel;
 use App\Services\Negocios\DuenosDelNegocio;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -19,10 +20,10 @@ use Illuminate\Validation\Rule;
 class PropietariosApiController extends Controller
 {
     /** El listado del panel. La consulta vive en `Queries/PropietariosDelPanel`. */
-    public function owners()
+    public function owners(Request $request)
     {
         return response()->json(
-            (new PropietariosDelPanel(OrdersSales::ENTREGADO))->listado()
+            (new PropietariosDelPanel(OrdersSales::ENTREGADO))->listado(PeriodoDelListado::leer($request))
         );
     }
 

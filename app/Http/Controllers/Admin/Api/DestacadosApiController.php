@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DestacadoRequest;
 use App\Models\Marketing\FeaturedBusiness;
 use App\Support\FiltroDeFechas;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 
 class DestacadosApiController extends Controller
@@ -22,6 +23,8 @@ class DestacadosApiController extends Controller
         if ($request->filled('placement')) {
             $q->where('featured_businesses.placement', $request->query('placement'));
         }
+
+        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'featured_businesses.created_at');
 
         return response()->json(
             $q->get(['featured_businesses.*', 'b.name as business_name', 'b.logo as business_logo'])
