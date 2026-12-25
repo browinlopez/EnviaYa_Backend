@@ -271,3 +271,18 @@ it('una solicitud de la web pasa a prospecto una sola vez y con autorización', 
     $this->postJson('/v1/admin/comercial/prospectos/desde-solicitud/'.$solicitud(['accepted_at' => null]))->assertStatus(422);
     $this->postJson('/v1/admin/comercial/prospectos/desde-solicitud/'.$solicitud(['type' => 'courier']))->assertStatus(422);
 });
+
+it('el impulsador anota una tienda o un conjunto desde el celular, sin teléfono obligatorio', function () {
+    [, $impulsador] = impulsadorEnCampo();
+
+    $tienda = $this->postJson('/v1/admin/comercial/captacion', [
+        'kind' => 'tienda', 'name' => 'Don Pedro', 'business_name' => 'Minimercado La 80', 'data_consent' => true,
+    ])->assertCreated()->json('prospecto.id');
+    $conjunto = $this->postJson('/v1/admin/comercial/captacion', [
+        'kind' => 'conjunto', 'name' => 'Administración', 'phone' => '6011234567', 'data_consent' => true,
+    ])->assertCreated()->json('prospecto.id');
+
+    expect(Prospect::find($tienda))->kind->toBe('tienda')->business_name->toBe('Minimercado La 80')
+        ->promoter_id->toBe($impulsador->id)
+        ->and(Prospect::find($conjunto)->kind)->toBe('conjunto');
+});
