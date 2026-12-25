@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Seguridad;
 
+use App\Events\SosLanzado;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Seguridad\LanzarSosRequest;
 use App\Models\Domiciliary;
 use App\Models\Operacion\SafetyIncident;
 use App\Services\NegocioDelUsuario;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 /**
  * EL BOTÓN DE SOS.
@@ -93,6 +95,7 @@ class SosController extends Controller
                     'longitude' => $lng,
                     'location' => $this->comoTexto($lat, $lng),
                 ])->save();
+                $this->alertarALaCentral($repetido);
             }
 
             return response()->json([
@@ -129,7 +132,10 @@ class SosController extends Controller
 
             'description' => $this->primerRelato($usuario),
             'reported_by' => $usuario->user_id,
+            // Lo que separa un SOS de un incidente anotado desde el panel: la Torre lista solo estos.
+            'is_sos' => true,
         ]);
+        $this->alertarALaCentral($incidente);
 
         return response()->json([
             'message' => 'Alerta enviada.',
@@ -184,6 +190,16 @@ class SosController extends Controller
 
         return 'SOS desde la app. '.$usuario->name.' ('.$telefono.'). '
             .'Todavía sin motivo: el aviso sale antes de preguntar.';
+    }
+
+    // Si Reverb está caído el SOS ya quedó guardado y la Torre lo trae en su sondeo.
+    private function alertarALaCentral(SafetyIncident $incidente): void
+    {
+        try {
+            broadcast(SosLanzado::de($incidente));
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo anunciar el SOS', ['id' => $incidente->id, 'error' => $e->getMessage()]);
+        }
     }
 
     private function comoTexto(?float $lat, ?float $lng): ?string

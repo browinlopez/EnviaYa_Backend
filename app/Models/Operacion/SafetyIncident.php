@@ -90,6 +90,7 @@ class SafetyIncident extends Model
         'actions',
         'state',
         'reported_by',
+        'is_sos',
     ];
 
     protected $casts = [
@@ -104,6 +105,9 @@ class SafetyIncident extends Model
         'status' => 'integer',
         'closed_at' => 'datetime',
         'reported_by' => 'integer',
+        'is_sos' => 'boolean',
+        'attended_at' => 'datetime',
+        'attended_by' => 'integer',
     ];
 
     public function getTypeAttribute(?string $valor): ?string

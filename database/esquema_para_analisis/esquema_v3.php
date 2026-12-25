@@ -1986,6 +1986,9 @@ return new class extends Migration
             $table->bigInteger('reported_by')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->boolean('is_sos');
+            $table->timestamp('attended_at')->nullable();
+            $table->bigInteger('attended_by')->nullable();
             $table->integer('domiciliary_id')->nullable();
             $table->integer('order_id')->nullable();
             $table->integer('state');

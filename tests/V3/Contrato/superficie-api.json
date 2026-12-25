@@ -3332,6 +3332,32 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/torre/sos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/torre/sos/{id}/atendido",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/users",
         "nombre": null,
         "middleware": [

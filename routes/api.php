@@ -48,6 +48,7 @@ use App\Http\Controllers\Admin\Api\ResenasApiController;
 use App\Http\Controllers\Admin\Api\ResidentesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\SeguridadApiController;
 use App\Http\Controllers\Admin\Api\SolicitudesApiController;
+use App\Http\Controllers\Admin\Api\SosDeLaTorreController;
 use App\Http\Controllers\Admin\Api\TiendasApiController;
 use App\Http\Controllers\Admin\Api\UnidadesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\UsuariosApiController;
@@ -1454,6 +1455,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->whereNumber('id')->middleware('modulo:ordenes');
         // Va ANTES de `orders/{id}`: ese comodín no restringe a número y se comería «torre-de-control».
         Route::get('orders/torre-de-control', [PedidosApiController::class, 'torre'])->middleware('modulo:ordenes');
+        // Los SOS de la calle y de las tiendas: la Torre es donde Operaciones mira en vivo.
+        Route::get('torre/sos', [SosDeLaTorreController::class, 'index'])->middleware('modulo:ordenes');
+        Route::post('torre/sos/{id}/atendido', [SosDeLaTorreController::class, 'atender'])
+            ->whereNumber('id')->middleware('modulo:ordenes,gestionar');
         // SST ve órdenes sin el módulo de negocios: trae solo los nombres. También va antes del comodín.
         Route::get('orders-opciones', [OpcionesDeFiltroController::class, 'ordenes'])->middleware('modulo:ordenes');
         Route::get('orders/{id}', [PedidosApiController::class, 'showOrder'])->middleware('modulo:ordenes');
