@@ -87,5 +87,9 @@
         <env name="APNS_BUNDLE_ID" value=""/>
         <!-- El límite de /login de producción, aunque el .env local lo suba. -->
         <env name="AUTH_INTENTOS_DE_ACCESO" value="20" force="true"/>
+        <!-- Sin llave del datáfono aunque el .env local la tenga: cada prueba pone la suya con Http::fake. -->
+        <env name="BOLD_DATAFONO_KEY_PRUEBA" value="" force="true"/>
+        <env name="BOLD_DATAFONO_KEY_PRODUCCION" value="" force="true"/>
+        <env name="BOLD_DATAFONO_EMAIL" value="" force="true"/>
     </php>
 </phpunit>
