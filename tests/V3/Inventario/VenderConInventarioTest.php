@@ -203,3 +203,16 @@ it('el Administrador lee en la ficha del negocio cómo vende', function () {
 
     $this->getJson("/v1/admin/businesses/{$e->negocio->id}")->assertOk()->assertJsonPath('vende_con_inventario', true);
 });
+
+it('el catálogo de la app del tendero dice qué lleva por inventario y su mínimo', function () {
+    $e = tiendaQueVende(true);
+    $sinSaldo = Surtido::oferta($e->negocio, 2000, 0);
+    DB::table('business_products')->where('id', $e->arroz->id)->update(['min_stock' => 3]);
+    Sanctum::actingAs($e->dueno);
+
+    $lista = collect($this->postJson('/v1/product/index', ['business_id' => $e->negocio->id])->assertOk()->json())
+        ->keyBy('product_id');
+
+    expect($lista[(int) $e->arroz->product_id])->toMatchArray(['lleva_inventario' => true, 'min_stock' => 3])
+        ->and($lista[(int) $sinSaldo->product_id])->toMatchArray(['lleva_inventario' => false, 'min_stock' => null]);
+});
