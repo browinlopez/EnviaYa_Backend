@@ -22,8 +22,10 @@ use App\Http\Controllers\Admin\Api\DestacadosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosDomiciliarioApiController;
 use App\Http\Controllers\Admin\Api\DomiciliariosApiController;
+use App\Http\Controllers\Admin\Api\EquipoDeLaTiendaApiController;
 use App\Http\Controllers\Admin\Api\FacturasApiController;
 use App\Http\Controllers\Admin\Api\FallosDeLaAppApiController;
+use App\Http\Controllers\Admin\Api\HorarioDeLaTiendaApiController;
 use App\Http\Controllers\Admin\Api\ImpulsoresApiController;
 use App\Http\Controllers\Admin\Api\IncidentesApiController;
 use App\Http\Controllers\Admin\Api\LecturaDelModuloController;
@@ -42,12 +44,14 @@ use App\Http\Controllers\Admin\Api\ProductosApiController;
 use App\Http\Controllers\Admin\Api\PromocionesDelPanelController;
 use App\Http\Controllers\Admin\Api\PropietariosApiController;
 use App\Http\Controllers\Admin\Api\ReferidosApiController;
+use App\Http\Controllers\Admin\Api\RegistrosDeLaTiendaApiController;
 use App\Http\Controllers\Admin\Api\ReportesApiController;
 use App\Http\Controllers\Admin\Api\ReportesExcelController;
 use App\Http\Controllers\Admin\Api\ResenasApiController;
 use App\Http\Controllers\Admin\Api\ResidentesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\SeguridadApiController;
 use App\Http\Controllers\Admin\Api\SolicitudesApiController;
+use App\Http\Controllers\Admin\Api\SurtidoDeLaTiendaApiController;
 use App\Http\Controllers\Admin\Api\TiendasApiController;
 use App\Http\Controllers\Admin\Api\UnidadesDelConjuntoController;
 use App\Http\Controllers\Admin\Api\UsuariosApiController;
@@ -1428,12 +1432,6 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('businesses/{id}/aprobar', [AprobacionDeNegociosController::class, 'aprobar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
         Route::post('businesses/{id}/rechazar', [AprobacionDeNegociosController::class, 'rechazar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
 
-        // Medios en Cloudflare R2. La subida pasa por el backend porque las
-        // llaves del bucket no pueden salir del servidor.
-        Route::get('businesses/{id}/media', [NegociosApiController::class, 'businessMedia'])->middleware('modulo:negocios');
-        Route::post('businesses/{id}/media', [NegociosApiController::class, 'uploadBusinessMedia'])->middleware('modulo:negocios,gestionar');
-        Route::delete('businesses/{id}/media', [NegociosApiController::class, 'deleteBusinessMedia'])->middleware('modulo:negocios,gestionar');
-
         Route::get('products', [ProductosApiController::class, 'products'])->middleware('modulo:productos');
         // Va ANTES de 'products/{id}': con el orden invertido, Laravel toma
         // "categorias" como identificador y responde 404.
@@ -1492,6 +1490,36 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
                 Route::get('{id}/movimientos', [TiendasApiController::class, 'movimientos'])->whereNumber('id');
                 Route::get('{id}/cierre-del-dia', [TiendasApiController::class, 'cierre'])->whereNumber('id');
             });
+            // Compras, proveedores, conteos y entregas al dueño: también son las cuentas del tendero.
+            Route::middleware('modulo:negocios.finanzas')->prefix('{id}')->whereNumber('id')->group(function () {
+                Route::get('proveedores', [RegistrosDeLaTiendaApiController::class, 'proveedores']);
+                Route::get('compras', [RegistrosDeLaTiendaApiController::class, 'compras']);
+                Route::get('compras/{compra}', [RegistrosDeLaTiendaApiController::class, 'compra'])->whereNumber('compra');
+                Route::get('conteos', [RegistrosDeLaTiendaApiController::class, 'conteos']);
+                Route::get('conteos/{conteo}', [RegistrosDeLaTiendaApiController::class, 'conteo'])->whereNumber('conteo');
+                Route::get('entregas-al-dueno', [RegistrosDeLaTiendaApiController::class, 'entregasAlDueno']);
+            });
+            Route::prefix('{id}')->whereNumber('id')->group(function () {
+                // Horario y pausa: lo mismo que maneja el tendero, para dar de alta la tienda completa.
+                Route::get('horario', [HorarioDeLaTiendaApiController::class, 'ver']);
+                Route::middleware('modulo:negocios,gestionar')->group(function () {
+                    Route::put('horario', [HorarioDeLaTiendaApiController::class, 'guardar']);
+                    Route::put('horario/excepciones', [HorarioDeLaTiendaApiController::class, 'ponerExcepcion']);
+                    Route::delete('horario/excepciones/{fecha}', [HorarioDeLaTiendaApiController::class, 'quitarExcepcion'])
+                        ->where('fecha', '\d{4}-\d{2}-\d{2}');
+                    Route::put('recibiendo', [HorarioDeLaTiendaApiController::class, 'recibiendo']);
+                });
+                // El surtido: precio y existencias por tienda; retirar apaga la oferta.
+                Route::get('surtido', [SurtidoDeLaTiendaApiController::class, 'index']);
+                Route::middleware('modulo:negocios,gestionar')->group(function () {
+                    Route::post('surtido', [SurtidoDeLaTiendaApiController::class, 'agregar']);
+                    Route::put('surtido/{producto}', [SurtidoDeLaTiendaApiController::class, 'actualizar'])->whereNumber('producto');
+                    Route::post('surtido/{producto}/retirar', [SurtidoDeLaTiendaApiController::class, 'retirar'])->whereNumber('producto');
+                });
+                Route::get('equipo/bitacora', [EquipoDeLaTiendaApiController::class, 'bitacora']);
+                Route::post('equipo/{userId}/desactivar', [EquipoDeLaTiendaApiController::class, 'desactivar'])
+                    ->whereNumber('userId')->middleware('modulo:negocios,gestionar');
+            });
             Route::get('{id}/modulos', [TiendasApiController::class, 'modulos'])->whereNumber('id');
             Route::put('{id}/modulos', [TiendasApiController::class, 'guardarModulos'])
                 ->whereNumber('id')->middleware('modulo:negocios,gestionar');
@@ -1542,7 +1570,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         // La definición vive en el tipo y el valor en cada negocio; se administran desde «Cat. de negocio».
         Route::get('business-categories/{id}/fields', [CamposDeTipoDeNegocioController::class, 'index'])
-            ->whereNumber('id')->middleware('modulo:categorias-negocio');
+            ->whereNumber('id')->middleware('modulo:categorias-negocio|negocios'); // La ficha del negocio también los lee.
         Route::post('business-categories/{id}/fields', [CamposDeTipoDeNegocioController::class, 'store'])
             ->whereNumber('id')->middleware('modulo:categorias-negocio,gestionar');
         Route::put('business-category-fields/{field}', [CamposDeTipoDeNegocioController::class, 'update'])
@@ -1578,6 +1606,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::put('celadores/{celador}', [OperacionDelConjuntoApiController::class, 'cambiarCelador'])
                 ->whereNumber('celador')->middleware('modulo:conjuntos,gestionar');
             Route::get('entradas', [OperacionDelConjuntoApiController::class, 'entradas'])->middleware('modulo:conjuntos');
+            // Quién estuvo en la puerta y lo que hizo cada celador, como lo ve el administrador.
+            Route::get('turnos', [OperacionDelConjuntoApiController::class, 'turnos'])->middleware('modulo:conjuntos');
+            Route::get('celadores/{celador}/historial', [OperacionDelConjuntoApiController::class, 'historialDelCelador'])
+                ->whereNumber('celador')->middleware('modulo:conjuntos');
         });
         Route::post('complexes/{id}/owner', [ConjuntosApiController::class, 'assignComplexOwner'])->middleware('modulo:conjuntos,gestionar');
 

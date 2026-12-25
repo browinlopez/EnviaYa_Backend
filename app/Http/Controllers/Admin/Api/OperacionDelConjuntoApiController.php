@@ -8,6 +8,7 @@ use App\Http\Controllers\Conjunto\CarteleraController;
 use App\Http\Controllers\Conjunto\CeladoresController;
 use App\Http\Controllers\Conjunto\PaquetesController;
 use App\Http\Controllers\Conjunto\PorteriaController;
+use App\Http\Controllers\Conjunto\TurnosController;
 use App\Http\Controllers\Conjunto\ZonasController;
 use App\Http\Controllers\Controller;
 use App\Models\Conjunto\ComplexStaff;
@@ -62,6 +63,16 @@ class OperacionDelConjuntoApiController extends Controller
     public function entradas(Request $request, int $id): Response
     {
         return $this->comoAdministrador($request, $id, [PorteriaController::class, 'entradas']);
+    }
+
+    public function turnos(Request $request, int $id): Response
+    {
+        return $this->comoAdministrador($request, $id, [TurnosController::class, 'index']);
+    }
+
+    public function historialDelCelador(Request $request, int $id, int $celador): Response
+    {
+        return $this->comoAdministrador($request, $id, [CeladoresController::class, 'historial'], ['id' => $celador]);
     }
 
     /**

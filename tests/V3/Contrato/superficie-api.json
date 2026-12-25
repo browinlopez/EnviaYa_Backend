@@ -100,7 +100,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:categorias-negocio"
+            "modulo:categorias-negocio|negocios"
         ]
     },
     {
@@ -244,45 +244,6 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:negocios.finanzas"
-        ]
-    },
-    {
-        "verbo": "DELETE",
-        "uri": "v1/admin/businesses/{id}/media",
-        "nombre": null,
-        "middleware": [
-            "admin",
-            "api",
-            "audit.api",
-            "auth:sanctum",
-            "cuenta.habilitada",
-            "modulo:negocios,gestionar"
-        ]
-    },
-    {
-        "verbo": "GET",
-        "uri": "v1/admin/businesses/{id}/media",
-        "nombre": null,
-        "middleware": [
-            "admin",
-            "api",
-            "audit.api",
-            "auth:sanctum",
-            "cuenta.habilitada",
-            "modulo:negocios"
-        ]
-    },
-    {
-        "verbo": "POST",
-        "uri": "v1/admin/businesses/{id}/media",
-        "nombre": null,
-        "middleware": [
-            "admin",
-            "api",
-            "audit.api",
-            "auth:sanctum",
-            "cuenta.habilitada",
-            "modulo:negocios,gestionar"
         ]
     },
     {
@@ -931,6 +892,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/complexes/{id}/celadores/{celador}/historial",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/complexes/{id}/entradas",
         "nombre": null,
         "middleware": [
@@ -1031,6 +1005,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:conjuntos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/complexes/{id}/turnos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos"
         ]
     },
     {
@@ -3277,6 +3264,103 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/compras",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/compras/{compra}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/conteos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/conteos/{conteo}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/entregas-al-dueno",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/equipo/bitacora",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/tiendas/{id}/equipo/{userId}/desactivar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/tiendas/{id}/existencias",
         "nombre": null,
         "middleware": [
@@ -3287,6 +3371,61 @@
             "cuenta.habilitada",
             "modulo:negocios",
             "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/horario",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/tiendas/{id}/horario",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/tiendas/{id}/horario/excepciones",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/tiendas/{id}/horario/excepciones/{fecha}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
         ]
     },
     {
@@ -3328,6 +3467,89 @@
             "cuenta.habilitada",
             "modulo:negocios",
             "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/proveedores",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/tiendas/{id}/recibiendo",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/surtido",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/tiendas/{id}/surtido",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/tiendas/{id}/surtido/{producto}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/tiendas/{id}/surtido/{producto}/retirar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
         ]
     },
     {
