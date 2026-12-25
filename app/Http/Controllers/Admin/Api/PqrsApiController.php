@@ -11,6 +11,7 @@ use App\Http\Requests\Admin\CrearPqrsRequest;
 use App\Http\Requests\Admin\FiltrarPqrsRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\PqrsNote;
+use App\Queries\HistorialDelRegistro;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\FiltroDeFechas;
 use App\Support\RangoDeFechas;
@@ -41,10 +42,10 @@ class PqrsApiController extends Controller
             $q->where('support_requests.type', Pqrs::enIngles(Pqrs::TIPOS_V3, (string) $request->query('type')));
         }
 
-        // Por fecha de radicado, en la lista y en las cifras: el periodo no puede contar casos de otro.
+        // La lista va por fecha de radicado; las cifras de pendientes no, porque son trabajo por hacer.
         $rango = RangoDeFechas::delPanel($request);
         RangoDeFechas::recortar($q, $rango, 'support_requests.created_at');
-        $del = fn () => RangoDeFechas::recortar(Pqrs::query(), $rango, 'created_at');
+        $pendientes = fn () => Pqrs::query();
 
         $filas = $q->get([
             'support_requests.*',
@@ -56,11 +57,11 @@ class PqrsApiController extends Controller
         return response()->json([
             'data' => $filas->each(fn ($p) => $p->overdue = $p->vencido()),
             'summary' => [
-                'abiertos' => $del()->where('status', Pqrs::ABIERTO)->count(),
-                'en_gestion' => $del()->where('status', Pqrs::EN_GESTION)->count(),
-                'sin_asignar' => $del()->whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                'abiertos' => $pendientes()->where('status', Pqrs::ABIERTO)->count(),
+                'en_gestion' => $pendientes()->where('status', Pqrs::EN_GESTION)->count(),
+                'sin_asignar' => $pendientes()->whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
                     ->whereNull('assigned_to')->count(),
-                'vencidos' => $del()->whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                'vencidos' => $pendientes()->whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())
                     ->count(),
@@ -90,6 +91,16 @@ class PqrsApiController extends Controller
             'domiciliary_name' => $p->domiciliary?->user?->name,
             'assignee_name' => $p->assignee?->name,
         ]));
+    }
+
+    /** Quién cambió el estado, el responsable o la respuesta: las notas a mano no lo cuentan todo. */
+    public function historialPqrs(int $id): JsonResponse
+    {
+        Pqrs::findOr($id, fn () => abort(404, 'El PQRS no existe.'));
+
+        return response()->json(HistorialDelRegistro::sePuedeLeer()
+            ? ['data' => HistorialDelRegistro::de(Pqrs::class, $id)]
+            : ['data' => [], 'unavailable' => true]);
     }
 
     public function storePqrs(CrearPqrsRequest $request)

@@ -11,10 +11,12 @@ use App\Http\Requests\Admin\FiltrarSolicitudesRequest;
 use App\Models\Operacion\LandingRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\User;
+use App\Queries\HistorialDelRegistro;
 use App\Services\Identidad\BajaDeLaCuenta;
 use App\Support\FiltroDeFechas;
 use App\Support\RangoDeFechas;
 use App\Support\SolicitudesPorArea;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -38,7 +40,7 @@ class SolicitudesApiController extends Controller
             $q->where('landing_requests.type', LandingRequest::enIngles((string) $request->query('type')));
         }
 
-        // Por fecha de llegada, en la lista y en las cifras: el periodo no cuenta solicitudes de otro.
+        // Lista y recibidas van por fecha; nuevas, en gestión y vencidas cuentan todo lo pendiente.
         $rango = RangoDeFechas::delPanel($request);
         RangoDeFechas::recortar($q, $rango, 'landing_requests.created_at');
         $del = fn () => RangoDeFechas::recortar($suyas(), $rango, 'created_at');
@@ -54,8 +56,8 @@ class SolicitudesApiController extends Controller
             // devuelve objetos planos.
             'data' => $filas->each(fn ($s) => $s->overdue = $s->vencida()),
             'summary' => [
-                'nuevas' => $del()->where('status', LandingRequest::NUEVA)->count(),
-                'en_gestion' => $del()->where('status', LandingRequest::EN_GESTION)->count(),
+                'nuevas' => $suyas()->where('status', LandingRequest::NUEVA)->count(),
+                'en_gestion' => $suyas()->where('status', LandingRequest::EN_GESTION)->count(),
                 /*
                  * Vencidas son, hoy por hoy, solo eliminaciones de cuenta: son
                  * las únicas con plazo comprometido. Que aparezcan aparte no es
@@ -63,7 +65,7 @@ class SolicitudesApiController extends Controller
                  * /eliminar-cuenta es un incumplimiento público, no un retraso
                  * interno.
                  */
-                'vencidas' => $del()->whereIn('status', [LandingRequest::NUEVA, LandingRequest::EN_GESTION])
+                'vencidas' => $suyas()->whereIn('status', [LandingRequest::NUEVA, LandingRequest::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())
                     ->count(),
@@ -90,6 +92,17 @@ class SolicitudesApiController extends Controller
         $this->exigirQueLeToque($s);
 
         return response()->json($s);
+    }
+
+    /** Quién la tomó, la movió o la cerró: una eliminación de cuenta tiene que poder demostrarse. */
+    public function historialSolicitud(int $id): JsonResponse
+    {
+        $s = LandingRequest::findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+        $this->exigirQueLeToque($s);
+
+        return response()->json(HistorialDelRegistro::sePuedeLeer()
+            ? ['data' => HistorialDelRegistro::de(LandingRequest::class, $id)]
+            : ['data' => [], 'unavailable' => true]);
     }
 
     /**

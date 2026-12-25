@@ -288,6 +288,8 @@ class AltasYCambiosDeUsuario
                 DB::raw(RolesDelUsuario::sqlDelRol('u.id').' as rol'),
                 'u.qualification', 'u.status as state', 'u.email_verified_at',
                 'u.email_verified_by', 'vb.name as email_verified_by_name', 'u.created_at',
+                // Solo si lo tiene, nunca el secreto: Tecnología ve quién falta por activarlo.
+                DB::raw('(u.two_factor_secret IS NOT NULL AND u.two_factor_confirmed_at IS NOT NULL) as two_factor'),
             ]);
     }
 

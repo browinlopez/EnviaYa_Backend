@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Audit\Audit;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 
@@ -17,9 +17,13 @@ use Illuminate\Support\Facades\DB;
  * usuario y tiene una queja; esto es de quien todavía está fuera y quiere
  * entrar.
  */
-class LandingRequest extends Model
+class LandingRequest extends Audit
 {
     use NombresDeAntes;
+
+    // Solo los cambios: quién movió el estado, el responsable o la respuesta, y cuándo.
+    /** @var list<string> */
+    protected $auditEvents = ['updated'];
 
     protected $table = 'landing_requests';
 

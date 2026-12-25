@@ -176,11 +176,14 @@ it('lista a quien lleva días sin comprar y le manda el cupón una sola vez cada
         ->and(DB::table('notifications')->where('user_id', $ajeno)->count())->toBe(0);
 });
 
-it('solo la gerencia comercial ve a los clientes inactivos', function () {
-    foreach (['gerencia', 'contabilidad', 'marketing', 'impulsadores'] as $area) {
+it('los clientes inactivos los ven Comercial y Marketing, que crea los cupones de regreso', function () {
+    foreach (['gerencia', 'contabilidad', 'impulsadores'] as $area) {
         comoAreaComercial($area);
         $this->getJson('/v1/admin/comercial/inactivos')->assertForbidden();
     }
+
+    comoAreaComercial('marketing');
+    $this->getJson('/v1/admin/comercial/inactivos')->assertOk();
 });
 
 it('SST, Calidad y Contabilidad cargan los filtros sin ver los módulos de negocios ni conjuntos', function () {

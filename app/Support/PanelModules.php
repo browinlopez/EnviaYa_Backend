@@ -74,6 +74,8 @@ class PanelModules
         'comercial.inactivos' => ['Clientes inactivos', 'Comercial'],
 
         'usuarios' => ['Usuarios', 'Comunidad'],
+        // Bloquear o desbloquear a un cliente con motivo, sin poder editar cuentas.
+        'usuarios.bloqueo' => ['Bloquear clientes', 'Comunidad'],
         'propietarios' => ['Propietarios', 'Comunidad'],
         'conjuntos' => ['Conjuntos', 'Comunidad'],
         'resenas' => ['Reseñas', 'Comunidad'],
@@ -90,6 +92,8 @@ class PanelModules
         'reportes.operacional' => ['Reporte operacional', 'Control'],
         'reportes.negocios' => ['Reporte por negocio', 'Control'],
         'reportes.conjuntos' => ['Reporte por conjunto', 'Control'],
+        // Fijar las metas del mes es de Gerencia; el resto de Ajustes sigue siendo técnico.
+        'reportes.metas' => ['Metas del mes', 'Control'],
         'auditoria' => ['Auditoría', 'Control'],
         /*
          * Lo que se rompe en el telefono de la gente. Va en Control y junto a

@@ -77,6 +77,39 @@ it('marcarla revisada guarda la nota, quién la revisó y cuándo; sin nota no s
 
     $this->getJson("/v1/admin/chats/denuncias/{$d->id}")->assertJsonPath('reviewer_name', $revisor->name);
 
-    // Una revisada no se vuelve a abrir desde aquí: la fila no se borra ni se reescribe.
-    $this->putJson("/v1/admin/chats/denuncias/{$d->id}", ['state' => ChatReport::EN_REVISION])->assertStatus(422);
+    // Revisarla dos veces no tiene sentido: primero hay que reabrirla.
+    $this->putJson("/v1/admin/chats/denuncias/{$d->id}", ['state' => ChatReport::CERRADO, 'review_note' => 'Otra'])
+        ->assertStatus(422);
+});
+
+it('una revisada se reabre: queda quién y cuándo, y la revisión anterior no se pierde', function () {
+    config(['audit.console' => true]);
+    $d = denunciaDeChat();
+    $revisor = Personas::con(4, ['area' => 'sistema']);
+    Sanctum::actingAs($revisor);
+    $this->putJson("/v1/admin/chats/denuncias/{$d->id}", ['state' => ChatReport::CERRADO, 'review_note' => 'Nada grave.'])
+        ->assertOk();
+
+    $this->putJson("/v1/admin/chats/denuncias/{$d->id}", ['state' => ChatReport::ABIERTO])
+        ->assertOk()->assertJsonPath('message', 'Denuncia reabierta.');
+
+    $fila = DB::table('chat_reports')->where('id', $d->id)->first();
+    expect((int) $fila->status)->toBe(ChatReport::ABIERTO)
+        ->and((int) $fila->reopened_by)->toBe($revisor->getKey())
+        ->and($fila->reopened_at)->not->toBeNull()
+        ->and($fila->closed_at)->toBeNull()
+        ->and($fila->review_note)->toBe('Nada grave.');
+
+    $this->getJson("/v1/admin/chats/denuncias/{$d->id}")->assertJsonPath('reopener_name', $revisor->name);
+
+    $rastro = DB::table('audit.audits_panel')->where('auditable_type', ChatReport::class)
+        ->where('auditable_id', $d->id)->where('event', 'reabierta')->first();
+    expect($rastro)->not->toBeNull()->and((int) $rastro->user_id)->toBe($revisor->getKey());
+});
+
+it('una abierta no se «reabre»', function () {
+    $d = denunciaDeChat();
+    Sanctum::actingAs(Personas::con(4, ['area' => 'sistema']));
+
+    $this->putJson("/v1/admin/chats/denuncias/{$d->id}", ['state' => ChatReport::ABIERTO])->assertStatus(422);
 });
