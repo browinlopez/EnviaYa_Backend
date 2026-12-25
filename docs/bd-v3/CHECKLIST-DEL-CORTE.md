@@ -1,5 +1,14 @@
 # Checklist del corte: MySQL → V3
 
+> **Estado (2026-12-24): el corte ya pasó; esto queda como registro.** La V3 entró en `main` el 2026-12-07
+> (PR #147) y el PR #188 (2026-12-17) dice que producción ya corre sobre ella. Ese PR retiró
+> `v3:migrar-datos`, las `DB_ORIGEN_*` y la conexión `mysql`: **la vuelta atrás de aquí ya no funciona**. Para
+> restaurar se usa [`RESTAURAR-LA-BASE.md`](../RESTAURAR-LA-BASE.md).
+>
+> Las casillas sin marcar no tienen constancia en el repositorio: hay que comprobarlas en el servidor. Siguen
+> importando el respaldo de la V3 probado, `ALERTAS_CORREO` y las claves de los roles. El dueño confirmó el 2026-12-24
+> que los datos de la MySQL anterior ya están al día en la V3.
+
 Lista para el día del corte real. El cómo de cada paso está en [MIGRACION-DE-DATOS](MIGRACION-DE-DATOS.md) y
 las decisiones en [ADR-010](adr/ADR-010-migracion-de-datos.md). Los tiempos son los del ensayo general del
 2026-12-03 con una copia fresca de producción (en local).

@@ -1,5 +1,11 @@
 # Migración de datos: MySQL → V3
 
+> **Estado (2026-12-24): registro histórico.** El comando `v3:migrar-datos` y las `DB_ORIGEN_*` se retiraron en
+> el PR #188: lo de abajo ya no se puede correr con el código de hoy.
+>
+> **Datos al día.** El dueño confirmó el 2026-12-24 que la V3 ya tiene los datos al día. El PR #147 contaba
+> que la primera carga trajo solo una parte (una tienda real, un conjunto y las cuentas de prueba).
+
 Cómo pasar los datos de producción (MySQL) a una base V3 nueva en PostgreSQL. Las decisiones que el dueño debe
 aprobar están en [ADR-010](adr/ADR-010-migracion-de-datos.md); el mapeo tabla a tabla, en
 [MAPEO-V2-V3](MAPEO-V2-V3.md).

@@ -1,4 +1,8 @@
-# Mapeo de la base de hoy (MySQL) a la V3
+# Mapeo de la base anterior (MySQL) a la V3
+
+> **Estado (2026-12-24): registro histórico.** La base de hoy es la V3; donde dice «hoy (MySQL)» se lee «antes».
+> Sirve para entender un nombre viejo. No incluye las tablas que nacieron en la V3 después del paso: esas están
+> en el diccionario de datos.
 
 Lo construimos aquí porque los CSV de mapeo que cita la guía no se entregaron. Este primer corte
 va **tabla a tabla**. Las columnas y los valores de estado se completan en la hoja de decisión de

@@ -4,9 +4,10 @@
 
 Repositorio de **API Laravel 12**. Prioridad: cambios pequeños, módulos claros, tests y contratos estables. Sin Blade, frontend ni MVC tradicional de vistas. **Estas son convenciones del proyecto, no requisitos intrínsecos del framework.**
 
-> **El marcador de hoy esta en
-> [`docs/laravel-12/ESTADO.md`](docs/laravel-12/ESTADO.md): que falta, por que
-> y cuanto cuesta.**
+> **El último marcador está en
+> [`docs/laravel-12/ESTADO.md`](docs/laravel-12/ESTADO.md): qué falta, por qué
+> y cuánto cuesta.** Se midió el 15 de noviembre de 2026, antes de pasar a
+> PostgreSQL: sus cifras y lo que dice de MySQL y SQLite ya no valen.
 >
 > **Antes de aplicar nada de esto, lee
 > [`docs/laravel-12/EXCEPCIONES.md`](docs/laravel-12/EXCEPCIONES.md).**
@@ -22,7 +23,7 @@ Repositorio de **API Laravel 12**. Prioridad: cambios pequeños, módulos claros
 
 1. **Entiende antes de editar:** inspecciona la estructura existente, rutas, tests, migraciones, proveedores y convenciones. Identifica módulo, capa y alcance del cambio.
 2. **Cambio mínimo verificable:** modifica solo los archivos involucrados; no reformatees ni refactorices carpetas ajenas; conserva contratos públicos salvo petición explícita.
-3. **Modular por funcionalidad:** nuevas clases de negocio en `app/Modules/<Modulo>/...`; código compartido en `app/Shared/` **solo cuando haya reutilización real**.
+3. **Modular por funcionalidad:** las clases nuevas van con las de su dominio, en `app/Http/Controllers/<Dominio>/`, `app/Services/` y `app/Models/<Dominio>/`. **No se crean `app/Modules/` ni `app/Shared/`** (ver `EXCEPCIONES.md`).
 4. **Una responsabilidad por archivo:** controllers invocables y delgados, `FormRequest` para validación, `JsonResource` para salida, `Action` para caso de uso, `Query` para consultas complejas, `Policy` para permisos.
 5. **Evita ceremonias:** no inventes `Repository`, `Interface`, `DTO`, `Service`, `Trait`, provider o abstracción por costumbre. Introduce uno cuando exista una necesidad verificable.
 6. **Archivos breves, sin code golf:** aplicar los objetivos de `docs/laravel-12/03-limites-de-lineas.md`. Si exceden, revisar cohesión; no fraccionar métodos por un límite numérico.

@@ -4,8 +4,8 @@
 > Se pierde como mucho la última hora de datos y la plataforma vuelve en menos de dos horas.
 
 Este documento es para el día malo: la base se dañó, se borró algo o se perdió el servidor. Sigue los
-pasos en orden y anota la hora de cada uno. Hay una sección para **MySQL** (lo que corre hoy, rama
-`Devs`) y otra para **PostgreSQL V3** (después del corte).
+pasos en orden y anota la hora de cada uno. La base es **PostgreSQL V3**: la restauración es la sección
+**2**. MySQL está retirado y su sección, al final, solo sirve para abrir una copia vieja.
 
 ## Qué copias hay y dónde están
 
@@ -19,8 +19,8 @@ pasos en orden y anota la hora de cada uno. Hay una sección para **MySQL** (lo 
 - Cada copia es un `.zip` cifrado con AES-256 con la clave `BACKUP_ARCHIVE_PASSWORD`. **Sin esa clave la copia
   no sirve**: debe estar guardada también fuera del servidor (gestor de contraseñas del equipo).
 - El nombre del archivo es la fecha en UTC: `2026-12-05-14-15-02.zip` es de las 09:15 en Colombia.
-- Dentro del zip, el volcado está en `db-dumps/`: `mysql-<base>.sql` en MySQL y
-  `postgresql-<base>.dump` en la V3 (formato propio de `pg_dump`).
+- Dentro del zip, el volcado está en `db-dumps/`: `postgresql-<base>.dump` (formato propio de `pg_dump`).
+  Las copias de antes de la V3 traen `mysql-<base>.sql`.
 - Una vez al mes `respaldos:probar-restauracion` restaura la última copia en una base desechable, la revisa,
   la borra y manda el resultado a `ALERTAS_CORREO`. Si el último correo dice «FALLÓ», arreglar eso es lo
   primero.
@@ -68,27 +68,7 @@ y la borra; no toca la base viva):
 php artisan respaldos:probar-restauracion --archivo=/tmp/restaurar/copia.zip --sin-correo
 ```
 
-## 2a. MySQL (rama `Devs`, hoy) — 45 minutos
-
-```bash
-# 1) Base nueva, al lado de la dañada.
-mysql -h "$DB_HOST" -u root -p -e "CREATE DATABASE vecipaya_restaurada CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-  GRANT ALL ON vecipaya_restaurada.* TO '$DB_USERNAME'@'%';"
-
-# 2) Cargar el volcado (unos minutos por GB).
-mysql -h "$DB_HOST" -u root -p vecipaya_restaurada < db-dumps/mysql-*.sql
-
-# 3) Revisar: las tablas de dinero tienen filas y la última venta es de la hora esperada.
-mysql -h "$DB_HOST" -u root -p vecipaya_restaurada -e "
-  SELECT COUNT(*) FROM orderssales; SELECT MAX(created_at) FROM orderssales;
-  SELECT COUNT(*) FROM payments; SELECT COUNT(*) FROM settlements; SELECT MAX(batch) FROM migrations;"
-```
-
-4) Cambiar la app a la base restaurada: `DB_DATABASE=vecipaya_restaurada` en el entorno del servidor (o
-renombrar las bases) y reiniciar los contenedores de la API, la cola y el planificador. La API corre
-`migrate --force` al arrancar: si la copia es de antes de un despliegue con migraciones, las aplica.
-
-## 2b. PostgreSQL V3 (después del corte) — 45 minutos
+## 2. Restaurar en PostgreSQL V3 — 45 minutos
 
 El volcado lleva los esquemas `app` y `audit` con sus dueños y permisos. Se restaura con el
 **superusuario**, que conserva los dueños (`vecipaya_migrador`) y los permisos de `vecipaya_app`,
@@ -131,7 +111,7 @@ y arrancar los contenedores. Así no cambia ninguna variable de entorno.
 
 ## 3. Volver a abrir (20 minutos)
 
-1. `php artisan config:comprobar` y `php artisan bold:comprobar`.
+1. `php artisan configuracion:comprobar` y `php artisan bold:comprobar`.
 2. Arrancar la cola y el planificador; `php artisan alertas:revisar` debe decir «bien» en todo (o avisar de
    lo que falte).
 3. `php artisan up` o quitar el mantenimiento desde el panel.
@@ -170,6 +150,24 @@ dueño para revisar este presupuesto.
   las alertas.
 - Para la prueba mensual, un usuario con permiso de crear y borrar **solo** las bases
   `restauracion_prueba_*`, en `RESTAURACION_DB_USERNAME` y `RESTAURACION_DB_PASSWORD`:
-  - MySQL: ``GRANT ALL ON `restauracion\_prueba\_%`.* TO 'vecipaya_restauracion'@'%';``
-  - V3: `CREATE ROLE vecipaya_restauracion LOGIN CREATEDB PASSWORD '…';` (restaura sin dueños ni permisos,
+  - `CREATE ROLE vecipaya_restauracion LOGIN CREATEDB PASSWORD '…';` (restaura sin dueños ni permisos,
     así que no necesita ser miembro de ningún otro rol ni puede entrar a la base viva).
+
+## Anexo: una copia vieja de MySQL (retirado)
+
+> **No es el camino para producción.** El backend ya no habla con MySQL (PR #188): con esto se abre una
+> copia de antes de la V3 para consultarla, en una MySQL desechable.
+
+```bash
+# 1) Base nueva. DB_HOST y DB_USERNAME son los de esa MySQL desechable, nunca los del servidor.
+mysql -h "$DB_HOST" -u root -p -e "CREATE DATABASE vecipaya_restaurada CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  GRANT ALL ON vecipaya_restaurada.* TO '$DB_USERNAME'@'%';"
+
+# 2) Cargar el volcado (unos minutos por GB).
+mysql -h "$DB_HOST" -u root -p vecipaya_restaurada < db-dumps/mysql-*.sql
+
+# 3) Revisar: las tablas de dinero tienen filas y la última venta es de la hora esperada.
+mysql -h "$DB_HOST" -u root -p vecipaya_restaurada -e "
+  SELECT COUNT(*) FROM orderssales; SELECT MAX(created_at) FROM orderssales;
+  SELECT COUNT(*) FROM payments; SELECT COUNT(*) FROM settlements; SELECT MAX(batch) FROM migrations;"
+```
