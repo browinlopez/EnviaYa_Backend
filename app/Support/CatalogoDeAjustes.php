@@ -336,7 +336,7 @@ class CatalogoDeAjustes
                 'grupo' => 'operacion',
                 'etiqueta' => 'Exigir documentos al domiciliario',
                 'tipo' => 'booleano',
-                'ayuda' => 'Encendido, un domiciliario dado de alta por una tienda no recibe pedidos hasta tener el acuerdo firmado y la cédula, la licencia y el SOAT vigentes. Apagado, recibe pedidos sin ellos y la carga de documentos sigue disponible.',
+                'ayuda' => 'Encendido, un domiciliario dado de alta por una tienda no recibe pedidos hasta tener la cédula, la licencia y el SOAT vigentes. Apagado, recibe pedidos sin ellos y la carga de documentos sigue disponible.',
                 'defecto' => false,
                 'reglas' => 'required|boolean',
             ],

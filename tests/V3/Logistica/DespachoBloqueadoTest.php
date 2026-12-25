@@ -27,7 +27,7 @@ it('el que dio de alta la tienda no recibe pedidos sin acuerdo ni papeles vigent
 
     $e->mover($e->dueno, $id, 3, ['user_id' => $e->domi->getKey()])->assertStatus(422)
         ->assertJsonPath('reason', 'papeles_incompletos')
-        ->assertJsonPath('faltan', ['acuerdo', 'cedula', 'licencia', 'soat']);
+        ->assertJsonPath('faltan', ['cedula', 'licencia', 'soat']);
 
     // La tienda sube la licencia desde su panel; queda en la V3 con su tipo en inglés.
     config(['filesystems.disks.r2.key' => 'k', 'filesystems.disks.r2.secret' => 's', 'filesystems.disks.r2.endpoint' => 'https://r2.test']);
@@ -67,7 +67,7 @@ it('apagada la exigencia (por defecto), el de alta por tienda recibe pedidos sin
     Flota::como($e->dueno);
     $this->getJson("/v1/negocio/domiciliarios/{$domi}")->assertOk()
         ->assertJsonPath('despacho.bloqueado', false)
-        ->assertJsonPath('despacho.faltan', ['acuerdo', 'cedula', 'licencia', 'soat']);
+        ->assertJsonPath('despacho.faltan', ['cedula', 'licencia', 'soat']);
 });
 
 it('con el tope de efectivo lleno no se despacha contra entrega hasta que entregue la plata', function () {
