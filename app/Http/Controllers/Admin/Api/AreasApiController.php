@@ -306,11 +306,8 @@ class AreasApiController extends Controller
         ];
     }
 
-    /**
-     * La matriz se reescribe con DB::table: queda en Auditoría solo lo que cambió, módulo por módulo.
-     *
-     * @param  array<string, array{view?: bool, manage?: bool}>  $matriz
-     */
+    // La matriz se reescribe con DB::table: queda en Auditoría solo lo que cambió, módulo a módulo.
+    /** @param  array<string, array{view?: bool, manage?: bool}>  $matriz */
     private function guardarPermisosConRastro(Area $area, array $matriz): void
     {
         $antes = $this->nivelesDe($area);

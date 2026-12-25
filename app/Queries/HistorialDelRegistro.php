@@ -6,13 +6,7 @@ namespace App\Queries;
 
 use Illuminate\Support\Facades\DB;
 
-/**
- * Quién cambió qué de un registro y cuándo, leído de Auditoría.
- *
- * Lee la vista sin valores sensibles, igual que la pantalla de Auditoría, para
- * que la ficha de un PQRS o de una solicitud muestre su historia a quien la
- * atiende sin abrirle la auditoría de toda la empresa.
- */
+// La historia de un registro desde la vista sin secretos, para quien lo atiende sin ver Auditoría.
 final class HistorialDelRegistro
 {
     private const VISTA = 'audit.audits_panel';

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-// Lo que decidió el dueño tras la auditoría de control y personas; suma filas o las apaga, nunca borra.
+// Lo que decidió el dueño tras la auditoría de control y personas; suma o apaga filas, nunca borra.
 return new class extends Migration
 {
     /** Área => [módulo => gestiona]; conceder nunca baja un `gestionar` que ya estaba. */

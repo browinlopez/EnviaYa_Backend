@@ -12,14 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 
-/**
- * LOS AJUSTES QUE DECIDE UN ÁREA Y NO TECNOLOGÍA
- *
- * `ajustes` sigue siendo de Tecnología, pero ahí también viven reglas de negocio:
- * las metas del mes las fija Gerencia, y el programa de referidos y la comisión
- * del impulsador los maneja Comercial. Cada grupo de acá abre solo sus claves,
- * con el permiso del módulo que las usa (lo pone la ruta).
- */
+// Reglas de negocio que viven en Ajustes pero decide un área: cada grupo abre solo sus claves.
 class AjustesDelAreaController extends Controller
 {
     /** grupo => claves del catálogo que ese grupo puede leer y cambiar */

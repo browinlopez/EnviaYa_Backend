@@ -14,13 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Throwable;
 
-/**
- * AYUDAR A ENTRAR A QUIEN NO PUEDE
- *
- * Tecnología no ve ni pone contraseñas: manda el mismo enlace de recuperación que
- * pide la persona desde la app. Y si alguien perdió el teléfono del segundo
- * factor, se le quita para que lo vuelva a activar; todo queda en Auditoría.
- */
+// Ayudar a entrar sin ver ni poner claves: enlace de recuperación y quitar el 2FA perdido.
 class AccesoDeLaCuentaController extends Controller
 {
     public function enlaceDeClave(int $id): JsonResponse

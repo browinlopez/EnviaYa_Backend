@@ -12,12 +12,7 @@ use App\Support\RastroEnAuditoria;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Calidad y Operaciones bloquean a un cliente abusivo sin poder editar cuentas.
- *
- * Solo compradores: al personal y a los domiciliarios los manejan sus propias
- * pantallas. Bloquear apaga la cuenta y cierra sus sesiones; nunca borra nada.
- */
+// Calidad y Operaciones bloquean a un comprador abusivo sin poder editar cuentas; nunca borra.
 class BloqueoDeClienteController extends Controller
 {
     public function __invoke(BloquearClienteRequest $request, int $id): JsonResponse

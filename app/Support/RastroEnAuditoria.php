@@ -7,13 +7,7 @@ namespace App\Support;
 use Illuminate\Support\Str;
 use OwenIt\Auditing\Models\Audit;
 
-/**
- * Deja una fila en Auditoría para un cambio que no pasa por un modelo auditable:
- * repartir áreas y permisos, quitar el segundo factor o pedir un enlace de clave.
- *
- * Escribe en la misma tabla que el paquete, así la pantalla de Auditoría lo muestra
- * con el resto y lo filtra por tipo y registro sin otra consulta.
- */
+// Lo que no pasa por un modelo auditable va a la misma tabla, así Auditoría lo muestra y lo filtra.
 final class RastroEnAuditoria
 {
     /**

@@ -12,10 +12,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Área de la empresa: la unidad de permisos del panel.
- *
- * Auditable porque reparte todos los accesos: crearla, renombrarla o apagarla
- * queda en Auditoría. La matriz de permisos la anota el controlador.
  */
+// Auditable porque reparte los accesos: crearla, renombrarla o apagarla queda en Auditoría.
 class Area extends Audit
 {
     use NombresDeAntes;

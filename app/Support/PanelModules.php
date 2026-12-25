@@ -74,7 +74,7 @@ class PanelModules
         'comercial.inactivos' => ['Clientes inactivos', 'Comercial'],
 
         'usuarios' => ['Usuarios', 'Comunidad'],
-        // Bloquear o desbloquear a un cliente, con motivo: lo hacen Calidad y Operaciones sin editar cuentas.
+        // Bloquear o desbloquear a un cliente con motivo, sin poder editar cuentas.
         'usuarios.bloqueo' => ['Bloquear clientes', 'Comunidad'],
         'propietarios' => ['Propietarios', 'Comunidad'],
         'conjuntos' => ['Conjuntos', 'Comunidad'],

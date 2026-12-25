@@ -550,6 +550,8 @@ return new class extends Migration
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
             $table->string('review_note')->nullable();
+            $table->bigInteger('reopened_by')->nullable();
+            $table->timestamp('reopened_at')->nullable();
             $table->integer('state');
         });
 

@@ -1,12 +1,15 @@
 <?php
 
+use App\Http\Controllers\Admin\Api\AccesoDeLaCuentaController;
 use App\Http\Controllers\Admin\Api\AdminApiController;
 use App\Http\Controllers\Admin\Api\AjustesApiController;
+use App\Http\Controllers\Admin\Api\AjustesDelAreaController;
 use App\Http\Controllers\Admin\Api\AnunciantesApiController;
 use App\Http\Controllers\Admin\Api\AprobacionDeNegociosController;
 use App\Http\Controllers\Admin\Api\AreasApiController;
 use App\Http\Controllers\Admin\Api\AuditoriaApiController;
 use App\Http\Controllers\Admin\Api\BannersApiController;
+use App\Http\Controllers\Admin\Api\BloqueoDeClienteController;
 use App\Http\Controllers\Admin\Api\CampanasApiController;
 use App\Http\Controllers\Admin\Api\CamposDeTipoDeNegocioController;
 use App\Http\Controllers\Admin\Api\CategoriasApiController;
@@ -43,9 +46,6 @@ use App\Http\Controllers\Admin\Api\PromocionesDelPanelController;
 use App\Http\Controllers\Admin\Api\PropietariosApiController;
 use App\Http\Controllers\Admin\Api\ReferidosApiController;
 use App\Http\Controllers\Admin\Api\ReportesApiController;
-use App\Http\Controllers\Admin\Api\AjustesDelAreaController;
-use App\Http\Controllers\Admin\Api\AccesoDeLaCuentaController;
-use App\Http\Controllers\Admin\Api\BloqueoDeClienteController;
 use App\Http\Controllers\Admin\Api\ReportesExcelController;
 use App\Http\Controllers\Admin\Api\ResenasApiController;
 use App\Http\Controllers\Admin\Api\ResidentesDelConjuntoController;

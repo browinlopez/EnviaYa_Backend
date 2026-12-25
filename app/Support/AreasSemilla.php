@@ -77,8 +77,7 @@ class AreasSemilla
                     'reportes.financiero', 'reportes.operacional', 'reportes.negocios', 'reportes.conjuntos',
                     'auditoria',
                 ],
-                // Casi vacío: editarlo todo la volvería una segunda cuenta de
-                // administrador. Lo único suyo son las metas del mes que sigue.
+                // Casi vacío para no volverla otra cuenta de administrador; las metas sí son suyas.
                 'gestionar' => ['reportes.metas'],
             ],
 

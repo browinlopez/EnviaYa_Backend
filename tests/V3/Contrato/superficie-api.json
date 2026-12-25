@@ -1,6 +1,84 @@
 [
     {
         "verbo": "GET",
+        "uri": "v1/admin/ajustes-del-area/impulsadores",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.impulsadores"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/ajustes-del-area/impulsadores",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.impulsadores,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/ajustes-del-area/metas",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:reportes.metas"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/ajustes-del-area/metas",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:reportes.metas,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/ajustes-del-area/referidos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.referidos"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/ajustes-del-area/referidos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.referidos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/areas",
         "nombre": null,
         "middleware": [
@@ -2429,6 +2507,19 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/pqrs/{id}/historial",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pqrs"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/admin/pqrs/{id}/notes",
         "nombre": null,
@@ -3103,6 +3194,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/solicitudes/{id}/historial",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:solicitudes"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/sst/documentos",
         "nombre": null,
         "middleware": [
@@ -3384,6 +3488,33 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/users/{id}/aparatos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/users/{id}/bloqueo",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios.bloqueo,gestionar",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/users/{id}/delivery-credits",
         "nombre": null,
         "middleware": [
@@ -3410,6 +3541,20 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/users/{id}/enlace-de-clave",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios,gestionar",
+            "throttle:10,1"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/users/{id}/resumen",
         "nombre": null,
@@ -3420,6 +3565,20 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:usuarios"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/users/{id}/segundo-factor",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios,gestionar",
+            "throttle:10,1"
         ]
     },
     {
