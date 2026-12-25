@@ -243,7 +243,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -1147,7 +1147,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:domiciliarios"
+            "modulo:sst.documentos"
         ]
     },
     {
@@ -1160,7 +1160,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:domiciliarios,gestionar"
+            "modulo:sst.documentos,gestionar"
         ]
     },
     {
@@ -1173,7 +1173,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:domiciliarios,gestionar"
+            "modulo:sst.documentos,gestionar"
         ]
     },
     {
@@ -2107,7 +2107,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:ajustes"
+            "modulo:ajustes|liquidaciones"
         ]
     },
     {
@@ -2840,6 +2840,19 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/settings/pasarela",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos|liquidaciones"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/admin/settings/restablecer",
         "nombre": null,
@@ -3150,7 +3163,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3163,7 +3177,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3176,7 +3191,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3189,7 +3205,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3202,7 +3219,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3215,7 +3233,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3255,7 +3274,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {

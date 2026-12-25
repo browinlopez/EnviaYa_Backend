@@ -953,7 +953,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:negocios"
+                    "modulo:negocios.finanzas"
                 ],
                 "security": [
                     {
@@ -4558,7 +4558,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:domiciliarios"
+                    "modulo:sst.documentos"
                 ],
                 "security": [
                     {
@@ -4599,7 +4599,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:domiciliarios,gestionar"
+                    "modulo:sst.documentos,gestionar"
                 ],
                 "security": [
                     {
@@ -4688,7 +4688,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:domiciliarios,gestionar"
+                    "modulo:sst.documentos,gestionar"
                 ],
                 "security": [
                     {
@@ -8222,7 +8222,7 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:ajustes"
+                    "modulo:ajustes|liquidaciones"
                 ],
                 "security": [
                     {
@@ -11137,6 +11137,39 @@
                 "x-form-request": "App\\Http\\Requests\\Admin\\GuardarAjustesRequest"
             }
         },
+        "/v1/admin/settings/pasarela": {
+            "get": {
+                "operationId": "get_v1_admin_settings_pasarela",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\AjustesApiController@pasarela",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:pagos|liquidaciones"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
         "/v1/admin/settings/restablecer": {
             "put": {
                 "operationId": "put_v1_admin_settings_restablecer",
@@ -12368,7 +12401,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:negocios"
+                    "modulo:negocios",
+                    "modulo:negocios.finanzas"
                 ],
                 "security": [
                     {
@@ -12401,7 +12435,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:negocios"
+                    "modulo:negocios",
+                    "modulo:negocios.finanzas"
                 ],
                 "security": [
                     {
@@ -12434,7 +12469,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:negocios"
+                    "modulo:negocios",
+                    "modulo:negocios.finanzas"
                 ],
                 "security": [
                     {
@@ -12467,7 +12503,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:negocios"
+                    "modulo:negocios",
+                    "modulo:negocios.finanzas"
                 ],
                 "security": [
                     {
@@ -12500,7 +12537,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:negocios"
+                    "modulo:negocios",
+                    "modulo:negocios.finanzas"
                 ],
                 "security": [
                     {
@@ -12543,7 +12581,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:negocios"
+                    "modulo:negocios",
+                    "modulo:negocios.finanzas"
                 ],
                 "security": [
                     {
@@ -12699,7 +12738,8 @@
                     "audit.api",
                     "auth:sanctum",
                     "cuenta.habilitada",
-                    "modulo:negocios"
+                    "modulo:negocios",
+                    "modulo:negocios.finanzas"
                 ],
                 "security": [
                     {

@@ -14,6 +14,7 @@ use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\ResumenDelPanel;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 class AdminApiController extends Controller
@@ -104,6 +105,28 @@ class AdminApiController extends Controller
             ? $repartidores->where('active_deliveries', '>=', $topeSimultaneo)->count()
             : 0;
 
+        // Nombres, teléfonos y ganancias solo a quien tiene el módulo que los muestra.
+        $veClientes = $resumen->veAlguno($request, 'usuarios');
+        $veFlota = $resumen->veAlguno($request, 'domiciliarios');
+        $veGanancias = $resumen->veAlguno($request, 'pagos', 'liquidaciones', 'reportes.financiero');
+
+        if (! $veGanancias) {
+            unset($totales['courier_earnings']);
+        }
+
+        $sinGanancias = fn ($d) => $veGanancias ? $d : (object) Arr::except((array) $d, ['earnings']);
+
+        $recientes = $panel->ordenesBase()->orderByDesc('o.sale_date')->limit(10)->get()
+            ->map(function ($o) use ($veClientes, $veFlota, $veGanancias) {
+                $fuera = array_merge(
+                    $veClientes ? [] : ['buyer_name', 'buyer_phone', 'address'],
+                    $veFlota ? [] : ['domiciliary_name'],
+                    $veGanancias ? [] : ['domiciliary_fee'],
+                );
+
+                return (object) Arr::except((array) $o, $fuera);
+            });
+
         return response()->json([
             'range' => $dias,
             'totals' => $totales,
@@ -114,8 +137,8 @@ class AdminApiController extends Controller
                 ->orderBy('o.state')
                 ->get(),
             'top_businesses' => $resumen->topNegocios($desde),
-            'couriers' => $repartidores->sortByDesc('deliveries')->values(),
-            'recent_orders' => $panel->ordenesBase()->orderByDesc('o.sale_date')->limit(10)->get(),
+            'couriers' => $veFlota ? $repartidores->sortByDesc('deliveries')->map($sinGanancias)->values() : [],
+            'recent_orders' => $recientes,
         ] + $resumen->bloquesDelInicio($request));
     }
 }
