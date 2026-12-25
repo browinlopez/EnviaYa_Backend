@@ -1,10 +1,4 @@
-{{--
-    INFORME DE LOS REPORTES DEL PANEL, EN PDF
-
-    Mismo papel que el informe de inversionistas: membrete con el logo en cada página,
-    burbujas de la marca al fondo y cada cifra frente al periodo anterior. Por sección,
-    primero «Lo que dicen las cifras» (para decidir) y después el detalle.
---}}
+{{-- Informe de los reportes del panel: portada, contenido y un capítulo por sección, con el diseño de los informes de VeciPa'Ya. --}}
 @php
     use App\Services\Reportes\InformeDelPanel;
     use App\Services\Reportes\LecturaDelReporte;
@@ -26,92 +20,52 @@
     $fecha = fn ($f) => Carbon::parse($f)->locale('es')->isoFormat('D MMM YYYY');
     $p = $d['periodo'];
     $s = $d['secciones'];
-    $archivoLogo = resource_path('marca/logotipo.png');
-    $logo = is_file($archivoLogo) ? 'data:image/png;base64,' . base64_encode(file_get_contents($archivoLogo)) : null;
     $generado = Carbon::parse($d['generado'])->locale('es')->isoFormat('D [de] MMMM [de] YYYY, h:mm a');
     $iconoTono = ['bien' => '▲', 'mal' => '▼', 'ojo' => '!', 'info' => '•'];
-    $primera = true;
+    $paginas ??= [];
+    $personajes = ['financial' => 'dinero-giro-pagado', 'commercial' => 'dueno-mostrador', 'operational' => 'domi-moto', 'businesses' => 'dueno-lupa', 'complexes' => 'celador-libro'];
+    $bajadas = ['financial' => 'Cuánto entró, de dónde salió y por qué canal.', 'commercial' => 'Qué se vende y en qué categorías.', 'operational' => 'Cómo y a qué tiempo se entregó.', 'businesses' => 'Cómo le fue a cada negocio.', 'complexes' => 'Lo que se movió en cada conjunto.'];
+    $diaDeHoy = Carbon::parse($d['generado'])->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
+    $n = 0;
 @endphp
 <!doctype html>
 <html lang="es">
 <head>
     <meta charset="utf-8">
+    <x-pdf.estilos />
     <style>
-        @page { margin: 96px 34px 52px; }
-        body { font-family: 'DejaVu Sans', sans-serif; font-size: 10.5px; color: #1f2333; line-height: 1.45; }
-        .burbuja { position: fixed; border-radius: 50%; z-index: -1; }
-        .b1 { width: 420px; height: 420px; top: -150px; right: -170px; background: #6D5DFC; opacity: 0.07; }
-        .b2 { width: 260px; height: 260px; top: 300px; left: -150px; background: #FF6B5B; opacity: 0.06; }
-        .b3 { width: 340px; height: 340px; bottom: -160px; right: 40px; background: #1B1464; opacity: 0.05; }
-        .b4 { width: 120px; height: 120px; top: 520px; right: -40px; background: #F5A524; opacity: 0.07; }
-        .membrete { position: fixed; top: -78px; left: 0; right: 0; height: 60px; border-bottom: 2px solid #1B1464; }
-        .membrete table td { border: 0; padding: 0; vertical-align: middle; }
-        .membrete img { height: 50px; }
-        .membrete .doc { text-align: right; }
-        .membrete .doc b { display: block; font-size: 13px; color: #1B1464; }
-        .membrete .doc span { display: block; font-size: 8.5px; color: #6E6C88; }
-        .pie { position: fixed; bottom: -36px; left: 0; right: 0; height: 18px; border-top: 1px solid #DCDAEA; padding-top: 5px; font-size: 8px; color: #8A88A3; }
-        h1 { font-size: 20px; color: #1B1464; margin: 0 0 2px; }
-        .alcance { color: #4A4867; font-size: 11px; }
-        .generado { color: #8A88A3; font-size: 9px; font-style: italic; margin-top: 2px; }
-        h2 { font-size: 14px; color: #1B1464; border-bottom: 2px solid #1B1464; padding-bottom: 3px; margin: 16px 0 8px; }
-        h3 { font-size: 11px; color: #1B1464; margin: 12px 0 6px; }
-        table { width: 100%; border-collapse: collapse; }
-        th { background: #1B1464; color: #fff; font-size: 9.5px; padding: 5px 6px; text-align: right; }
-        th:first-child { text-align: left; }
-        td { border-bottom: 1px solid #E4E2F0; padding: 4px 6px; text-align: right; }
-        td:first-child { text-align: left; }
-        .kpis td { border: 0; padding: 0 4px 6px 0; width: 25%; vertical-align: top; text-align: left; }
-        .kpi { border: 1px solid #DCDAEA; border-radius: 6px; padding: 8px 10px; background: #fff; }
-        .kpi small { display: block; color: #6E6C88; font-size: 9px; }
-        .kpi b { display: block; font-size: 15px; color: #1B1464; margin: 2px 0; }
-        .kpi span { font-size: 8.5px; }
-        .sube { color: #1F7A4D; } .baja { color: #B23A2B; } .gris { color: #8A88A3; }
-        .lectura { border: 1px solid #DCDAEA; border-radius: 6px; background: #F6F5FD; padding: 8px 12px; margin-bottom: 8px; }
-        .lectura b.t { display: block; color: #1B1464; font-size: 10.5px; margin-bottom: 4px; }
-        .lectura table td { border: 0; padding: 2px 0; text-align: left; vertical-align: top; }
-        .lectura td.ico { width: 16px; font-weight: bold; }
-        .t-bien { color: #1F7A4D; } .t-mal { color: #B23A2B; } .t-ojo { color: #B7791F; } .t-info { color: #4A4867; }
-        .barras td { border: 0; padding: 0 1px; vertical-align: bottom; text-align: center; height: 70px; }
-        .barra { background: #6D5DFC; width: 100%; }
-        .barras-eje td { border: 0; padding: 2px 0 0; font-size: 6.5px; color: #8A88A3; text-align: center; }
-        .nota { color: #6E6C88; font-size: 8.5px; font-style: italic; margin-top: 6px; }
-        .salto { page-break-before: always; }
-        .junto { page-break-inside: avoid; }
+        .barras { width: 100%; border-collapse: collapse; margin-top: 4pt; }
+        .barras td { border: 0; padding: 0 1pt; vertical-align: bottom; text-align: center; height: 70pt; }
+        .barra { background: #6c5ce7; width: 100%; border-radius: 2pt 2pt 0 0; }
+        .barras-eje { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
+        .frases td { padding: 1.5pt 0; vertical-align: top; }
+        .frases td.marca { width: 12pt; font-weight: bold; }
+        .t-bien { color: #0f7234; } .t-mal { color: #b42318; } .t-ojo { color: #92400e; } .t-info { color: #3a4454; }
+        .barras-eje td { border: 0; padding: 2pt 0 0; font-size: 6.4pt; color: #6b6f7e; text-align: center; }
     </style>
 </head>
 <body>
-    <div class="burbuja b1"></div><div class="burbuja b2"></div><div class="burbuja b3"></div><div class="burbuja b4"></div>
-    <div class="membrete">
-        <table><tr>
-            <td>@if ($logo)<img src="{{ $logo }}" alt="VeciPa'Ya">@else<b>VeciPa'Ya</b>@endif</td>
-            <td class="doc">
-                <b>{{ $d['titulo'] }}</b>
-                <span>Del {{ $fecha($p['desde']) }} al {{ $fecha($p['hasta']) }}</span>
-                <span>Generado el {{ $generado }}</span>
-            </td>
-        </tr></table>
-    </div>
-    <div class="pie">Uso interno del equipo de VeciPa'Ya · Las cifras salen de los mismos reportes del panel</div>
-
-    <h1>{{ $d['titulo'] }}</h1>
-    <div class="alcance">{{ InformeDelPanel::alcance($d) }}</div>
-    <div class="generado">Comparado con el {{ $fecha($p['desde_anterior']) }} – {{ $fecha($p['hasta_anterior']) }}</div>
+    <x-pdf.portada
+        etiqueta="Reportes · Uso interno"
+        :titulo="$d['titulo']"
+        :bajada="InformeDelPanel::alcance($d) . '. Cada cifra se compara con el ' . $fecha($p['desde_anterior']) . ' – ' . $fecha($p['hasta_anterior']) . '.'"
+        :fecha="$diaDeHoy"
+        :personajes="['el-tablero', $personajes[array_key_first($s)] ?? 'equipo-todo-al-dia']"
+    />
+    <x-pdf.contenido :capitulos="array_map(fn ($c) => InformeDelPanel::SECCIONES[$c], array_keys($s))" :paginas="$paginas" />
 
     @foreach ($s as $clave => $r)
-        @if (! $primera)<div class="salto"></div>@endif
-        @php $primera = false; $t = $r['totals'] ?? []; $antes = $r['previous'] ?? []; @endphp
-        <h2>{{ InformeDelPanel::SECCIONES[$clave] }}</h2>
+        @php $n++; $t = $r['totals'] ?? []; $antes = $r['previous'] ?? []; @endphp
+        <x-pdf.capitulo :n="$n" :titulo="InformeDelPanel::SECCIONES[$clave]" :personaje="$personajes[$clave] ?? null" :bajada="$bajadas[$clave] ?? null" :salto="$n > 1" />
 
         @if (count($r['lectura']))
-            <div class="lectura junto">
-                <b class="t">Lo que dicen las cifras</b>
-                <table>
+            <x-pdf.aviso tono="saber" titulo="Lo que dicen las cifras">
+                <table class="frases">
                     @foreach ($r['lectura'] as $frase)
-                        <tr><td class="ico t-{{ $frase['tono'] }}">{{ $iconoTono[$frase['tono']] ?? '•' }}</td><td>{{ $frase['texto'] }}</td></tr>
+                        <tr><td class="marca t-{{ $frase['tono'] }}">{{ $iconoTono[$frase['tono']] ?? '•' }}</td><td>{{ $frase['texto'] }}</td></tr>
                     @endforeach
                 </table>
-            </div>
+            </x-pdf.aviso>
         @endif
 
         @if ($clave === 'financial')
@@ -135,27 +89,27 @@
                 </tr></table>
                 <table class="barras-eje"><tr>
                     @foreach ($serie as $i => $dia)
-                        <td>{{ $i % max(1, intdiv(count($serie), 6)) === 0 ? $dia['label'] : '' }}</td>
+                        <td>{{ $i % max(1, intdiv(count($serie), 6)) === 0 ? Carbon::parse($dia['date'])->locale('es')->isoFormat('D MMM') : '' }}</td>
                     @endforeach
                 </tr></table>
             @endif
-            <h3>De dónde sale la plata</h3>
-            <table class="junto">
-                <tr><th>Concepto</th><th>Este periodo</th><th>Periodo anterior</th><th>Variación</th></tr>
+            <div class="junto"><h3>De dónde sale la plata</h3>
+            <div class="tabla"><table>
+                <thead><tr><th>Concepto</th><th>Este periodo</th><th>Periodo anterior</th><th>Variación</th></tr></thead>
                 @foreach ([
                     ['Ventas de productos (subtotal)', 'subtotal'], ['Domicilios cobrados', 'delivery_fees'],
-                    ['Para los domiciliarios', 'courier_earnings'], ['Descuentos', 'discounts'], ['Neto para los negocios', 'business_net'],
+                    ['Descuentos', 'discounts'], ['Neto para los negocios', 'business_net'],
                 ] as [$rot, $k])
                     <tr><td>{{ $rot }}</td><td>{{ $pesos($t[$k] ?? 0) }}</td><td>{{ $pesos($antes[$k] ?? 0) }}</td><td class="{{ $tono($t[$k] ?? 0, $antes[$k] ?? 0, $k !== 'discounts') }}">{{ $var($t[$k] ?? 0, $antes[$k] ?? 0) }}</td></tr>
                 @endforeach
-            </table>
-            <h3>Por canal</h3>
-            <table class="junto">
-                <tr><th>Canal</th><th>Pedidos</th><th>Ventas</th></tr>
+            </table></div></div>
+            <div class="junto"><h3>Por canal</h3>
+            <div class="tabla"><table>
+                <thead><tr><th>Canal</th><th>Pedidos</th><th>Ventas</th></tr></thead>
                 @foreach ($r['channels'] ?? [] as $c)
                     <tr><td>{{ $c['label'] }}</td><td>{{ $num($c['orders']) }}</td><td>{{ $pesos($c['revenue']) }}</td></tr>
                 @endforeach
-            </table>
+            </table></div></div>
         @elseif ($clave === 'commercial')
             <table class="kpis"><tr>
                 @foreach ([
@@ -167,25 +121,25 @@
                     <td><div class="kpi"><small>{{ $rot }}</small><b>{{ $valor }}</b><span class="{{ $tono($a, $b) }}">{{ $var($a, $b) }}</span></div></td>
                 @endforeach
             </tr></table>
-            <h3>Productos más vendidos</h3>
-            <table class="junto">
-                <tr><th>Producto</th><th>Unidades</th><th>Ventas</th></tr>
+            <div class="junto"><h3>Productos más vendidos</h3>
+            <div class="tabla"><table>
+                <thead><tr><th>Producto</th><th>Unidades</th><th>Ventas</th></tr></thead>
                 @forelse ($r['top_products'] ?? [] as $x)
                     <tr><td>{{ $x['name'] }}</td><td>{{ $num($x['sold']) }}</td><td>{{ $pesos($x['revenue']) }}</td></tr>
                 @empty
                     <tr><td colspan="3">Sin ventas en el periodo</td></tr>
                 @endforelse
-            </table>
-            <h3>Por categoría</h3>
+            </table></div></div>
             @php $totalCat = array_sum(array_map(fn ($c) => (float) $c['revenue'], $r['by_category'] ?? [])); @endphp
-            <table class="junto">
-                <tr><th>Categoría</th><th>Unidades</th><th>Ventas</th><th>% de las ventas</th></tr>
+            <div class="junto"><h3>Por categoría</h3>
+            <div class="tabla"><table>
+                <thead><tr><th>Categoría</th><th>Unidades</th><th>Ventas</th><th>% de las ventas</th></tr></thead>
                 @forelse ($r['by_category'] ?? [] as $c)
                     <tr><td>{{ $c['name'] }}</td><td>{{ $num($c['units']) }}</td><td>{{ $pesos($c['revenue']) }}</td><td>{{ $totalCat > 0 ? $pct((float) $c['revenue'] / $totalCat * 100) : '—' }}</td></tr>
                 @empty
                     <tr><td colspan="4">Sin ventas en el periodo</td></tr>
                 @endforelse
-            </table>
+            </table></div></div>
         @elseif ($clave === 'operational')
             <table class="kpis"><tr>
                 @foreach ([
@@ -198,14 +152,14 @@
                 @endforeach
             </tr></table>
             <h3>Domiciliarios</h3>
-            <table>
-                <tr><th>Domiciliario</th><th>Entregas</th><th>Min. promedio</th><th>A tiempo</th><th>Tarde</th><th>Ganó</th></tr>
+            <div class="tabla"><table>
+                <thead><tr><th>Domiciliario</th><th>Entregas</th><th>Min. promedio</th><th>A tiempo</th><th>Tarde</th></tr></thead>
                 @forelse ($r['couriers'] ?? [] as $c)
-                    <tr><td>{{ $c['name'] }}</td><td>{{ $num($c['delivered']) }}</td><td>{{ $num($c['avg_minutes'], 1) }}</td><td>{{ $pct($c['on_time_rate']) }}</td><td>{{ $num($c['late']) }}</td><td>{{ $pesos($c['earnings']) }}</td></tr>
+                    <tr><td>{{ $c['name'] }}</td><td>{{ $num($c['delivered']) }}</td><td>{{ $num($c['avg_minutes'], 1) }}</td><td>{{ $pct($c['on_time_rate']) }}</td><td>{{ $num($c['late']) }}</td></tr>
                 @empty
-                    <tr><td colspan="6">Sin entregas en el periodo</td></tr>
+                    <tr><td colspan="5">Sin entregas en el periodo</td></tr>
                 @endforelse
-            </table>
+            </table></div>
         @elseif ($clave === 'businesses')
             <table class="kpis"><tr>
                 @foreach ([
@@ -217,14 +171,14 @@
                     <td><div class="kpi"><small>{{ $rot }}</small><b>{{ $valor }}</b><span class="{{ $a === null ? 'gris' : $tono($a, $b) }}">{{ $a === null ? 'en el periodo' : $var($a, $b) }}</span></div></td>
                 @endforeach
             </tr></table>
-            <table>
-                <tr><th>Negocio</th><th>Pedidos</th><th>Entregados</th><th>Cancelados</th><th>Ventas</th><th>Ticket</th></tr>
+            <div class="tabla"><table>
+                <thead><tr><th>Negocio</th><th>Pedidos</th><th>Entregados</th><th>Cancelados</th><th>Ventas</th><th>Ticket</th></tr></thead>
                 @forelse (array_slice($r['businesses'] ?? [], 0, 40) as $b)
                     <tr><td>{{ $b['name'] }} <span class="gris">· {{ $b['municipality'] }}</span></td><td>{{ $num($b['orders']) }}</td><td>{{ $num($b['delivered']) }}</td><td>{{ $num($b['cancelled']) }}</td><td>{{ $pesos($b['revenue']) }}</td><td>{{ $pesos($b['avg_ticket']) }}</td></tr>
                 @empty
                     <tr><td colspan="6">Sin negocios con pedidos</td></tr>
                 @endforelse
-            </table>
+            </table></div>
             @if (count($r['businesses'] ?? []) > 40)<p class="nota">Se muestran los 40 primeros; el Excel trae todos.</p>@endif
         @elseif ($clave === 'complexes')
             <table class="kpis"><tr>
@@ -235,15 +189,19 @@
                     <td><div class="kpi"><small>{{ $rot }}</small><b>{{ $valor }}</b><span class="gris">en el periodo</span></div></td>
                 @endforeach
             </tr></table>
-            <table>
-                <tr><th>Conjunto</th><th>Entregas</th><th>Compradores</th><th>Comisión</th><th>Domicilios</th></tr>
+            <div class="tabla"><table>
+                <thead><tr><th>Conjunto</th><th>Entregas</th><th>Compradores</th><th>Comisión</th><th>Domicilios</th></tr></thead>
                 @forelse ($r['complexes'] ?? [] as $c)
                     <tr><td>{{ $c['name'] }}</td><td>{{ $num($c['delivered']) }}</td><td>{{ $num($c['buyers']) }}</td><td>{{ $pesos($c['commission']) }}</td><td>{{ $pesos($c['delivery_revenue']) }}</td></tr>
                 @empty
                     <tr><td colspan="5">Sin entregas en conjuntos</td></tr>
                 @endforelse
-            </table>
+            </table></div>
         @endif
     @endforeach
+
+    <x-pdf.aviso tono="ojo" titulo="Cómo se contó">
+        Cifras tomadas de los mismos reportes del panel el {{ $generado }}. Cada una se compara con un periodo de igual número de días, justo antes: del {{ $fecha($p['desde_anterior']) }} al {{ $fecha($p['hasta_anterior']) }}.
+    </x-pdf.aviso>
 </body>
 </html>

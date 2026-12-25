@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Reportes;
 
 use App\Services\GeneradorDeReportes;
+use App\Support\PdfDeMarca;
 use Carbon\Carbon;
-use Dompdf\Dompdf;
-use Dompdf\Options;
 use Illuminate\Http\Request;
 
 // El informe del panel con la marca; usa la misma ventana y filtros de la pantalla.
@@ -83,31 +82,12 @@ class InformeDelPanel
 
     public function pdf(array $datos): string
     {
-        $html = view('documentos.informe-del-panel', ['d' => $datos])->render();
+        $dia = Carbon::parse($datos['generado'])->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
 
-        $opciones = new Options;
-        $opciones->set('defaultFont', 'DejaVu Sans');
-        // Sin red: el logo va embebido y el documento sale igual en cualquier servidor.
-        $opciones->set('isRemoteEnabled', false);
-        $opciones->set('isHtml5ParserEnabled', true);
-
-        $dompdf = new Dompdf($opciones);
-        $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper('letter', 'portrait');
-        $dompdf->render();
-
-        // El total de páginas solo se conoce al final: por eso va en el lienzo y no en el HTML.
-        $lienzo = $dompdf->getCanvas();
-        $letra = $dompdf->getFontMetrics()->getFont('DejaVu Sans');
-        $lienzo->page_text(
-            $lienzo->get_width() - 92,
-            $lienzo->get_height() - 30,
-            'Página {PAGE_NUM} de {PAGE_COUNT}',
-            $letra,
-            7,
-            [0.54, 0.53, 0.64],
+        return PdfDeMarca::generar(
+            fn (array $paginas) => view('documentos.informe-del-panel', ['d' => $datos, 'paginas' => $paginas])->render(),
+            pie: "VeciPa'Ya · {$datos['titulo']} · {$dia}",
+            conPortada: true,
         );
-
-        return (string) $dompdf->output();
     }
 }
