@@ -96,8 +96,20 @@ it('con el código del teléfono entra', function () {
     $this->postJson('/v1/login', [
         'email' => $u->email,
         'password' => 'clave-de-verdad',
-        'two_factor_code' => Totp::codigo($secreto),
+        // El de ahora ya se gastó al activarlo: se entra con el siguiente.
+        'two_factor_code' => Totp::codigo($secreto, time() + 30),
     ])->assertOk()->assertJsonStructure(['token', 'user']);
+});
+
+it('un código del teléfono no abre dos veces', function () {
+    [$u, $secreto] = conSegundoFactor(usuarioDePanel());
+    $entrar = fn (string $codigo) => $this->postJson('/v1/login', [
+        'email' => $u->email, 'password' => 'clave-de-verdad', 'two_factor_code' => $codigo,
+    ]);
+    $siguiente = Totp::codigo($secreto, time() + 30);
+
+    $entrar($siguiente)->assertOk();
+    $entrar($siguiente)->assertStatus(401)->assertJsonPath('reason', 'two_factor_invalid');
 });
 
 it('el código no sirve si la contraseña está mal', function () {
