@@ -216,3 +216,20 @@ it('los domicilios gratis del bono dicen que los paga VeciPa\'Ya y no tocan la c
 
     expect(cierreDeHoy($e)['domicilios_gratis']['texto'])->toBe("Domicilios gratis: los paga VeciPa'Ya, no tocan tu caja");
 });
+
+it('cada pedido del corte dice su fecha, canal, entrega, medio de pago y comisión', function () {
+    $e = Pedidos::armar();
+    $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], ['pickup' => true, 'address_id' => null])
+        ->assertCreated()->json('order.order_id');
+    $e->mover($e->dueno, $id, 2)->assertOk();
+    $e->mover($e->dueno, $id, 4, ['pin' => PinDeEntrega::de($id)])->assertOk();
+    $venta = DB::table('sales')->where('id', $id)->first(['platform_fee']);
+
+    $renglon = collect(corteDeLaTiendaHoy($e)['items'])->firstWhere('order_id', $id);
+
+    expect($renglon['canal'])->toBe('app')
+        ->and($renglon['entrega'])->toBe('pickup')
+        ->and($renglon['medio'])->toBe('Efectivo')
+        ->and($renglon['comision'])->toEqual(round((float) $venta->platform_fee, 2))
+        ->and($renglon['fecha'])->toStartWith(now()->toDateString());
+});
