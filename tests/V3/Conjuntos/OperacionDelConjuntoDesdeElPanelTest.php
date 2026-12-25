@@ -68,3 +68,23 @@ it('con el módulo de conjuntos solo en consulta se ve pero no se cambia', funct
     Sanctum::actingAs(Personas::con(1));
     $this->getJson("/v1/admin/complexes/{$c->id}/paquetes")->assertForbidden();
 });
+
+it('el panel ve los turnos del conjunto y el historial de un celador', function () {
+    $c = Conjunto::armar();
+    $c->enTurno();
+
+    Sanctum::actingAs(Personas::con(4, ['area' => 'asesores_comerciales']));
+    $this->getJson("/v1/admin/complexes/{$c->id}/turnos")->assertOk()
+        ->assertJsonPath('resumen.abiertos', 1)->assertJsonPath('data.0.user_id', (int) $c->celador->getKey());
+    $ficha = DB::table('complex_staff')->where('complex_id', $c->id)->where('user_id', $c->celador->getKey())->value('id');
+    $tipos = collect($this->getJson("/v1/admin/complexes/{$c->id}/celadores/{$ficha}/historial")->assertOk()->json('data'))
+        ->pluck('tipo');
+    expect($tipos)->toContain('turno_inicio');
+
+    // El celador de otro conjunto no se ve con el id de este.
+    $otro = Conjunto::armar();
+    $this->getJson("/v1/admin/complexes/{$otro->id}/celadores/{$ficha}/historial")->assertNotFound();
+
+    Sanctum::actingAs(Personas::con(4, ['area' => 'impulsadores']));
+    $this->getJson("/v1/admin/complexes/{$c->id}/turnos")->assertForbidden();
+});

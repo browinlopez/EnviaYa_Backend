@@ -69,7 +69,9 @@ class EnsureCategoryAccess
 
         $permitido = $escribe
             ? $area->puedeGestionar($modulo, $nivel)
-            : $area->puedeVer($modulo, $nivel);
+            : $area->puedeVer($modulo, $nivel)
+                // La ficha del negocio nombra su tipo: quien ve negocios lo lee sin tocar el catálogo.
+                || ($scope === 'business' && $area->puedeVer('negocios', $nivel));
 
         if (! $permitido) {
             $que = $scope === 'business' ? 'de negocio' : 'de producto';
