@@ -243,7 +243,7 @@ class LiquidacionService
             // Pedidos de la app y del chat, y el QR del mostrador: Bold lo recibió por la tienda.
             return $q->when($destinatarioId !== null, fn ($q) => $q->where('s.business_id', $destinatarioId))
                 ->where(fn ($w) => $w->whereIn('s.channel', OrdersSales::CANALES_DE_PEDIDO)
-                    ->orWhere(fn ($w) => $w->where('s.channel', 'pos')->where('cobro.payment_method_id', PagoEnLinea::QR)));
+                    ->orWhere(fn ($w) => $w->where('s.channel', 'pos')->whereIn('cobro.payment_method_id', PagoEnLinea::DE_BOLD)));
         }
 
         $entregado = fn ($e) => $e->from('delivery_assignments as a')

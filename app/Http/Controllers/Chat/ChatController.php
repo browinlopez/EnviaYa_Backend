@@ -277,6 +277,11 @@ class ChatController extends Controller
                 'preorden_pagada' => 'El cliente ya pagó este pedido: ya no se puede cambiar.',
                 'cobro_en_curso' => 'El cliente está pagando este pedido. Espera a que termine o a que el pago venza.',
                 'precio_invalido' => 'El precio por unidad debe ser de al menos $100.',
+                'agregado_no_disponible' => 'Ese producto no está a la venta en tu tienda o no tiene precio.',
+                'agregado_otro_precio' => 'Lo que agregas va con el precio de tu catálogo.',
+                'agregado_repetido' => 'Ese producto ya está en el pedido: sube su cantidad.',
+                'agregado_otra_unidad' => 'Ese producto no se vende así: revisa si va por cantidad o por valor.',
+                'cantidad_invalida' => 'Revisa la cantidad.',
             ];
 
             return response()->json([
@@ -334,6 +339,7 @@ class ChatController extends Controller
         $texto = match (true) {
             $tarjeta['status'] === PreordenDelChat::CONFIRMADA && $esDelNegocio => "Confirmó tu pedido: {$total}. Ya puedes pagar.",
             $tarjeta['status'] === PreordenDelChat::CONFIRMADA => "Confirmó el pedido: {$total}.",
+            $tarjeta['status'] === PreordenDelChat::PENDIENTE => "Cambió tu pedido: {$total}. Revísalo.",
             $esDelNegocio => 'No pudo atender tu pedido.',
             default => 'Canceló el pedido.',
         };

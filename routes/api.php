@@ -87,6 +87,7 @@ use App\Http\Controllers\Conjunto\TurnosController;
 use App\Http\Controllers\Conjunto\VisitantesController;
 use App\Http\Controllers\Conjunto\ZonasController;
 use App\Http\Controllers\DeviceTokenController;
+use App\Http\Controllers\Domiciliary\CobroConDatafonoController;
 use App\Http\Controllers\Domiciliary\CobroEnLaPuertaController;
 use App\Http\Controllers\Domiciliary\ContratoDelDomiciliarioController;
 use App\Http\Controllers\Domiciliary\DomiciliaryController;
@@ -105,10 +106,12 @@ use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
 use App\Http\Controllers\Negocio\CierreDelDiaController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
+use App\Http\Controllers\Negocio\CobroConDatafonoDelNegocioController;
 use App\Http\Controllers\Negocio\ComprasDelNegocioController;
 use App\Http\Controllers\Negocio\ConteoDelNegocioController;
 use App\Http\Controllers\Negocio\CreditosDelNegocioController;
 use App\Http\Controllers\Negocio\CuantoTeQuedaController;
+use App\Http\Controllers\Negocio\DatafonosDelNegocioController;
 use App\Http\Controllers\Negocio\DesempenoDeDomiciliariosController;
 use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
@@ -880,6 +883,15 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::put('pedidos/estado', [OrderController::class, 'updateStatus']);
         // Para recoger: «ya está listo», y al cliente le llega el aviso.
         Route::post('pedidos/{id}/listo', ListoParaRecogerController::class)->whereNumber('id');
+        // El cobro al datáfono del domiciliario, desde el panel mientras sale la app nueva.
+        Route::post('pedidos/{id}/cobro-datafono', [CobroConDatafonoDelNegocioController::class, 'generar'])->whereNumber('id')
+            ->middleware(['throttle:10,1', 'idempotente']);
+        Route::get('pedidos/{id}/cobro-datafono', [CobroConDatafonoDelNegocioController::class, 'estado'])->whereNumber('id');
+        Route::delete('pedidos/{id}/cobro-datafono', [CobroConDatafonoDelNegocioController::class, 'efectivo'])->whereNumber('id');
+        // Los datáfonos Bold de la tienda; uno lo pueden llevar varios domiciliarios.
+        Route::get('datafonos', [DatafonosDelNegocioController::class, 'index']);
+        Route::post('datafonos', [DatafonosDelNegocioController::class, 'guardar'])->middleware('throttle:30,1');
+        Route::delete('datafonos/{id}', [DatafonosDelNegocioController::class, 'quitar'])->whereNumber('id');
 
         /*
          * CANCELAR. La tienda no tenía cómo: el único camino al estado 5
@@ -1050,6 +1062,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         // Los papeles de SUS domiciliarios: subirlos y verlos (a través del
         // backend, sin URL pública). Exige el vínculo; ver el controlador.
+        Route::put('domiciliarios/{id}/datafonos', [DatafonosDelNegocioController::class, 'delDomiciliario'])
+            ->whereNumber('id')->middleware('modulo-tienda:domiciliarios');
         Route::post('domiciliarios/{id}/documentos', [DocumentosDelDomiciliarioController::class, 'subir'])
             ->whereNumber('id');
         Route::get('domiciliarios/{id}/documentos/{tipo}/archivo', [DocumentosDelDomiciliarioController::class, 'ver'])
@@ -1211,6 +1225,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware('throttle:10,1');
         Route::get('/pedidos/{id}/cobro-qr', [CobroEnLaPuertaController::class, 'estado'])->whereNumber('id');
         Route::delete('/pedidos/{id}/cobro-qr', [CobroEnLaPuertaController::class, 'efectivo'])->whereNumber('id');
+
+        // En la puerta, con el datáfono Bold que lleva: el cliente escoge ahí tarjeta, QR o Nequi.
+        Route::post('/pedidos/{id}/cobro-datafono', [CobroConDatafonoController::class, 'generar'])->whereNumber('id')
+            ->middleware(['throttle:10,1', 'idempotente']);
+        Route::get('/pedidos/{id}/cobro-datafono', [CobroConDatafonoController::class, 'estado'])->whereNumber('id');
+        Route::delete('/pedidos/{id}/cobro-datafono', [CobroConDatafonoController::class, 'efectivo'])->whereNumber('id');
     });
 
     /*

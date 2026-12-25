@@ -33,6 +33,9 @@ class PreordenDelChat
 
     public const PAGADA = 'paid';
 
+    // Tope de unidades por línea al ajustar: una cifra absurda es un dedo que se resbaló.
+    private const MAXIMO_POR_LINEA = 999;
+
     public function __construct(
         private readonly NegocioDelUsuario $negocios,
         private readonly CuentaDeLaPreorden $cuenta,
@@ -270,8 +273,10 @@ class PreordenDelChat
         $t = self::tarjeta((string) $m->content) ?? [];
         $antes = ['status' => $fila->estado(), 'items' => $this->itemsDe($fila, $t), 'total' => $fila->total()];
         $confirmada = $nueva['status'] === self::CONFIRMADA;
+        // La que armó la tienda y ella misma cambió: sigue viva, esperando que el cliente la apruebe.
+        $sigue = $confirmada || $nueva['status'] === self::PENDIENTE;
         // El «Antes» del resumen es la cuenta de la tarjeta sin ajustar, con promociones y al 100.
-        $totalAntes = $confirmada && ($nueva['ajustada'] ?? false) ? (float) $this->cuentaDe($fila)['total_productos'] : 0.0;
+        $totalAntes = $sigue && ($nueva['ajustada'] ?? false) ? (float) $this->cuentaDe($fila)['total_productos'] : 0.0;
 
         if (isset($nueva['items'])) {
             $this->guardarLineas($fila, array_values($nueva['items']));
@@ -285,19 +290,19 @@ class PreordenDelChat
 
         $fila->fill([
             ...($reajusteConVenta ? ['sale_id' => null] : []),
-            'status' => $confirmada ? 'pending' : 'cancelled',
+            'status' => $sigue ? 'pending' : 'cancelled',
             'is_adjusted' => (bool) ($nueva['ajustada'] ?? $fila->is_adjusted),
             'confirmed_at' => $confirmada ? now() : $fila->confirmed_at,
-            'cancelled_at' => $confirmada ? $fila->cancelled_at : now(),
+            'cancelled_at' => $sigue ? $fila->cancelled_at : now(),
         ])->save();
 
-        $accion = $confirmada ? ($fila->is_adjusted ? 'ajustada' : 'confirmada') : 'cancelada';
+        $accion = $sigue ? ($fila->is_adjusted ? 'ajustada' : 'confirmada') : 'cancelada';
         $this->anotar($fila, $yo, $accion, $antes, ['status' => $fila->estado(), 'items' => $this->itemsDe($fila, $nueva), 'total' => $fila->total()]);
         // Sin esto el vecino que la retiraba leía «El negocio no pudo atenderlo».
         $quien = $yo === (int) $fila->buyer_user_id ? 'cliente' : 'negocio';
-        $this->copiarALaTarjeta($m, $fila, $nueva, $confirmada ? null : $quien);
+        $this->copiarALaTarjeta($m, $fila, $nueva, $sigue ? null : $quien);
 
-        return $confirmada && $fila->is_adjusted ? $this->avisarDelAjuste($m, $fila, $antes['items'], $totalAntes, $yo) : null;
+        return $sigue && $fila->is_adjusted ? $this->avisarDelAjuste($m, $fila, $antes['items'], $totalAntes, $yo) : null;
     }
 
     // El cliente valida: le llega por escrito qué cambió y por qué, y la app de hoy lo pinta.
@@ -354,6 +359,9 @@ class PreordenDelChat
             } else {
                 $cambios = array_filter([
                     (float) $sigue['quantity'] !== (float) $i['quantity'] ? self::numero($i['quantity']).' → '.self::numero($sigue['quantity']) : null,
+                    // Al peso cambia lo pedido (peso o plata): se dice con lo que se cobra.
+                    isset($i['pedido_por']) && round(self::importe($sigue), 2) !== round(self::importe($i), 2)
+                        ? Pesos::texto(Pesos::alCien(self::importe($i))).' → '.Pesos::texto(Pesos::alCien(self::importe($sigue))) : null,
                     // Al 100, como se cobra: «$1.150 c/u» se cobraba $1.200.
                     Pesos::alCien((float) $sigue['price']) !== Pesos::alCien((float) $i['price'])
                         ? Pesos::texto(Pesos::alCien((float) $i['price'])).' → '.Pesos::texto(Pesos::alCien((float) $sigue['price'])).' c/u' : null,
@@ -361,6 +369,12 @@ class PreordenDelChat
                 if ($cambios !== []) {
                     $lineas[] = $nombre.': '.implode(', ', $cambios);
                 }
+            }
+        }
+
+        foreach ($despues as $i) {
+            if (($i['agrega'] ?? false) === true && ! collect($antes)->contains(fn ($a) => (int) ($a['product_id'] ?? 0) === (int) $i['product_id'])) {
+                $lineas[] = 'Se agregó: '.self::conImporte($i);
             }
         }
 
@@ -433,12 +447,17 @@ class PreordenDelChat
             return $this->reajuste($fila, $yo, $antes, $despues) ?? 'cerrada';
         }
 
+        $negocioId = Chat::whereKey($m->chat_id)->value('business_id');
+        $esDelNegocio = $negocioId !== null && $this->negocios->administra($yo, (int) $negocioId);
+
+        // La tienda cambia la que ella armó mientras el cliente no la contesta: sigue pendiente de él.
+        if ($estado === self::PENDIENTE && $esDelNegocio && self::deQuien($antes) === 'negocio') {
+            return $this->cambiarLaPropia($antes, $despues, (int) $negocioId);
+        }
+
         if (! in_array($estado, [self::CONFIRMADA, self::CANCELADA], true)) {
             return 'estado_invalido';
         }
-
-        $negocioId = Chat::whereKey($m->chat_id)->value('business_id');
-        $esDelNegocio = $negocioId !== null && $this->negocios->administra($yo, (int) $negocioId);
 
         // La armó el negocio: solo el cliente la contesta, y tal cual.
         if (self::deQuien($antes) === 'negocio') {
@@ -471,6 +490,26 @@ class PreordenDelChat
         ];
     }
 
+    /**
+     * @param  array<string, mixed>  $antes
+     * @param  array<string, mixed>  $despues
+     * @return array<string, mixed>|string
+     */
+    private function cambiarLaPropia(array $antes, array $despues, int $negocioId): array|string
+    {
+        $items = $this->ajustar($antes['items'] ?? [], $despues['items'] ?? $antes['items'] ?? [], $negocioId);
+
+        if (is_string($items)) {
+            return $items;
+        }
+
+        if (! $this->cambiaLaTarjeta($antes['items'] ?? [], $items)) {
+            return 'cerrada';
+        }
+
+        return [...$antes, 'status' => self::PENDIENTE, 'items' => $items, 'total' => self::total($items), 'ajustada' => true];
+    }
+
     // Mientras el cliente no pague, el negocio la puede volver a cambiar: el cliente pidió otra cosa.
     /**
      * @param  array<string, mixed>  $antes
@@ -481,7 +520,7 @@ class PreordenDelChat
     {
         $negocioId = (int) $fila->business_id;
 
-        if (($despues['status'] ?? null) !== self::CONFIRMADA || self::deQuien($antes) !== 'cliente'
+        if (($despues['status'] ?? null) !== self::CONFIRMADA
             || ! in_array($fila->estado(), [self::CONFIRMADA, self::PAGADA], true)
             || ! $this->negocios->administra($yo, $negocioId)) {
             return null;
@@ -537,7 +576,7 @@ class PreordenDelChat
         return ! $esDelNegocio && (int) $fila->buyer_user_id === $yo && $this->igualSinEstado($antes, $despues);
     }
 
-    // Bajar, quitar o corregir precio; una línea nueva solo entra si reemplaza una que se quita.
+    // Bajar, subir, quitar o corregir precio; una línea nueva reemplaza otra o viene con `agrega`.
     /**
      * @param  array<int, array<string, mixed>>  $antes
      * @param  array<int, array<string, mixed>>  $despues
@@ -548,10 +587,24 @@ class PreordenDelChat
         $pedidas = collect($antes)->keyBy(fn ($i) => (int) ($i['product_id'] ?? 0));
         $siguen = array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $despues);
         $reemplazadas = [];
+        $agregadas = [];
         $quedan = [];
 
         foreach ($despues as $i) {
             $original = $pedidas->get((int) ($i['product_id'] ?? 0));
+
+            if ($original === null && ($i['agrega'] ?? false) === true) {
+                $nueva = $this->agregado($i, $agregadas, $negocioId);
+
+                if (is_string($nueva)) {
+                    return $nueva;
+                }
+
+                $agregadas[] = (int) $nueva['product_id'];
+                $quedan[] = $nueva;
+
+                continue;
+            }
 
             if ($original === null) {
                 $nueva = $this->reemplazo($i, $pedidas, $siguen, $reemplazadas, $negocioId);
@@ -568,7 +621,8 @@ class PreordenDelChat
 
             $cantidad = (float) ($i['quantity'] ?? 0);
 
-            if ($cantidad <= 0 || $cantidad > (float) ($original['quantity'] ?? 0)) {
+            // Subir también vale: el cliente lo vuelve a aprobar antes de pagar.
+            if ($cantidad <= 0 || $cantidad > self::MAXIMO_POR_LINEA) {
                 return 'cantidad_invalida';
             }
 
@@ -580,10 +634,94 @@ class PreordenDelChat
                 return 'precio_invalido';
             }
 
-            $quedan[] = [...$original, 'quantity' => $i['quantity'], 'price' => $precio];
+            $pesado = $this->pesoPedido($original, $i);
+
+            if (is_string($pesado)) {
+                return $pesado;
+            }
+
+            $quedan[] = [...$original, ...$pesado, 'quantity' => $i['quantity'], 'price' => $precio];
         }
 
         return $quedan === [] ? 'sin_productos' : $quedan;
+    }
+
+    // Al peso se cambia el peso o la plata pedida, no los toques: es lo que se cobra.
+    /**
+     * @param  array<string, mixed>  $original
+     * @param  array<string, mixed>  $i
+     * @return array<string, mixed>|string
+     */
+    private function pesoPedido(array $original, array $i): array|string
+    {
+        $campo = match ($original['pedido_por'] ?? null) {
+            'valor' => 'requested_value',
+            'cantidad' => 'requested_qty',
+            default => null,
+        };
+
+        if ($campo === null || ! isset($i[$campo])) {
+            return [];
+        }
+
+        $valor = (float) $i[$campo];
+
+        return $valor > 0 && $valor <= ($campo === 'requested_value' ? 10_000_000 : 1000) ? [$campo => self::numero($valor)] : 'cantidad_invalida';
+    }
+
+    // Un producto que el cliente no pidió: activo en la tienda, con el precio de lista y su promoción.
+    /**
+     * @param  array<string, mixed>  $i
+     * @param  list<int>  $hechas
+     * @return array<string, mixed>|string
+     */
+    private function agregado(array $i, array $hechas, int $negocioId): array|string
+    {
+        $id = (int) ($i['product_id'] ?? 0);
+
+        if (in_array($id, $hechas, true)) {
+            return 'agregado_repetido';
+        }
+
+        // El mismo filtro del cobro: de esta tienda, activo y con precio; si no, no se podría pagar.
+        [$precios, , $surtido] = $this->economia->preciosDelServidor([['product_id' => $id]], $negocioId);
+
+        if (! $precios->has($id)) {
+            return 'agregado_no_disponible';
+        }
+
+        $oferta = $surtido[$id];
+        $lista = self::numero($precios[$id]);
+
+        // El precio es el del catálogo: la promoción y el redondeo al 100 los pone `CuentaDeLaPreorden`.
+        if (isset($i['price']) && round((float) $i['price'], 2) !== round((float) $lista, 2)) {
+            return 'agregado_otro_precio';
+        }
+
+        $linea = ['product_id' => $id, 'name' => (string) ($oferta->product->name ?? 'Producto'),
+            'image' => $oferta->product->image ?? null, 'price' => $lista, 'agrega' => true];
+        $como = $i['pedido_por'] ?? null;
+
+        if (UnidadDeVenta::esPeso($oferta->sale_unit)) {
+            $campo = $como === 'valor' ? 'requested_value' : 'requested_qty';
+            $peso = $this->pesoPedido(['pedido_por' => $como === 'valor' ? 'valor' : 'cantidad'], $i);
+
+            if (is_string($peso) || ! isset($peso[$campo])) {
+                return 'cantidad_invalida';
+            }
+
+            $linea += ['quantity' => 1, 'pedido_por' => $como === 'valor' ? 'valor' : 'cantidad', ...$peso];
+        } else {
+            $cantidad = (float) ($i['quantity'] ?? 0);
+
+            if ($cantidad < 1 || $cantidad > self::MAXIMO_POR_LINEA || floor($cantidad) !== $cantidad) {
+                return 'cantidad_invalida';
+            }
+
+            $linea['quantity'] = (int) $cantidad;
+        }
+
+        return $this->economia->lineasQueNoSePuedenPedirAsi([$linea], $surtido) === null ? $linea : 'agregado_otra_unidad';
     }
 
     // Lo que pidió el cliente, con otro producto: misma cantidad o peso y el precio de la tienda.

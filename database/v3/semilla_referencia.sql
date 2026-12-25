@@ -1206,6 +1206,10 @@ INSERT INTO payment_methods (id, name, code) VALUES
     (7, 'Crédito de la tienda', 'store_credit')
 ON CONFLICT (id) DO NOTHING;
 
+-- El datáfono nace apagado: se prende desde el Administrador.
+INSERT INTO payment_methods (id, name, status, code) VALUES (8, 'Datáfono', 0, 'card_terminal')
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO payment_forms (id, name, code) VALUES
     (1, 'Pago contra entrega', 'on_delivery'),
     (2, 'Pago anticipado', 'prepaid'),
@@ -1223,7 +1227,8 @@ INSERT INTO payment_method_forms (id, payment_method_id, payment_form_id) VALUES
     (7, 5, 2),
     (8, 5, 3),
     (9, 6, 2),
-    (10, 6, 3)
+    (10, 6, 3),
+    (11, 8, 1)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO document_types (id, code, name_en, name_es) VALUES

@@ -196,8 +196,7 @@ class ArmadoDelPedido
             'currency' => $venta->currency ?? 'COP',
             'status' => 'pending',
             'idempotency_key' => 'pedido:'.$venta->id,
-            'cash_tendered' => in_array($metodoId, PagoEnLinea::CONTRA_ENTREGA, true)
-                && $conCuantoPaga !== null && $conCuantoPaga >= $total ? $conCuantoPaga : null,
+            'cash_tendered' => $metodoId === 1 && $conCuantoPaga !== null && $conCuantoPaga >= $total ? $conCuantoPaga : null,
         ]);
     }
 
