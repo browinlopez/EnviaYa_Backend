@@ -30,7 +30,7 @@ use RuntimeException;
  */
 class MediaService
 {
-    private const DISCO = 'r2';
+    public const DISCO = 'r2';
 
     private const MAX_BYTES = 8 * 1024 * 1024; // 8 MB
 
