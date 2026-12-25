@@ -69,10 +69,18 @@ class PqrsApiController extends Controller
 
     public function showPqrs($id)
     {
-        $p = Pqrs::with('notes.author:id,name')
-            ->findOr($id, fn () => abort(404, 'El PQRS no existe.'));
+        $p = Pqrs::with([
+            'notes.author:id,name', 'user:id,name', 'business:id,name', 'assignee:id,name',
+            'domiciliary:id,user_id', 'domiciliary.user:id,name',
+        ])->findOr($id, fn () => abort(404, 'El PQRS no existe.'));
 
-        return response()->json($p);
+        // Solo los nombres: la ficha del domiciliario trae su documento y no hace falta aquí.
+        return response()->json(array_merge($p->makeHidden(['user', 'business', 'domiciliary', 'assignee'])->toArray(), [
+            'user_name' => $p->user?->name,
+            'business_name' => $p->business?->name,
+            'domiciliary_name' => $p->domiciliary?->user?->name,
+            'assignee_name' => $p->assignee?->name,
+        ]));
     }
 
     public function storePqrs(CrearPqrsRequest $request)
