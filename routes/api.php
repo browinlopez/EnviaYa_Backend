@@ -1620,7 +1620,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::put('owners/{id}', [PropietariosApiController::class, 'updateOwner'])->middleware('modulo:propietarios,gestionar');
 
         Route::get('chats', [ChatsApiController::class, 'chats'])->middleware('modulo:chats');
-        // Las denuncias que hace el tendero desde el chat: antes quedaban guardadas sin que nadie las viera.
+        // Las denuncias del tendero desde el chat: antes quedaban guardadas sin que nadie las viera.
         Route::get('chats/denuncias', [DenunciasDeChatApiController::class, 'index'])->middleware('modulo:chats');
         Route::get('chats/denuncias/{id}', [DenunciasDeChatApiController::class, 'show'])
             ->whereNumber('id')->middleware('modulo:chats');
