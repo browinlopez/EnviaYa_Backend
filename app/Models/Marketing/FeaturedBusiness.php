@@ -20,6 +20,9 @@ class FeaturedBusiness extends Model
 
     protected $table = 'featured_businesses';
 
+    // La app solo pide los destacados del inicio; categoría y búsqueda no los leen.
+    public const SITIOS_DE_LA_APP = ['home_top'];
+
     /** @var array<string, array{0: string, 1: ?string}> */
     protected array $nombresDeAntes = ['state' => ['status', 'int']];
 

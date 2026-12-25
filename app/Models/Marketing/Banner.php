@@ -27,6 +27,15 @@ class Banner extends Model
     /** Raíz de medios para esta entidad, la misma que valida MediaService. */
     public const ENTIDAD_MEDIOS = 'banners';
 
+    // La app solo pide el carrusel del inicio; los demás sitios existen en filas viejas y no se pintan.
+    public const SITIOS_DE_LA_APP = ['home_hero'];
+
+    // No hay web que pida banners: «solo web» no se mostraría en ningún lado.
+    public const PLATAFORMAS = ['app', 'both'];
+
+    // La app no abre un producto desde un banner: usePromociones solo lee url, negocio y categoría.
+    public const ACCIONES = ['none', 'url', 'business', 'category'];
+
     protected $fillable = [
         'campaign_id',
         'title',

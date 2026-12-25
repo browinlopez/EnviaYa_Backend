@@ -17,6 +17,7 @@ use App\Services\MediaService;
 use App\Services\Negocios\DuenosDelNegocio;
 use App\Support\ErrorParaElCliente;
 use App\Support\ImagenPrincipalEnLaFila;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -41,9 +42,10 @@ class NegociosApiController extends Controller
      * cinco estados son publicos en el modelo-- y por eso aqui se pasa la
      * constante y no un literal.
      */
-    public function businesses(MediaService $medios)
+    public function businesses(Request $request, MediaService $medios)
     {
-        $filas = (new NegociosDelPanel(OrdersSales::ENTREGADO))->listado();
+        // Por fecha de alta: las cifras de la pantalla salen de estas mismas filas.
+        $filas = (new NegociosDelPanel(OrdersSales::ENTREGADO))->listado(RangoDeFechas::delPanel($request));
 
         return response()->json(
             $this->conImagenPrincipal($filas, 'negocios', 'busines_id', 'logo', $medios)

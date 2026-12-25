@@ -14,6 +14,7 @@ use App\Queries\PedidosComoAntes;
 use App\Services\FacturaService;
 use App\Support\ErrorParaElCliente;
 use App\Support\ListadoPaginado;
+use App\Support\RangoDeFechas;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -55,13 +56,9 @@ class FacturasApiController extends Controller
             $q->where('i.busines_id', $negocio);
         }
 
-        $desde = $request->query('desde');
-        $hasta = $request->query('hasta');
-        if ($desde && $hasta) {
-            $q->whereBetween('i.invoice_date', [
-                Carbon::parse($desde)->startOfDay(),
-                Carbon::parse($hasta)->endOfDay(),
-            ]);
+        // Validado y en días de Bogotá: una fecha mal escrita contesta 422 y no un error del servidor.
+        if ($rango = RangoDeFechas::delPanel($request)) {
+            RangoDeFechas::recortar($q, $rango, 'i.invoice_date');
         } elseif ($dias = (int) $request->query('days')) {
             $q->where('i.invoice_date', '>=', Carbon::now()->subDays($dias));
         }
@@ -154,14 +151,10 @@ class FacturasApiController extends Controller
             $q->where('o.busines_id', $negocio);
         }
 
-        $desde = $request->query('desde');
-        $hasta = $request->query('hasta');
-        if ($desde && $hasta) {
-            $q->whereBetween('o.delivery_date', [
-                Carbon::parse($desde)->startOfDay(),
-                Carbon::parse($hasta)->endOfDay(),
-            ]);
+        if ($rango = RangoDeFechas::delPanel($request)) {
+            RangoDeFechas::recortar($q, $rango, 'o.delivery_date');
         } elseif ($dias = (int) $request->query('days')) {
+
             // Contra la fecha de ENTREGA, que es la que llevaría el comprobante.
             $q->where('o.delivery_date', '>=', Carbon::now()->subDays($dias));
         }

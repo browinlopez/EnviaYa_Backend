@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Support\RangoDeFechas;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -35,9 +36,10 @@ class PropietariosDelPanel
      *
      * @return Collection<int, stdClass>
      */
-    public function listado(): Collection
+    public function listado(?array $rango = null): Collection
     {
-        $propietarios = DB::table('owners as o')
+        $propietarios = RangoDeFechas::recortar(DB::table('owners as o'), $rango, 'u.created_at')
+
             ->leftJoin('users as u', 'u.id', '=', 'o.user_id')
             // `document_types` usa `id` como llave y guarda el rótulo en
             // `name_es` / `name_en`; no tiene columna `name`.

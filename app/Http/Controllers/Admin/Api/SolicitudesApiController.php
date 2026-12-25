@@ -6,17 +6,27 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ActualizarSolicitudRequest;
+use App\Http\Requests\Admin\EliminarCuentaDeSolicitudRequest;
 use App\Http\Requests\Admin\FiltrarSolicitudesRequest;
 use App\Models\Operacion\LandingRequest;
 use App\Models\Operacion\Pqrs;
+use App\Models\User;
+use App\Services\Identidad\BajaDeLaCuenta;
 use App\Support\FiltroDeFechas;
+use App\Support\RangoDeFechas;
+use App\Support\SolicitudesPorArea;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class SolicitudesApiController extends Controller
 {
     public function solicitudes(FiltrarSolicitudesRequest $request)
     {
-        $q = LandingRequest::query()
+        $area = $request->user()?->area;
+        // Cada área ve solo los tipos que atiende; las cifras de arriba también.
+        $suyas = fn () => SolicitudesPorArea::filtrar(LandingRequest::query(), $area);
+
+        $q = $suyas()
             ->leftJoin('users as a', 'a.id', '=', 'landing_requests.assigned_to')
             ->orderByDesc('landing_requests.id');
 
@@ -27,6 +37,11 @@ class SolicitudesApiController extends Controller
         if ($request->filled('type')) {
             $q->where('landing_requests.type', LandingRequest::enIngles((string) $request->query('type')));
         }
+
+        // Por fecha de llegada, en la lista y en las cifras: el periodo no cuenta solicitudes de otro.
+        $rango = RangoDeFechas::delPanel($request);
+        RangoDeFechas::recortar($q, $rango, 'landing_requests.created_at');
+        $del = fn () => RangoDeFechas::recortar($suyas(), $rango, 'created_at');
 
         $filas = $q->get([
             'landing_requests.*',
@@ -39,8 +54,8 @@ class SolicitudesApiController extends Controller
             // devuelve objetos planos.
             'data' => $filas->each(fn ($s) => $s->overdue = $s->vencida()),
             'summary' => [
-                'nuevas' => LandingRequest::where('status', LandingRequest::NUEVA)->count(),
-                'en_gestion' => LandingRequest::where('status', LandingRequest::EN_GESTION)->count(),
+                'nuevas' => $del()->where('status', LandingRequest::NUEVA)->count(),
+                'en_gestion' => $del()->where('status', LandingRequest::EN_GESTION)->count(),
                 /*
                  * Vencidas son, hoy por hoy, solo eliminaciones de cuenta: son
                  * las únicas con plazo comprometido. Que aparezcan aparte no es
@@ -48,20 +63,23 @@ class SolicitudesApiController extends Controller
                  * /eliminar-cuenta es un incumplimiento público, no un retraso
                  * interno.
                  */
-                'vencidas' => LandingRequest::whereIn('status', [LandingRequest::NUEVA, LandingRequest::EN_GESTION])
+                'vencidas' => $del()->whereIn('status', [LandingRequest::NUEVA, LandingRequest::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())
                     ->count(),
-                'mes' => FiltroDeFechas::elMes(
-                    LandingRequest::query(),
+                // Con fechas elegidas son las del periodo; sin fechas, las del mes en curso.
+                'mes' => ($rango ? $del() : FiltroDeFechas::elMes(
+                    $suyas(),
                     'created_at', (int) now()->year, (int) now()->month,
-                )->count(),
+                ))->count(),
                 // Cuántas hay de cada tipo, para el tablero del panel.
-                'por_tipo' => LandingRequest::selectRaw('type, count(*) as total')
+                'por_tipo' => $del()->selectRaw('type, count(*) as total')
                     ->groupBy('type')
                     ->get()
                     ->mapWithKeys(fn ($f) => [$f->type => (int) $f->getAttributes()['total']]),
             ],
+            // Para que el panel ofrezca en el filtro solo los tipos de esta área.
+            'tipos' => SolicitudesPorArea::tiposDe($area) ?? LandingRequest::TIPOS,
         ]);
     }
 
@@ -69,6 +87,7 @@ class SolicitudesApiController extends Controller
     {
         $s = LandingRequest::with('assignee:id,name')
             ->findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+        $this->exigirQueLeToque($s);
 
         return response()->json($s);
     }
@@ -82,6 +101,7 @@ class SolicitudesApiController extends Controller
     public function adjuntoSolicitud($id)
     {
         $s = LandingRequest::findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+        $this->exigirQueLeToque($s);
 
         $disco = Storage::disk(LandingRequest::ADJUNTO_DISCO);
 
@@ -98,6 +118,7 @@ class SolicitudesApiController extends Controller
     public function updateSolicitud(ActualizarSolicitudRequest $request, $id)
     {
         $s = LandingRequest::findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+        $this->exigirQueLeToque($s);
 
         $datos = $request->validated();
 
@@ -122,6 +143,77 @@ class SolicitudesApiController extends Controller
         $s->forceFill($datos)->save();
 
         return response()->json(['message' => 'Solicitud actualizada.']);
+    }
+
+    // El plazo legal es de quince días: antes solo se cumplía por consola con `cuenta:eliminar`.
+    public function eliminarCuenta(EliminarCuentaDeSolicitudRequest $request, BajaDeLaCuenta $baja, $id)
+    {
+        $s = LandingRequest::findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+
+        if ($s->type !== 'eliminacion') {
+            return response()->json(['message' => 'Esta solicitud no pide eliminar una cuenta.'], 422);
+        }
+        $this->exigirQueLeToque($s);
+        if ($s->state >= LandingRequest::ATENDIDA) {
+            return response()->json(['message' => 'Esta solicitud ya se cerró.'], 422);
+        }
+
+        $datos = $request->validated();
+        $usuario = $this->cuentaDeLaSolicitud($s, $datos['user_id'] ?? null);
+
+        if ($motivo = $baja->impedimento($usuario)) {
+            return response()->json(['message' => $motivo], 422);
+        }
+
+        /** @var User $usuario */
+        $cuenta = (int) $usuario->getKey();
+        $baja->anonimizar($usuario);
+
+        $nota = trim((string) ($datos['resolution'] ?? ''));
+        $s->forceFill([
+            'state' => LandingRequest::ATENDIDA,
+            'handled_at' => now(),
+            'resolution' => $nota !== '' ? "Cuenta eliminada. {$nota}" : 'Cuenta eliminada.',
+        ])->save();
+
+        // Solo ids: el rastro no puede guardar el nombre ni el correo que se acaban de borrar.
+        Log::channel('audit')->info('cuenta-eliminada', [
+            'user_id' => $request->user()?->getKey(),
+            'cuenta' => $cuenta,
+            'solicitud' => $s->code,
+        ]);
+
+        return response()->json([
+            'message' => 'Cuenta eliminada. Falta confirmárselo por escrito a la persona.',
+            'user_id' => $cuenta,
+        ]);
+    }
+
+    // La web no sabe quién es en la app: se busca por el correo que dejó, salvo que se señale otra.
+    private function cuentaDeLaSolicitud(LandingRequest $s, mixed $elegida): ?User
+    {
+        if ($elegida) {
+            return User::find((int) $elegida);
+        }
+
+        $correo = $s->contact_email
+            ?: (filter_var($s->contact, FILTER_VALIDATE_EMAIL) ? $s->contact : null);
+
+        if (! $correo) {
+            return null;
+        }
+
+        return User::whereRaw('lower(email) = ?', [mb_strtolower(trim((string) $correo))])->first();
+    }
+
+    // Abrir o atender una solicitud de otro tipo se niega igual que la lista la esconde.
+    private function exigirQueLeToque(LandingRequest $s): void
+    {
+        abort_unless(
+            SolicitudesPorArea::leToca(request()->user()?->area, $s),
+            403,
+            'Esta solicitud la atiende otra área.',
+        );
     }
 
     /* ==================================================================

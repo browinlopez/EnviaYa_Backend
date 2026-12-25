@@ -65,7 +65,7 @@ it('un adjunto que no es foto ni PDF se rechaza, y en otro formulario no se guar
 it('el panel descarga el adjunto con permiso de área; SST no, y sin adjunto es 404', function () {
     $this->post('/v1/solicitudes-free', pqrsWeb(['adjunto' => UploadedFile::fake()->image('recibo.jpg')]),
         ['Accept' => 'application/json'])->assertCreated();
-    $this->postJson('/v1/solicitudes-free', ['contacto' => 'sin@adjunto.co', 'tipo' => 'vecino', 'consentimiento' => true])->assertCreated();
+    $this->postJson('/v1/solicitudes-free', ['contacto' => 'sin@adjunto.co', 'tipo' => 'otro', 'consentimiento' => true])->assertCreated();
     $con = LandingRequest::where('contact', 'luz@ejemplo.co')->latest('id')->value('id');
     $sin = LandingRequest::where('contact', 'sin@adjunto.co')->value('id');
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Business;
 use App\Models\Concerns\NombresDeAntes;
+use App\Models\Domiciliary;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -143,6 +145,24 @@ class Pqrs extends Model
     public function notes(): HasMany
     {
         return $this->hasMany(PqrsNote::class, 'support_request_id')->orderByDesc('id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** @return BelongsTo<Business, $this> */
+    public function business(): BelongsTo
+    {
+        return $this->belongsTo(Business::class, 'business_id');
+    }
+
+    /** @return BelongsTo<Domiciliary, $this> */
+    public function domiciliary(): BelongsTo
+    {
+        return $this->belongsTo(Domiciliary::class, 'courier_id');
     }
 
     /** @return BelongsTo<User, $this> */

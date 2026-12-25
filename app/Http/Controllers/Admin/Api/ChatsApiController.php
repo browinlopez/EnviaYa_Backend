@@ -13,6 +13,7 @@ use App\Models\Chat\Message;
 use App\Queries\ChatsDelPanel;
 use App\Queries\PreordenesDelPanel;
 use App\Services\Avisos;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -29,12 +30,13 @@ class ChatsApiController extends Controller
      */
     public function chats(Request $request)
     {
-        return response()->json((new ChatsDelPanel)->listado());
+        return response()->json((new ChatsDelPanel)->listado(RangoDeFechas::delPanel($request)));
     }
 
+    // Con `desde`/`hasta` manda el rango; `days` sigue sirviendo a quien no manda fechas.
     public function preordenes(ResumenDePreordenesRequest $request)
     {
-        return response()->json((new PreordenesDelPanel)->resumen($request->dias()));
+        return response()->json((new PreordenesDelPanel)->resumen($request->dias(), RangoDeFechas::delPanel($request)));
     }
 
     public function preorden(int $id): JsonResponse

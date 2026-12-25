@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\IncidenteRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\SafetyIncident;
 use App\Support\FiltroDeFechas;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 
 class IncidentesApiController extends Controller
@@ -25,24 +26,28 @@ class IncidentesApiController extends Controller
             $q->where('safety_incidents.status', (int) $request->query('state'));
         }
 
+        // Por el día en que pasó: lo que reporta la ARL es cuándo ocurrió, no cuándo se anotó.
+        $rango = RangoDeFechas::delPanel($request);
+        RangoDeFechas::recortar($q, $rango, 'safety_incidents.occurred_at');
+
         $filas = $q->get(['safety_incidents.*', 'u.name as domiciliary_name']);
 
-        $todos = SafetyIncident::query();
+        $todos = RangoDeFechas::recortar(SafetyIncident::query(), $rango, 'occurred_at');
+        // Con fechas elegidas, las cifras del año pasan a ser las del periodo.
+        $delAnio = fn ($q) => $rango ? $q : FiltroDeFechas::elAnio($q, 'occurred_at', (int) now()->year);
 
         return response()->json([
             'data' => $filas,
             'summary' => [
                 'abiertos' => (clone $todos)->where('status', SafetyIncident::ABIERTO)->count(),
                 'investigando' => (clone $todos)->where('status', SafetyIncident::EN_INVESTIGACION)->count(),
-                'graves_anio' => FiltroDeFechas::elAnio(
+                'graves_anio' => $delAnio(
                     (clone $todos)->where('severity', SafetyIncident::GRAVEDADES_V3['grave']),
-                    'occurred_at', (int) now()->year,
                 )->count(),
                 // Días de incapacidad acumulados: es el número que piden la ARL
                 // y los indicadores de severidad.
-                'dias_incapacidad_anio' => (int) FiltroDeFechas::elAnio(
-                    (clone $todos), 'occurred_at', (int) now()->year,
-                )->sum('days_off'),
+                'dias_incapacidad_anio' => (int) $delAnio(clone $todos)->sum('days_off'),
+
             ],
         ]);
     }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Area;
 use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Order\OrdersSales;
@@ -147,5 +148,9 @@ Broadcast::channel('negocio.{businessId}.torre', function ($user, $businessId) {
 
 // Solo rol 4 (como EnsureAdmin): por aquí viaja la posición de la flota de todos los negocios.
 Broadcast::channel('admin.torre', function ($user) {
-    return (int) $user->rol === 4;
+    // Además, el módulo de órdenes, como la ruta de la torre: ser del equipo no basta.
+    $area = $user->area;
+
+    return (int) $user->rol === 4 && $area && (int) $area->state === 1
+        && $area->puedeVer('ordenes', $user->access_level ?? Area::NIVEL_GESTOR);
 });

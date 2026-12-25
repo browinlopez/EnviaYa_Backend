@@ -14,10 +14,12 @@ use App\Queries\PedidosDelPanel;
 use App\Queries\TorreDeControl;
 use App\Services\Ajustes;
 use App\Services\Avisos;
+use App\Services\CancelacionDelPedido;
 use App\Services\ReglasDeDespacho;
 use App\Services\Ventas\CicloDeLaVenta;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -217,12 +219,16 @@ class PedidosApiController extends Controller
     }
 
     // El despacho (→ en camino) necesita domiciliario, así que va por `asignarDomiciliario`.
-    public function moverEstado(MoverEstadoDelPedidoRequest $request, $id, CicloDeLaVenta $ciclo)
+    public function moverEstado(MoverEstadoDelPedidoRequest $request, $id, CicloDeLaVenta $ciclo, CancelacionDelPedido $cancelaciones)
     {
         $datos = $request->validated();
 
         $autor = (int) $request->user()?->user_id ?: null;
         $destino = (int) $datos['state'];
+
+        if ($destino === OrdersSales::CANCELADO) {
+            return $this->cancelar((int) $id, (int) $autor, $datos['motivo'] ?? null, $cancelaciones);
+        }
 
         try {
             DB::transaction(function () use ($id, $destino, $datos, $ciclo, $autor) {
@@ -243,8 +249,6 @@ class PedidosApiController extends Controller
                     }
 
                     $ciclo->entregar($order, $autor, $pagaCon, 'manual');
-                } elseif ($destino === OrdersSales::CANCELADO && in_array($estado, OrdersSales::ACTIVOS, true)) {
-                    $ciclo->cancelar($order, $autor, $datos['motivo'] ?? null);
                 } else {
                     throw new \RuntimeException('No se puede pasar de '.$this->nombreEstado($estado).' a '.$this->nombreEstado($destino).'.');
                 }
@@ -256,6 +260,36 @@ class PedidosApiController extends Controller
         return response()->json([
             'message' => 'Estado del pedido actualizado.',
             'order' => $this->filaDelPanel((int) $id),
+        ]);
+    }
+
+    // Como la app y el panel: revierte el fiado, aparta la devolución del pago en línea y avisa.
+    private function cancelar(int $id, int $autor, ?string $motivo, CancelacionDelPedido $cancelaciones): JsonResponse
+    {
+        $order = OrdersSales::sinBorrador()->find($id);
+        abort_if(! $order, 404, 'El pedido no existe.');
+
+        $estado = (int) $order->state;
+
+        if (! in_array($estado, OrdersSales::ACTIVOS, true)) {
+            return response()->json(['message' => 'No se puede pasar de '.$this->nombreEstado($estado).' a cancelado.'], 422);
+        }
+
+        $hecho = $cancelaciones->cancelar($order, $autor, CancelacionDelPedido::CENTRAL, $motivo, OrdersSales::ACTIVOS);
+
+        if ($hecho['ya_estaba'] || $hecho['cambio']) {
+            return response()->json(['message' => 'El pedido cambió mientras tanto. Vuelve a cargarlo.'], 422);
+        }
+
+        $devolucion = match ($hecho['devolucion']) {
+            null => '',
+            'manual' => ' El cliente pagó en línea: hay que devolverle la plata a mano en Bold. Míralo en Pagos.',
+            default => ' El cliente pagó en línea: se le devuelve la plata.',
+        };
+
+        return response()->json([
+            'message' => 'Estado del pedido actualizado.'.$devolucion,
+            'order' => $this->filaDelPanel($id),
         ]);
     }
 

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Support\ListadoPaginado;
+use App\Support\RangoDeFechas;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +40,10 @@ class AuditoriaApiController extends Controller
             $q->where('a.event', $evento);
         }
 
-        if ($dias = (int) $request->query('days')) {
+        // `desde`/`hasta` mandan; `days` queda para los enlaces que ya lo usan.
+        if ($rango = RangoDeFechas::delPanel($request)) {
+            RangoDeFechas::recortar($q, $rango, 'a.created_at');
+        } elseif ($dias = (int) $request->query('days')) {
             $q->where('a.created_at', '>=', Carbon::now()->subDays($dias));
         }
 
