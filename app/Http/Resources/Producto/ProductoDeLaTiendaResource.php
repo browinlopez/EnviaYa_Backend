@@ -77,6 +77,8 @@ class ProductoDeLaTiendaResource extends JsonResource
             // Lo que le cuesta a la tienda: sólo lo ve ella, en su catálogo.
             'costo' => $pb->costo !== null ? (float) $pb->costo : null,
             'amount' => (int) $pb->amount,
+            // Sin fila de saldo la tienda no lo lleva por inventario: vender con inventario no lo frena.
+            'lleva_inventario' => $pb->disponibilidad !== null,
             // El mínimo propio para «se está acabando», en la unidad del tendero; null usa el de la tienda.
             'min_stock' => $pb->getAttribute('min_stock') !== null ? (float) $pb->getAttribute('min_stock') : null,
             /*

@@ -30,7 +30,7 @@ class OfertaEnLaTienda extends Pivot
     protected $table = 'business_products';
 
     // El `pivot` publicado es el de MySQL: sin la llave propia ni las columnas nuevas de la V3.
-    protected $hidden = ['id', 'display_unit', 'unit_cost', 'is_active', 'disponible'];
+    protected $hidden = ['id', 'display_unit', 'unit_cost', 'is_active', 'disponible', 'min_stock'];
 
     protected $appends = ['amount', 'stock_weight', 'costo'];
 

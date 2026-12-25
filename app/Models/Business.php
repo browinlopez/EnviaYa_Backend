@@ -88,6 +88,8 @@ class Business extends Audit
     protected $hidden = [
         'organization_id', 'timezone', 'currency', 'organization',
         'approval_status', 'approval_reviewed_by', 'approval_reviewed_at', 'approval_rejection_reason',
+        // Sale traducido como `vende_con_inventario` donde hace falta: no cambia las respuestas de antes.
+        'sells_with_inventory',
     ];
 
     public const PENDIENTE = 'pendiente';
@@ -329,7 +331,7 @@ class Business extends Audit
             ->using(OfertaEnLaTienda::class)
             ->withPivot([
                 'id', 'price', 'qualification', 'sale_unit', 'display_unit', 'min_qty', 'step_qty',
-                'allows_value_based_sale', 'category_id', 'unit_cost', 'is_active',
+                'allows_value_based_sale', 'category_id', 'unit_cost', 'is_active', 'min_stock',
             ])
             ->wherePivot('is_active', true)
             ->leftJoin('v_inventory_availability as existencias', 'existencias.business_product_id', '=', 'business_products.id')

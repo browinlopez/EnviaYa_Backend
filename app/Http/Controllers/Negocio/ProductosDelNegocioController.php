@@ -455,26 +455,34 @@ class ProductosDelNegocioController extends Controller
         $businessId = (int) $request->attributes->get('busines_id');
 
         return response()->json([
-            'data' => $this->catalogo->tiendasParaCopiar($businessId),
+            'data' => $this->catalogo->tiendasParaCopiar($businessId, (int) $request->user()?->getKey()),
         ]);
     }
 
-    // Se copia qué venden las del mismo tipo, sin precios: llegan en cero como lista de trabajo.
+    // Solo entre negocios del mismo dueño y tipo; qué se copia: `CatalogoDeProductos::SE_COPIA`.
     public function copiar(CopiarSurtidoRequest $request): JsonResponse
     {
         $businessId = (int) $request->attributes->get('busines_id');
         $datos = $request->validated();
+        $desde = (int) $datos['desde'];
 
-        if ((int) $datos['desde'] === $businessId) {
+        if ($desde === $businessId) {
             return response()->json(['message' => 'Esa ya es tu negocio.'], 422);
         }
 
-        $r = $this->catalogo->copiarDe($businessId, (int) $datos['desde']);
+        if (! in_array($desde, $this->catalogo->copiablesPara($businessId, (int) $request->user()?->getKey()), true)) {
+            return response()->json([
+                'message' => 'Solo puedes copiar de otro negocio tuyo que sea del mismo tipo que este.',
+                'reason' => 'no_copiable',
+            ], 422);
+        }
+
+        $r = $this->catalogo->copiarDe($businessId, $desde);
 
         return response()->json([
             'message' => $r['copiados'] === 0
                 ? 'No había nada nuevo que copiar.'
-                : "Se copiaron {$r['copiados']} productos, todos sin precio. Ponles precio para que se vean.",
+                : "Se copiaron {$r['copiados']} productos con su precio y su mínimo. Las existencias no se copian.",
             'copiados' => $r['copiados'],
             'ya_tenia' => $r['ya_tenia'],
         ]);

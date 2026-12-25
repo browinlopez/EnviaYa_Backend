@@ -132,6 +132,7 @@ use App\Http\Controllers\Negocio\PesajeDelPedidoController;
 use App\Http\Controllers\Negocio\ProductosDelNegocioController;
 use App\Http\Controllers\Negocio\PromocionesController;
 use App\Http\Controllers\Negocio\RendimientoDeDomiciliariosController;
+use App\Http\Controllers\Negocio\RespuestasRapidasController;
 use App\Http\Controllers\Negocio\ResumenPorDiaController;
 use App\Http\Controllers\Negocio\TorreDeControlController;
 use App\Http\Controllers\Negocio\TrasladosDelNegocioController;
@@ -873,6 +874,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::middleware('throttle:5,10')
             ->post('chats/{chat}/reportes', [ReporteDeChatController::class, 'reportar'])
             ->whereNumber('chat');
+
+        // Las respuestas rápidas del chat: del negocio, iguales en el panel y en la app del tendero.
+        Route::get('respuestas-rapidas', [RespuestasRapidasController::class, 'index']);
+        Route::post('respuestas-rapidas', [RespuestasRapidasController::class, 'crear']);
+        Route::put('respuestas-rapidas/{id}', [RespuestasRapidasController::class, 'editar'])->whereNumber('id');
+        Route::delete('respuestas-rapidas/{id}', [RespuestasRapidasController::class, 'retirar'])->whereNumber('id');
 
         // Pedidos. `updateStatus` ya comprobaba pertenencia por su cuenta
         // —es la unica del grupo que lo hacia— y se reutiliza tal cual.

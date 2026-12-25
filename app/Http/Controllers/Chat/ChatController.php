@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Chat;
 
 use App\Events\MessageSent;
+use App\Exceptions\ProductoAgotado;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Chat\ChatsDeUnaPersonaRequest;
@@ -79,6 +80,11 @@ class ChatController extends Controller
             $tarjeta = PreordenDelChat::tarjeta((string) $request->content);
             if ($tarjeta !== null && ! app(PreordenDelChat::class)->puedeMandar($sender, $negocioId, $tarjeta)) {
                 return response()->json(['message' => 'No puedes mandar ese pedido en esta conversación.'], 403);
+            }
+
+            if ($tarjeta !== null && $negocioId !== null
+                && ($agotado = app(PreordenDelChat::class)->agotadoAlMandar((int) $negocioId, $tarjeta)) !== null) {
+                return response()->json(['message' => $agotado, 'reason' => 'agotado'], 422);
             }
 
             $chat = Chat::where('type', 'private')
@@ -247,18 +253,11 @@ class ChatController extends Controller
     {
         $yo = (int) $request->user()?->user_id;
 
-        $resultado = DB::transaction(function () use ($message, $yo, $request) {
-            $fresco = Message::whereKey($message->message_id)->lockForUpdate()->firstOrFail();
-            $nueva = app(PreordenDelChat::class)->responder($fresco, $yo, (array) $request->input('content'));
-            $resumen = null;
-            if (is_array($nueva)) {
-                $resumen = app(PreordenDelChat::class)->aplicar($fresco, $nueva, $yo);
-                $fresco->refresh();
-                $nueva = PreordenDelChat::tarjeta((string) $fresco->content) ?? $nueva;
-            }
-
-            return [$fresco, $nueva, $resumen];
-        });
+        try {
+            $resultado = $this->contestarPreorden($message, $yo, $request);
+        } catch (ProductoAgotado $e) {
+            return response()->json(['message' => $e->getMessage(), 'reason' => 'agotado'], 422);
+        }
 
         [$message, $nueva, $resumen] = $resultado;
 
@@ -300,6 +299,23 @@ class ChatController extends Controller
             'success' => true,
             'message' => (new MensajeResource($message))->resolve(),
         ]);
+    }
+
+    /** @return array{0: Message, 1: array<string, mixed>|string, 2: Message|null} */
+    private function contestarPreorden(Message $message, int $yo, Request $request): array
+    {
+        return DB::transaction(function () use ($message, $yo, $request) {
+            $fresco = Message::whereKey($message->message_id)->lockForUpdate()->firstOrFail();
+            $nueva = app(PreordenDelChat::class)->responder($fresco, $yo, (array) $request->input('content'));
+            $resumen = null;
+            if (is_array($nueva)) {
+                $resumen = app(PreordenDelChat::class)->aplicar($fresco, $nueva, $yo);
+                $fresco->refresh();
+                $nueva = PreordenDelChat::tarjeta((string) $fresco->content) ?? $nueva;
+            }
+
+            return [$fresco, $nueva, $resumen];
+        });
     }
 
     // El resumen del ajuste sale como cualquier mensaje del negocio: en vivo y con push.

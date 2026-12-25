@@ -24,6 +24,8 @@ class GuardarAjustesDeInventario extends FormRequest
             'expiry_days' => 'sometimes|integer|min:1|max:365',
             'default_min_stock' => 'sometimes|integer|min:0|max:100000',
             'waitlist' => 'sometimes|boolean|declined',
+            // Con inventario, el cliente no puede pedir lo agotado: ver `VentaConInventario`.
+            'vende_con_inventario' => 'sometimes|boolean',
         ];
     }
 }
