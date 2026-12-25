@@ -30,7 +30,7 @@ class EliminarCuenta extends Command
         if ($usuario->area_id !== null) {
             return $this->rechazar('Es una cuenta del equipo: se retira desde el panel.');
         }
-        if (($n = $baja->pedidosSinTerminar($usuario)) > 0) {
+        if (($n = $baja->pedidosSinTerminar((int) $usuario->getKey())) > 0) {
             return $this->rechazar("Tiene {$n} pedidos sin terminar: se elimina cuando cierren.");
         }
 

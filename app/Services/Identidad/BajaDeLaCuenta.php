@@ -7,6 +7,7 @@ namespace App\Services\Identidad;
 use App\Models\User;
 use App\Models\User\UserAddress;
 use App\Services\MediaService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -62,12 +63,60 @@ final class BajaDeLaCuenta
                 ->where('tokenable_type', User::class)->where('tokenable_id', $id)->delete();
             DB::table('device_tokens')->where('user_id', $id)->delete();
 
-            $this->olvidarLoQueEscribio($id);
-            $this->olvidarDondeVive($id);
-
-            return $this->olvidarSusPapeles($id);
+            return $this->olvidar($id);
         });
 
+        $this->borrarArchivos($archivos);
+    }
+
+    // Las bajas de antes del 24 de diciembre de 2026 cerraron la cuenta y dejaron todo esto.
+    public function repasar(int $id): void
+    {
+        $this->borrarArchivos(DB::transaction(fn (): array => $this->olvidar($id)));
+    }
+
+    /** @return list<int> */
+    public function dadasDeBaja(): array
+    {
+        return array_values(DB::table('users')->whereNotNull('deleted_at')
+            ->whereRaw("email = 'eliminada-' || id || '@vecipaya.invalid'")
+            ->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all());
+    }
+
+    /** @return array<string, int> */
+    public function loQueQueda(int $id): array
+    {
+        $compradores = DB::table('buyers')->where('user_id', $id)->select('id');
+        $repartidores = DB::table('couriers')->where('user_id', $id)->select('id');
+
+        return [
+            'favoritos' => DB::table('business_user_favorites')->where('user_id', $id)->count(),
+            'avisos' => DB::table('notifications')->where('user_id', $id)->count(),
+            'comentarios' => DB::table('business_reviews')->whereIn('buyer_id', $compradores)->whereNotNull('comment')->count()
+                + DB::table('courier_reviews')->whereIn('buyer_id', $compradores)->whereNotNull('comment')->count()
+                + $this->resenasDePersonas($id)->whereNotNull('comment')->count(),
+            'mensajes' => $this->mensajes($id)->where('content', '<>', self::MENSAJE)->count(),
+            'direcciones' => $this->direccionesDePedidos($id)->where('address_line', '<>', self::DIRECCION)->count()
+                + DB::table('user_addresses')->where('user_id', $id)->where('address', '<>', self::DIRECCION)->count(),
+            'documentos' => DB::table('courier_documents')->whereIn('courier_id', $repartidores)->count()
+                + $this->archivos($id)->count()
+                + DB::table('couriers')->where('user_id', $id)->whereNotNull('document')->count(),
+            'recorridos' => DB::table('courier_location_history')->whereIn('courier_id', $repartidores)->count(),
+        ];
+    }
+
+    /** @return list<string> */
+    private function olvidar(int $id): array
+    {
+        $this->olvidarLoQueEscribio($id);
+        $this->olvidarDondeVive($id);
+
+        return $this->olvidarSusPapeles($id);
+    }
+
+    /** @param list<string> $archivos */
+    private function borrarArchivos(array $archivos): void
+    {
         // Fuera de la transacción: un archivo borrado no vuelve si la base se devuelve.
         foreach ($archivos as $clave) {
             try {
@@ -79,10 +128,8 @@ final class BajaDeLaCuenta
     }
 
     // Lo que la persona no puede dejar a medias: compras o entregas sin terminar.
-    public function pedidosSinTerminar(User $usuario): int
+    public function pedidosSinTerminar(int $id): int
     {
-        $id = (int) $usuario->getKey();
-
         return DB::table('sales as s')->whereIn('s.status', ['pending', 'confirmed'])
             ->where(fn ($q) => $q
                 ->whereIn('s.buyer_id', DB::table('buyers')->where('user_id', $id)->select('id'))
@@ -96,30 +143,23 @@ final class BajaDeLaCuenta
     private function olvidarLoQueEscribio(int $id): void
     {
         $compradores = DB::table('buyers')->where('user_id', $id)->pluck('id');
-        $repartidores = DB::table('couriers')->where('user_id', $id)->pluck('id');
 
         DB::table('business_user_favorites')->where('user_id', $id)->delete();
         DB::table('notifications')->where('user_id', $id)->delete();
         DB::table('business_reviews')->whereIn('buyer_id', $compradores)->update(['comment' => null]);
         DB::table('courier_reviews')->whereIn('buyer_id', $compradores)->update(['comment' => null]);
-        DB::table('user_reviews')->where('user_id', $id)->orWhereIn('courier_id', $repartidores)->update(['comment' => null]);
+        $this->resenasDePersonas($id)->update(['comment' => null]);
 
-        // La tarjeta de una preorden es un documento de la venta, no una conversación.
-        DB::table('messages')->where('user_id', $id)
-            ->whereNotExists(fn ($q) => $q->from('preorders')->whereColumn('preorders.message_id', 'messages.id'))
-            ->update(['content' => self::MENSAJE]);
+        $this->mensajes($id)->update(['content' => self::MENSAJE]);
     }
 
     private function olvidarDondeVive(int $id): void
     {
-        DB::table('sale_addresses')
-            ->whereIn('sale_id', DB::table('sales')->select('sales.id')
-                ->join('buyers', 'buyers.id', '=', 'sales.buyer_id')->where('buyers.user_id', $id))
-            ->update([
-                'address_line' => self::DIRECCION, 'user_address_id' => null,
-                'complex_name' => null, 'tower' => null, 'apartment' => null,
-                'latitude' => null, 'longitude' => null, 'recipient_name' => null, 'recipient_phone' => null,
-            ]);
+        $this->direccionesDePedidos($id)->update([
+            'address_line' => self::DIRECCION, 'user_address_id' => null,
+            'complex_name' => null, 'tower' => null, 'apartment' => null,
+            'latitude' => null, 'longitude' => null, 'recipient_name' => null, 'recipient_phone' => null,
+        ]);
 
         DB::table('user_addresses')->where('user_id', $id)->update([
             'address' => self::DIRECCION, 'street' => null, 'name' => null, 'latitude' => null, 'longitude' => null,
@@ -131,21 +171,45 @@ final class BajaDeLaCuenta
     private function olvidarSusPapeles(int $id): array
     {
         $repartidores = DB::table('couriers')->where('user_id', $id)->pluck('id');
-        $papeles = DB::table('courier_documents')->whereIn('courier_id', $repartidores);
+        $archivos = $this->archivos($id)->get(['id', 'object_key']);
 
-        // El contrato firmado se conserva: lo pide la norma laboral.
-        $contratos = DB::table('couriers')->where('user_id', $id)->whereNotNull('contract_media_id')->pluck('contract_media_id');
-        $archivos = DB::table('media_files')->whereNotIn('id', $contratos)
-            ->where(fn ($q) => $q
-                ->whereIn('id', (clone $papeles)->whereNotNull('media_id')->select('media_id'))
-                ->orWhere(fn ($u) => $u->where('entity_type', 'usuarios')->where('entity_id', $id)))
-            ->get(['id', 'object_key']);
-
-        $papeles->delete();
+        DB::table('courier_documents')->whereIn('courier_id', $repartidores)->delete();
         DB::table('media_files')->whereIn('id', $archivos->pluck('id'))->delete();
         DB::table('courier_location_history')->whereIn('courier_id', $repartidores)->delete();
         DB::table('couriers')->where('user_id', $id)->update(['document' => null]);
 
         return array_values($archivos->pluck('object_key')->map(fn ($k) => (string) $k)->all());
+    }
+
+    private function resenasDePersonas(int $id): Builder
+    {
+        return DB::table('user_reviews')->where(fn ($q) => $q->where('user_id', $id)
+            ->orWhereIn('courier_id', DB::table('couriers')->where('user_id', $id)->select('id')));
+    }
+
+    // La tarjeta de una preorden es un documento de la venta, no una conversación.
+    private function mensajes(int $id): Builder
+    {
+        return DB::table('messages')->where('user_id', $id)
+            ->whereNotExists(fn ($q) => $q->from('preorders')->whereColumn('preorders.message_id', 'messages.id'));
+    }
+
+    private function direccionesDePedidos(int $id): Builder
+    {
+        return DB::table('sale_addresses')->whereIn('sale_id', DB::table('sales')->select('sales.id')
+            ->join('buyers', 'buyers.id', '=', 'sales.buyer_id')->where('buyers.user_id', $id));
+    }
+
+    // El contrato firmado se conserva: lo pide la norma laboral.
+    private function archivos(int $id): Builder
+    {
+        $domiciliario = fn () => DB::table('couriers')->where('user_id', $id);
+
+        return DB::table('media_files')
+            ->whereNotIn('id', $domiciliario()->whereNotNull('contract_media_id')->select('contract_media_id'))
+            ->where(fn ($q) => $q
+                ->whereIn('id', DB::table('courier_documents')->whereNotNull('media_id')
+                    ->whereIn('courier_id', $domiciliario()->select('id'))->select('media_id'))
+                ->orWhere(fn ($u) => $u->where('entity_type', 'usuarios')->where('entity_id', $id)));
     }
 }
