@@ -4557,6 +4557,41 @@
     },
     {
         "verbo": "DELETE",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "DELETE",
         "uri": "v1/domiciliaries/pedidos/{id}/cobro-qr",
         "nombre": null,
         "middleware": [
@@ -5006,6 +5041,43 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/negocio/datafonos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/datafonos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/negocio/datafonos/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/negocio/domiciliarios",
         "nombre": null,
         "middleware": [
@@ -5090,6 +5162,19 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/negocio/domiciliarios/{id}/datafonos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo-tienda:domiciliarios",
             "negocio"
         ]
     },
@@ -5914,6 +5999,44 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "negocio"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/negocio/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "negocio",
+            "throttle:10,1"
         ]
     },
     {

@@ -95,6 +95,8 @@ class CuadreConBold
             ->where('i.provider', self::PROVEEDOR)
             ->whereRaw('(i.created_at AT TIME ZONE ?)::date = ?', [self::ZONA, $fecha])
             ->whereRaw("(i.payload->>'asignado_de') IS NULL")
+            // El datáfono va por otra API de Bold: su consulta de pagos en línea no lo conoce.
+            ->where('i.provider_reference', 'not like', CobroConDatafono::PREFIJO.'%')
             ->orderBy('i.id')
             ->get(['i.id', 'i.provider_reference', 'i.amount as monto_intento', 'p.id as pago_id', 'p.status as estado_pago',
                 'p.amount as monto_pago', 'r.action as resuelto'])

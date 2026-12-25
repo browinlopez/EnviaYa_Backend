@@ -74,6 +74,8 @@ class Avisos
         'paquete_entregado' => 'Entregaron tu paquete',
         'reserva_confirmada' => 'Reserva confirmada',
         'reserva_cancelada' => 'Cancelaron tu reserva',
+        'pago_datafono_aprobado' => 'Pago recibido con datáfono',
+        'pago_datafono_rechazado' => 'El datáfono rechazó el pago',
     ];
 
     /*
@@ -90,6 +92,7 @@ class Avisos
      */
     private const UNA_VEZ_POR_PEDIDO = [
         'pago_confirmado',
+        'pago_datafono_aprobado',
         'domiciliario_en_porteria',
         'pedido_nuevo',
         'pedido_aceptado',

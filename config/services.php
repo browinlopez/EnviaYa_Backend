@@ -37,6 +37,11 @@ if ($boldEntorno === 'produccion') {
         ?: env('BOLD_SECRET_KEY') ?: env('BOLD_WEBHOOK_SECRET', '');
 }
 
+// La llave «API datáfono» es otra integración de Bold: cobra en el datáfono y firma sus avisos.
+$boldDatafono = $boldEntorno === 'produccion'
+    ? env('BOLD_DATAFONO_KEY_PRODUCCION', '')
+    : env('BOLD_DATAFONO_KEY_PRUEBA', '');
+
 return [
 
     /*
@@ -167,6 +172,12 @@ return [
         /* 'prueba' o 'produccion'. Ya no es solo una etiqueta: de aqui sale
            la pareja de llaves que se usa, arriba del archivo. */
         'entorno' => $boldEntorno,
+
+        // API Integrations: el datáfono enlazado al pedido (developers.bold.co/api-integrations).
+        'datafono_key' => (string) $boldDatafono,
+        'integrations_url' => env('BOLD_INTEGRATIONS_URL', 'https://integrations.api.bold.co'),
+        // El correo de la cuenta Bold dueña de los datáfonos; Bold lo pide en cada cobro.
+        'datafono_email' => env('BOLD_DATAFONO_EMAIL', ''),
 
         // Firma con llave vacía solo si se pide a mano y nunca con BOLD_ENTORNO=produccion.
         'modo_pruebas' => $boldEntorno !== 'produccion'

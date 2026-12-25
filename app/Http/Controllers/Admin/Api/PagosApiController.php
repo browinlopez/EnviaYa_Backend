@@ -16,6 +16,7 @@ use App\Queries\PedidosComoAntes;
 use App\Services\CobrosVencidos;
 use App\Services\ConfirmacionDePago;
 use App\Services\DevolucionDelPedido;
+use App\Services\PagoEnLinea;
 use App\Services\Pagos\SaludDelAvisoDeBold;
 use App\Support\ListadoPaginado;
 use Carbon\Carbon;
@@ -69,7 +70,9 @@ class PagosApiController extends Controller
             ->selectRaw("(CASE WHEN p.status = 'succeeded' THEN 1 ELSE 0 END) as payment_status")
             ->selectRaw('('.self::ESTADO_SQL.') as status')
             ->selectRaw('COALESCE(p.paid_at, p.created_at) as payment_date')
-            ->selectRaw("(p.payment_intent_id IS NOT NULL AND p.status IN ('pending', 'cancelled')) as consultable");
+            // El datáfono no se consulta en la API de pagos en línea: Bold no lo conoce ahí.
+            ->selectRaw("(p.payment_intent_id IS NOT NULL AND p.status IN ('pending', 'cancelled') AND p.payment_method_id <> "
+                .PagoEnLinea::DATAFONO.') as consultable');
 
         $q = DB::query()->fromSub($pagos, 'p')
             ->leftJoin('buyers as by', 'by.id', '=', 'p.buyer_id')

@@ -24,11 +24,17 @@ class PagoEnLinea
 
     public const NEQUI = 6;
 
+    // El datáfono de Bold que lleva el domiciliario: se cobra en la puerta y la plata entra por Bold.
+    public const DATAFONO = 8;
+
+    // Lo que entra por Bold en la puerta o el mostrador: la plata es de VeciPa'Ya, no de la caja.
+    public const DE_BOLD = [self::QR, self::DATAFONO];
+
     // Los tipos de documento que Bold acepta del pagador de PSE.
     public const DOCUMENTOS = ['CEDULA', 'CEDULA_EXTRANJERIA', 'NIT', 'PASAPORTE', 'PPT'];
 
-    // Lo único que se cobra en la puerta; lo demás sin pasarela no tendría quién pidiera la plata.
-    public const CONTRA_ENTREGA = [1];
+    // Lo que se cobra en la puerta: efectivo, o el datáfono que lleva el domiciliario.
+    public const CONTRA_ENTREGA = [1, self::DATAFONO];
 
     public const CREDITO_DE_TIENDA = [CreditoDeTienda::METODO];
 

@@ -103,6 +103,16 @@ return new class extends Migration
             $table->integer('state');
         });
 
+        Schema::create('bold_terminals', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->string('serial');
+            $table->string('model');
+            $table->string('name')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('business_cash_handovers', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('business_id');
@@ -782,6 +792,12 @@ return new class extends Migration
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
             $table->integer('state');
+        });
+
+        Schema::create('courier_bold_terminal', function (Blueprint $table) {
+            $table->bigInteger('courier_id');
+            $table->bigInteger('bold_terminal_id');
+            $table->timestamp('created_at');
         });
 
         Schema::create('courier_documents', function (Blueprint $table) {

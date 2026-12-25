@@ -138,7 +138,7 @@ class CierreDelDia
     {
         return match (true) {
             $metodo === 1 => 'efectivo',
-            $metodo === PagoEnLinea::QR => 'qr',
+            in_array($metodo, PagoEnLinea::DE_BOLD, true) => 'qr',
             $metodo === CreditoDeTienda::METODO => 'fiado',
             default => 'en_linea',
         };
@@ -153,7 +153,7 @@ class CierreDelDia
 
         $efectivo = $filas->filter(fn ($v) => $v->methods_id === null || (int) $v->methods_id === 1);
         // Solo el QR del mostrador pasa por el corte: el efectivo y la transferencia ya son de la tienda.
-        $qr = $filas->filter(fn ($v) => (int) $v->methods_id === PagoEnLinea::QR);
+        $qr = $filas->filter(fn ($v) => in_array((int) $v->methods_id, PagoEnLinea::DE_BOLD, true));
         $transferencia = $filas->filter(fn ($v) => (int) $v->methods_id === VentasDelNegocio::TRANSFERENCIA);
 
         return [

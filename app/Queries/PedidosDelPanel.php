@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Services\CreditoDeTienda;
+use App\Services\PagoEnLinea;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
@@ -42,7 +43,8 @@ class PedidosDelPanel
                 DB::raw("(sales.fulfillment_type = 'pickup')::int as pickup"),
                 DB::raw('(CASE WHEN pu.payment_method_id = '.CreditoDeTienda::METODO." THEN 'store_credit'"
                     ." WHEN pu.status = 'succeeded' THEN 'paid' WHEN pu.status = 'failed' THEN 'rejected'"
-                    ." WHEN pu.payment_intent_id IS NOT NULL THEN 'pending_online' ELSE 'pending_cash' END) as payment_state"),
+                    .' WHEN pu.payment_intent_id IS NOT NULL OR pu.payment_method_id = '.PagoEnLinea::DATAFONO
+                    ." THEN 'pending_online' ELSE 'pending_cash' END) as payment_state"),
                 DB::raw("(CASE WHEN NOT {$porPesar}) THEN ".OrdersSales::SIN_PESAJE
                     ." WHEN {$porPesar} AND si.weighed_at IS NULL) THEN ".OrdersSales::POR_PESAR
                     .' ELSE '.OrdersSales::PESADO.' END) as weighing_state'),

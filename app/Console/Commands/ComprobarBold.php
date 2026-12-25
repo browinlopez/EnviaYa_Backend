@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
+use App\Services\BoldDatafono;
 use Illuminate\Console\Command;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -106,6 +107,7 @@ class ComprobarBold extends Command
 
         $this->info('  La configuración está completa.');
         $this->newLine();
+        $this->datafono();
 
         if (! $this->option('simular')) {
             $this->line('  Para el ensayo completo:  <options=bold>php artisan bold:comprobar --simular</>');
@@ -199,6 +201,29 @@ class ComprobarBold extends Command
         $this->newLine();
 
         return self::FAILURE;
+    }
+
+    // El datáfono es opcional: sin su llave se cobra igual, solo que no con el datáfono enlazado.
+    private function datafono(): void
+    {
+        $this->line('  <options=bold>DATÁFONO (API INTEGRATIONS)</>');
+        $this->newLine();
+        $bold = app(BoldDatafono::class);
+        $llave = (string) config('services.bold.datafono_key');
+        $correo = (string) config('services.bold.datafono_email');
+
+        $this->fila('BOLD_DATAFONO_KEY', $llave !== '', $llave !== '' ? 'puesta ('.strlen($llave).' caracteres)' : 'VACÍA');
+        $this->fila('BOLD_DATAFONO_EMAIL', $correo !== '', $correo !== '' ? $correo : 'VACÍO');
+
+        if ($bold->configurado()) {
+            try {
+                $this->fila('Datáfonos conectados', true, (string) count($bold->terminales()));
+            } catch (\Throwable $e) {
+                $this->fila('Datáfonos conectados', false, 'Bold no contestó: '.mb_substr($e->getMessage(), 0, 80));
+            }
+        }
+
+        $this->newLine();
     }
 
     private function fila(string $que, bool $bien, string $detalle): void
