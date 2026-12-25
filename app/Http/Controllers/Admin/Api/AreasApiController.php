@@ -226,6 +226,7 @@ class AreasApiController extends Controller
                     'u.id as user_id', 'u.name', 'u.email', 'u.status as state', 'u.area_id',
                     DB::raw(RolesDelUsuario::sqlDelNivel('u.id').' as access_level'),
                     'a.name as area_name', 'a.code as area_code',
+                    DB::raw('(u.two_factor_secret IS NOT NULL AND u.two_factor_confirmed_at IS NOT NULL) as two_factor'),
                 ])
         );
     }

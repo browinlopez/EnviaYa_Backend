@@ -77,10 +77,9 @@ class AreasSemilla
                     'reportes.financiero', 'reportes.operacional', 'reportes.negocios', 'reportes.conjuntos',
                     'auditoria',
                 ],
-                // Deliberadamente vacío. Gerencia necesita la foto completa,
-                // pero que pueda editarlo todo convierte su cuenta en una
-                // segunda cuenta de administrador sin que nadie lo decidiera.
-                'gestionar' => [],
+                // Casi vacío: editarlo todo la volvería una segunda cuenta de
+                // administrador. Lo único suyo son las metas del mes que sigue.
+                'gestionar' => ['reportes.metas'],
             ],
 
             'contabilidad' => [
@@ -117,11 +116,14 @@ class AreasSemilla
                     // categorías y conjuntos existen; no hace falta editarlos.
                     'negocios', 'productos', 'categorias', 'categorias-negocio',
                     'conjuntos', 'usuarios', 'resenas',
+                    // Crea los cupones de regreso: ve a quién le sirven y si volvieron, y los referidos.
+                    'comercial.inactivos', 'comercial.referidos',
                 ],
                 'gestionar' => [
                     'marketing', 'marketing.anunciantes', 'marketing.campanas',
                     'marketing.banners', 'marketing.cupones',
                     'marketing.destacados', 'marketing.notificaciones',
+                    'comercial.inactivos',
                 ],
             ],
 
@@ -152,6 +154,8 @@ class AreasSemilla
                     'marketing.destacados',
                     'comercial', 'comercial.prospectos', 'comercial.captacion',
                     'comercial.impulsadores', 'comercial.referidos', 'comercial.inactivos',
+                    // El cupón de regreso que manda a los inactivos lo puede crear ella misma.
+                    'marketing.cupones',
                 ],
             ],
 
@@ -210,11 +214,15 @@ class AreasSemilla
                     'sst.incidentes',
                     // Un reclamo de «la app no me deja pagar» se confirma en los fallos.
                     'fallos',
+                    // Para hallar al cliente del reclamo y, si abusa, bloquearlo.
+                    'usuarios',
                 ],
                 // Puede retirar una reseña que incumple las normas y lleva los
                 // PQRS de punta a punta; no edita pedidos ni negocios.
                 'gestionar' => ['resenas', 'pqrs', 'solicitudes',
                     'chats', // responde en las conversaciones como soporte: atiende al cliente
+                    // Bloquea con motivo; regalar domicilios es plata y sigue siendo de Tecnología.
+                    'usuarios.bloqueo',
                 ],
             ],
 
@@ -225,10 +233,10 @@ class AreasSemilla
                 // Lo que la Torre y Órdenes piden para funcionar; sin documentos personales ni finanzas.
                 'ver' => [
                     'panel', 'ordenes', 'domiciliarios', 'fallos', 'negocios',
-                    'pagos', 'pqrs', 'chats',
+                    'pagos', 'pqrs', 'chats', 'usuarios',
                 ],
                 // Mover un pedido es su trabajo; cobrar, devolver plata o editar negocios, no.
-                'gestionar' => ['ordenes', 'chats'],
+                'gestionar' => ['ordenes', 'chats', 'usuarios.bloqueo'],
             ],
         ];
     }

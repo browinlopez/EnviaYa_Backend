@@ -43,6 +43,9 @@ use App\Http\Controllers\Admin\Api\PromocionesDelPanelController;
 use App\Http\Controllers\Admin\Api\PropietariosApiController;
 use App\Http\Controllers\Admin\Api\ReferidosApiController;
 use App\Http\Controllers\Admin\Api\ReportesApiController;
+use App\Http\Controllers\Admin\Api\AjustesDelAreaController;
+use App\Http\Controllers\Admin\Api\AccesoDeLaCuentaController;
+use App\Http\Controllers\Admin\Api\BloqueoDeClienteController;
 use App\Http\Controllers\Admin\Api\ReportesExcelController;
 use App\Http\Controllers\Admin\Api\ResenasApiController;
 use App\Http\Controllers\Admin\Api\ResidentesDelConjuntoController;
@@ -1303,6 +1306,16 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('users/{id}', [UsuariosApiController::class, 'showUser'])->middleware('modulo:usuarios');
         Route::get('users/{id}/resumen', [UsuariosApiController::class, 'resumenUser'])->whereNumber('id')->middleware('modulo:usuarios');
         Route::put('users/{id}', [UsuariosApiController::class, 'updateUser'])->middleware('modulo:usuarios,gestionar');
+        // Ayudar a entrar sin ver claves: enlace de recuperación, quitar el 2FA perdido y ver sus aparatos.
+        Route::post('users/{id}/enlace-de-clave', [AccesoDeLaCuentaController::class, 'enlaceDeClave'])
+            ->whereNumber('id')->middleware(['modulo:usuarios,gestionar', 'throttle:10,1']);
+        Route::delete('users/{id}/segundo-factor', [AccesoDeLaCuentaController::class, 'quitarSegundoFactor'])
+            ->whereNumber('id')->middleware(['modulo:usuarios,gestionar', 'throttle:10,1']);
+        Route::get('users/{id}/aparatos', [AccesoDeLaCuentaController::class, 'aparatos'])
+            ->whereNumber('id')->middleware('modulo:usuarios');
+        // Calidad y Operaciones bloquean a un cliente con motivo; editar la cuenta sigue en `usuarios`.
+        Route::post('users/{id}/bloqueo', BloqueoDeClienteController::class)
+            ->whereNumber('id')->middleware(['modulo:usuarios.bloqueo,gestionar', 'throttle:30,1']);
 
         Route::get('impulsadores', [ImpulsoresApiController::class, 'index'])->middleware('modulo:comercial.impulsadores');
         Route::post('impulsadores', [ImpulsoresApiController::class, 'store'])->middleware('modulo:comercial.impulsadores,gestionar');
@@ -1658,6 +1671,17 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware(['reporte', 'throttle:5,1']);
         Route::get('reports-metas', [ReportesApiController::class, 'metas'])
             ->middleware(['modulo:reportes.financiero', 'modulo:reportes.operacional']);
+        // Las reglas de negocio que no son técnicas: cada área fija las suyas sin abrir Ajustes.
+        foreach ([
+            'metas' => ['modulo:reportes.metas', 'modulo:reportes.metas,gestionar'],
+            'referidos' => ['modulo:comercial.referidos', 'modulo:comercial.referidos,gestionar'],
+            'impulsadores' => ['modulo:comercial.impulsadores', 'modulo:comercial.impulsadores,gestionar'],
+        ] as $grupo => [$ver, $gestionar]) {
+            Route::get("ajustes-del-area/{$grupo}", [AjustesDelAreaController::class, 'ver'])
+                ->defaults('grupo', $grupo)->middleware($ver);
+            Route::put("ajustes-del-area/{$grupo}", [AjustesDelAreaController::class, 'guardar'])
+                ->defaults('grupo', $grupo)->middleware($gestionar);
+        }
         // Qué mirar para decidir arriba de cada módulo, con el permiso de ese módulo.
         foreach (LecturaDeModulos::MODULOS as $modulo => $permiso) {
             Route::get("lectura/{$modulo}", LecturaDelModuloController::class)
