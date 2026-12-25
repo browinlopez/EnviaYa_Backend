@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Marketing\FeaturedBusiness;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -58,7 +59,8 @@ class DestacadoRequest extends FormRequest
 
         return [
             'business_id' => "{$regla}|integer|exists:businesses,id",
-            'placement' => 'sometimes|in:home_top,category_top,search_top',
+            // Solo lo que la app pinta; los destaques viejos en otros sitios se siguen listando.
+            'placement' => 'sometimes|in:'.implode(',', FeaturedBusiness::SITIOS_DE_LA_APP),
             'priority' => 'sometimes|integer|min:0|max:999',
             'starts_at' => "{$regla}|date",
             'ends_at' => "{$regla}|date|after_or_equal:starts_at",
