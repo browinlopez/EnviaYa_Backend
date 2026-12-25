@@ -18,7 +18,8 @@ class RevisarDenunciaDeChatRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'state' => 'required|integer|in:'.ChatReport::EN_REVISION.','.ChatReport::CERRADO,
+            // Abierta solo se pide para reabrir una revisada; el controlador decide qué hacer.
+            'state' => 'required|integer|in:'.implode(',', ChatReport::ESTADOS),
             'review_note' => 'required_if:state,'.ChatReport::CERRADO.'|nullable|string|max:2000',
         ];
     }
