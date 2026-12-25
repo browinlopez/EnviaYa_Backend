@@ -2879,6 +2879,19 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/settlements/sin-corte",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:liquidaciones"
+        ]
+    },
+    {
         "verbo": "DELETE",
         "uri": "v1/admin/settlements/{id}",
         "nombre": null,
