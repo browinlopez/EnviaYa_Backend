@@ -229,7 +229,8 @@ it('la migración suma y quita lo puntual y respeta lo que Tecnología ajustó a
         // Lo ajustado a mano sigue igual: ni se borra ni se baja de gestionar a ver.
         ->and(permisoDe('calidad', 'usuarios'))->toEqual((object) ['can_view' => true, 'can_manage' => true])
         ->and(permisoDe('contabilidad', 'negocios.finanzas')->can_manage)->toBeTrue()
-        ->and(DB::table('area_modules')->count())->toBe($filas + 8);
+        // Operaciones nace con lo que hoy dice la semilla, que ya incluye usuarios y su bloqueo.
+        ->and(DB::table('area_modules')->count())->toBe($filas + 10);
 
     // Bajarla desactiva Operaciones sin borrarla.
     migracionDeLaAuditoria()->down();
