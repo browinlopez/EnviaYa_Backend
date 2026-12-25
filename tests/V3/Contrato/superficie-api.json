@@ -417,6 +417,45 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/chats/denuncias",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:chats"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/chats/denuncias/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:chats"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/chats/denuncias/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:chats,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/chats/{chatId}/messages",
         "nombre": null,
         "middleware": [
@@ -3034,6 +3073,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:solicitudes"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/solicitudes/{id}/eliminar-cuenta",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:solicitudes,gestionar"
         ]
     },
     {
