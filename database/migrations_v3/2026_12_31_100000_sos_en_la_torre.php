@@ -21,12 +21,14 @@ return new class extends Migration
             UPDATE app.safety_incidents SET is_sos = true
              WHERE is_sos = false AND description LIKE 'SOS desde la app.%';
             CREATE INDEX IF NOT EXISTS ix_safety_incidents_sos ON app.safety_incidents (created_at DESC) WHERE is_sos;
+            CREATE INDEX IF NOT EXISTS ix_safety_incidents_attended_by ON app.safety_incidents (attended_by);
             SQL);
     }
 
     public function down(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'
+            DROP INDEX IF EXISTS app.ix_safety_incidents_attended_by;
             DROP INDEX IF EXISTS app.ix_safety_incidents_sos;
             ALTER TABLE app.safety_incidents DROP CONSTRAINT IF EXISTS fk_safety_incidents_attended_by;
             ALTER TABLE app.safety_incidents DROP COLUMN IF EXISTS attended_by;
