@@ -14308,6 +14308,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "como-la-tienda",
                     "cuenta.habilitada",
                     "sesion:cuenta,rechazar,user_id"
@@ -14363,6 +14364,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "como-la-tienda",
                     "cuenta.habilitada",
                     "sesion:cuenta,rechazar,user_id"
@@ -14426,6 +14428,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "como-la-tienda",
                     "cuenta.habilitada"
                 ],
@@ -14484,6 +14487,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "como-la-tienda",
                     "cuenta.habilitada",
                     "sesion:cuenta,rechazar,user_id"
@@ -18276,6 +18280,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:mostrador",
                     "negocio"
@@ -18309,6 +18314,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "idempotente",
                     "modulo-tienda:mostrador",
@@ -18383,6 +18389,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -18415,6 +18422,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -18457,6 +18465,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -18527,6 +18536,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio",
                     "throttle:5,10"
@@ -18603,6 +18613,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -18635,6 +18646,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -18667,6 +18679,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -18711,6 +18724,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -18757,6 +18771,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -18788,6 +18803,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -18846,6 +18862,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:creditos",
                     "negocio"
@@ -18879,6 +18896,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:creditos",
@@ -18945,6 +18963,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "idempotente",
                     "modulo-tienda:creditos",
@@ -19031,6 +19050,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:creditos",
                     "negocio"
@@ -19074,6 +19094,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:creditos",
                     "negocio"
@@ -19125,6 +19146,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -19158,6 +19180,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -19188,6 +19211,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:domiciliarios",
                     "negocio",
@@ -19226,6 +19250,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:domiciliarios",
                     "negocio",
@@ -19260,6 +19285,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -19292,6 +19318,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -19324,6 +19351,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:domiciliarios",
                     "negocio"
@@ -19369,6 +19397,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -19411,6 +19440,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -19457,6 +19487,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -19507,6 +19538,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -19539,6 +19571,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "idempotente",
                     "negocio"
@@ -19599,6 +19632,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -19629,6 +19663,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "idempotente",
                     "negocio"
@@ -19702,6 +19737,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -19774,6 +19810,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -19805,6 +19842,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio",
@@ -19880,6 +19918,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -19913,6 +19952,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -19978,6 +20018,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio",
@@ -20044,6 +20085,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -20075,6 +20117,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "idempotente",
@@ -20161,6 +20204,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -20206,6 +20250,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -20274,6 +20319,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -20304,6 +20350,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -20358,6 +20405,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -20426,6 +20474,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -20472,6 +20521,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -20505,6 +20555,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -20536,6 +20587,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -20601,6 +20653,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -20689,6 +20742,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -20722,6 +20776,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -20754,6 +20809,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -20831,6 +20887,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -20873,6 +20930,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -20953,6 +21011,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21001,6 +21060,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21049,6 +21109,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21125,6 +21186,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21204,6 +21266,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21235,6 +21298,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21272,6 +21336,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21313,6 +21378,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21385,6 +21451,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21432,6 +21499,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21479,6 +21547,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21534,6 +21603,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21567,6 +21637,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21600,6 +21671,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21632,6 +21704,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21701,6 +21774,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21747,6 +21821,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21826,6 +21901,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21857,6 +21933,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -21926,6 +22003,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -21959,6 +22037,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -22002,6 +22081,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:inventario",
@@ -22050,6 +22130,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -22115,6 +22196,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -22148,6 +22230,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22178,6 +22261,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -22254,6 +22338,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -22310,6 +22395,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22368,6 +22454,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -22401,6 +22488,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22433,6 +22521,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22500,6 +22589,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22532,6 +22622,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22593,6 +22684,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22657,6 +22749,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22699,6 +22792,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22745,6 +22839,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22791,6 +22886,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22833,6 +22929,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22865,6 +22962,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -22895,6 +22993,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio",
                     "sin-precio:costo"
@@ -22980,6 +23079,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -23011,6 +23111,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -23070,6 +23171,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -23103,6 +23205,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -23146,6 +23249,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -23201,6 +23305,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -23233,6 +23338,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -23291,6 +23397,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio",
                     "sin-precio:costo"
@@ -23369,6 +23476,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "negocio"
@@ -23428,6 +23536,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -23472,6 +23581,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio",
                     "sin-precio:price,costo"
@@ -23596,6 +23706,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:inventario",
                     "negocio"
@@ -23658,6 +23769,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio",
                     "sin-precio:costo"
@@ -23733,6 +23845,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:promociones",
@@ -23765,6 +23878,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:promociones",
@@ -23854,6 +23968,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:promociones",
@@ -23900,6 +24015,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "dueno",
                     "modulo-tienda:promociones",
@@ -23999,6 +24115,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -24031,6 +24148,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -24063,6 +24181,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "negocio"
                 ],
@@ -24095,6 +24214,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:mostrador",
                     "negocio"
@@ -24126,6 +24246,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "idempotente",
                     "modulo-tienda:mostrador",
@@ -24210,6 +24331,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:mostrador",
                     "negocio"
@@ -24278,6 +24400,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "idempotente",
                     "modulo-tienda:mostrador",
@@ -24339,6 +24462,7 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
                     "modulo-tienda:mostrador",
                     "negocio"
