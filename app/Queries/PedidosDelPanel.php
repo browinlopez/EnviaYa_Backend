@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Services\CreditoDeTienda;
+use App\Support\PeriodoDelListado;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
@@ -83,7 +84,8 @@ class PedidosDelPanel
     }
 
     /** @return Collection<int, stdClass> */
-    public function resumenDomiciliarios(?int $negocioId = null): Collection
+    /** @param  array{desde: ?string, hasta: ?string}|null  $periodo  Fecha de registro de la cuenta del domiciliario. */
+    public function resumenDomiciliarios(?int $negocioId = null, ?array $periodo = null): Collection
     {
         $activos = implode(', ', OrdersSales::ACTIVOS);
         $entregado = OrdersSales::ENTREGADO;
@@ -105,7 +107,7 @@ class PedidosDelPanel
             ->selectRaw('COUNT(*) as businesses_count')
             ->selectRaw("STRING_AGG(b2.name, '|' ORDER BY b2.name) as businesses_names");
 
-        return DB::table('couriers as d')
+        return PeriodoDelListado::aplicar(DB::table('couriers as d'), $periodo, 'u.created_at')
             ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->leftJoinSub($deOrdenes, 'ag', 'ag.domiciliary_id', '=', 'd.id')
             ->leftJoinSub($tiendas, 'bt', 'bt.courier_id', '=', 'd.id')

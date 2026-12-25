@@ -13,6 +13,7 @@ use App\Models\Chat\Message;
 use App\Queries\ChatsDelPanel;
 use App\Queries\PreordenesDelPanel;
 use App\Services\Avisos;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -29,12 +30,12 @@ class ChatsApiController extends Controller
      */
     public function chats(Request $request)
     {
-        return response()->json((new ChatsDelPanel)->listado());
+        return response()->json((new ChatsDelPanel)->listado(PeriodoDelListado::leer($request)));
     }
 
     public function preordenes(ResumenDePreordenesRequest $request)
     {
-        return response()->json((new PreordenesDelPanel)->resumen($request->dias()));
+        return response()->json((new PreordenesDelPanel)->resumen($request->dias(), PeriodoDelListado::leer($request)));
     }
 
     public function preorden(int $id): JsonResponse

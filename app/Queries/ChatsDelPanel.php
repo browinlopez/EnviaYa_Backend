@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Services\Identidad\RolesDelUsuario;
+use App\Support\PeriodoDelListado;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -32,9 +33,10 @@ class ChatsDelPanel
      *
      * @return Collection<int, stdClass>
      */
-    public function listado(): Collection
+    /** @param  array{desde: ?string, hasta: ?string}|null  $periodo  Fecha en que se abrió el chat. */
+    public function listado(?array $periodo = null): Collection
     {
-        $chats = DB::table('chats as c')
+        $chats = PeriodoDelListado::aplicar(DB::table('chats as c'), $periodo, 'c.created_at')
             ->leftJoin('messages as m', 'm.chat_id', '=', 'c.id')
             ->groupBy('c.id', 'c.type', 'c.created_at')
             // En PostgreSQL los nulos van primero al bajar: el chat sin mensajes queda al final, como en MySQL.

@@ -14,6 +14,7 @@ use App\Models\Operacion\Settlement;
 use App\Services\LiquidacionService;
 use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
+use App\Support\PeriodoDelListado;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,9 @@ class OperacionApiController extends Controller
         if ($request->filled('business_id')) {
             $q->where('settlements.business_id', (int) $request->query('business_id'));
         }
+
+        // Fecha en que se generó el corte.
+        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'settlements.created_at');
 
         return response()->json([
             'data' => $q->get(),

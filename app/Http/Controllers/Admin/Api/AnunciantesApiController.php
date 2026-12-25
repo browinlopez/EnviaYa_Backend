@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AnuncianteRequest;
 use App\Models\Marketing\AdCampaign;
 use App\Models\Marketing\Advertiser;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,8 @@ class AnunciantesApiController extends Controller
         if ($buscar = trim((string) $request->query('search', ''))) {
             $q->where('advertisers.name', 'like', "%{$buscar}%");
         }
+
+        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'advertisers.created_at');
 
         $filas = $q->get([
             'advertisers.*',

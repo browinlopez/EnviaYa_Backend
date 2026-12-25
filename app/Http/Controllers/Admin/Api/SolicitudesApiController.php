@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\FiltrarSolicitudesRequest;
 use App\Models\Operacion\LandingRequest;
 use App\Models\Operacion\Pqrs;
 use App\Support\FiltroDeFechas;
+use App\Support\PeriodoDelListado;
 use Illuminate\Support\Facades\Storage;
 
 class SolicitudesApiController extends Controller
@@ -27,6 +28,9 @@ class SolicitudesApiController extends Controller
         if ($request->filled('type')) {
             $q->where('landing_requests.type', LandingRequest::enIngles((string) $request->query('type')));
         }
+
+        // Fecha en que llegó la solicitud.
+        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'landing_requests.created_at');
 
         $filas = $q->get([
             'landing_requests.*',

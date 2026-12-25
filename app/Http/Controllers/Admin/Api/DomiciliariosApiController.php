@@ -17,6 +17,7 @@ use App\Services\Identidad\RolesDelUsuario;
 use App\Services\MediaService;
 use App\Services\VinculosDelRol;
 use App\Support\ErrorParaElCliente;
+use App\Support\PeriodoDelListado;
 use App\Support\SqlPortable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ class DomiciliariosApiController extends Controller
     {
         return response()->json((new PedidosDelPanel)->resumenDomiciliarios(
             (int) $request->query('business_id') ?: null,
+            PeriodoDelListado::leer($request),
         ));
     }
 

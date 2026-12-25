@@ -43,6 +43,7 @@ class UsuariosApiController extends Controller
             ordenPorDefecto: 'user_id',
             direccionPorDefecto: 'asc',
             resumen: fn ($f) => $this->personas->resumenDeUsuarios($f),
+            columnaDelPeriodo: 'u.created_at',
         ));
     }
 

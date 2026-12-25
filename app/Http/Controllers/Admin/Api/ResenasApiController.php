@@ -54,6 +54,8 @@ class ResenasApiController extends Controller
             ordenables: $resenas->ordenables($scope),
             ordenPorDefecto: 'reviews_id',
             resumen: fn ($f) => $resenas->resumen($f, $scope !== 'user'),
+            // Las reseñas de usuarios no guardan fecha: ahí el periodo no aplica.
+            columnaDelPeriodo: $m['has_dates'] ? 'r.created_at' : null,
         );
 
         // `user_reviews` no tiene created_at en el esquema; se envía nulo en

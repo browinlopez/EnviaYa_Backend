@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CuponRequest;
 use App\Models\Marketing\Coupon;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -23,6 +24,9 @@ class CuponesApiController extends Controller
         if ($buscar = trim((string) $request->query('search', ''))) {
             $q->where('coupons.code', 'like', '%'.strtoupper($buscar).'%');
         }
+
+        // Fecha de creación del cupón, no su vigencia.
+        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'coupons.created_at');
 
         return response()->json($q->get());
     }

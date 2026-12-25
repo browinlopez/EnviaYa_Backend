@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\MarcarFallosRequest;
 use App\Services\AtencionDeFallos;
 use App\Support\ListadoPaginado;
+use App\Support\PeriodoDelListado;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -71,6 +72,7 @@ class FallosDeLaAppApiController extends Controller
                 'app_version' => 'e.app_version',
             ],
             ordenPorDefecto: 'created_at',
+            columnaDelPeriodo: 'e.created_at',
         ));
     }
 
@@ -83,9 +85,16 @@ class FallosDeLaAppApiController extends Controller
      */
     public function resumen(Request $request)
     {
-        $desde = Carbon::now()->subDays((int) $request->query('days', 7));
+        // Con desde/hasta manda el periodo; sin ellos, los últimos días (7 por omisión).
+        $periodo = PeriodoDelListado::leer($request);
+        $desde = ($periodo['desde'] ?? null)
+            ? Carbon::parse($periodo['desde'])->startOfDay()
+            : ($periodo ? null : Carbon::now()->subDays((int) $request->query('days', 7)));
         $estado = $this->estado($request);
-        $semana = fn () => DB::table('client_errors')->where('created_at', '>=', $desde);
+        $semana = fn () => PeriodoDelListado::aplicar(
+            DB::table('client_errors')->when(! $periodo, fn ($q) => $q->where('created_at', '>=', $desde)),
+            $periodo, 'created_at',
+        );
 
         // El filtro de estado solo toca los grupos: las cifras de la semana siguen contando todo.
         $filas = $semana()->when($estado, fn ($q) => $q->where('status', $estado))
@@ -106,7 +115,8 @@ class FallosDeLaAppApiController extends Controller
             ->get();
 
         return response()->json([
-            'desde' => $desde->toIso8601String(),
+            'desde' => $desde?->toIso8601String(),
+            'periodo' => $periodo,
             'total' => $semana()->count(),
             'abiertos' => $semana()->where('status', 'abierto')->count(),
             'grupos' => $filas,

@@ -13,6 +13,7 @@ use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\PqrsNote;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\FiltroDeFechas;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -39,6 +40,9 @@ class PqrsApiController extends Controller
         if ($request->filled('type')) {
             $q->where('support_requests.type', Pqrs::enIngles(Pqrs::TIPOS_V3, (string) $request->query('type')));
         }
+
+        // Fecha de radicación.
+        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'support_requests.created_at');
 
         $filas = $q->get([
             'support_requests.*',

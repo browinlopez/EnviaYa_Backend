@@ -11,6 +11,7 @@ use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
 use App\Queries\ConjuntosDelPanel;
 use App\Services\AdministradorDeConjunto;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -21,9 +22,9 @@ class ConjuntosApiController extends Controller
     ) {}
 
     /** El listado del panel. La consulta vive en `Queries/ConjuntosDelPanel`. */
-    public function complexes()
+    public function complexes(Request $request)
     {
-        return response()->json((new ConjuntosDelPanel)->listado());
+        return response()->json((new ConjuntosDelPanel)->listado(PeriodoDelListado::leer($request)));
     }
 
     public function storeComplex(CrearConjuntoRequest $request)
