@@ -200,6 +200,8 @@ class AreasApiController extends Controller
             ], 422);
         }
 
+        // Borrado suave: se apaga y se marca; la fila, sus permisos y su historia se quedan.
+        $area->update(['state' => 0]);
         $area->delete();
 
         return response()->json(['message' => 'Área eliminada.']);
@@ -337,7 +339,7 @@ class AreasApiController extends Controller
         $codigo = $base;
         $n = 2;
 
-        while (Area::where('code', $codigo)->exists()) {
+        while (Area::withTrashed()->where('code', $codigo)->exists()) {
             $codigo = "{$base}-{$n}";
             $n++;
         }

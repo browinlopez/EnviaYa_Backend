@@ -10,6 +10,7 @@ use App\Models\Product\ProductBusiness;
 use App\Support\Pesos;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Las cifras que se congelan en un pedido al crearlo.
@@ -218,6 +219,23 @@ class EconomiaDelPedido
         return null;
     }
 
+    // La categoría del surtido manda sobre la del catálogo, como en la vitrina de la tienda.
+    private function subtotalDeCategoria(iterable $lineas, $precios, $surtido, int $negocioId, int $categoria): float
+    {
+        $lineas = collect($lineas);
+        $ids = $lineas->pluck('product_id')->map(fn ($i) => (int) $i)->unique()->all();
+        $deLaCategoria = DB::table('business_products as bp')
+            ->join('products as p', 'p.id', '=', 'bp.product_id')
+            ->where('bp.business_id', $negocioId)
+            ->whereIn('bp.product_id', $ids)
+            ->whereRaw('COALESCE(bp.category_id, p.category_id) = ?', [$categoria])
+            ->pluck('bp.product_id')->map(fn ($i) => (int) $i)->all();
+
+        return (float) $lineas
+            ->filter(fn ($p) => in_array((int) ($p['product_id'] ?? 0), $deLaCategoria, true))
+            ->sum(fn ($p) => $this->importeDeLinea($p, $precios, $surtido));
+    }
+
     public function calcular(
         iterable $lineas,
         $precios,
@@ -282,9 +300,12 @@ class EconomiaDelPedido
          * afectarlo: un cupón de envío gratis no toca el subtotal, rebaja
          * la tarifa.
          */
-        $cupon = $this->cupones->resolver($codigoCupon, $subtotal, $compradorId, $negocioId);
+        $deCategoria = fn (int $categoria): float => $this->subtotalDeCategoria($lineas, $precios, $surtido, $negocioId, $categoria);
+        $cupon = $this->cupones->resolver($codigoCupon, $subtotal, $compradorId, $negocioId, $deCategoria);
 
-        $descuentoCupon = $cupon ? $cupon->descuentoPara($subtotal) : 0.0;
+        // El cupón de una categoría descuenta sobre lo de esa categoría, no sobre todo el carrito.
+        $baseDelCupon = $cupon?->category_id ? $deCategoria((int) $cupon->category_id) : $subtotal;
+        $descuentoCupon = $cupon ? $cupon->descuentoPara($baseDelCupon) : 0.0;
 
         /*
          * LAS PROMOCIONES DE LA TIENDA, encima del cupón.

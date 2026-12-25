@@ -64,6 +64,7 @@ return new class extends Migration
             $table->smallInteger('status');
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->timestamp('deleted_at')->nullable();
             $table->integer('state');
         });
 

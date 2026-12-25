@@ -25,7 +25,7 @@ class AsignarAreaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'area_id' => 'sometimes|nullable|integer|exists:areas,id',
+            'area_id' => 'sometimes|nullable|integer|exists:areas,id,deleted_at,NULL',
             'access_level' => 'sometimes|in:'.implode(',', Area::NIVELES),
         ];
     }

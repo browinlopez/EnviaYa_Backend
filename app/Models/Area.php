@@ -8,6 +8,7 @@ use App\Models\Audit\Audit;
 use App\Models\Concerns\NombresDeAntes;
 use App\Support\PanelModules;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 class Area extends Audit
 {
     use NombresDeAntes;
+    use SoftDeletes;
 
     protected $table = 'areas';
 
