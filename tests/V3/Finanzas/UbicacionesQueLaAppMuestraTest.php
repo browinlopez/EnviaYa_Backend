@@ -65,3 +65,14 @@ it('un destacado solo se crea en los primeros del inicio, y los viejos se siguen
     $lista = $this->getJson(PAUTA.'/featured')->assertOk()->json();
     expect(collect($lista['data'] ?? $lista)->pluck('id'))->toContain($viejo);
 });
+
+it('un destacado sin posición queda en los primeros del inicio y no revienta', function () {
+    $e = Pedidos::armar();
+    Sanctum::actingAs(Personas::con(4));
+
+    $id = (int) $this->postJson(PAUTA.'/featured', [
+        'business_id' => $e->negocio->id, 'starts_at' => now()->toDateString(), 'ends_at' => now()->addWeek()->toDateString(),
+    ])->assertCreated()->json('id');
+
+    expect(DB::table('featured_businesses')->where('id', $id)->value('placement'))->toBe('home_top');
+});

@@ -42,6 +42,14 @@ class DestacadoRequest extends FormRequest
         return true;
     }
 
+    // Sin posición el alta daba 500 al buscar solapes: va la única que la app pinta.
+    protected function prepareForValidation(): void
+    {
+        if (! $this->filled('placement')) {
+            $this->merge(['placement' => FeaturedBusiness::SITIOS_DE_LA_APP[0]]);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
