@@ -38,6 +38,8 @@
         .barras td { border: 0; padding: 0 1pt; vertical-align: bottom; text-align: center; height: 70pt; }
         .barra { background: #6c5ce7; width: 100%; border-radius: 2pt 2pt 0 0; }
         .barras-eje { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
+        .frases td { padding: 1.5pt 0; vertical-align: top; }
+        .frases td.marca { width: 12pt; font-weight: bold; }
         .t-bien { color: #0f7234; } .t-mal { color: #b42318; } .t-ojo { color: #92400e; } .t-info { color: #3a4454; }
         .barras-eje td { border: 0; padding: 2pt 0 0; font-size: 6.4pt; color: #6b6f7e; text-align: center; }
     </style>
@@ -58,11 +60,11 @@
 
         @if (count($r['lectura']))
             <x-pdf.aviso tono="saber" titulo="Lo que dicen las cifras">
-                <ul class="puntos">
+                <table class="frases">
                     @foreach ($r['lectura'] as $frase)
-                        <li class="t-{{ $frase['tono'] }}">{{ $iconoTono[$frase['tono']] ?? '•' }} {{ $frase['texto'] }}</li>
+                        <tr><td class="marca t-{{ $frase['tono'] }}">{{ $iconoTono[$frase['tono']] ?? '•' }}</td><td>{{ $frase['texto'] }}</td></tr>
                     @endforeach
-                </ul>
+                </table>
             </x-pdf.aviso>
         @endif
 
@@ -87,7 +89,7 @@
                 </tr></table>
                 <table class="barras-eje"><tr>
                     @foreach ($serie as $i => $dia)
-                        <td>{{ $i % max(1, intdiv(count($serie), 6)) === 0 ? $dia['label'] : '' }}</td>
+                        <td>{{ $i % max(1, intdiv(count($serie), 6)) === 0 ? Carbon::parse($dia['date'])->locale('es')->isoFormat('D MMM') : '' }}</td>
                     @endforeach
                 </tr></table>
             @endif
@@ -96,7 +98,7 @@
                 <thead><tr><th>Concepto</th><th>Este periodo</th><th>Periodo anterior</th><th>Variación</th></tr></thead>
                 @foreach ([
                     ['Ventas de productos (subtotal)', 'subtotal'], ['Domicilios cobrados', 'delivery_fees'],
-                    ['Para los domiciliarios', 'courier_earnings'], ['Descuentos', 'discounts'], ['Neto para los negocios', 'business_net'],
+                    ['Descuentos', 'discounts'], ['Neto para los negocios', 'business_net'],
                 ] as [$rot, $k])
                     <tr><td>{{ $rot }}</td><td>{{ $pesos($t[$k] ?? 0) }}</td><td>{{ $pesos($antes[$k] ?? 0) }}</td><td class="{{ $tono($t[$k] ?? 0, $antes[$k] ?? 0, $k !== 'discounts') }}">{{ $var($t[$k] ?? 0, $antes[$k] ?? 0) }}</td></tr>
                 @endforeach
@@ -151,11 +153,11 @@
             </tr></table>
             <h3>Domiciliarios</h3>
             <div class="tabla"><table>
-                <thead><tr><th>Domiciliario</th><th>Entregas</th><th>Min. promedio</th><th>A tiempo</th><th>Tarde</th><th>Ganó</th></tr></thead>
+                <thead><tr><th>Domiciliario</th><th>Entregas</th><th>Min. promedio</th><th>A tiempo</th><th>Tarde</th></tr></thead>
                 @forelse ($r['couriers'] ?? [] as $c)
-                    <tr><td>{{ $c['name'] }}</td><td>{{ $num($c['delivered']) }}</td><td>{{ $num($c['avg_minutes'], 1) }}</td><td>{{ $pct($c['on_time_rate']) }}</td><td>{{ $num($c['late']) }}</td><td>{{ $pesos($c['earnings']) }}</td></tr>
+                    <tr><td>{{ $c['name'] }}</td><td>{{ $num($c['delivered']) }}</td><td>{{ $num($c['avg_minutes'], 1) }}</td><td>{{ $pct($c['on_time_rate']) }}</td><td>{{ $num($c['late']) }}</td></tr>
                 @empty
-                    <tr><td colspan="6">Sin entregas en el periodo</td></tr>
+                    <tr><td colspan="5">Sin entregas en el periodo</td></tr>
                 @endforelse
             </table></div>
         @elseif ($clave === 'businesses')

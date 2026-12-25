@@ -18,7 +18,7 @@ class HojaOperacional extends HojaDelPanel
 
     protected function columnas(): array
     {
-        return ['A' => 34, 'B' => 16, 'C' => 16, 'D' => 14, 'E' => 12, 'F' => 16];
+        return ['A' => 34, 'B' => 16, 'C' => 16, 'D' => 14, 'E' => 12];
     }
 
     protected function cuerpo(): void
@@ -41,11 +41,11 @@ class HojaOperacional extends HojaDelPanel
 
         $this->seccion('Domiciliarios');
         $this->tabla(
-            ['Domiciliario', 'Entregas', 'Min. promedio', 'A tiempo', 'Tarde', 'Ganó'],
+            ['Domiciliario', 'Entregas', 'Min. promedio', 'A tiempo', 'Tarde'],
             array_map(fn ($c) => [
-                $c['name'], $c['delivered'], $c['avg_minutes'], $this->pct($c['on_time_rate']), $c['late'], (float) $c['earnings'],
+                $c['name'], $c['delivered'], $c['avg_minutes'], $this->pct($c['on_time_rate']), $c['late'],
             ], $r['couriers'] ?? []),
-            [1 => self::ENTERO, 2 => self::DECIMAL, 3 => self::PORCENTAJE, 4 => self::ENTERO, 5 => self::PESOS],
+            [1 => self::ENTERO, 2 => self::DECIMAL, 3 => self::PORCENTAJE, 4 => self::ENTERO],
         );
         $this->fila();
 
