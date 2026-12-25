@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
+use Tests\V3\Identidad\Personas;
 use Tests\V3\Ventas\Pedidos;
 
 // Con inventario el cliente no pide lo agotado ni pasa de lo que hay; sin él, como siempre.
@@ -194,4 +195,11 @@ it('el dueño escoge en los ajustes de inventario si vende con inventario', func
         ->assertJsonPath('vende_con_inventario', true);
 
     expect(DB::table('businesses')->where('id', $e->negocio->id)->value('sells_with_inventory'))->toBeTrue();
+});
+
+it('el Administrador lee en la ficha del negocio cómo vende', function () {
+    $e = tiendaQueVende(true);
+    Sanctum::actingAs(Personas::con(4, ['area' => 'comercial']));
+
+    $this->getJson("/v1/admin/businesses/{$e->negocio->id}")->assertOk()->assertJsonPath('vende_con_inventario', true);
 });
