@@ -133,7 +133,7 @@ class AuthController extends Controller
      */
     private function segundoFactorValido($user, string $codigo): bool
     {
-        if (Totp::verificar($user->two_factor_secret, $codigo)) {
+        if (Totp::consumir($user->two_factor_secret, $codigo)) {
             return true;
         }
 

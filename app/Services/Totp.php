@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
+
 /**
  * CÓDIGOS DE UN SOLO USO BASADOS EN TIEMPO (TOTP, RFC 6238)
  *
@@ -77,10 +79,25 @@ class Totp
      */
     public static function verificar(string $secreto, string $codigo, ?int $instante = null): bool
     {
+        return self::contadorDelCodigo($secreto, $codigo, $instante) !== null;
+    }
+
+    /** Lo verifica y lo gasta: el mismo código no abre dos veces, ni con dos peticiones a la vez. */
+    public static function consumir(string $secreto, string $codigo, ?int $instante = null): bool
+    {
+        $contador = self::contadorDelCodigo($secreto, $codigo, $instante);
+
+        // `add` es atómico; se recuerda más de lo que el código puede valer con la ventana.
+        return $contador !== null
+            && Cache::add('totp:'.hash('sha256', $secreto).':'.$contador, true, self::PASO * (2 * self::VENTANA + 2));
+    }
+
+    private static function contadorDelCodigo(string $secreto, string $codigo, ?int $instante): ?int
+    {
         $codigo = preg_replace('/\D/', '', $codigo);
 
         if ($codigo === '' || strlen($codigo) !== 6) {
-            return false;
+            return null;
         }
 
         $contador = intdiv($instante ?? time(), self::PASO);
@@ -91,11 +108,11 @@ class Totp
             // `hash_equals` y no `===`: comparar cadenas cortando al primer
             // carácter distinto filtra cuánto se acertó por el tiempo que tarda.
             if (hash_equals($esperado, $codigo)) {
-                return true;
+                return $contador + $i;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

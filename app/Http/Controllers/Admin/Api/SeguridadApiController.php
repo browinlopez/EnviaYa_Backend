@@ -100,7 +100,7 @@ class SeguridadApiController extends Controller
             ], 422);
         }
 
-        if (! Totp::verificar($u->two_factor_secret, $datos['code'])) {
+        if (! Totp::consumir($u->two_factor_secret, $datos['code'])) {
             return response()->json([
                 'message' => 'El código no coincide. Revisa que la hora del teléfono esté al día.',
             ], 422);
