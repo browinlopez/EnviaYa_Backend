@@ -154,7 +154,7 @@ class RevisionesDeLaOperacion
                 'falló la copia de seguridad diaria',
                 'La copia falló el '.$fallo['cuando']->timezone('America/Bogota')->format('Y-m-d H:i')
                 .' (hora de Colombia): '.mb_substr($fallo['motivo'], 0, 300),
-                'El registro de Laravel; `php artisan config:comprobar` (sección Respaldos); el acceso al bucket '
+                'El registro de Laravel; `php artisan configuracion:comprobar` (sección Respaldos); el acceso al bucket '
                 .'de respaldos. Se puede repetir a mano con `php artisan backup:run`.',
             );
         }
