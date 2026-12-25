@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Services\Identidad\RolesDelUsuario;
+use App\Support\RangoDeFechas;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -32,10 +33,18 @@ class ChatsDelPanel
      *
      * @return Collection<int, stdClass>
      */
-    public function listado(): Collection
+    public function listado(?array $rango = null): Collection
     {
         $chats = DB::table('chats as c')
             ->leftJoin('messages as m', 'm.chat_id', '=', 'c.id')
+            // Una conversación vieja que se reabrió en el periodo es del periodo: cuenta el movimiento.
+            ->when($rango, fn ($q) => $q->where(fn ($w) => $w
+                ->whereExists(fn ($s) => RangoDeFechas::recortar(
+                    $s->from('messages as mr')->whereColumn('mr.chat_id', 'c.id')->selectRaw('1'),
+                    $rango, 'mr.created_at',
+                ))
+                ->orWhere(fn ($n) => RangoDeFechas::recortar($n, $rango, 'c.created_at'))))
+
             ->groupBy('c.id', 'c.type', 'c.created_at')
             // En PostgreSQL los nulos van primero al bajar: el chat sin mensajes queda al final, como en MySQL.
             ->orderByRaw('MAX(m.created_at) DESC NULLS LAST')

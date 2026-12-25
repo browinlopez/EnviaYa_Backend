@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\FiltrarCampanasRequest;
 use App\Http\Resources\Marketing\CampanaResource;
 use App\Models\Marketing\AdCampaign;
 use App\Models\Marketing\Banner;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -26,6 +27,9 @@ class CampanasApiController extends Controller
         if ($request->filled('state')) {
             $q->where('status', (int) $request->query('state'));
         }
+
+        // Las que corrieron algún día del rango: una campaña es un periodo, no una fecha.
+        RangoDeFechas::cruzar($q, RangoDeFechas::delPanel($request), 'starts_at', 'ends_at');
 
         $campanas = $q->get();
 

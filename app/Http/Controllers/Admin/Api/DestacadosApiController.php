@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DestacadoRequest;
 use App\Models\Marketing\FeaturedBusiness;
 use App\Support\FiltroDeFechas;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 
 class DestacadosApiController extends Controller
@@ -22,6 +23,11 @@ class DestacadosApiController extends Controller
         if ($request->filled('placement')) {
             $q->where('featured_businesses.placement', $request->query('placement'));
         }
+
+        // Los que estuvieron en vitrina algún día del rango: un destaque es un periodo, no una fecha.
+        RangoDeFechas::cruzar(
+            $q, RangoDeFechas::delPanel($request), 'featured_businesses.starts_at', 'featured_businesses.ends_at',
+        );
 
         return response()->json(
             $q->get(['featured_businesses.*', 'b.name as business_name', 'b.logo as business_logo'])

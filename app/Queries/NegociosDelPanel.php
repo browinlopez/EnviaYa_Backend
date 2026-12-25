@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Models\Business;
+use App\Support\RangoDeFechas;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -58,9 +59,9 @@ class NegociosDelPanel
      *
      * @return Collection<int, stdClass>
      */
-    public function listado(): Collection
+    public function listado(?array $rango = null): Collection
     {
-        return DB::table('businesses as b')
+        return RangoDeFechas::recortar(DB::table('businesses as b'), $rango, 'b.created_at')
             ->orderBy('b.name')
             ->leftJoin('organizations as org', 'org.id', '=', 'b.organization_id')
             ->leftJoin('municipalities as m', 'm.id', '=', 'b.municipality_id')

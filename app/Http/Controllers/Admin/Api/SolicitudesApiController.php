@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\FiltrarSolicitudesRequest;
 use App\Models\Operacion\LandingRequest;
 use App\Models\Operacion\Pqrs;
 use App\Support\FiltroDeFechas;
+use App\Support\RangoDeFechas;
 use Illuminate\Support\Facades\Storage;
 
 class SolicitudesApiController extends Controller
@@ -28,6 +29,11 @@ class SolicitudesApiController extends Controller
             $q->where('landing_requests.type', LandingRequest::enIngles((string) $request->query('type')));
         }
 
+        // Por fecha de llegada, en la lista y en las cifras: el periodo no cuenta solicitudes de otro.
+        $rango = RangoDeFechas::delPanel($request);
+        RangoDeFechas::recortar($q, $rango, 'landing_requests.created_at');
+        $del = fn () => RangoDeFechas::recortar(LandingRequest::query(), $rango, 'created_at');
+
         $filas = $q->get([
             'landing_requests.*',
             'a.name as assignee_name',
@@ -39,8 +45,8 @@ class SolicitudesApiController extends Controller
             // devuelve objetos planos.
             'data' => $filas->each(fn ($s) => $s->overdue = $s->vencida()),
             'summary' => [
-                'nuevas' => LandingRequest::where('status', LandingRequest::NUEVA)->count(),
-                'en_gestion' => LandingRequest::where('status', LandingRequest::EN_GESTION)->count(),
+                'nuevas' => $del()->where('status', LandingRequest::NUEVA)->count(),
+                'en_gestion' => $del()->where('status', LandingRequest::EN_GESTION)->count(),
                 /*
                  * Vencidas son, hoy por hoy, solo eliminaciones de cuenta: son
                  * las únicas con plazo comprometido. Que aparezcan aparte no es
@@ -48,16 +54,18 @@ class SolicitudesApiController extends Controller
                  * /eliminar-cuenta es un incumplimiento público, no un retraso
                  * interno.
                  */
-                'vencidas' => LandingRequest::whereIn('status', [LandingRequest::NUEVA, LandingRequest::EN_GESTION])
+                'vencidas' => $del()->whereIn('status', [LandingRequest::NUEVA, LandingRequest::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())
                     ->count(),
-                'mes' => FiltroDeFechas::elMes(
+                // Con fechas elegidas son las del periodo; sin fechas, las del mes en curso.
+                'mes' => ($rango ? $del() : FiltroDeFechas::elMes(
                     LandingRequest::query(),
                     'created_at', (int) now()->year, (int) now()->month,
-                )->count(),
+                ))->count(),
                 // Cuántas hay de cada tipo, para el tablero del panel.
-                'por_tipo' => LandingRequest::selectRaw('type, count(*) as total')
+                'por_tipo' => $del()->selectRaw('type, count(*) as total')
+
                     ->groupBy('type')
                     ->get()
                     ->mapWithKeys(fn ($f) => [$f->type => (int) $f->getAttributes()['total']]),
