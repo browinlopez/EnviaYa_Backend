@@ -107,13 +107,27 @@ class DatafonosDeLaTienda
         return BoldTerminal::whereIn('id', $ids)->orderBy('id')->get()->map(fn (BoldTerminal $d) => $d->forma())->values()->all();
     }
 
+    // Lo que lleva un domiciliario, de todas sus tiendas: soporte y Contabilidad lo leen en el panel.
     /** @return list<array<string, mixed>> */
-    private function guardados(int $negocio): array
+    public function deDomiciliario(int $domiciliario): array
+    {
+        return BoldTerminal::query()->join('courier_bold_terminal as cb', 'cb.bold_terminal_id', '=', 'bold_terminals.id')
+            ->leftJoin('businesses as b', 'b.id', '=', 'bold_terminals.business_id')
+            ->where('cb.courier_id', $domiciliario)->orderBy('bold_terminals.id')
+            ->get(['bold_terminals.*', 'b.name as business_name'])
+            ->map(fn (BoldTerminal $d) => $d->forma() + ['business_id' => (int) $d->business_id,
+                'business_name' => $d->getAttribute('business_name'), 'created_at' => $d->created_at?->toIso8601String()])
+            ->values()->all();
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function guardados(int $negocio): array
     {
         $datafonos = BoldTerminal::where('business_id', $negocio)->orderBy('id')->get();
         $quienes = $this->quienesLlevan($datafonos->pluck('id')->all());
 
-        return $datafonos->map(fn (BoldTerminal $d) => $d->forma() + ['domiciliarios' => $quienes[$d->id] ?? []])->values()->all();
+        return $datafonos->map(fn (BoldTerminal $d) => $d->forma() + ['domiciliarios' => $quienes[$d->id] ?? [],
+            'created_at' => $d->created_at?->toIso8601String()])->values()->all();
     }
 
     /** @return array<string, mixed> */

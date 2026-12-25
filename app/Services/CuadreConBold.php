@@ -17,7 +17,7 @@ class CuadreConBold
 
     private const ZONA = 'America/Bogota';
 
-    public function __construct(private readonly BoldService $bold) {}
+    public function __construct(private readonly BoldService $bold, private readonly BoldDatafono $datafono) {}
 
     /** @return array{id: int, cuadrados: int, diferencias: int, pendientes: int} */
     public function cuadrar(CarbonInterface $dia, ?int $porQuien = null): array
@@ -95,11 +95,14 @@ class CuadreConBold
             ->where('i.provider', self::PROVEEDOR)
             ->whereRaw('(i.created_at AT TIME ZONE ?)::date = ?', [self::ZONA, $fecha])
             ->whereRaw("(i.payload->>'asignado_de') IS NULL")
-            // El datáfono va por otra API de Bold: su consulta de pagos en línea no lo conoce.
-            ->where('i.provider_reference', 'not like', CobroConDatafono::PREFIJO.'%')
+            // El rescate de un datáfono no existe en Bold: su pago se cuadra con la referencia original.
+            ->whereRaw("(i.payload->>'rescatado_de') IS NULL")
+            ->leftJoin('payment_intents as ri', fn ($j) => $j->whereRaw("ri.payload->>'rescatado_de' = i.id::text"))
+            ->leftJoin('payments as rp', 'rp.payment_intent_id', '=', 'ri.id')
             ->orderBy('i.id')
-            ->get(['i.id', 'i.provider_reference', 'i.amount as monto_intento', 'p.id as pago_id', 'p.status as estado_pago',
-                'p.amount as monto_pago', 'r.action as resuelto'])
+            ->get(['i.id', 'i.provider_reference', 'i.amount as monto_intento', 'r.action as resuelto',
+                DB::raw('COALESCE(rp.id, p.id) as pago_id'), DB::raw('COALESCE(rp.status, p.status) as estado_pago'),
+                DB::raw('COALESCE(rp.amount, p.amount) as monto_pago')])
             ->all();
     }
 
@@ -121,7 +124,9 @@ class CuadreConBold
     /** @return array<string, mixed>|null */
     private function renglonDelCobro(object $c): ?array
     {
-        $bold = $this->preguntar(fn () => $this->bold->checkPayment($c->provider_reference));
+        $bold = $this->preguntar(fn () => str_starts_with((string) $c->provider_reference, CobroConDatafono::PREFIJO)
+            ? $this->delDatafono((string) $c->provider_reference)
+            : $this->bold->checkPayment($c->provider_reference));
         $base = ['payment_id' => $c->pago_id, 'expected_amount' => $c->estado_pago === 'succeeded' ? $c->monto_pago : null];
 
         if ($bold === null) {
@@ -194,6 +199,21 @@ class CuadreConBold
             default => $base + ['actual_amount' => $d->amount, 'kind' => 'missing_in_ours', 'status' => 'difference',
                 'notes' => 'Bold ya devolvió y aquí sigue sin cerrar.'],
         };
+    }
+
+    // El datáfono va por otra API de Bold: sus avisos dicen si cobró, como la consulta en línea.
+    /** @return array<string, mixed> */
+    private function delDatafono(string $referencia): array
+    {
+        $final = collect($this->datafono->consultar($referencia))
+            ->first(fn (array $a) => in_array($a['type'] ?? null, ['SALE_APPROVED', 'SALE_REJECTED'], true));
+
+        if ($final === null) {
+            return ['status' => 'NOT_FOUND'];
+        }
+
+        return ['status' => $final['type'] === 'SALE_APPROVED' ? 'APPROVED' : 'REJECTED',
+            'amount' => ['total_amount' => $final['data']['amount']['total'] ?? null]];
     }
 
     // `null` si Bold no contestó; un 404 es una respuesta: Bold no conoce ese cobro.
