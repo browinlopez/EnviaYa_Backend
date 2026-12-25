@@ -106,6 +106,11 @@ class PagosApiController extends Controller
             // El Mostrador y el borrador no tienen ficha en Órdenes: «Ver el pedido» no lleva a ninguna.
             ->selectRaw('(o."orderSales_id" IS NOT NULL) as es_pedido')
             ->selectRaw("(p.provider = 'bold' AND p.payment_status = 1) as gateway_fee_estimada")
+            // «A quién le toca», como el reporte financiero: a VeciPa'Ya le queda tras Bold y el domiciliario.
+            ->selectRaw('ROUND(COALESCE(p.subtotal, 0) - COALESCE(p.descuento_negocio, 0) - COALESCE(p.comision_plataforma, 0), 2)'
+                .' as reparto_negocio')
+            ->selectRaw('ROUND(COALESCE(p.total, p.amount) - (COALESCE(p.subtotal, 0) - COALESCE(p.descuento_negocio, 0)'
+                .' - COALESCE(p.comision_plataforma, 0)) - COALESCE(p.domiciliary_fee, 0) - COALESCE(p.gateway_fee, 0), 2) as reparto_vecipaya')
             // Cobrado por Bold sin casar con el pedido (tarde, cancelado u otro monto): devolver a mano.
             ->selectRaw('(p.sin_capturar IS NOT NULL) as cobro_sin_capturar')
             ->addSelect('p.sin_capturar as cobro_sin_capturar_motivo')
@@ -177,9 +182,13 @@ class PagosApiController extends Controller
         // Efectivo contra pasarela. El corte es por `provider` y no por el
         // método declarado en el pedido: lo que importa para cuadrar la caja es
         // por dónde entró la plata, no por dónde se dijo que iba a entrar.
-        match ($request->query('channel')) {
-            'cash' => $q->where('p.provider', self::EFECTIVO),
-            'gateway' => $q->where('p.provider', PagoEnLinea::PROVEEDOR),
+        $canal = (string) $request->query('channel');
+        match (true) {
+            $canal === 'cash' => $q->where('p.provider', self::EFECTIVO),
+            $canal === 'gateway' => $q->where('p.provider', PagoEnLinea::PROVEEDOR),
+            // QR, datáfono, enlace o Nequi: cada canal de Bold se cuadra aparte contra su extracto.
+            isset(PagoEnLinea::CANALES[$canal]) => $q->where('p.provider', PagoEnLinea::PROVEEDOR)
+                ->whereIn('p.payment_method_id', PagoEnLinea::CANALES[$canal]),
             default => null,
         };
 
@@ -203,6 +212,8 @@ class PagosApiController extends Controller
         $recibido = "p.status IN ({$ok}) AND p.provider IN ('{$efectivo}', '{$bold}')";
 
         $r = ListadoPaginado::soloAgregados($q, "
+            COUNT(*) as n,
+            COALESCE(SUM(p.amount), 0) as monto,
             COALESCE(SUM(CASE WHEN {$recibido} THEN p.amount ELSE 0 END), 0) as recaudado,
             SUM(CASE WHEN p.status IN ({$ok}) THEN 1 ELSE 0 END) as aprobados_n,
             COALESCE(SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END), 0) as pendiente,
@@ -216,6 +227,9 @@ class PagosApiController extends Controller
         ");
 
         return [
+            // Todo lo filtrado, cobrado o no: «Cobros sin pedido» lo usa como el monto en juego.
+            'n' => (int) ($r->n ?? 0),
+            'monto' => round((float) ($r->monto ?? 0), 2),
             'recaudado' => round((float) ($r->recaudado ?? 0), 2),
             'aprobadosN' => (int) ($r->aprobados_n ?? 0),
             'pendiente' => round((float) ($r->pendiente ?? 0), 2),
@@ -228,7 +242,32 @@ class PagosApiController extends Controller
             // Lo que se quedó Bold de lo filtrado, con la tarifa del panel (Bold no la informa).
             'comisionBold' => round((float) ($r->comision_bold ?? 0), 2),
             'comisionBoldEstimada' => true,
+            'porCanal' => $this->boldPorCanal($q),
         ];
+    }
+
+    // Lo aprobado por Bold en cada canal, sobre lo filtrado: suma lo mismo que «Por pasarela».
+    /** @return array<string, array{monto: float, n: int, comisionBold: float}> */
+    private function boldPorCanal($q): array
+    {
+        $canal = PagoEnLinea::canalSql('p.payment_method_id');
+        $base = clone $q;
+        $base->columns = null;
+        $base->bindings['select'] = [];
+        $filas = $base->reorder()->where('p.status', 'approved')->where('p.provider', PagoEnLinea::PROVEEDOR)
+            ->groupByRaw($canal)
+            ->selectRaw("{$canal} as canal, COALESCE(SUM(p.amount), 0) as monto, COUNT(*) as n,"
+                .' COALESCE(SUM(p.gateway_fee), 0) as comision')
+            ->get()->keyBy('canal');
+
+        $porCanal = [];
+        foreach ([...array_keys(PagoEnLinea::CANALES), 'otro'] as $nombre) {
+            $f = $filas->get($nombre === 'otro' ? '' : $nombre);
+            $porCanal[$nombre] = ['monto' => round((float) ($f->monto ?? 0), 2), 'n' => (int) ($f->n ?? 0),
+                'comisionBold' => round((float) ($f->comision ?? 0), 2)];
+        }
+
+        return $porCanal;
     }
 
     // Si Bold está avisando sus cobros: el panel lo muestra arriba de Pagos cuando no.

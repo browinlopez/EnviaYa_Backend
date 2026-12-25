@@ -17,11 +17,13 @@ use App\Http\Controllers\Admin\Api\CreditosDeDomicilioController;
 use App\Http\Controllers\Admin\Api\CuadreConBoldApiController;
 use App\Http\Controllers\Admin\Api\CuentasDePruebaDePagosApiController;
 use App\Http\Controllers\Admin\Api\CuponesApiController;
+use App\Http\Controllers\Admin\Api\DatafonosApiController;
 use App\Http\Controllers\Admin\Api\DenunciasDeChatApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosDomiciliarioApiController;
 use App\Http\Controllers\Admin\Api\DomiciliariosApiController;
+use App\Http\Controllers\Admin\Api\DomiciliosGratisApiController;
 use App\Http\Controllers\Admin\Api\FacturasApiController;
 use App\Http\Controllers\Admin\Api\FallosDeLaAppApiController;
 use App\Http\Controllers\Admin\Api\ImpulsoresApiController;
@@ -1325,6 +1327,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
             Route::post('captacion', [CaptacionController::class, 'store'])->middleware(['modulo:comercial.captacion,gestionar', 'throttle:30,1']);
             Route::get('captacion/mias', [CaptacionController::class, 'mias'])->middleware('modulo:comercial.captacion');
+            Route::get('captacion/mis-pagos', [CaptacionController::class, 'misPagos'])->middleware('modulo:comercial.captacion');
             Route::get('conjuntos', [CaptacionController::class, 'conjuntos'])->middleware('modulo:comercial.captacion');
 
             // Genera quien gestiona impulsadores; paga quien gestiona los cortes (Contabilidad).
@@ -1419,6 +1422,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('promociones/{id}/retirar', [PromocionesDelPanelController::class, 'retirar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');
         Route::get('businesses/{id}', [NegociosApiController::class, 'showBusiness'])->middleware('modulo:negocios');
+        Route::get('businesses/{id}/datafonos', [DatafonosApiController::class, 'delNegocio'])->whereNumber('id')->middleware('modulo:negocios');
         // Finanzas de SOLO LECTURA de la tienda: caja, fiado, gastos y margen.
         Route::get('businesses/{id}/finanzas', [NegociosApiController::class, 'finanzas'])
             ->whereNumber('id')->middleware('modulo:negocios.finanzas');
@@ -1466,6 +1470,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('domiciliaries', [DomiciliariosApiController::class, 'domiciliaries'])->middleware('modulo:domiciliarios');
         Route::post('domiciliaries', [DomiciliariosApiController::class, 'storeDomiciliary'])->middleware('modulo:domiciliarios,gestionar');
         Route::get('domiciliaries/{id}', [DomiciliariosApiController::class, 'showDomiciliary'])->middleware('modulo:domiciliarios');
+        Route::get('domiciliaries/{id}/datafonos', [DatafonosApiController::class, 'delDomiciliario'])
+            ->whereNumber('id')->middleware('modulo:domiciliarios');
         Route::put('domiciliaries/{id}', [DomiciliariosApiController::class, 'updateDomiciliary'])->middleware('modulo:domiciliarios,gestionar');
         Route::post('domiciliaries/{id}/contrato', [DomiciliariosApiController::class, 'signContract'])->middleware('modulo:domiciliarios,gestionar');
 
@@ -1479,6 +1485,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         Route::get('payments', [PagosApiController::class, 'payments'])->middleware('modulo:pagos');
         Route::get('payments/aviso-bold', [PagosApiController::class, 'avisoDeBold'])->middleware('modulo:pagos');
+        // Lo que VeciPa'Ya pone por los domicilios gratis: es costo suyo y Contabilidad lo cuadra por mes.
+        Route::get('payments/domicilios-gratis', DomiciliosGratisApiController::class)->middleware('modulo:pagos');
 
         // Inventario y caja de las tiendas: el panel supervisa, no opera.
         Route::middleware('modulo:negocios')->prefix('tiendas')->group(function () {

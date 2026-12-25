@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\Comercial\CaptarProspectoRequest;
 use App\Models\Marketing\Promoter;
 use App\Queries\ProspectosDelPanel;
 use App\Services\Comercial\Captacion;
+use App\Services\Comercial\PagosDeImpulsadores;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -40,6 +41,15 @@ class CaptacionController extends Controller
     public function mias(Request $request): JsonResponse
     {
         return response()->json($this->prospectos->mias($request->user()));
+    }
+
+    // Solo lo suyo: el impulsador sale de la sesión, nunca de la petición.
+    public function misPagos(Request $request, PagosDeImpulsadores $pagos): JsonResponse
+    {
+        $impulsador = Promoter::where('user_id', $request->user()->getKey())->first();
+        abort_if($impulsador === null, 404, 'Tu usuario no tiene código de impulsador.');
+
+        return response()->json($pagos->delImpulsador($impulsador));
     }
 
     public function conjuntos(Request $request): JsonResponse

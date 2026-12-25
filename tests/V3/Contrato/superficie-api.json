@@ -235,6 +235,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/businesses/{id}/datafonos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/businesses/{id}/finanzas",
         "nombre": null,
         "middleware": [
@@ -511,6 +524,19 @@
     {
         "verbo": "GET",
         "uri": "v1/admin/comercial/captacion/mias",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.captacion"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/comercial/captacion/mis-pagos",
         "nombre": null,
         "middleware": [
             "admin",
@@ -1174,6 +1200,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:domiciliarios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/domiciliaries/{id}/datafonos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:domiciliarios"
         ]
     },
     {
@@ -2269,6 +2308,19 @@
     {
         "verbo": "GET",
         "uri": "v1/admin/payments/cuadres/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/payments/domicilios-gratis",
         "nombre": null,
         "middleware": [
             "admin",

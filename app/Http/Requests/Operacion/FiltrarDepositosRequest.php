@@ -32,6 +32,9 @@ class FiltrarDepositosRequest extends FormRequest
         return [
             'state' => 'sometimes|string|in:'.implode(',', CashDeposit::ESTADOS),
             'domiciliary_id' => 'sometimes|integer',
+            'canal' => 'sometimes|string|in:'.implode(',', CashDeposit::CANALES_DE_ANTES),
+            'desde' => 'sometimes|date_format:Y-m-d',
+            'hasta' => 'sometimes|date_format:Y-m-d',
         ];
     }
 }
