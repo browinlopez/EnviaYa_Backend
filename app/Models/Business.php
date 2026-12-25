@@ -88,6 +88,8 @@ class Business extends Audit
     protected $hidden = [
         'organization_id', 'timezone', 'currency', 'organization',
         'approval_status', 'approval_reviewed_by', 'approval_reviewed_at', 'approval_rejection_reason',
+        // Sale traducido como `vende_con_inventario` donde hace falta: no cambia las respuestas de antes.
+        'sells_with_inventory',
     ];
 
     public const PENDIENTE = 'pendiente';

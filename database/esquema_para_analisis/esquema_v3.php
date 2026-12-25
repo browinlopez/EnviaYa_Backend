@@ -351,6 +351,7 @@ return new class extends Migration
             $table->bigInteger('approval_reviewed_by')->nullable();
             $table->timestamp('approval_reviewed_at')->nullable();
             $table->string('approval_rejection_reason')->nullable();
+            $table->boolean('sells_with_inventory');
             $table->integer('busines_id');
             $table->integer('type')->nullable();
             $table->boolean('state');
@@ -533,6 +534,19 @@ return new class extends Migration
             $table->timestamp('joined_at')->nullable();
             $table->bigInteger('last_read_message_id')->nullable();
             $table->integer('participant_id');
+        });
+
+        Schema::create('chat_quick_replies', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->string('body');
+            $table->integer('position');
+            $table->boolean('is_active');
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+            $table->timestamp('deleted_at')->nullable();
         });
 
         Schema::create('chat_reports', function (Blueprint $table) {

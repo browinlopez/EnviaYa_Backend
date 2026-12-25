@@ -14,7 +14,7 @@ use Tests\V3\Negocios\Tiendas;
 
 const CLAVES_DE_LA_TIENDA = [
     'products_id', 'name', 'barcode', 'brand', 'description', 'image', 'category', 'state', 'price', 'costo',
-    'amount', 'min_stock', 'sale_unit', 'stock_weight', 'min_qty', 'step_qty', 'por_valor', 'sin_precio', 'expiration_date',
+    'amount', 'lleva_inventario', 'min_stock', 'sale_unit', 'stock_weight', 'min_qty', 'step_qty', 'por_valor', 'sin_precio', 'expiration_date',
     'qualification', 'compartido', 'group_id', 'variante', 'grupo', 'datos_del_tipo', 'detalles',
 ];
 
@@ -132,15 +132,17 @@ it('el producto propio nace solo en su tienda; el de otra no se puede agregar', 
     expect((float) Surtido::saldo($oferta)->on_hand)->toBe(1000.0);
 });
 
-it('precios en lote cambian precio y saldo juntos; copiar trae el surtido de otra tienda sin precios', function () {
+it('precios en lote cambian precio y saldo juntos; copiar trae el surtido de otra tienda suya con precios', function () {
     [$dueno, $negocio] = Tiendas::conDueno();
     $oferta = Surtido::oferta($negocio, 1000, 3);
     $otra = Tiendas::crear(['name' => 'Para copiar V3']);
+    app(DuenosDelNegocio::class)->vincular((int) $dueno->getKey(), (int) $otra->getKey());
     Surtido::oferta($otra, 2500, 9);
     Surtido::oferta($otra, 2500, 9, producto: $oferta->product);
     app(CatalogoDeProductos::class)->proponer(['name' => 'Privado V3'], 'tendero', (int) $otra->id);
 
     Sanctum::actingAs($dueno);
+    $this->withHeader('X-Negocio', (string) $negocio->id);
     $this->putJson('/v1/negocio/productos/precios', ['cambios' => [
         ['products_id' => $oferta->product_id, 'price' => 1100, 'amount' => 8],
     ]])->assertOk()->assertJsonPath('actualizados', 1);
@@ -152,7 +154,7 @@ it('precios en lote cambian precio y saldo juntos; copiar trae el surtido de otr
     expect(Tiendas::forma($tiendas))->toBe(Tiendas::congelada('GET /v1/negocio/productos/tiendas-para-copiar'))
         ->and((float) Surtido::saldo($oferta)->on_hand)->toBe(8.0)
         ->and(ProductBusiness::find($oferta->id)->price)->toBe('1100.00')
-        ->and(ProductBusiness::where('business_id', $negocio->id)->where('price', 0)->count())->toBe(1);
+        ->and(ProductBusiness::where('business_id', $negocio->id)->where('price', 0)->count())->toBe(0);
 });
 
 it('el dueño no cambia la foto de un producto, ni siquiera uno que solo vende su negocio', function () {
