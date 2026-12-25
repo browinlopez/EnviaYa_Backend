@@ -11,12 +11,15 @@ use App\Http\Requests\Admin\GenerarLiquidacionRequest;
 use App\Http\Requests\Admin\RegistrarAjusteRequest;
 use App\Http\Requests\Admin\RegistrarGiroRequest;
 use App\Models\Operacion\Settlement;
+use App\Queries\VentasSinCorte;
 use App\Services\LiquidacionService;
 use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -61,6 +64,14 @@ class OperacionApiController extends Controller
                 'borradores' => Settlement::where('status', 'draft')->count(),
             ],
         ]);
+    }
+
+    // Qué tiendas vendieron cada día y qué días quedaron sin corte, para generarlos de una vez.
+    public function ventasSinCorte(Request $request): JsonResponse
+    {
+        $hasta = $request->validate(['hasta' => ['nullable', 'date_format:Y-m-d']])['hasta'] ?? null;
+
+        return response()->json(VentasSinCorte::resumen($hasta));
     }
 
     public function showLiquidacion($id): JsonResponse
@@ -112,6 +123,9 @@ class OperacionApiController extends Controller
             return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
+        // La lectura de arriba dice qué tiendas quedan sin corte: con el corte nuevo ya cambió.
+        Cache::forget('lectura-modulo:liquidaciones');
+
         return response()->json([
             'message' => 'Liquidación generada con '.$liq->toArray()['orders_count'].' pedido(s).',
             'id' => $liq->id,
@@ -125,6 +139,9 @@ class OperacionApiController extends Controller
         $datos = $request->validated();
         $actual = $s->estadoDeAntes();
         $nuevo = array_key_exists('state', $datos) ? (int) $datos['state'] : $actual;
+
+        // Aprobar o pagar cambia los borradores que cuenta la lectura de arriba.
+        Cache::forget('lectura-modulo:liquidaciones');
 
         try {
             match (true) {
@@ -160,6 +177,7 @@ class OperacionApiController extends Controller
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        Cache::forget('lectura-modulo:liquidaciones');
 
         return response()->json(['message' => 'Liquidación eliminada.']);
     }

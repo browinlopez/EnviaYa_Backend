@@ -233,3 +233,28 @@ it('cada pedido del corte dice su fecha, canal, entrega, medio de pago y comisiÃ
         ->and($renglon['comision'])->toEqual(round((float) $venta->platform_fee, 2))
         ->and($renglon['fecha'])->toStartWith(now()->toDateString());
 });
+
+it('cortes por hacer: la tienda que vendiÃ³ hoy sale sin corte y deja de salir al generarlo', function () {
+    $e = Pedidos::armar();
+    $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], ['pickup' => true, 'address_id' => null])
+        ->assertCreated()->json('order.order_id');
+    $e->mover($e->dueno, $id, 2)->assertOk();
+    $e->mover($e->dueno, $id, 4, ['pin' => PinDeEntrega::de($id)])->assertOk();
+    Sanctum::actingAs(Personas::con(4));
+    $hoy = now('America/Bogota')->toDateString();
+
+    $antes = test()->getJson('/v1/admin/settlements/sin-corte')->assertOk()->json();
+    $tienda = collect($antes['negocios'])->firstWhere('business_id', $e->negocio->id);
+    $dia = collect($antes['dias'])->firstWhere('fecha', $hoy);
+
+    expect($tienda['dias'])->toEqual([['fecha' => $hoy, 'pedidos' => 1, 'vendido' => (float) DB::table('sales')->where('id', $id)->value('subtotal')]])
+        ->and(collect($dia['sin_corte'])->pluck('business_id')->all())->toContain($e->negocio->id);
+
+    corteDeLaTiendaHoy($e);
+    Sanctum::actingAs(Personas::con(4));
+    $despues = test()->getJson('/v1/admin/settlements/sin-corte')->assertOk()->json();
+
+    expect(collect($despues['negocios'])->firstWhere('business_id', $e->negocio->id))->toBeNull()
+        ->and(collect(collect($despues['dias'])->firstWhere('fecha', $hoy)['sin_corte'])->pluck('business_id')->all())
+        ->not->toContain($e->negocio->id);
+});
