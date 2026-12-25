@@ -14,8 +14,8 @@ use App\Models\User;
 use App\Services\Identidad\BajaDeLaCuenta;
 use App\Support\FiltroDeFechas;
 use App\Support\RangoDeFechas;
-use Illuminate\Support\Facades\Log;
 use App\Support\SolicitudesPorArea;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class SolicitudesApiController extends Controller
