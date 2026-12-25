@@ -1695,6 +1695,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('/', [PqrsApiController::class, 'storePqrs'])->middleware('modulo:pqrs,gestionar');
             Route::get('responsables', [PqrsApiController::class, 'responsables'])->middleware('modulo:pqrs,gestionar');
             Route::get('{id}', [PqrsApiController::class, 'showPqrs'])->middleware('modulo:pqrs');
+            Route::get('{id}/historial', [PqrsApiController::class, 'historialPqrs'])->whereNumber('id')->middleware('modulo:pqrs');
             Route::put('{id}', [PqrsApiController::class, 'updatePqrs'])->middleware('modulo:pqrs,gestionar');
             Route::post('{id}/notes', [PqrsApiController::class, 'addPqrsNote'])->middleware('modulo:pqrs,gestionar');
         });
@@ -1708,6 +1709,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('/', [SolicitudesApiController::class, 'solicitudes'])->middleware('modulo:solicitudes');
             Route::get('responsables', [PqrsApiController::class, 'responsables'])->middleware('modulo:solicitudes,gestionar');
             Route::get('{id}', [SolicitudesApiController::class, 'showSolicitud'])->middleware('modulo:solicitudes');
+            Route::get('{id}/historial', [SolicitudesApiController::class, 'historialSolicitud'])->whereNumber('id')->middleware('modulo:solicitudes');
             Route::get('{id}/adjunto', [SolicitudesApiController::class, 'adjuntoSolicitud'])->middleware('modulo:solicitudes');
             Route::put('{id}', [SolicitudesApiController::class, 'updateSolicitud'])->middleware('modulo:solicitudes,gestionar');
             Route::post('{id}/eliminar-cuenta', [SolicitudesApiController::class, 'eliminarCuenta'])

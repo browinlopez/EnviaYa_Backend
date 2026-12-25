@@ -11,10 +11,12 @@ use App\Http\Requests\Admin\FiltrarSolicitudesRequest;
 use App\Models\Operacion\LandingRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\User;
+use App\Queries\HistorialDelRegistro;
 use App\Services\Identidad\BajaDeLaCuenta;
 use App\Support\FiltroDeFechas;
 use App\Support\RangoDeFechas;
 use App\Support\SolicitudesPorArea;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -90,6 +92,17 @@ class SolicitudesApiController extends Controller
         $this->exigirQueLeToque($s);
 
         return response()->json($s);
+    }
+
+    /** Quién la tomó, la movió o la cerró: una eliminación de cuenta tiene que poder demostrarse. */
+    public function historialSolicitud(int $id): JsonResponse
+    {
+        $s = LandingRequest::findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+        $this->exigirQueLeToque($s);
+
+        return response()->json(HistorialDelRegistro::sePuedeLeer()
+            ? ['data' => HistorialDelRegistro::de(LandingRequest::class, $id)]
+            : ['data' => [], 'unavailable' => true]);
     }
 
     /**

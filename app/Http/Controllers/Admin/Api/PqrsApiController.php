@@ -11,6 +11,7 @@ use App\Http\Requests\Admin\CrearPqrsRequest;
 use App\Http\Requests\Admin\FiltrarPqrsRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\PqrsNote;
+use App\Queries\HistorialDelRegistro;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\FiltroDeFechas;
 use App\Support\RangoDeFechas;
@@ -90,6 +91,16 @@ class PqrsApiController extends Controller
             'domiciliary_name' => $p->domiciliary?->user?->name,
             'assignee_name' => $p->assignee?->name,
         ]));
+    }
+
+    /** Quién cambió el estado, el responsable o la respuesta: las notas a mano no lo cuentan todo. */
+    public function historialPqrs(int $id): JsonResponse
+    {
+        Pqrs::findOr($id, fn () => abort(404, 'El PQRS no existe.'));
+
+        return response()->json(HistorialDelRegistro::sePuedeLeer()
+            ? ['data' => HistorialDelRegistro::de(Pqrs::class, $id)]
+            : ['data' => [], 'unavailable' => true]);
     }
 
     public function storePqrs(CrearPqrsRequest $request)

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Ajustes;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\PanelModules;
+use App\Support\RastroEnAuditoria;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -133,7 +134,7 @@ class AreasApiController extends Controller
             'state' => 1,
         ]);
 
-        $area->guardarPermisos($request->input('permissions', []));
+        $this->guardarPermisosConRastro($area, $request->input('permissions', []));
 
         return response()->json(['message' => 'Área creada.', 'id' => $area->id], 201);
     }
@@ -170,7 +171,7 @@ class AreasApiController extends Controller
         $area->update(array_intersect_key($datos, array_flip(['name', 'description', 'state'])));
 
         if ($request->has('permissions')) {
-            $area->guardarPermisos($request->input('permissions'));
+            $this->guardarPermisosConRastro($area, $request->input('permissions'));
         }
 
         return response()->json(['message' => 'Área actualizada.']);
@@ -266,6 +267,8 @@ class AreasApiController extends Controller
             return response()->json(['message' => 'No hay nada que cambiar.'], 422);
         }
 
+        $antes = $this->accesoDe($usuario);
+
         DB::transaction(function () use ($datos, $usuario) {
             if (array_key_exists('area_id', $datos)) {
                 DB::table('users')->where('id', $usuario->getKey())->update(['area_id' => $datos['area_id'] ?? null]);
@@ -277,12 +280,58 @@ class AreasApiController extends Controller
             }
         });
 
+        // Va por DB::table y se salta el modelo auditable: el rastro se deja a mano.
+        $despues = $this->accesoDe($usuario->fresh() ?? $usuario);
+        if ($antes != $despues) {
+            RastroEnAuditoria::anotar(User::class, (int) $usuario->getKey(), 'acceso_cambiado', $antes, $despues);
+        }
+
         return response()->json(['message' => 'Acceso actualizado.']);
     }
 
     /* ==================================================================
        AUXILIARES
        ================================================================== */
+
+    /** @return array{area: ?string, nivel: string} */
+    private function accesoDe(User $usuario): array
+    {
+        $nivel = DB::table('users as u')->where('u.id', $usuario->getKey())
+            ->selectRaw(RolesDelUsuario::sqlDelNivel('u.id').' as nivel')->value('nivel');
+
+        return [
+            'area' => $usuario->area_id ? Area::whereKey($usuario->area_id)->value('name') : null,
+            'nivel' => (string) ($nivel ?? Area::NIVEL_GESTOR),
+        ];
+    }
+
+    /**
+     * La matriz se reescribe con DB::table: queda en Auditoría solo lo que cambió, módulo por módulo.
+     *
+     * @param  array<string, array{view?: bool, manage?: bool}>  $matriz
+     */
+    private function guardarPermisosConRastro(Area $area, array $matriz): void
+    {
+        $antes = $this->nivelesDe($area);
+        $area->guardarPermisos($matriz);
+        $despues = $this->nivelesDe($area);
+
+        $tocados = array_keys(array_diff_assoc($antes, $despues) + array_diff_assoc($despues, $antes));
+        if ($tocados === []) {
+            return;
+        }
+
+        $solo = fn (array $niveles) => array_map(fn ($m) => $niveles[$m] ?? 'nada', array_combine($tocados, $tocados));
+        RastroEnAuditoria::anotar(Area::class, (int) $area->id, 'permisos_cambiados', $solo($antes), $solo($despues));
+    }
+
+    /** @return array<string, string> módulo => «ver» o «gestionar» */
+    private function nivelesDe(Area $area): array
+    {
+        return DB::table('area_modules')->where('area_id', $area->id)->where('can_view', true)
+            ->get(['module', 'can_manage'])
+            ->mapWithKeys(fn ($f) => [$f->module => $f->can_manage ? 'gestionar' : 'ver'])->all();
+    }
 
     private function codigoUnico(string $nombre): string
     {

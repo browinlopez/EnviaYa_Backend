@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Audit\Audit;
 use App\Models\Concerns\NombresDeAntes;
 use App\Support\PanelModules;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Área de la empresa: la unidad de permisos del panel.
+ *
+ * Auditable porque reparte todos los accesos: crearla, renombrarla o apagarla
+ * queda en Auditoría. La matriz de permisos la anota el controlador.
  */
-class Area extends Model
+class Area extends Audit
 {
     use NombresDeAntes;
 
