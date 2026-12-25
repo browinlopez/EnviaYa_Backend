@@ -227,8 +227,11 @@ class LiquidacionService
             ->where('s.status', 'completed')
             ->whereNotExists(fn ($i) => $i->from('settlement_items as si')->whereColumn('si.sale_id', 's.id')
                 ->where('si.settlement_type', $tipoV3)->selectRaw('1'))
-            ->tap(fn ($q) => FiltroDeFechas::desde($q, 's.created_at', $desde))
-            ->tap(fn ($q) => FiltroDeFechas::hasta($q, 's.created_at', $hasta))
+            // También lo pedido antes y entregado en el período: si no, nunca entra a un corte.
+            ->where(fn ($w) => $w
+                ->where(fn ($q) => FiltroDeFechas::hasta(FiltroDeFechas::desde($q, 's.created_at', $desde), 's.created_at', $hasta))
+                ->orWhere(fn ($q) => FiltroDeFechas::hasta(FiltroDeFechas::desde(
+                    FiltroDeFechas::antesDe($q, 's.created_at', $desde), 's.completed_at', $desde), 's.completed_at', $hasta)))
             ->orderBy('s.id')
             ->select(['s.id', 's.business_id', 's.channel', 's.fulfillment_type', 's.subtotal', 's.delivery_fee', 's.courier_fee', 's.discount',
                 's.platform_fee', 's.total', 'cobro.payment_method_id as methods_id', 'cobro.gateway_fee',
