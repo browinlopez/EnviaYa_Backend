@@ -1698,6 +1698,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('{id}', [SolicitudesApiController::class, 'showSolicitud'])->middleware('modulo:solicitudes');
             Route::get('{id}/adjunto', [SolicitudesApiController::class, 'adjuntoSolicitud'])->middleware('modulo:solicitudes');
             Route::put('{id}', [SolicitudesApiController::class, 'updateSolicitud'])->middleware('modulo:solicitudes,gestionar');
+            Route::post('{id}/eliminar-cuenta', [SolicitudesApiController::class, 'eliminarCuenta'])
+                ->whereNumber('id')->middleware('modulo:solicitudes,gestionar');
         });
 
         /*

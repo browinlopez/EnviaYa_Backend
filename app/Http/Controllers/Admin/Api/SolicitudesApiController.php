@@ -6,10 +6,14 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ActualizarSolicitudRequest;
+use App\Http\Requests\Admin\EliminarCuentaDeSolicitudRequest;
 use App\Http\Requests\Admin\FiltrarSolicitudesRequest;
 use App\Models\Operacion\LandingRequest;
 use App\Models\Operacion\Pqrs;
+use App\Models\User;
+use App\Services\Identidad\BajaDeLaCuenta;
 use App\Support\FiltroDeFechas;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class SolicitudesApiController extends Controller
@@ -122,6 +126,66 @@ class SolicitudesApiController extends Controller
         $s->forceFill($datos)->save();
 
         return response()->json(['message' => 'Solicitud actualizada.']);
+    }
+
+    // El plazo legal es de quince días: antes solo se cumplía por consola con `cuenta:eliminar`.
+    public function eliminarCuenta(EliminarCuentaDeSolicitudRequest $request, BajaDeLaCuenta $baja, $id)
+    {
+        $s = LandingRequest::findOr($id, fn () => abort(404, 'La solicitud no existe.'));
+
+        if ($s->type !== 'eliminacion') {
+            return response()->json(['message' => 'Esta solicitud no pide eliminar una cuenta.'], 422);
+        }
+        if ($s->state >= LandingRequest::ATENDIDA) {
+            return response()->json(['message' => 'Esta solicitud ya se cerró.'], 422);
+        }
+
+        $datos = $request->validated();
+        $usuario = $this->cuentaDeLaSolicitud($s, $datos['user_id'] ?? null);
+
+        if ($motivo = $baja->impedimento($usuario)) {
+            return response()->json(['message' => $motivo], 422);
+        }
+
+        /** @var User $usuario */
+        $cuenta = (int) $usuario->getKey();
+        $baja->anonimizar($usuario);
+
+        $nota = trim((string) ($datos['resolution'] ?? ''));
+        $s->forceFill([
+            'state' => LandingRequest::ATENDIDA,
+            'handled_at' => now(),
+            'resolution' => $nota !== '' ? "Cuenta eliminada. {$nota}" : 'Cuenta eliminada.',
+        ])->save();
+
+        // Solo ids: el rastro no puede guardar el nombre ni el correo que se acaban de borrar.
+        Log::channel('audit')->info('cuenta-eliminada', [
+            'user_id' => $request->user()?->getKey(),
+            'cuenta' => $cuenta,
+            'solicitud' => $s->code,
+        ]);
+
+        return response()->json([
+            'message' => 'Cuenta eliminada. Falta confirmárselo por escrito a la persona.',
+            'user_id' => $cuenta,
+        ]);
+    }
+
+    // La web no sabe quién es en la app: se busca por el correo que dejó, salvo que se señale otra.
+    private function cuentaDeLaSolicitud(LandingRequest $s, mixed $elegida): ?User
+    {
+        if ($elegida) {
+            return User::find((int) $elegida);
+        }
+
+        $correo = $s->contact_email
+            ?: (filter_var($s->contact, FILTER_VALIDATE_EMAIL) ? $s->contact : null);
+
+        if (! $correo) {
+            return null;
+        }
+
+        return User::whereRaw('lower(email) = ?', [mb_strtolower(trim((string) $correo))])->first();
     }
 
     /* ==================================================================
