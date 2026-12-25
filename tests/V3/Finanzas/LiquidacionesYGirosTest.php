@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Business\BusinessUserAffiliation;
 use App\Services\CustodiaDeEfectivo;
 use App\Services\PinDeEntrega;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -231,6 +232,32 @@ it('el corte diario deja en borrador el de cada tienda y cada domiciliario, sin 
         ->and(DB::table('settlements')->where('courier_id', Flota::domiId($e->domi))->count())->toBe(1)
         ->and(DB::table('settlement_items as i')->join('settlements as s', 's.id', '=', 'i.settlement_id')
             ->where('s.business_id', $e->negocio->id)->count())->toBe(2);
+});
+
+it('lo pedido un día y entregado otro entra una sola vez, en el corte del día en que se entregó', function () {
+    $e = Pedidos::armar();
+    Carbon::setTestNow(now()->addDay()->setTime(15, 0));
+    $id = Flota::despachado($e);
+    $enCortes = fn (string $tipo) => DB::table('settlement_items')->where('sale_id', $id)->where('settlement_type', $tipo)->count();
+
+    // El corte corre de madrugada y el pedido todavía va en camino.
+    Carbon::setTestNow(now()->addDay()->setTime(3, 0));
+    $this->artisan('liquidaciones:diarias')->assertSuccessful();
+    expect($enCortes('business'))->toBe(0);
+
+    Carbon::setTestNow(now()->setTime(9, 0));
+    Flota::entregar($e, $id, $e->domi);
+
+    $entrega = now()->toDateString();
+
+    foreach ([1, 2] as $madrugada) {
+        Carbon::setTestNow(now()->addDay()->setTime(3, 0));
+        $this->artisan('liquidaciones:diarias')->assertSuccessful();
+        expect([$enCortes('business'), $enCortes('courier')])->toBe([1, 1]);
+    }
+    expect(DB::table('settlements')->where('business_id', $e->negocio->id)->pluck('period_start')->map(fn ($d) => substr((string) $d, 0, 10))->all())
+        ->toBe([$entrega]);
+    Carbon::setTestNow();
 });
 
 /** Lo que el domiciliario recaudó en esas ventas y su comisión, según la base. */
