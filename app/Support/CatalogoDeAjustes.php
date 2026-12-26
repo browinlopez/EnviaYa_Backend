@@ -231,7 +231,7 @@ class CatalogoDeAjustes
                 'etiqueta' => 'Ventana de volumen del conjunto',
                 'tipo' => 'entero',
                 'sufijo' => 'días',
-                'ayuda' => 'Cuántos días hacia atrás se promedian los pedidos de un conjunto para decidir su tramo de comisión (3, 4 o 5%).',
+                'ayuda' => 'Cuántos días hacia atrás se promedian los pedidos entregados de un conjunto para decidir su tramo de comisión (3, 4 o 5%). Si el conjunto lleva menos días, se divide entre los que lleva.',
                 'defecto' => 30,
                 'reglas' => 'required|integer|min:1|max:365',
             ],

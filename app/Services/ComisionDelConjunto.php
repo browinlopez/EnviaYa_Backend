@@ -23,15 +23,16 @@ class ComisionDelConjunto
 
     public function tramo(int $complexId): float
     {
-        $dias = max(1, (int) Ajustes::valor('operacion.comision_conjunto_ventana_dias'));
-        $desde = Carbon::now()->subDays($dias);
+        $ventana = max(1, (int) Ajustes::valor('operacion.comision_conjunto_ventana_dias'));
 
-        $pedidos = DB::table('sales')
-            ->where('complex_id', $complexId)
-            ->where('created_at', '>=', $desde)
-            ->count();
+        // Solo los entregados: cada reintento de pago deja un pedido cancelado o en borrador.
+        $entregados = DB::table('sales')->where('complex_id', $complexId)->where('status', 'completed');
+        $pedidos = (clone $entregados)->where('created_at', '>=', Carbon::now()->subDays($ventana))->count();
+        $primero = (clone $entregados)->min('created_at');
 
-        $promedioDiario = $pedidos / $dias;
+        // Un conjunto nuevo se mide por los días que lleva, no por la ventana entera.
+        $lleva = $primero !== null ? (int) ceil(abs(Carbon::parse($primero)->diffInSeconds(Carbon::now())) / 86400) : $ventana;
+        $promedioDiario = $pedidos / min($ventana, max(1, $lleva));
 
         if ($promedioDiario > (int) Ajustes::valor('operacion.comision_conjunto_umbral_alto')) {
             return (float) Ajustes::valor('operacion.comision_conjunto_pct_alto');

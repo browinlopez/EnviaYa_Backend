@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Services\Ajustes;
+use App\Services\ComisionDelConjunto;
 use Illuminate\Support\Facades\DB;
+use Tests\V3\Logistica\Flota;
 use Tests\V3\Ventas\Pedidos;
 
 beforeEach(fn () => Ajustes::olvidar());
@@ -27,6 +29,12 @@ function conjuntoParaDireccion(int $addressId): int
         ->update(['complex_id' => $complexId, 'complex_unit_id' => $unitId]);
 
     return $complexId;
+}
+
+// Entregado por el camino de verdad: la base no deja saltarse estados.
+function entregadoEnElConjunto(Pedidos $p): void
+{
+    Flota::entregar($p, Flota::despachado($p, null, 1), $p->domi);
 }
 
 function buyerDe(int $userId): int
@@ -84,11 +92,45 @@ it('el tramo sube al 4% cuando el conjunto ya tiene volumen en la ventana', func
     conjuntoParaDireccion((int) $p->direccion->id);
     $buyerId = buyerDe((int) $p->vecino->getKey());
 
-    $p->pedir([Pedidos::unidades($p->arroz->product_id, 2)])->assertCreated();
+    entregadoEnElConjunto($p);
     $primera = ultimaVentaDe($buyerId);
     expect($primera->complex_fee)->toBe(round($primera->delivery_fee * 0.03, 2));
 
     $p->pedir([Pedidos::unidades($p->arroz->product_id, 2)])->assertCreated();
     $segunda = ultimaVentaDe($buyerId);
     expect($segunda->complex_fee)->toBe(round($segunda->delivery_fee * 0.04, 2));
+});
+
+it('los pedidos que no se entregaron no suben el tramo', function () {
+    Ajustes::guardar([
+        'operacion.comision_conjunto_activa' => true,
+        'operacion.comision_conjunto_umbral_medio' => 0,
+    ], null);
+
+    $p = Pedidos::armar();
+    $complexId = conjuntoParaDireccion((int) $p->direccion->id);
+
+    $p->pedir([Pedidos::unidades($p->arroz->product_id, 2)])->assertCreated();
+
+    expect(app(ComisionDelConjunto::class)->tramo($complexId))->toBe(0.03);
+});
+
+it('un conjunto nuevo divide entre los días que lleva, no entre toda la ventana', function () {
+    Ajustes::guardar([
+        'operacion.comision_conjunto_activa' => true,
+        'operacion.comision_conjunto_ventana_dias' => 30,
+        'operacion.comision_conjunto_umbral_medio' => 1,
+    ], null);
+
+    $p = Pedidos::armar();
+    $complexId = conjuntoParaDireccion((int) $p->direccion->id);
+
+    // Tres entregados hace día y medio: 1,5 al día supera el umbral de 1; entre 30 días sería 0,1.
+    $this->travel(-36)->hours();
+    foreach (range(1, 3) as $_) {
+        entregadoEnElConjunto($p);
+    }
+    $this->travelBack();
+
+    expect(app(ComisionDelConjunto::class)->tramo($complexId))->toBe(0.04);
 });
