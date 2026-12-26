@@ -62,6 +62,9 @@ class DescuentoPorPromocion
          * la cuenta de qué producto ya se descontó, y ese es justo el sitio
          * donde se cuela un doble descuento.
          */
+        $categorias = $promociones->contains(fn (Promotion $p) => $p->category_id !== null)
+            ? Promotion::categoriasDelSurtido($negocioId, collect($lineas)->pluck('product_id')->map(fn ($i) => (int) $i)->all())
+            : [];
         $ahorroPorPromocion = [];
         $ahorroPorProducto = [];
         $cerca = [];
@@ -92,7 +95,7 @@ class DescuentoPorPromocion
             $mejorAhorro = 0.0;
 
             foreach ($promociones as $promocion) {
-                if (! $this->alcanza($promocion, $productoId)) {
+                if (! $promocion->alcanza($productoId, $categorias[$productoId] ?? null)) {
                     continue;
                 }
 
@@ -144,18 +147,6 @@ class DescuentoPorPromocion
             // Para tachar cada línea en el carrito con lo mismo que suma el descuento.
             'porProducto' => $ahorroPorProducto,
         ];
-    }
-
-    /** ¿Esta promoción cubre este producto? Sin productos, cubre todo. */
-    private function alcanza(Promotion $promocion, int $productoId): bool
-    {
-        if ($promocion->products->isEmpty()) {
-            return true;
-        }
-
-        return $promocion->products->contains(
-            fn ($p) => (int) $p->products_id === $productoId,
-        );
     }
 
     private function nombreDe(Promotion $promocion, int $productoId): string

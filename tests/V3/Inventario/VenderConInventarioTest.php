@@ -148,18 +148,57 @@ it('con inventario la preorden confirmada no se paga si el producto se agotó mi
         ->assertStatus(422)->assertJsonPath('message', 'Arroz Diana se agotó.');
 });
 
-it('el Mostrador no se frena: con inventario vende lo agotado y el saldo queda en negativo', function () {
-    $e = tiendaQueVende(true);
-    dejarEn($e, 0);
+function venderEnMostrador(Pedidos $e, array $lineas)
+{
     Sanctum::actingAs($e->dueno);
 
-    $this->postJson('/v1/negocio/ventas-mostrador', [
-        'lineas' => [['products_id' => $e->arroz->product_id, 'amount' => 2]],
-        'forma_de_pago' => 'efectivo',
-    ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+    return test()->postJson('/v1/negocio/ventas-mostrador', ['lineas' => $lineas, 'forma_de_pago' => 'efectivo'],
+        ['Idempotency-Key' => (string) Str::uuid()]);
+}
+
+it('con inventario el Mostrador no vende lo agotado y dice cuál', function () {
+    $e = tiendaQueVende(true);
+    dejarEn($e, 0);
+
+    venderEnMostrador($e, [['products_id' => $e->arroz->product_id, 'amount' => 2]])
+        ->assertStatus(422)
+        ->assertJsonPath('reason', 'agotado')
+        ->assertJsonPath('message', 'Arroz Diana se agotó.')
+        ->assertJsonPath('product_ids', [$e->arroz->product_id]);
+
+    expect((float) Surtido::saldo($e->arroz)->on_hand)->toBe(0.0);
+});
+
+it('con inventario el Mostrador suma las líneas del mismo producto contra lo que hay', function () {
+    $e = tiendaQueVende(true);
+    dejarEn($e, 3);
+
+    venderEnMostrador($e, [
+        ['products_id' => $e->arroz->product_id, 'amount' => 2],
+        ['products_id' => $e->arroz->product_id, 'amount' => 2],
+    ])->assertStatus(422)->assertJsonPath('message', 'De Arroz Diana solo quedan 3. Baja la cantidad.');
+
+    venderEnMostrador($e, [['products_id' => $e->arroz->product_id, 'amount' => 3]])->assertCreated();
+    expect((float) Surtido::saldo($e->arroz)->on_hand)->toBe(0.0);
+});
+
+it('con inventario la cotización del Mostrador ya avisa del agotado', function () {
+    $e = tiendaQueVende(true);
+    dejarEn($e, 1);
+    Sanctum::actingAs($e->dueno);
+
+    $this->postJson('/v1/negocio/ventas-mostrador/cotizar', ['lineas' => [['products_id' => $e->arroz->product_id, 'amount' => 2]]])
+        ->assertStatus(422)->assertJsonPath('reason', 'agotado')->assertJsonPath('disponible', 1);
+});
+
+it('sin inventario el Mostrador no se frena: vende lo agotado y el saldo queda en negativo', function () {
+    $e = tiendaQueVende(false);
+    dejarEn($e, 0);
+
+    venderEnMostrador($e, [['products_id' => $e->arroz->product_id, 'amount' => 2]])->assertCreated();
 
     expect((float) Surtido::saldo($e->arroz)->on_hand)->toBe(-2.0);
-    $this->getJson('/v1/negocio/me')->assertOk()->assertJsonPath('business.vende_con_inventario', true);
+    $this->getJson('/v1/negocio/me')->assertOk()->assertJsonPath('business.vende_con_inventario', false);
 });
 
 it('la ficha de la tienda marca el agotado y lo disponible solo si vende con inventario', function () {

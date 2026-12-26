@@ -17,6 +17,7 @@ use App\Services\CobroDeMostradorConQr;
 use App\Services\DescuentoPorPromocion;
 use App\Services\DescuentosDeLaVenta;
 use App\Services\Inventario\InventarioV3;
+use App\Services\Inventario\VentaConInventario;
 use App\Services\Ventas\CajaAutomatica;
 use App\Support\Pesos;
 use App\Support\PrecioDeLaLinea;
@@ -45,6 +46,7 @@ class VentaDeMostradorController extends Controller
         private readonly CobroDeMostradorConQr $qr,
         private readonly DescuentoPorPromocion $promociones,
         private readonly DescuentosDeLaVenta $descuentos,
+        private readonly VentaConInventario $conInventario,
     ) {}
 
     private function negocio(Request $request): int
@@ -83,7 +85,7 @@ class VentaDeMostradorController extends Controller
                 return $this->conQr($request, $negocio, $lineas, $cifras);
             }
 
-            // El saldo no frena el mostrador (ADR-005, excepción): un negativo le dice al dueño que actualice.
+            // Sin inventario el saldo no frena el mostrador (ADR-005): un negativo pide actualizar.
             $venta = DB::transaction(fn () => $this->guardar($request, $negocio, $lineas, $cifras, $forma, $recibido));
         } catch (DescuentoAgotado) {
             return response()->json(['message' => self::PROMO_AGOTADA], 422);
@@ -131,6 +133,13 @@ class VentaDeMostradorController extends Controller
             return response()->json(['message' => 'Hay productos que no están en tu negocio.', 'product_ids' => $faltan], 422);
         }
 
+        if ($falta = $this->conInventario->faltante($negocio, $this->porProducto($pedidas), $surtido)) {
+            return response()->json([
+                'message' => $falta['message'], 'reason' => 'agotado',
+                'product_ids' => [$falta['product_id']], 'disponible' => $falta['disponible'],
+            ], 422);
+        }
+
         $lineas = [];
 
         foreach ($pedidas as $l) {
@@ -144,6 +153,32 @@ class VentaDeMostradorController extends Controller
         }
 
         return [$lineas, $this->cifras($negocio, $pedidas, $surtido, round(array_sum(array_column($lineas, 'importe')), 2))];
+    }
+
+    // El mismo producto en dos líneas cuenta junto: cada una cabía y juntas pasaban de lo que hay.
+    /**
+     * @param  list<array<string, mixed>>  $pedidas
+     * @return list<array<string, mixed>>
+     */
+    private function porProducto(array $pedidas): array
+    {
+        $juntas = [];
+
+        foreach ($pedidas as $l) {
+            $id = (int) $l['products_id'];
+            $j = $juntas[$id] ?? ['product_id' => $id, 'amount' => 0, 'requested_qty' => 0.0, 'pedido_por' => 'valor'];
+            $j['amount'] += (int) ($l['amount'] ?? 1);
+
+            // Por plata solo se mira que quede algo; con una línea por peso, manda la suma del peso.
+            if (($l['pedido_por'] ?? null) !== 'valor') {
+                $j['pedido_por'] = 'cantidad';
+                $j['requested_qty'] += (float) ($l['requested_qty'] ?? 0);
+            }
+
+            $juntas[$id] = $j;
+        }
+
+        return array_values($juntas);
     }
 
     // Decisión del dueño (2026-12-06): la promoción también rebaja el mostrador, con el mismo motor.
