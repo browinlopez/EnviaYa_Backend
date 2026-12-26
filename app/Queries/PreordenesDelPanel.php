@@ -33,6 +33,7 @@ class PreordenesDelPanel
 
         return [
             'days' => $dias,
+            'periodo' => $rango ? ['desde' => $rango[0]->toDateString(), 'hasta' => $rango[1]->toDateString()] : null,
             'creadas' => $creadas,
             'confirmadas' => $filas->whereNotNull('confirmed_at')->count(),
             'pagadas' => $pagadas->count(),

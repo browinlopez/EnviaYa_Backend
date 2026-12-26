@@ -13,10 +13,22 @@ class RangoDeFechas
     /** @return array{0: Carbon, 1: Carbon}|null null si no llegó ninguna fecha */
     public static function opcional(Request $request, ?int $topeDias = 365): ?array
     {
-        $datos = validator($request->query(), [
+        $validador = validator($request->query(), [
             'desde' => 'nullable|date_format:Y-m-d',
             'hasta' => 'nullable|date_format:Y-m-d',
-        ])->validate();
+        ], [
+            'desde.date_format' => 'La fecha «desde» debe tener el formato AAAA-MM-DD.',
+            'hasta.date_format' => 'La fecha «hasta» debe tener el formato AAAA-MM-DD.',
+        ]);
+        // Al revés es un error de quien filtra: voltearlas en silencio mostraba otra cosa.
+        $validador->after(function ($v) use ($request) {
+            $desde = $request->query('desde');
+            $hasta = $request->query('hasta');
+            if (is_string($desde) && is_string($hasta) && ! $v->errors()->any() && $hasta < $desde) {
+                $v->errors()->add('hasta', 'La fecha «hasta» no puede ser anterior a «desde».');
+            }
+        });
+        $datos = $validador->validate();
 
         if (empty($datos['desde']) && empty($datos['hasta'])) {
             return null;
@@ -27,8 +39,9 @@ class RangoDeFechas
             ? $hasta->copy()->subDays(29)->startOfDay()
             : Carbon::parse($datos['desde'], 'America/Bogota')->startOfDay();
 
+        // Solo «desde» y en el futuro: el periodo es ese día, no hasta hoy.
         if ($desde->gt($hasta)) {
-            [$desde, $hasta] = [$hasta->copy()->startOfDay(), $desde->copy()->endOfDay()];
+            $hasta = $desde->copy()->endOfDay();
         }
 
         if ($topeDias === null) {
