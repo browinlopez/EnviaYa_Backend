@@ -86,7 +86,7 @@ it('la ficha de la tienda trae sus datos legales, sus dueños y la marca de afil
     expect(array_keys($r->json()))->toEqualCanonicalizing([
         'business_id', 'name', 'phone', 'address', 'qualification', 'razon_social', 'NIT', 'logo', 'type', 'state',
         'accepting_orders', 'abre_de_nuevo', 'motivo_cerrado', 'municipality', 'owner_count', 'owners',
-        'is_affiliated', 'products', 'promociones', 'reviews',
+        'is_affiliated', 'products', 'promociones', 'reviews', 'vende_con_inventario',
     ]);
 
     $negocio->update(['state' => false]);

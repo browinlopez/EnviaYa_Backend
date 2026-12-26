@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\FiltrarDenunciasDeChatRequest;
 use App\Http\Requests\Admin\RevisarDenunciaDeChatRequest;
 use App\Models\Seguridad\ChatReport;
 use App\Support\ListadoPaginado;
+use App\Support\RastroEnAuditoria;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -64,16 +65,26 @@ class DenunciasDeChatApiController extends Controller
     {
         $denuncia = ChatReport::findOr($id, fn () => abort(404, 'La denuncia no existe.'));
 
-        if ((int) $denuncia->state === ChatReport::CERRADO) {
+        $datos = $request->validated();
+        $estado = (int) $datos['state'];
+        $estaba = (int) $denuncia->state;
+        $cierra = $estado === ChatReport::CERRADO;
+
+        if ($cierra && $estaba === ChatReport::CERRADO) {
             return response()->json(['message' => 'Esta denuncia ya se revisó.'], 422);
         }
 
-        $datos = $request->validated();
-        $cierra = (int) $datos['state'] === ChatReport::CERRADO;
+        if ($estaba === ChatReport::CERRADO) {
+            return $this->reabrir($denuncia, $estado);
+        }
+
+        if ($estado === ChatReport::ABIERTO) {
+            return response()->json(['message' => 'Solo se reabre una denuncia ya revisada.'], 422);
+        }
 
         // Por el modelo y con forceFill: quién revisó no lo puede mandar el cliente, lo pone la sesión.
         $denuncia->forceFill([
-            'state' => (int) $datos['state'],
+            'state' => $estado,
             'reviewed_by' => $request->user()?->getKey(),
             'review_note' => $datos['review_note'] ?? $denuncia->getAttribute('review_note'),
             'closed_at' => $cierra ? now() : null,
@@ -84,12 +95,31 @@ class DenunciasDeChatApiController extends Controller
         ]);
     }
 
+    /** La revisión anterior se conserva: la nota y quién la cerró siguen en la fila y en Auditoría. */
+    private function reabrir(ChatReport $denuncia, int $estado): JsonResponse
+    {
+        $antes = $denuncia->only(['reviewed_by', 'review_note', 'closed_at']);
+
+        $denuncia->forceFill([
+            'state' => $estado,
+            'reopened_by' => auth()->id(),
+            'reopened_at' => now(),
+            'closed_at' => null,
+        ])->save();
+
+        RastroEnAuditoria::anotar(ChatReport::class, (int) $denuncia->getKey(), 'reabierta',
+            ['estado' => ChatReport::CERRADO] + $antes, ['estado' => $estado]);
+
+        return response()->json(['message' => 'Denuncia reabierta.']);
+    }
+
     private function consulta(): Builder
     {
         return DB::table('chat_reports as r')
             ->leftJoin('users as rep', 'rep.id', '=', 'r.reported_user_id')
             ->leftJoin('users as den', 'den.id', '=', 'r.reported_by')
             ->leftJoin('users as rev', 'rev.id', '=', 'r.reviewed_by')
+            ->leftJoin('users as reo', 'reo.id', '=', 'r.reopened_by')
             ->leftJoin('businesses as b', 'b.id', '=', 'r.business_id');
     }
 
@@ -102,6 +132,7 @@ class DenunciasDeChatApiController extends Controller
             'r.reported_by', 'den.name as reporter_name',
             'r.business_id', 'b.name as business_name',
             'r.reviewed_by', 'rev.name as reviewer_name',
+            'r.reopened_by', 'reo.name as reopener_name', 'r.reopened_at',
         ];
     }
 
@@ -125,6 +156,9 @@ class DenunciasDeChatApiController extends Controller
             'business_name' => $f->business_name,
             'reviewed_by' => $f->reviewed_by !== null ? (int) $f->reviewed_by : null,
             'reviewer_name' => $f->reviewer_name,
+            'reopened_by' => $f->reopened_by !== null ? (int) $f->reopened_by : null,
+            'reopener_name' => $f->reopener_name,
+            'reopened_at' => $f->reopened_at,
             // El panel abre Conversaciones en este chat; la ruta la arma el cliente con este id.
             'chat_url' => '/chats?chat='.(int) $f->chat_id,
         ];

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Audit\Audit;
 use App\Models\Business;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Domiciliary;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -22,9 +22,13 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $due_at
  * @property-read int $state
  */
-class Pqrs extends Model
+class Pqrs extends Audit
 {
     use NombresDeAntes;
+
+    // Solo los cambios: quién movió el estado, el responsable o la respuesta, y cuándo.
+    /** @var list<string> */
+    protected $auditEvents = ['updated'];
 
     protected $table = 'support_requests';
 

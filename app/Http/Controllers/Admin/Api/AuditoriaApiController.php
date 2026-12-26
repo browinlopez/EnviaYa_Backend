@@ -40,6 +40,17 @@ class AuditoriaApiController extends Controller
             $q->where('a.event', $evento);
         }
 
+        // El historial de un registro: «¿quién cambió el pedido 1234?» sin hojear cientos de filas.
+        $tipo = trim((string) $request->query('tipo', ''));
+        if ($tipo !== '' && preg_match('/^[A-Za-z\\\\]{1,120}$/', $tipo)) {
+            $q->where(fn ($w) => $w->where('a.auditable_type', $tipo)
+                ->orWhere('a.auditable_type', 'like', '%\\\\'.$tipo));
+        }
+
+        if (ctype_digit($registro = (string) $request->query('registro', ''))) {
+            $q->where('a.auditable_id', (int) $registro);
+        }
+
         // `desde`/`hasta` mandan; `days` queda para los enlaces que ya lo usan.
         if ($rango = RangoDeFechas::delPanel($request)) {
             RangoDeFechas::recortar($q, $rango, 'a.created_at');

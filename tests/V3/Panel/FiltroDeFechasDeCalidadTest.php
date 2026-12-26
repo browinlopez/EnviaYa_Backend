@@ -10,7 +10,7 @@ use Tests\V3\Logistica\Flota;
 use Tests\V3\Panel\FechasDelPanel;
 use Tests\V3\Ventas\Pedidos;
 
-it('PQRS: el caso radicado en otra fecha no sale ni cuenta en el resumen', function () {
+it('PQRS: el caso de otra fecha no sale en la lista, pero sí cuenta como pendiente', function () {
     Sanctum::actingAs(Personas::con(4));
     $radicar = fn () => (int) $this->postJson('/v1/admin/pqrs', [
         'type' => 'peticion', 'channel' => 'llamada', 'priority' => 'baja', 'subject' => 'x', 'description' => 'y',
@@ -22,11 +22,14 @@ it('PQRS: el caso radicado en otra fecha no sale ni cuenta en el resumen', funct
     $r = $this->getJson('/v1/admin/pqrs?'.FechasDelPanel::hoy())->assertOk();
     $abiertos = collect($r->json('data'))->where('state', 0);
 
+    $todos = DB::table('support_requests')->where('status', 0)->count();
+
     expect($abiertos->pluck('id'))->toContain($nuevo)->not->toContain($viejo)
-        ->and($r->json('summary.abiertos'))->toBe($abiertos->count());
+        ->and($r->json('summary.abiertos'))->toBe($todos)
+        ->and($r->json('summary.sin_asignar'))->toBeGreaterThanOrEqual(2);
 });
 
-it('solicitudes: la que llegó en otra fecha no sale ni cuenta en el resumen', function () {
+it('solicitudes: la de otra fecha no sale ni cuenta como recibida, pero sí como pendiente', function () {
     $solicitud = fn (string $cuando) => (int) DB::table('landing_requests')->insertGetId([
         'code' => 'SOL-'.uniqid(), 'type' => 'business', 'name' => 'Tienda', 'contact' => '301 555 0009',
         'status' => 0, 'accepted_at' => now(), 'created_at' => $cuando, 'updated_at' => $cuando,
@@ -39,7 +42,7 @@ it('solicitudes: la que llegó en otra fecha no sale ni cuenta en el resumen', f
     $filas = collect($r->json('data'));
 
     expect($filas->pluck('id'))->toContain($nueva)->not->toContain($vieja)
-        ->and($r->json('summary.nuevas'))->toBe($filas->where('state', 0)->count())
+        ->and($r->json('summary.nuevas'))->toBe(DB::table('landing_requests')->where('status', 0)->count())
         ->and($r->json('summary.mes'))->toBe($filas->count());
 });
 

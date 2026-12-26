@@ -32,6 +32,7 @@ use App\Services\CuentaDeLaPreorden;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
 use App\Services\IntentoAnteriorDelCobro;
+use App\Services\Inventario\VentaConInventario;
 use App\Services\LiberacionDelCobroFallido;
 use App\Services\MediosDePago;
 use App\Services\Negocios\HorarioDelNegocio;
@@ -212,6 +213,12 @@ class OrderController extends Controller
             return response()->json($fuera, 422);
         }
 
+        // La tienda que vende con inventario no recibe pedidos de lo agotado ni de más de lo que hay.
+        if (! $request->filled('preorder_message_id')
+            && $falta = app(VentaConInventario::class)->faltante((int) $business->id, $request->products, $surtido)) {
+            return self::agotado($falta);
+        }
+
         $isScheduled = (bool) ($request->is_scheduled ?? false);
         $deliveryDate = null;
 
@@ -281,6 +288,13 @@ class OrderController extends Controller
                 }
 
                 ['lineas' => $lineas, 'precios' => $prices, 'surtido' => $surtido, 'cifras' => $cifras] = $cuenta;
+
+                // Lo que la tienda confirmó pudo agotarse mientras el cliente decidía pagar.
+                if ($falta = app(VentaConInventario::class)->faltante((int) $business->id, $lineas, $surtido)) {
+                    DB::rollBack();
+
+                    return self::agotado($falta);
+                }
 
                 if ($cambio = $this->preordenRecotizada($preorden, $cifras)) {
                     return $cambio;
@@ -424,6 +438,17 @@ class OrderController extends Controller
     }
 
     // Sin respuesta, Bold pudo cobrar: un 502-504 o un corte de red no es un «no».
+    /** @param  array{product_id: int, disponible: float, message: string}  $falta */
+    private static function agotado(array $falta): JsonResponse
+    {
+        return response()->json([
+            'message' => $falta['message'],
+            'reason' => 'agotado',
+            'product_ids' => [$falta['product_id']],
+            'disponible' => $falta['disponible'],
+        ], 422);
+    }
+
     private static function sinRespuestaDeBold(\Throwable $e): bool
     {
         return $e instanceof ConnectionException

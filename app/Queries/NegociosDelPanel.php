@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Models\Business;
+use App\Services\Inventario\VentaConInventario;
 use App\Support\RangoDeFechas;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -137,6 +138,8 @@ class NegociosDelPanel
                 ? DB::table('users')->where('id', $negocio->approval_reviewed_by)->value('name')
                 : null,
             'approval_rejection_reason' => $negocio->approval_rejection_reason,
+            // Solo lectura: lo escoge la tienda en su panel; con el módulo apagado cuenta como sin.
+            'vende_con_inventario' => app(VentaConInventario::class)->activa((int) $negocio->id),
         ]);
     }
 

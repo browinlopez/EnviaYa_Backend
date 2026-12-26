@@ -13,7 +13,7 @@ use Tests\V3\Negocios\Tiendas;
 
 const CLAVES_DE_LA_FICHA = [
     'product_id', 'name', 'description', 'category_id', 'category', 'image', 'state', 'price', 'sale_unit',
-    'min_qty', 'step_qty', 'por_valor', 'brand', 'variante', 'group', 'detalles', 'promocion',
+    'min_qty', 'step_qty', 'por_valor', 'brand', 'variante', 'group', 'detalles', 'promocion', 'agotado', 'disponible',
 ];
 
 it('la ficha de la tienda trae su surtido: precio al afiliado, libra como libra, sin retirados ni sin precio', function () {

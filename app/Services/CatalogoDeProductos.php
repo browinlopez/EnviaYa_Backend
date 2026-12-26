@@ -266,7 +266,13 @@ class CatalogoDeProductos
         return $columnas;
     }
 
-    // Se copia qué vende, no a cuánto: llegan en cero y el comprador no las ve hasta tener precio.
+    // Lo que viaja al copiar el surtido: el panel lo explica con estas mismas palabras.
+    public const SE_COPIA = ['productos', 'precio', 'cómo se vende', 'mínimo para «se está acabando»'];
+
+    // No viajan existencias, lotes, costos ni la categoría propia: son de cada tienda.
+    public const NO_SE_COPIA = ['existencias', 'lotes', 'costos', 'categorías propias'];
+
+    // Solo lo que aún no vende; uno retirado vuelve con lo de la otra. Quién puede: `copiablesPara`.
     /** @return array{copiados: int, ya_tenia: int} */
     public function copiarDe(int $destino, int $origen): array
     {
@@ -282,43 +288,92 @@ class CatalogoDeProductos
             ->where('business_products.business_id', $origen)
             ->where('business_products.is_active', true)
             ->where(fn ($q) => $q->whereNull('p.owner_business_id')->orWhere('p.owner_business_id', $destino))
-            ->pluck('business_products.product_id')
-            ->map(fn ($i) => (int) $i)
-            ->all();
+            ->select('business_products.*')
+            ->get()
+            ->keyBy('product_id');
 
-        $nuevos = array_values(array_diff($delOtro, $suyos));
+        $nuevos = $delOtro->reject(fn (ProductBusiness $o) => in_array((int) $o->product_id, $suyos, true));
+        $moneda = DB::table('businesses')->where('id', $destino)->value('currency');
 
-        foreach ($nuevos as $id) {
-            ProductBusiness::updateOrCreate(
-                ['business_id' => $destino, 'product_id' => $id],
-                ['price' => 0, 'is_active' => true],
-            );
-        }
+        DB::transaction(function () use ($nuevos, $destino, $moneda) {
+            foreach ($nuevos as $oferta) {
+                $this->copiarOferta($oferta, $destino, $moneda);
+            }
+        });
 
-        return ['copiados' => count($nuevos), 'ya_tenia' => count(array_intersect($delOtro, $suyos))];
+        return ['copiados' => $nuevos->count(), 'ya_tenia' => $delOtro->count() - $nuevos->count()];
     }
 
-    /** @return list<array{busines_id: int, name: string, productos: int}> */
-    public function tiendasParaCopiar(int $businessId): array
+    private function copiarOferta(ProductBusiness $oferta, int $destino, mixed $moneda): void
     {
-        $tipo = DB::table('businesses')->where('id', $businessId)->value('business_category_id');
+        $columnas = [
+            'price' => $oferta->getRawOriginal('price'),
+            'sale_unit' => $oferta->unidadEnLaV3(),
+            'display_unit' => $oferta->display_unit,
+            'min_qty' => $oferta->getRawOriginal('min_qty'),
+            'step_qty' => $oferta->getRawOriginal('step_qty'),
+            'allows_value_based_sale' => $oferta->allows_value_based_sale,
+            'min_stock' => $oferta->getRawOriginal('min_stock'),
+            'is_active' => true,
+            'updated_at' => now(),
+        ];
+        $retirada = DB::table('business_products')->where('business_id', $destino)
+            ->where('product_id', $oferta->product_id)->first(['id', 'sale_unit', 'display_unit']);
+
+        if ($retirada === null) {
+            DB::table('business_products')->insert($columnas + [
+                'business_id' => $destino, 'product_id' => $oferta->product_id, 'currency' => $moneda, 'created_at' => now(),
+            ]);
+
+            return;
+        }
+
+        // Con saldo en otra unidad no se cambia la medida: precio y porciones dirían otra cosa.
+        $otraUnidad = $retirada->sale_unit !== $columnas['sale_unit'] || $retirada->display_unit !== $columnas['display_unit'];
+        $conSaldo = DB::table('inventory_stocks')->where('business_product_id', $retirada->id)->exists();
+
+        DB::table('business_products')->where('id', $retirada->id)->update($otraUnidad && $conSaldo
+            ? ['is_active' => true, 'min_stock' => $columnas['min_stock'], 'updated_at' => now()]
+            : $columnas);
+    }
+
+    // Las tiendas de las que puede copiar: del mismo dueño y del mismo tipo de negocio.
+    /** @return list<array{busines_id: int, name: string, productos: int}> */
+    public function tiendasParaCopiar(int $businessId, int $usuario): array
+    {
+        $ids = $this->copiablesPara($businessId, $usuario);
+
+        if ($ids === []) {
+            return [];
+        }
 
         return DB::table('businesses as b')
             ->join('business_products as pb', 'pb.business_id', '=', 'b.id')
-            ->where('b.id', '!=', $businessId)
-            ->where('b.is_active', true)
+            ->whereIn('b.id', $ids)
             ->where('pb.is_active', true)
-            ->when($tipo !== null, fn ($q) => $q->where('b.business_category_id', $tipo))
             ->groupBy('b.id', 'b.name')
             ->select('b.id', 'b.name', DB::raw('COUNT(pb.product_id) as productos'))
             ->orderByDesc('productos')
-            ->limit(20)
             ->get()
             ->map(fn ($r) => [
                 'busines_id' => (int) $r->id,
                 'name' => (string) $r->name,
                 'productos' => (int) $r->productos,
             ])
+            ->all();
+    }
+
+    // Copiar entre dueños regalaba el surtido y los precios de la competencia; entre tipos, ruido.
+    /** @return list<int> */
+    public function copiablesPara(int $businessId, int $usuario): array
+    {
+        $tipo = DB::table('businesses')->where('id', $businessId)->value('business_category_id');
+
+        return app(NegocioDelUsuario::class)->negociosDe($usuario)
+            ->filter(fn ($b) => (int) $b->id !== $businessId
+                && $tipo !== null && (int) $b->getRawOriginal('business_category_id') === (int) $tipo)
+            ->map(fn ($b) => (int) $b->id)
+            ->values()
             ->all();
     }
 

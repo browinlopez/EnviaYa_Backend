@@ -64,6 +64,7 @@ return new class extends Migration
             $table->smallInteger('status');
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->timestamp('deleted_at')->nullable();
             $table->integer('state');
         });
 
@@ -351,6 +352,7 @@ return new class extends Migration
             $table->bigInteger('approval_reviewed_by')->nullable();
             $table->timestamp('approval_reviewed_at')->nullable();
             $table->string('approval_rejection_reason')->nullable();
+            $table->boolean('sells_with_inventory');
             $table->integer('busines_id');
             $table->integer('type')->nullable();
             $table->boolean('state');
@@ -535,6 +537,19 @@ return new class extends Migration
             $table->integer('participant_id');
         });
 
+        Schema::create('chat_quick_replies', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->string('body');
+            $table->integer('position');
+            $table->boolean('is_active');
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+            $table->timestamp('deleted_at')->nullable();
+        });
+
         Schema::create('chat_reports', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('chat_id');
@@ -550,6 +565,8 @@ return new class extends Migration
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
             $table->string('review_note')->nullable();
+            $table->bigInteger('reopened_by')->nullable();
+            $table->timestamp('reopened_at')->nullable();
             $table->integer('state');
         });
 
@@ -1986,6 +2003,9 @@ return new class extends Migration
             $table->bigInteger('reported_by')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->boolean('is_sos');
+            $table->timestamp('attended_at')->nullable();
+            $table->bigInteger('attended_by')->nullable();
             $table->integer('domiciliary_id')->nullable();
             $table->integer('order_id')->nullable();
             $table->integer('state');

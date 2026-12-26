@@ -10,10 +10,11 @@ use App\Http\Requests\Admin\MoverEstadoDelPedidoRequest;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
+use App\Queries\FichaDelPedido;
 use App\Queries\PedidosDelPanel;
 use App\Queries\TorreDeControl;
 use App\Services\Ajustes;
-use App\Services\Avisos;
+use App\Services\AvisosDeLaCentral;
 use App\Services\CancelacionDelPedido;
 use App\Services\ReglasDeDespacho;
 use App\Services\Ventas\CicloDeLaVenta;
@@ -59,6 +60,12 @@ class PedidosApiController extends Controller
     {
         $q = (new PedidosDelPanel)->ordenesBase();
         $this->filtrarPedidos($q, $request);
+
+        // El panel pinta «#24»: con el numeral se busca ese pedido, no todo lo que contenga 24.
+        if (preg_match('/^#\s*(\d+)$/', trim((string) $request->query('search', '')), $m)) {
+            $q->where('o.orderSales_id', (int) $m[1]);
+            $request->query->set('search', '');
+        }
 
         return response()->json(ListadoPaginado::responder(
             $request,
@@ -168,13 +175,18 @@ class PedidosApiController extends Controller
                 'qty_requested' => $l->qty_requested, 'qty_final' => $l->qty_final,
             ]);
 
+        // Pago, historia con autor, cancelación, chat y avisos: seguir el pedido sin salir de la ficha.
+        foreach ((new FichaDelPedido)->de((int) $id) as $campo => $valor) {
+            $orden->{$campo} = $valor;
+        }
+
         return response()->json($orden);
     }
 
     // La central salta la PROPIEDAD (por eso no pasa por el Gate moverA) pero respeta la INTEGRIDAD.
 
     // Sirve al primer despacho, al cambio en la calle y a recolocar el huérfano de un bloqueado.
-    public function asignarDomiciliario(AsignarDomiciliarioAlPedidoRequest $request, $id, CicloDeLaVenta $ciclo, ReglasDeDespacho $reglas)
+    public function asignarDomiciliario(AsignarDomiciliarioAlPedidoRequest $request, $id, CicloDeLaVenta $ciclo, ReglasDeDespacho $reglas, AvisosDeLaCentral $avisos)
     {
         $datos = $request->validated();
 
@@ -182,9 +194,10 @@ class PedidosApiController extends Controller
         abort_if(! $domiciliario, 422, 'Ese domiciliario no existe.');
 
         $autor = (int) $request->user()?->user_id ?: null;
+        $anterior = null;
 
         try {
-            $resultado = DB::transaction(function () use ($id, $domiciliario, $ciclo, $reglas, $autor, $datos) {
+            $resultado = DB::transaction(function () use ($id, $domiciliario, $ciclo, $reglas, $autor, $datos, &$anterior) {
                 $order = OrdersSales::lockForUpdate()->sinBorrador()->find((int) $id);
                 abort_if(! $order, 404, 'El pedido no existe.');
 
@@ -193,6 +206,8 @@ class PedidosApiController extends Controller
                     return $impedimento;
                 }
 
+                // Quien lo llevaba antes, para avisarle que ya no es suyo.
+                $anterior = $order->domiciliary?->user_id !== null ? (int) $order->domiciliary->user_id : null;
                 $ciclo->asignarDomiciliario($order, $domiciliario, $autor, $datos['minutos'] ?? null);
 
                 return $order;
@@ -207,10 +222,7 @@ class PedidosApiController extends Controller
         }
 
         $nombre = $domiciliario->user?->name ?: 'un domiciliario';
-
-        if ($comprador = $resultado->buyer?->user_id) {
-            Avisos::para($comprador, 'pedido_reasignado', "Tu pedido de {$resultado->business->name} va en camino con {$nombre}.", ['order_id' => $resultado->id]);
-        }
+        $avisos->asignado($resultado, $domiciliario, $anterior);
 
         return response()->json([
             'message' => "Pedido asignado a {$nombre}.",
@@ -219,7 +231,7 @@ class PedidosApiController extends Controller
     }
 
     // El despacho (→ en camino) necesita domiciliario, así que va por `asignarDomiciliario`.
-    public function moverEstado(MoverEstadoDelPedidoRequest $request, $id, CicloDeLaVenta $ciclo, CancelacionDelPedido $cancelaciones)
+    public function moverEstado(MoverEstadoDelPedidoRequest $request, $id, CicloDeLaVenta $ciclo, CancelacionDelPedido $cancelaciones, AvisosDeLaCentral $avisos)
     {
         $datos = $request->validated();
 
@@ -231,16 +243,19 @@ class PedidosApiController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($id, $destino, $datos, $ciclo, $autor) {
+            [$order, $paso, $domi] = DB::transaction(function () use ($id, $destino, $datos, $ciclo, $autor) {
                 $order = OrdersSales::lockForUpdate()->sinBorrador()->find((int) $id);
                 abort_if(! $order, 404, 'El pedido no existe.');
 
                 $estado = (int) $order->state;
+                $domi = $order->domiciliary?->user_id !== null ? (int) $order->domiciliary->user_id : null;
 
                 if ($estado === OrdersSales::NUEVO && $destino === OrdersSales::PREPARANDO) {
                     $ciclo->aceptar($order);
+                    $paso = 'aceptado';
                 } elseif ($estado === OrdersSales::EN_CAMINO && $destino === OrdersSales::PREPARANDO) {
                     $ciclo->devolverALaTienda($order, $autor, trim((string) ($datos['motivo'] ?? '')) ?: 'Devuelto por la central');
+                    $paso = 'devuelto';
                 } elseif ($destino === OrdersSales::ENTREGADO && in_array($estado, [OrdersSales::PREPARANDO, OrdersSales::EN_CAMINO], true)) {
                     $pagaCon = isset($datos['paga_con']) ? (float) $datos['paga_con'] : null;
 
@@ -249,13 +264,23 @@ class PedidosApiController extends Controller
                     }
 
                     $ciclo->entregar($order, $autor, $pagaCon, 'manual');
+                    $paso = 'entregado';
                 } else {
                     throw new \RuntimeException('No se puede pasar de '.$this->nombreEstado($estado).' a '.$this->nombreEstado($destino).'.');
                 }
+
+                return [$order, $paso, $domi];
             });
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+
+        // Fuera de la transacción: el aviso no debe salir si el cambio no quedó guardado.
+        match ($paso) {
+            'aceptado' => $avisos->aceptado($order),
+            'devuelto' => $avisos->devuelto($order, $domi),
+            'entregado' => $avisos->entregado($order, $domi),
+        };
 
         return response()->json([
             'message' => 'Estado del pedido actualizado.',
