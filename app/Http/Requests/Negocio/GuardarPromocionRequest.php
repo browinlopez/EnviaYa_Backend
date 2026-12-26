@@ -34,6 +34,8 @@ class GuardarPromocionRequest extends FormRequest
             'texto' => 'required|string|min:5|max:'.PromocionesDeLaTienda::MAXIMO_CARACTERES,
             'productos' => 'sometimes|array|max:20',
             'productos.*' => 'integer|exists:products,id',
+            // Toda una categoría del surtido en vez de escoger producto por producto.
+            'categoria_id' => 'sometimes|nullable|integer|exists:categories,id',
             /*
              * `hasta` admite DOS cosas, y por eso no es un `in:` a secas.
              *

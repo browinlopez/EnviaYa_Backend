@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PromocionesDelPanelRequest;
 use App\Models\Promotion;
 use App\Services\PromocionesDeLaTienda;
-use App\Support\PeriodoDelListado;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -49,8 +49,8 @@ class PromocionesDelPanelController extends Controller
             $q->where('p.status', array_search($request->input('estado'), self::ESTADOS, true));
         }
 
-        // Fecha de creación de la promoción, no su vigencia.
-        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'p.created_at');
+        // Las vigentes algún día del rango; el borrador sin fechas sigue saliendo, como sin filtro.
+        RangoDeFechas::cruzar($q, RangoDeFechas::delPanel($request), 'p.start_date', 'p.end_date');
 
         $filas = $q->get();
         $truncado = $filas->count() > self::TOPE;

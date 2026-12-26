@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Negocio;
 
 use App\Models\Business;
+use App\Services\Inventario\VentaConInventario;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -76,6 +77,8 @@ class MiNegocioResource extends JsonResource
             'municipality_id' => $b->municipality_id !== null ? (int) $b->municipality_id : null,
             'latitude' => $b->latitude !== null ? (float) $b->latitude : null,
             'longitude' => $b->longitude !== null ? (float) $b->longitude : null,
+            // El Mostrador avisa «agotado» si la tienda vende con inventario, sin frenar la venta.
+            'vende_con_inventario' => app(VentaConInventario::class)->activa((int) $b->id),
         ];
     }
 }

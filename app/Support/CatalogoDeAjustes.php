@@ -492,6 +492,26 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:0|max:20000',
             ],
 
+            'pasarela.bold_datafono_porcentaje' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · datáfono · porcentaje',
+                'tipo' => 'porcentaje',
+                'sufijo' => '% del pago',
+                'ayuda' => 'Parte de cada cobro con el datáfono (tarjeta, QR o Nequi) que se queda Bold, antes de IVA. Revísela con su tarifa de Bold.',
+                'defecto' => (float) config('operacion.comision_qr', 0.0289),
+                'reglas' => 'required|numeric|min:0|max:0.2',
+            ],
+
+            'pasarela.bold_datafono_fijo' => [
+                'grupo' => 'pasarela',
+                'etiqueta' => 'Bold · datáfono · valor fijo',
+                'tipo' => 'entero',
+                'sufijo' => 'COP por pago',
+                'ayuda' => 'Lo que Bold cobra además por cada cobro con el datáfono, antes de IVA. En 0 si su tarifa es solo porcentaje.',
+                'defecto' => 0,
+                'reglas' => 'required|integer|min:0|max:20000',
+            ],
+
             'pasarela.bold_iva' => [
                 'grupo' => 'pasarela',
                 'etiqueta' => 'IVA sobre la comisión de Bold',

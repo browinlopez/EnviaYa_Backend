@@ -92,6 +92,10 @@ class ProductoDelCatalogoPropioResource extends JsonResource
             'min_qty' => $product->pivot->min_qty !== null ? (float) $product->pivot->min_qty : null,
             // Lo que se mide tiene sus existencias en kilos o litros.
             'stock_weight' => (float) ($product->pivot->stock_weight ?? 0),
+            // Sin fila de saldo no se lleva por inventario: el Mostrador no lo marca agotado.
+            'lleva_inventario' => $product->pivot->getAttribute('disponible') !== null,
+            // El mínimo propio para «se está acabando»; null usa el general de la tienda.
+            'min_stock' => $product->pivot->getAttribute('min_stock') !== null ? (float) $product->pivot->getAttribute('min_stock') : null,
             /*
              * Lo creó esta tienda y el equipo aún no lo completa: la ficha
              * dice «Solo en tu tienda · El equipo lo está completando».

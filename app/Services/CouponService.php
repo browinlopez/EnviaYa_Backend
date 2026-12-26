@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\CuponQueNoAplica;
 use App\Models\Marketing\Coupon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -40,6 +41,8 @@ class CouponService
         float $subtotal,
         int $usuarioId,
         ?int $negocioId = null,
+        // Cuánto suma el carrito en una categoría: el cupón de una categoría solo cuenta esos productos.
+        ?\Closure $subtotalDe = null,
     ): ?Coupon {
         $codigo = strtoupper(trim((string) $codigo));
 
@@ -63,6 +66,14 @@ class CouponService
             RateLimiter::hit($intentosIp, 60);
 
             throw new CuponQueNoAplica(self::NO_SIRVE);
+        }
+
+        if ($cupon->category_id && $subtotalDe) {
+            $subtotal = (float) $subtotalDe((int) $cupon->category_id);
+            if ($subtotal <= 0) {
+                $nombre = DB::table('categories')->where('id', $cupon->category_id)->value('name');
+                throw new CuponQueNoAplica('Este cupón es para productos de '.($nombre ?: 'otra categoría').'.');
+            }
         }
 
         if ($subtotal < (float) $cupon->min_order) {

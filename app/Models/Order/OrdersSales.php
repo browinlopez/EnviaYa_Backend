@@ -14,6 +14,7 @@ use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\User\UserAddress;
 use App\Services\CreditoDeTienda;
+use App\Services\PagoEnLinea;
 use App\Services\PinDeEntrega;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -369,7 +370,9 @@ class OrdersSales extends Audit
             $this->methods_id === CreditoDeTienda::METODO => self::A_CREDITO,
             $pago?->status === 'succeeded' => 'paid',
             $pago?->status === 'failed' => self::PAGO_RECHAZADO,
-            $pago?->payment_intent_id !== null || $this->esperandoPago() => self::ESPERANDO_PAGO,
+            // El datáfono también se espera: la app del domiciliario dice «no entregues» hasta que pague.
+            $pago?->payment_intent_id !== null || $this->esperandoPago()
+                || (int) $pago?->payment_method_id === PagoEnLinea::DATAFONO => self::ESPERANDO_PAGO,
             default => 'pending_cash',
         };
     }

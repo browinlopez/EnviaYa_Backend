@@ -6,12 +6,15 @@ namespace App\Http\Controllers\Payment;
 
 use App\Exceptions\FalloDeLaPasarela;
 use App\Http\Controllers\Controller;
+use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentEvent;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
 use App\Services\BoldService;
+use App\Services\CobroConDatafono;
 use App\Services\ConfirmacionDePago;
 use App\Services\DevolucionDelPedido;
+use App\Services\PagoEnLinea;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +31,7 @@ class BoldWebhookController extends Controller
         private readonly BoldService $bold,
         private readonly ConfirmacionDePago $confirmacion,
         private readonly DevolucionDelPedido $devoluciones,
+        private readonly CobroConDatafono $datafono,
     ) {}
 
     public function handle(Request $request): JsonResponse
@@ -64,6 +68,10 @@ class BoldWebhookController extends Controller
 
         $evento->forceFill(['payment_intent_id' => $intento->id])->save();
 
+        if (str_starts_with((string) $intento->provider_reference, CobroConDatafono::PREFIJO)) {
+            return $this->delDatafono($evento, $intento, $aviso);
+        }
+
         try {
             $consulta = $this->bold->checkPayment($intento->provider_reference);
         } catch (FalloDeLaPasarela $e) {
@@ -85,6 +93,28 @@ class BoldWebhookController extends Controller
             : ($resultado === ConfirmacionDePago::SIN_COBRO ? ConfirmacionDePago::MARCA_SIN_CAPTURAR : null));
 
         return response()->json(['ok' => true, 'resultado' => $resultado]);
+    }
+
+    // El datáfono no tiene consulta de estado: manda el aviso firmado con nuestra llave del datáfono.
+    /** @param array<string, mixed> $aviso */
+    private function delDatafono(PaymentEvent $evento, PaymentIntent $intento, array $aviso): JsonResponse
+    {
+        $tipo = (string) ($aviso['type'] ?? '');
+        $idBold = $aviso['data']['payment_id'] ?? null;
+
+        // El mismo cobro de Bold con otro `id` de aviso: ya quedó cobrado y no se vuelve a aplicar.
+        $repetido = is_scalar($idBold) && (string) $idBold !== '' && Payment::where('provider', PagoEnLinea::PROVEEDOR)
+            ->where('provider_payment_id', (string) $idBold)->where('status', 'succeeded')->exists();
+
+        $resultado = match (true) {
+            $repetido => ConfirmacionDePago::COBRADO,
+            in_array($tipo, self::DE_ANULACION, true) => $this->devoluciones->confirmarAnulacion($intento, 'VOIDED'),
+            default => $this->datafono->aplicarAviso($intento, $aviso),
+        };
+
+        $this->cerrar($evento, $resultado === ConfirmacionDePago::SIN_COBRO ? ConfirmacionDePago::MARCA_SIN_CAPTURAR : null);
+
+        return response()->json(['ok' => true, 'resultado' => $resultado] + ($repetido ? ['duplicated' => true] : []));
     }
 
     /** @param array<string, mixed> $aviso */
@@ -165,21 +195,22 @@ class BoldWebhookController extends Controller
         $secreto = (string) config('services.bold.webhook_secret', '');
         $modoPruebas = (bool) config('services.bold.modo_pruebas', false)
             && config('services.bold.entorno') !== 'produccion';
+        // Bold firma lo del datáfono con la llave «API datáfono» y lo demás con la del botón de pagos.
+        $llaves = array_values(array_filter([$secreto, (string) config('services.bold.datafono_key', '')], fn ($l) => $l !== ''));
 
         // Un HMAC con llave vacía lo calcula cualquiera: sin llave solo pasa el sandbox declarado.
-        if ($secreto === '' && ! $modoPruebas) {
+        if ($llaves === [] && ! $modoPruebas) {
             Log::error('Bold webhook: falta la llave secreta de Bold y no hay modo pruebas; se rechaza');
 
             return false;
         }
 
-        $llaves = [$secreto];
         $cuerpo = base64_encode($crudo);
 
         if ($modoPruebas) {
             // Bold sandbox firma con llave vacía (https://developers.bold.co/webhook); que quede a la vista.
             Log::warning('Bold webhook: BOLD_MODO_PRUEBAS activo, se admite la firma con llave vacía');
-            $llaves = array_unique(['', $secreto]);
+            $llaves = array_unique(['', ...$llaves]);
         }
 
         foreach ($llaves as $llave) {

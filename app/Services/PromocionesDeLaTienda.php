@@ -249,7 +249,7 @@ class PromocionesDeLaTienda
             'recipients_count' => count($destinatarios),
         ])->save();
 
-        return $promocion->load('products');
+        return $promocion->load(['products', 'categoria']);
     }
 
     /**
@@ -297,7 +297,7 @@ class PromocionesDeLaTienda
 
         $this->reescribirAvisos($promocion, $texto);
 
-        return $promocion->fresh()->load('products');
+        return $promocion->fresh()->load(['products', 'categoria']);
     }
 
     /**

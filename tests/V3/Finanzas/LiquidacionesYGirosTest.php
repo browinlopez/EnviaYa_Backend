@@ -285,7 +285,10 @@ it('lo que el domiciliario ya entregó no se le vuelve a cobrar en el corte', fu
     $this->getJson("/v1/admin/settlements/{$liq}")
         ->assertJsonPath('net_payable', number_format($comision - ($cobro - 3000), 2, '.', ''))
         ->assertJsonPath('cash_charged', number_format($cobro - 3000, 2, '.', ''))
-        ->assertJsonPath('cash_balance', number_format($cobro - 3000, 2, '.', ''));
+        ->assertJsonPath('cash_balance', number_format($cobro - 3000, 2, '.', ''))
+        // La cuenta del panel cuadra: comisiones + saldo anterior − efectivo cobrado = lo que se paga.
+        ->assertJsonPath('courier_fees', number_format($comision, 2, '.', ''))
+        ->assertJsonPath('carried_in', '0.00');
     $this->putJson("/v1/admin/settlements/{$liq}", ['state' => 1])->assertOk();
 });
 

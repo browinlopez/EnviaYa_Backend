@@ -1,6 +1,84 @@
 [
     {
         "verbo": "GET",
+        "uri": "v1/admin/ajustes-del-area/impulsadores",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.impulsadores"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/ajustes-del-area/impulsadores",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.impulsadores,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/ajustes-del-area/metas",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:reportes.metas"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/ajustes-del-area/metas",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:reportes.metas,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/ajustes-del-area/referidos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.referidos"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/ajustes-del-area/referidos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.referidos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/areas",
         "nombre": null,
         "middleware": [
@@ -100,7 +178,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:categorias-negocio"
+            "modulo:categorias-negocio|negocios"
         ]
     },
     {
@@ -235,6 +313,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/businesses/{id}/datafonos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/businesses/{id}/finanzas",
         "nombre": null,
         "middleware": [
@@ -243,46 +334,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
-        ]
-    },
-    {
-        "verbo": "DELETE",
-        "uri": "v1/admin/businesses/{id}/media",
-        "nombre": null,
-        "middleware": [
-            "admin",
-            "api",
-            "audit.api",
-            "auth:sanctum",
-            "cuenta.habilitada",
-            "modulo:negocios,gestionar"
-        ]
-    },
-    {
-        "verbo": "GET",
-        "uri": "v1/admin/businesses/{id}/media",
-        "nombre": null,
-        "middleware": [
-            "admin",
-            "api",
-            "audit.api",
-            "auth:sanctum",
-            "cuenta.habilitada",
-            "modulo:negocios"
-        ]
-    },
-    {
-        "verbo": "POST",
-        "uri": "v1/admin/businesses/{id}/media",
-        "nombre": null,
-        "middleware": [
-            "admin",
-            "api",
-            "audit.api",
-            "auth:sanctum",
-            "cuenta.habilitada",
-            "modulo:negocios,gestionar"
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -417,6 +469,45 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/chats/denuncias",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:chats"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/chats/denuncias/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:chats"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/chats/denuncias/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:chats,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/chats/{chatId}/messages",
         "nombre": null,
         "middleware": [
@@ -472,6 +563,19 @@
     {
         "verbo": "GET",
         "uri": "v1/admin/comercial/captacion/mias",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:comercial.captacion"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/comercial/captacion/mis-pagos",
         "nombre": null,
         "middleware": [
             "admin",
@@ -892,6 +996,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/complexes/{id}/celadores/{celador}/historial",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/complexes/{id}/entradas",
         "nombre": null,
         "middleware": [
@@ -992,6 +1109,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:conjuntos,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/complexes/{id}/turnos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:conjuntos"
         ]
     },
     {
@@ -1139,7 +1269,7 @@
     },
     {
         "verbo": "GET",
-        "uri": "v1/admin/domiciliaries/{id}/documentos",
+        "uri": "v1/admin/domiciliaries/{id}/datafonos",
         "nombre": null,
         "middleware": [
             "admin",
@@ -1148,6 +1278,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:domiciliarios"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/domiciliaries/{id}/documentos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:sst.documentos"
         ]
     },
     {
@@ -1160,7 +1303,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:domiciliarios,gestionar"
+            "modulo:sst.documentos,gestionar"
         ]
     },
     {
@@ -1173,7 +1316,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:domiciliarios,gestionar"
+            "modulo:sst.documentos,gestionar"
         ]
     },
     {
@@ -2107,7 +2250,7 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:ajustes"
+            "modulo:ajustes|liquidaciones"
         ]
     },
     {
@@ -2230,6 +2373,19 @@
     {
         "verbo": "GET",
         "uri": "v1/admin/payments/cuadres/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/payments/domicilios-gratis",
         "nombre": null,
         "middleware": [
             "admin",
@@ -2387,6 +2543,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:pqrs,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/pqrs/{id}/historial",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pqrs"
         ]
     },
     {
@@ -2840,6 +3009,19 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/settings/pasarela",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:pagos|liquidaciones"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/admin/settings/restablecer",
         "nombre": null,
@@ -2876,6 +3058,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:liquidaciones,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/settlements/sin-corte",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:liquidaciones"
         ]
     },
     {
@@ -3024,6 +3219,32 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/solicitudes/{id}/eliminar-cuenta",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:solicitudes,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/solicitudes/{id}/historial",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:solicitudes"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/sst/documentos",
         "nombre": null,
@@ -3137,7 +3358,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3150,7 +3372,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3163,7 +3386,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3176,7 +3400,8 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
-            "modulo:negocios"
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
         ]
     },
     {
@@ -3189,7 +3414,105 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/compras",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/compras/{compra}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/conteos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/conteos/{conteo}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/entregas-al-dueno",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/equipo/bitacora",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
             "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/tiendas/{id}/equipo/{userId}/desactivar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
         ]
     },
     {
@@ -3202,7 +3525,63 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/horario",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
             "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/tiendas/{id}/horario",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/tiendas/{id}/horario/excepciones",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/tiendas/{id}/horario/excepciones/{fecha}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
         ]
     },
     {
@@ -3242,7 +3621,130 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/proveedores",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/tiendas/{id}/recibiendo",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/surtido",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
             "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/tiendas/{id}/surtido",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/surtido/catalogo",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/tiendas/{id}/surtido/{producto}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/tiendas/{id}/surtido/{producto}/retirar",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/torre/sos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/torre/sos/{id}/atendido",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:ordenes,gestionar"
         ]
     },
     {
@@ -3299,6 +3801,33 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/users/{id}/aparatos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/users/{id}/bloqueo",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios.bloqueo,gestionar",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/users/{id}/delivery-credits",
         "nombre": null,
         "middleware": [
@@ -3325,6 +3854,20 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/users/{id}/enlace-de-clave",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios,gestionar",
+            "throttle:10,1"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/users/{id}/resumen",
         "nombre": null,
@@ -3335,6 +3878,20 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:usuarios"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/users/{id}/segundo-factor",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios,gestionar",
+            "throttle:10,1"
         ]
     },
     {
@@ -3676,6 +4233,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "como-la-tienda",
             "cuenta.habilitada",
             "sesion:cuenta,rechazar,user_id"
@@ -3689,6 +4247,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "como-la-tienda",
             "cuenta.habilitada",
             "sesion:cuenta,rechazar,user_id"
@@ -3702,6 +4261,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "como-la-tienda",
             "cuenta.habilitada"
         ]
@@ -3714,6 +4274,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "como-la-tienda",
             "cuenta.habilitada",
             "sesion:cuenta,rechazar,user_id"
@@ -4557,6 +5118,41 @@
     },
     {
         "verbo": "DELETE",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/domiciliaries/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "idempotente",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "DELETE",
         "uri": "v1/domiciliaries/pedidos/{id}/cobro-qr",
         "nombre": null,
         "middleware": [
@@ -4782,6 +5378,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
             "negocio"
@@ -4795,6 +5392,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "idempotente",
             "modulo-tienda:mostrador",
@@ -4809,6 +5407,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -4821,6 +5420,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -4833,6 +5433,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -4845,6 +5446,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio",
             "throttle:5,10"
@@ -4858,6 +5460,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -4870,6 +5473,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -4882,6 +5486,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -4894,6 +5499,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -4906,6 +5512,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -4919,6 +5526,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -4932,6 +5540,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:creditos",
             "negocio"
@@ -4945,6 +5554,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:creditos",
@@ -4959,6 +5569,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "idempotente",
             "modulo-tienda:creditos",
@@ -4973,6 +5584,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:creditos",
             "negocio"
@@ -4986,6 +5598,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:creditos",
             "negocio"
@@ -4999,8 +5612,49 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/datafonos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/datafonos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/negocio/datafonos/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
             "negocio"
         ]
     },
@@ -5012,6 +5666,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5024,6 +5679,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:domiciliarios",
             "negocio",
@@ -5038,6 +5694,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:domiciliarios",
             "negocio",
@@ -5052,6 +5709,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5064,6 +5722,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5076,6 +5735,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:domiciliarios",
             "negocio"
@@ -5089,7 +5749,22 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/negocio/domiciliarios/{id}/datafonos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:domiciliarios",
             "negocio"
         ]
     },
@@ -5101,6 +5776,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5113,6 +5789,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5125,6 +5802,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5137,6 +5815,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "idempotente",
             "negocio"
@@ -5150,6 +5829,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5162,6 +5842,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "idempotente",
             "negocio"
@@ -5175,6 +5856,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5188,6 +5870,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5201,6 +5884,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio",
@@ -5215,6 +5899,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5228,6 +5913,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5241,6 +5927,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio",
@@ -5255,6 +5942,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5268,6 +5956,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "idempotente",
@@ -5282,6 +5971,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5295,6 +5985,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5308,6 +5999,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5320,6 +6012,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5332,6 +6025,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5344,6 +6038,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5356,6 +6051,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5369,6 +6065,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5382,6 +6079,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5396,6 +6094,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5410,6 +6109,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5423,6 +6123,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5437,6 +6138,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5451,6 +6153,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5465,6 +6168,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5479,6 +6183,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5493,6 +6198,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5507,6 +6213,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5521,6 +6228,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5535,6 +6243,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5548,6 +6257,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5561,6 +6271,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5574,6 +6285,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5587,6 +6299,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5600,6 +6313,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5613,6 +6327,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5626,6 +6341,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5639,6 +6355,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5652,6 +6369,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5666,6 +6384,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5680,6 +6399,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5694,6 +6414,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5708,6 +6429,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5721,6 +6443,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5735,6 +6458,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5748,6 +6472,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5761,6 +6486,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
@@ -5775,6 +6501,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -5788,6 +6515,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5801,6 +6529,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5813,6 +6542,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5826,6 +6556,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5839,6 +6570,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5851,6 +6583,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -5864,6 +6597,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5876,6 +6610,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5888,6 +6623,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5900,6 +6636,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5912,8 +6649,50 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/negocio/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/pedidos/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "negocio",
+            "throttle:10,1"
         ]
     },
     {
@@ -5924,6 +6703,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5936,6 +6716,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5948,6 +6729,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5960,6 +6742,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5972,6 +6755,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5984,6 +6768,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -5996,6 +6781,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio",
             "sin-precio:costo"
@@ -6009,6 +6795,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -6022,6 +6809,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -6035,6 +6823,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -6048,6 +6837,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -6061,6 +6851,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -6074,6 +6865,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -6086,6 +6878,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -6099,6 +6892,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio",
             "sin-precio:costo"
@@ -6112,6 +6906,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "negocio"
@@ -6125,6 +6920,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -6137,6 +6933,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio",
             "sin-precio:price,costo"
@@ -6150,6 +6947,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
             "negocio"
@@ -6163,6 +6961,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio",
             "sin-precio:costo"
@@ -6176,6 +6975,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:promociones",
@@ -6190,6 +6990,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:promociones",
@@ -6204,6 +7005,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:promociones",
@@ -6218,6 +7020,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:promociones",
@@ -6232,6 +7035,59 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/respuestas-rapidas",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/respuestas-rapidas",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/negocio/respuestas-rapidas/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/negocio/respuestas-rapidas/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -6244,6 +7100,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -6256,6 +7113,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "negocio"
         ]
@@ -6268,6 +7126,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
             "negocio"
@@ -6281,6 +7140,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "idempotente",
             "modulo-tienda:mostrador",
@@ -6295,6 +7155,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
             "negocio"
@@ -6308,6 +7169,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "idempotente",
             "modulo-tienda:mostrador",
@@ -6322,6 +7184,7 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
             "negocio"

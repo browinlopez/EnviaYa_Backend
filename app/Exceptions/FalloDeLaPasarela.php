@@ -81,7 +81,10 @@ class FalloDeLaPasarela extends RuntimeException
             return null;
         }
 
-        return $cuerpo['payload']['status_code'] ?? ($cuerpo['status_code'] ?? null);
+        $error = is_array($cuerpo['errors'][0] ?? null) ? $cuerpo['errors'][0] : [];
+
+        // La API del datáfono no trae `status_code`: dice AP001…AP006 en `errors[].code`.
+        return $cuerpo['payload']['status_code'] ?? ($cuerpo['status_code'] ?? (isset($error['code']) ? (string) $error['code'] : null));
     }
 
     /** El estado que devolvió BOLD, no el que vamos a devolver nosotros. */

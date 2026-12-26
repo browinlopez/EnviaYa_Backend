@@ -10,7 +10,7 @@ use App\Http\Requests\Admin\FiltrarCampanasRequest;
 use App\Http\Resources\Marketing\CampanaResource;
 use App\Models\Marketing\AdCampaign;
 use App\Models\Marketing\Banner;
-use App\Support\PeriodoDelListado;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -28,8 +28,8 @@ class CampanasApiController extends Controller
             $q->where('status', (int) $request->query('state'));
         }
 
-        // Fecha de creación de la campaña, no su vigencia.
-        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'created_at');
+        // Las que corrieron algún día del rango: una campaña es un periodo, no una fecha.
+        RangoDeFechas::cruzar($q, RangoDeFechas::delPanel($request), 'starts_at', 'ends_at');
 
         $campanas = $q->get();
 

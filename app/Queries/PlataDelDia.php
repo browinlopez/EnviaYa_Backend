@@ -30,8 +30,8 @@ final class PlataDelDia
     public static function filas(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): Collection
     {
         // La forma con que de verdad se pagó: el pago vigente, igual que el Cierre del día.
-        $formaApp = 'CASE WHEN pv.payment_method_id = 1 THEN \'efectivo\' WHEN pv.payment_method_id = '.PagoEnLinea::QR
-            ." THEN 'qr' WHEN pv.payment_method_id = ".CreditoDeTienda::METODO." THEN 'fiado' ELSE 'en_linea' END";
+        $formaApp = 'CASE WHEN pv.payment_method_id = 1 THEN \'efectivo\' WHEN pv.payment_method_id IN ('
+            .implode(', ', PagoEnLinea::DE_BOLD).") THEN 'qr' WHEN pv.payment_method_id = ".CreditoDeTienda::METODO." THEN 'fiado' ELSE 'en_linea' END";
         // El mostrador sin pago es efectivo, como en el Cierre; la transferencia vieja va aparte.
         $formaPos = "CASE WHEN pv.payment_method_id IS NULL OR pv.payment_method_id = 1 THEN 'efectivo' WHEN pv.payment_method_id = "
             .VentasDelNegocio::TRANSFERENCIA." THEN 'transferencia' ELSE 'qr' END";

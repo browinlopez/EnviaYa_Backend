@@ -17,6 +17,7 @@ final class ComisionDeBold
         PagoEnLinea::PSE => 'pse',
         PagoEnLinea::QR => 'qr',
         PagoEnLinea::NEQUI => 'nequi',
+        PagoEnLinea::DATAFONO => 'datafono',
     ];
 
     public static function estimar(int $metodoId, float $monto): float

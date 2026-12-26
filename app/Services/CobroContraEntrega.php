@@ -23,6 +23,10 @@ class CobroContraEntrega
         }
 
         // Solo el efectivo se cobra en la puerta; un pago en línea sin confirmar no se da por cobrado.
+        if ((int) $pago->payment_method_id === PagoEnLinea::DATAFONO) {
+            throw new RuntimeException('Falta el pago con datáfono: cóbralo antes de entregar.');
+        }
+
         if ((int) $pago->payment_method_id !== self::EFECTIVO) {
             throw new RuntimeException('El pago en línea de este pedido todavía no está confirmado.');
         }

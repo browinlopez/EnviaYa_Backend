@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CuponRequest;
 use App\Models\Marketing\Coupon;
-use App\Support\PeriodoDelListado;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -25,8 +25,8 @@ class CuponesApiController extends Controller
             $q->where('coupons.code', 'like', '%'.strtoupper($buscar).'%');
         }
 
-        // Fecha de creación del cupón, no su vigencia.
-        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'coupons.created_at');
+        // Los que se podían usar algún día del rango: sin fechas propias, el cupón vale siempre.
+        RangoDeFechas::cruzar($q, RangoDeFechas::delPanel($request), 'coupons.starts_at', 'coupons.ends_at');
 
         return response()->json($q->get());
     }

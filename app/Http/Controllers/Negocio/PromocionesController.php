@@ -53,7 +53,7 @@ class PromocionesController extends Controller
          * confuso: el tendero la retiró justamente para que desapareciera, y
          * verla en su historial parecería que no funcionó.
          */
-        $promociones = Promotion::conUsos()->with('products')
+        $promociones = Promotion::conUsos()->with(['products', 'categoria'])
             ->where('business_id', $businessId)
             ->where('status', '!=', Promotion::RETIRADA)
             ->orderByDesc('id')
@@ -77,7 +77,41 @@ class PromocionesController extends Controller
     /** La regla tal como se guarda, a partir de lo que mandó la pantalla. */
     private function regla(Request $request): array
     {
-        return [...$this->reglaDeDescuento($request), ...$this->tope($request)];
+        return [...$this->reglaDeDescuento($request), ...$this->tope($request), ...$this->categoria($request)];
+    }
+
+    // Solo si la pantalla la mandó: la app publicada no la conoce y al corregir no debe borrarla.
+    private function categoria(Request $request): array
+    {
+        if (! $request->has('categoria_id')) {
+            return [];
+        }
+
+        $categoria = $request->input('categoria_id');
+
+        return ['category_id' => $categoria === null || $categoria === '' ? null : (int) $categoria];
+    }
+
+    // La categoría tiene que tener algo a la venta en esta tienda: si no, la promoción no rebaja nada.
+    private function categoriaSuya(int $businessId, Request $request): bool
+    {
+        $categoria = $this->categoria($request)['category_id'] ?? null;
+
+        return $categoria === null || DB::table('business_products as bp')
+            ->join('products as p', 'p.id', '=', 'bp.product_id')
+            ->where('bp.business_id', $businessId)
+            ->where('bp.is_active', true)
+            ->whereRaw('COALESCE(bp.category_id, p.category_id) = ?', [$categoria])
+            ->exists();
+    }
+
+    // Con categoría, la promoción vale para toda ella: los productos escogidos sobran.
+    /** @return list<int> */
+    private function productosDe(Request $request): array
+    {
+        return ($this->categoria($request)['category_id'] ?? null) !== null
+            ? []
+            : array_map('intval', $request->input('productos', []));
     }
 
     /**
@@ -241,12 +275,19 @@ class PromocionesController extends Controller
             ], 422);
         }
 
-        $productos = array_map('intval', $request->input('productos', []));
+        $productos = $this->productosDe($request);
 
         if (! $this->sonSuyos($businessId, $productos)) {
             return response()->json([
                 'message' => 'Alguno de esos productos no es de tu negocio.',
                 'reason' => 'producto_ajeno',
+            ], 422);
+        }
+
+        if (! $this->categoriaSuya($businessId, $request)) {
+            return response()->json([
+                'message' => 'No tienes productos a la venta en esa categoría.',
+                'reason' => 'categoria_ajena',
             ], 422);
         }
 
@@ -345,7 +386,7 @@ class PromocionesController extends Controller
     {
         $businessId = (int) $request->attributes->get('busines_id');
 
-        $promocion = Promotion::conUsos()->with('products')
+        $promocion = Promotion::conUsos()->with(['products', 'categoria'])
             ->where('business_id', $businessId)
             ->whereKey($id)
             ->first();
@@ -384,12 +425,19 @@ class PromocionesController extends Controller
             return $malas;
         }
 
-        $productos = array_map('intval', $request->input('productos', []));
+        $productos = $this->productosDe($request);
 
         if (! $this->sonSuyos($businessId, $productos)) {
             return response()->json([
                 'message' => 'Alguno de esos productos no es de tu negocio.',
                 'reason' => 'producto_ajeno',
+            ], 422);
+        }
+
+        if (! $this->categoriaSuya($businessId, $request)) {
+            return response()->json([
+                'message' => 'No tienes productos a la venta en esa categoría.',
+                'reason' => 'categoria_ajena',
             ], 422);
         }
 

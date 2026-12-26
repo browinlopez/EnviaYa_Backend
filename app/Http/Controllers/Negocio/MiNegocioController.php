@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Negocio;
 
-use App\Events\NegocioCambioDeEstado;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\ActualizarMiNegocioRequest;
 use App\Http\Requests\Negocio\RecibirPedidosRequest;
@@ -16,8 +15,8 @@ use App\Services\BusinessMediaService;
 use App\Services\NegocioDelUsuario;
 use App\Services\Negocios\AdministradorDeLaTienda;
 use App\Services\Negocios\ModulosDeLaTienda;
+use App\Services\Negocios\PausaDelNegocio;
 use App\Support\ErrorParaElCliente;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -194,32 +193,7 @@ class MiNegocioController extends Controller
         // interruptor del panel y un `fetch` a mano sin ponerse de acuerdo.
         $datos = $request->validated();
 
-        $recibe = (bool) $datos['accepting_orders'];
-
-        $negocio->accepting_orders = $recibe;
-        // Encender borra la hora: si no, queda una pausa vencida guardada que
-        // la siguiente lectura tendría que explicar.
-        /*
-         * El panel y la app mandan la hora en UTC (toISOString: «…T20:00Z»).
-         * El cast `datetime` la guardaría tal cual, como si fuera hora de
-         * Colombia, y la pausa duraría cinco horas de más. Se pasa a la zona
-         * del servidor antes de guardarla.
-         */
-        $hasta = $datos['accepting_until'] ?? null;
-        $negocio->accepting_until = $recibe || ! $hasta
-            ? null
-            : Carbon::parse($hasta)->setTimezone(config('app.timezone'));
-        $negocio->accepting_changed_at = now();
-        $negocio->save();
-
-        $fresco = $negocio->fresh();
-        // Si el canal en vivo falla, el interruptor ya quedó guardado: no se le devuelve error al tendero.
-        rescue(fn () => NegocioCambioDeEstado::dispatch(
-            (int) $fresco->getKey(),
-            (bool) $fresco->recibiendo_ahora,
-            $fresco->accepting_until?->toIso8601String(),
-            (string) $fresco->accepting_changed_at?->toIso8601String(),
-        ), report: true);
+        $fresco = app(PausaDelNegocio::class)->poner($negocio, (bool) $datos['accepting_orders'], $datos['accepting_until'] ?? null);
 
         return response()->json([
             /*

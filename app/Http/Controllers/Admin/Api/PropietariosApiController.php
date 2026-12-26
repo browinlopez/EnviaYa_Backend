@@ -11,7 +11,7 @@ use App\Models\Owner\Owner;
 use App\Models\User;
 use App\Queries\PropietariosDelPanel;
 use App\Services\Negocios\DuenosDelNegocio;
-use App\Support\PeriodoDelListado;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -22,9 +22,11 @@ class PropietariosApiController extends Controller
     /** El listado del panel. La consulta vive en `Queries/PropietariosDelPanel`. */
     public function owners(Request $request)
     {
+        // Por fecha de alta de la cuenta, que es la que muestra la tabla.
         return response()->json(
-            (new PropietariosDelPanel(OrdersSales::ENTREGADO))->listado(PeriodoDelListado::leer($request))
+            (new PropietariosDelPanel(OrdersSales::ENTREGADO))->listado(RangoDeFechas::delPanel($request))
         );
+
     }
 
     /** Tipos de documento y negocios libres, para los selectores de la ficha. */

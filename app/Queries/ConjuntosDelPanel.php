@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Models\Conjunto\ComplexStaff;
-use App\Support\PeriodoDelListado;
+use App\Support\RangoDeFechas;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -37,8 +37,7 @@ class ConjuntosDelPanel
      *
      * @return Collection<int, stdClass>
      */
-    /** @param  array{desde: ?string, hasta: ?string}|null  $periodo  Fecha de alta del conjunto. */
-    public function listado(?array $periodo = null): Collection
+    public function listado(?array $rango = null): Collection
     {
         /*
          * El administrador de cada conjunto y cuantos celadores tiene, en dos
@@ -75,8 +74,9 @@ class ConjuntosDelPanel
             ->selectRaw('complex_id, COUNT(DISTINCT user_id) as total')
             ->pluck('total', 'complex_id');
 
-        return PeriodoDelListado::aplicar(DB::table('residential_complexes as rc'), $periodo, 'rc.created_at')
+        return RangoDeFechas::recortar(DB::table('residential_complexes as rc'), $rango, 'rc.created_at')
             ->leftJoin('municipalities as m', 'm.id', '=', 'rc.municipality_id')
+
             ->leftJoin('departments as dp', 'dp.id', '=', 'm.department_id')
             ->orderBy('rc.name')
             ->get([

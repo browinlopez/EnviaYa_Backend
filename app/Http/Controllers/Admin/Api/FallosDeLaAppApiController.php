@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\MarcarFallosRequest;
 use App\Services\AtencionDeFallos;
 use App\Support\ListadoPaginado;
-use App\Support\PeriodoDelListado;
+use App\Support\RangoDeFechas;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,7 +57,10 @@ class FallosDeLaAppApiController extends Controller
             $q->where('e.app_version', $version);
         }
 
-        if ($dias = (int) $request->query('days')) {
+        // `desde`/`hasta` mandan sobre `days`: con fechas elegidas la ventana fija sobra.
+        if ($rango = RangoDeFechas::delPanel($request)) {
+            RangoDeFechas::recortar($q, $rango, 'e.created_at');
+        } elseif ($dias = (int) $request->query('days')) {
             $q->where('e.created_at', '>=', Carbon::now()->subDays($dias));
         }
 
@@ -85,16 +88,12 @@ class FallosDeLaAppApiController extends Controller
      */
     public function resumen(Request $request)
     {
-        // Con desde/hasta manda el periodo; sin ellos, los últimos días (7 por omisión).
-        $periodo = PeriodoDelListado::leer($request);
-        $desde = ($periodo['desde'] ?? null)
-            ? Carbon::parse($periodo['desde'])->startOfDay()
-            : ($periodo ? null : Carbon::now()->subDays((int) $request->query('days', 7)));
+        $rango = RangoDeFechas::delPanel($request);
+        $desde = $rango[0] ?? Carbon::now()->subDays((int) $request->query('days', 7));
         $estado = $this->estado($request);
-        $semana = fn () => PeriodoDelListado::aplicar(
-            DB::table('client_errors')->when(! $periodo, fn ($q) => $q->where('created_at', '>=', $desde)),
-            $periodo, 'created_at',
-        );
+        $semana = fn () => $rango
+            ? RangoDeFechas::recortar(DB::table('client_errors'), $rango, 'created_at')
+            : DB::table('client_errors')->where('created_at', '>=', $desde);
 
         // El filtro de estado solo toca los grupos: las cifras de la semana siguen contando todo.
         $filas = $semana()->when($estado, fn ($q) => $q->where('status', $estado))
@@ -115,8 +114,8 @@ class FallosDeLaAppApiController extends Controller
             ->get();
 
         return response()->json([
-            'desde' => $desde?->toIso8601String(),
-            'periodo' => $periodo,
+            'desde' => $desde->toIso8601String(),
+
             'total' => $semana()->count(),
             'abiertos' => $semana()->where('status', 'abierto')->count(),
             'grupos' => $filas,

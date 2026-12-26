@@ -32,6 +32,7 @@ class AreasSemilla
      */
     public static function definiciones(): array
     {
+        // Esto solo siembra bases nuevas: en una instalada, cada cambio va en una migración de datos.
         return [
             'sistema' => [
                 'name' => 'Tecnología',
@@ -61,21 +62,23 @@ class AreasSemilla
                  */
                 'ver' => [
                     'panel', 'ordenes', 'domiciliarios', 'pagos', 'facturas',
-                    'liquidaciones', 'sst.documentos', 'sst.incidentes', 'pqrs',
-                    'negocios', 'productos', 'categorias', 'categorias-negocio',
+                    // Sin `sst.documentos`: la cédula y la licencia solo las abren SST y Tecnología.
+                    'liquidaciones', 'efectivo', 'sst.incidentes', 'pqrs',
+                    'negocios', 'negocios.finanzas', 'productos', 'categorias', 'categorias-negocio',
                     'marketing', 'marketing.anunciantes', 'marketing.campanas',
                     'marketing.banners', 'marketing.cupones',
                     'marketing.destacados', 'marketing.notificaciones',
                     'usuarios', 'propietarios', 'conjuntos', 'resenas', 'chats',
                     'solicitudes',
+                    // Para decidir sobre la captación ve lo de Comercial, sin operarlo.
+                    'comercial', 'comercial.prospectos', 'comercial.impulsadores',
+                    'comercial.referidos', 'comercial.pagos',
                     // El comercial es solo de la gerencia comercial.
                     'reportes.financiero', 'reportes.operacional', 'reportes.negocios', 'reportes.conjuntos',
                     'auditoria',
                 ],
-                // Deliberadamente vacío. Gerencia necesita la foto completa,
-                // pero que pueda editarlo todo convierte su cuenta en una
-                // segunda cuenta de administrador sin que nadie lo decidiera.
-                'gestionar' => [],
+                // Casi vacío para no volverla otra cuenta de administrador; las metas sí son suyas.
+                'gestionar' => ['reportes.metas'],
             ],
 
             'contabilidad' => [
@@ -84,7 +87,8 @@ class AreasSemilla
                 'is_system' => false,
                 'ver' => [
                     'panel', 'ordenes', 'pagos', 'facturas', 'liquidaciones',
-                    'negocios', 'propietarios', 'domiciliarios',
+                    // Las finanzas del tendero las cuadra ella; los papeles del domiciliario no.
+                    'negocios', 'negocios.finanzas', 'propietarios', 'domiciliarios',
                     'reportes.financiero', 'reportes.negocios', 'auditoria', 'marketing',
                 ],
                 // Los pedidos los ve para cuadrar, pero cambiarles el estado es
@@ -111,11 +115,14 @@ class AreasSemilla
                     // categorías y conjuntos existen; no hace falta editarlos.
                     'negocios', 'productos', 'categorias', 'categorias-negocio',
                     'conjuntos', 'usuarios', 'resenas',
+                    // Crea los cupones de regreso: ve a quién le sirven y si volvieron, y los referidos.
+                    'comercial.inactivos', 'comercial.referidos',
                 ],
                 'gestionar' => [
                     'marketing', 'marketing.anunciantes', 'marketing.campanas',
                     'marketing.banners', 'marketing.cupones',
                     'marketing.destacados', 'marketing.notificaciones',
+                    'comercial.inactivos',
                 ],
             ],
 
@@ -146,6 +153,8 @@ class AreasSemilla
                     'marketing.destacados',
                     'comercial', 'comercial.prospectos', 'comercial.captacion',
                     'comercial.impulsadores', 'comercial.referidos', 'comercial.inactivos',
+                    // El cupón de regreso que manda a los inactivos lo puede crear ella misma.
+                    'marketing.cupones',
                 ],
             ],
 
@@ -173,11 +182,13 @@ class AreasSemilla
                 'ver' => [
                     'panel', 'domiciliarios', 'ordenes', 'reportes.operacional',
                     'sst.documentos', 'sst.incidentes',
+                    // Quien escribe «quiero ser domiciliario» empieza su vinculación con SST.
+                    'solicitudes',
                 ],
                 // Gestiona la ficha del domiciliario porque ahí viven el acuerdo
                 // de vinculación y su papelería, y ahora también su
                 // documentación vigente y los incidentes que lo involucran.
-                'gestionar' => ['domiciliarios', 'sst.documentos', 'sst.incidentes'],
+                'gestionar' => ['domiciliarios', 'sst.documentos', 'sst.incidentes', 'solicitudes'],
             ],
 
             'calidad' => [
@@ -200,10 +211,31 @@ class AreasSemilla
                     // Un reclamo por un accidente durante la entrega necesita
                     // mirar el incidente; registrarlo sigue siendo de SST.
                     'sst.incidentes',
+                    // Un reclamo de «la app no me deja pagar» se confirma en los fallos.
+                    'fallos',
+                    // Para hallar al cliente del reclamo y, si abusa, bloquearlo.
+                    'usuarios',
                 ],
                 // Puede retirar una reseña que incumple las normas y lleva los
                 // PQRS de punta a punta; no edita pedidos ni negocios.
-                'gestionar' => ['resenas', 'pqrs', 'solicitudes'],
+                'gestionar' => ['resenas', 'pqrs', 'solicitudes',
+                    'chats', // responde en las conversaciones como soporte: atiende al cliente
+                    // Bloquea con motivo; regalar domicilios es plata y sigue siendo de Tecnología.
+                    'usuarios.bloqueo',
+                ],
+            ],
+
+            'operaciones' => [
+                'name' => 'Operaciones',
+                'description' => 'Opera los pedidos del día: reasigna, mueve, cancela o devuelve, atiende novedades y responde chats.',
+                'is_system' => false,
+                // Lo que la Torre y Órdenes piden para funcionar; sin documentos personales ni finanzas.
+                'ver' => [
+                    'panel', 'ordenes', 'domiciliarios', 'fallos', 'negocios',
+                    'pagos', 'pqrs', 'chats', 'usuarios',
+                ],
+                // Mover un pedido es su trabajo; cobrar, devolver plata o editar negocios, no.
+                'gestionar' => ['ordenes', 'chats', 'usuarios.bloqueo'],
             ],
         ];
     }

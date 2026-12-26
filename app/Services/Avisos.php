@@ -48,6 +48,10 @@ class Avisos
         'pedido_entregado' => 'Pedido entregado',
         'pedido_cancelado' => 'Pedido cancelado',
         'entrega_asignada' => 'Tienes una entrega',
+        'entrega_reasignada' => 'Ya no llevas una entrega',
+        'pedido_reasignado' => 'Cambió quien lleva tu pedido',
+        'pedido_movido_por_la_central' => 'La central movió un pedido',
+        'entrega_cerrada_por_la_central' => 'La central cerró una entrega',
         'pedido_nuevo' => '¡Pedido nuevo!',
         'mensaje_nuevo' => 'Mensaje nuevo',
         'pedido_para_tomar' => 'Pedido para tomar',
@@ -74,6 +78,8 @@ class Avisos
         'paquete_entregado' => 'Entregaron tu paquete',
         'reserva_confirmada' => 'Reserva confirmada',
         'reserva_cancelada' => 'Cancelaron tu reserva',
+        'pago_datafono_aprobado' => 'Pago recibido con datáfono',
+        'pago_datafono_rechazado' => 'El datáfono rechazó el pago',
     ];
 
     /*
@@ -90,6 +96,7 @@ class Avisos
      */
     private const UNA_VEZ_POR_PEDIDO = [
         'pago_confirmado',
+        'pago_datafono_aprobado',
         'domiciliario_en_porteria',
         'pedido_nuevo',
         'pedido_aceptado',

@@ -11,9 +11,10 @@ use App\Http\Requests\Admin\CrearPqrsRequest;
 use App\Http\Requests\Admin\FiltrarPqrsRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\PqrsNote;
+use App\Queries\HistorialDelRegistro;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\FiltroDeFechas;
-use App\Support\PeriodoDelListado;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -41,8 +42,10 @@ class PqrsApiController extends Controller
             $q->where('support_requests.type', Pqrs::enIngles(Pqrs::TIPOS_V3, (string) $request->query('type')));
         }
 
-        // Fecha de radicación.
-        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'support_requests.created_at');
+        // La lista va por fecha de radicado; las cifras de pendientes no, porque son trabajo por hacer.
+        $rango = RangoDeFechas::delPanel($request);
+        RangoDeFechas::recortar($q, $rango, 'support_requests.created_at');
+        $pendientes = fn () => Pqrs::query();
 
         $filas = $q->get([
             'support_requests.*',
@@ -54,18 +57,21 @@ class PqrsApiController extends Controller
         return response()->json([
             'data' => $filas->each(fn ($p) => $p->overdue = $p->vencido()),
             'summary' => [
-                'abiertos' => Pqrs::where('status', Pqrs::ABIERTO)->count(),
-                'en_gestion' => Pqrs::where('status', Pqrs::EN_GESTION)->count(),
-                'sin_asignar' => Pqrs::whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                'abiertos' => $pendientes()->where('status', Pqrs::ABIERTO)->count(),
+                'en_gestion' => $pendientes()->where('status', Pqrs::EN_GESTION)->count(),
+                'sin_asignar' => $pendientes()->whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
                     ->whereNull('assigned_to')->count(),
-                'vencidos' => Pqrs::whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
+                'vencidos' => $pendientes()->whereIn('status', [Pqrs::ABIERTO, Pqrs::EN_GESTION])
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now())
                     ->count(),
-                'resueltos_mes' => FiltroDeFechas::elMes(
-                    Pqrs::where('status', '>=', Pqrs::RESUELTO),
-                    'resolved_at', (int) now()->year, (int) now()->month,
-                )->count(),
+                // Con fechas elegidas, los resueltos en ellas; sin fechas, los del mes en curso.
+                'resueltos_mes' => ($rango
+                    ? RangoDeFechas::recortar(Pqrs::where('status', '>=', Pqrs::RESUELTO), $rango, 'resolved_at')
+                    : FiltroDeFechas::elMes(
+                        Pqrs::where('status', '>=', Pqrs::RESUELTO),
+                        'resolved_at', (int) now()->year, (int) now()->month,
+                    ))->count(),
                 'plazos' => Pqrs::PLAZOS,
             ],
         ]);
@@ -73,10 +79,28 @@ class PqrsApiController extends Controller
 
     public function showPqrs($id)
     {
-        $p = Pqrs::with('notes.author:id,name')
-            ->findOr($id, fn () => abort(404, 'El PQRS no existe.'));
+        $p = Pqrs::with([
+            'notes.author:id,name', 'user:id,name', 'business:id,name', 'assignee:id,name',
+            'domiciliary:id,user_id', 'domiciliary.user:id,name',
+        ])->findOr($id, fn () => abort(404, 'El PQRS no existe.'));
 
-        return response()->json($p);
+        // Solo los nombres: la ficha del domiciliario trae su documento y no hace falta aquí.
+        return response()->json(array_merge($p->makeHidden(['user', 'business', 'domiciliary', 'assignee'])->toArray(), [
+            'user_name' => $p->user?->name,
+            'business_name' => $p->business?->name,
+            'domiciliary_name' => $p->domiciliary?->user?->name,
+            'assignee_name' => $p->assignee?->name,
+        ]));
+    }
+
+    /** Quién cambió el estado, el responsable o la respuesta: las notas a mano no lo cuentan todo. */
+    public function historialPqrs(int $id): JsonResponse
+    {
+        Pqrs::findOr($id, fn () => abort(404, 'El PQRS no existe.'));
+
+        return response()->json(HistorialDelRegistro::sePuedeLeer()
+            ? ['data' => HistorialDelRegistro::de(Pqrs::class, $id)]
+            : ['data' => [], 'unavailable' => true]);
     }
 
     public function storePqrs(CrearPqrsRequest $request)

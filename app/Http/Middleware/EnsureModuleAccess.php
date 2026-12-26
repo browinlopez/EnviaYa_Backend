@@ -49,9 +49,10 @@ class EnsureModuleAccess
         // su jefe y no modifica nada.
         $nivel = $user->access_level ?? Area::NIVEL_GESTOR;
 
-        $permitido = $alcance === 'gestionar'
-            ? $area->puedeGestionar($modulo, $nivel)
-            : $area->puedeVer($modulo, $nivel);
+        // `modulo:pagos|liquidaciones` abre con cualquiera: una lectura que sirve a dos áreas.
+        $permitido = collect(explode('|', $modulo))->contains(fn (string $m) => $alcance === 'gestionar'
+            ? $area->puedeGestionar($m, $nivel)
+            : $area->puedeVer($m, $nivel));
 
         if (! $permitido) {
             return response()->json([

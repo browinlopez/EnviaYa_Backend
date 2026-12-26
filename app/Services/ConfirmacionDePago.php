@@ -179,6 +179,8 @@ class ConfirmacionDePago
         } elseif (str_starts_with((string) $intento->provider_reference, CobroEnLaPuertaConQr::PREFIJO)) {
             // El QR de la puerta rechazado o vencido: el pedido vuelve a efectivo por cobrar, sin esperar al domiciliario.
             CobroEnLaPuertaConQr::efectivoPendiente($venta);
+        } elseif (str_starts_with((string) $intento->provider_reference, CobroConDatafono::PREFIJO)) {
+            CobroConDatafono::reponerTrasRechazo($venta, $intento);
         }
     }
 
