@@ -8,17 +8,23 @@ use App\Models\Chat\LineaDePreorden;
 use App\Models\Chat\Preorden;
 use App\Models\Chat\PreordenEvento;
 use App\Services\PreordenDelChat;
+use App\Support\RangoDeFechas;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 // Las cifras de las preórdenes para el panel, todas sobre la tabla y sus índices.
 class PreordenesDelPanel
 {
-    /** @return array<string, mixed> */
-    public function resumen(int $dias): array
+    /**
+     * @param  array{0: Carbon, 1: Carbon}|null  $rango  si llega, reemplaza a `$dias`
+     * @return array<string, mixed>
+     */
+    public function resumen(int $dias, ?array $rango = null): array
     {
-        $desde = now()->subDays($dias);
-        $filas = Preorden::with('lineas')->where('created_at', '>=', $desde)->get();
+        $filas = ($rango
+            ? RangoDeFechas::recortar(Preorden::with('lineas'), $rango, 'created_at')
+            : Preorden::with('lineas')->where('created_at', '>=', now()->subDays($dias)))->get();
 
         $creadas = $filas->count();
         $pagadas = $filas->filter(fn (Preorden $f) => $f->estado() === PreordenDelChat::PAGADA);

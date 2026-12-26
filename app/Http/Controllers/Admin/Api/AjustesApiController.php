@@ -67,6 +67,27 @@ class AjustesApiController extends Controller
         ]);
     }
 
+    // Solo la tarifa de Bold, en la misma forma que `index`: Contabilidad la consulta y no la cambia.
+    public function pasarela()
+    {
+        $valores = Ajustes::todos();
+        $grupo = CatalogoDeAjustes::GRUPOS['pasarela'];
+        $ajustes = [];
+
+        foreach (CatalogoDeAjustes::todos() as $clave => $def) {
+            if ($def['grupo'] === 'pasarela') {
+                $ajustes[] = [
+                    'key' => $clave, 'label' => $def['etiqueta'], 'type' => $def['tipo'],
+                    'help' => $def['ayuda'], 'suffix' => $def['sufijo'] ?? null, 'value' => $valores[$clave],
+                ];
+            }
+        }
+
+        return response()->json([
+            'title' => $grupo['titulo'], 'help' => $grupo['ayuda'], 'settings' => $ajustes,
+        ]);
+    }
+
     /**
      * Quién cambió qué, de lo poco que hay.
      *

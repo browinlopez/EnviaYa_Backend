@@ -17,6 +17,7 @@ use App\Http\Resources\Promocion\PromocionDeLaFichaResource;
 use App\Models\Business;
 use App\Models\Promotion;
 use App\Models\User;
+use App\Services\Inventario\VentaConInventario;
 use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\PlazoPorDistancia;
 use App\Services\TarifaPorDistancia;
@@ -434,6 +435,8 @@ class ConsultaDeNegociosController extends Controller
             return (new PromocionDeLaFichaResource($mejor))->resolve();
         };
 
+        $conInventario = app(VentaConInventario::class)->activa((int) $business->id);
+
         return response()->json([
             'business_id' => $business->busines_id,
             'name' => $business->name,
@@ -451,6 +454,8 @@ class ConsultaDeNegociosController extends Controller
             'abre_de_nuevo' => $business->recibiendo_ahora ? null
                 : app(HorarioDelNegocio::class)->proximaApertura($business)?->toIso8601String(),
             'motivo_cerrado' => $business->motivoCerrado(),
+            // Con inventario la app marca «Agotado» y no deja pasar de lo que hay.
+            'vende_con_inventario' => $conInventario,
             'municipality' => $business->municipality ? [
                 'id' => $business->municipality->id,
                 'name' => $business->municipality->name,
@@ -490,7 +495,7 @@ class ConsultaDeNegociosController extends Controller
                 ->filter(fn ($p) => (float) ($p->pivot->price ?? 0) > 0)
                 ->values()
                 ->map(fn ($product) => (new ProductoDeLaFichaResource(
-                    $product, $estaAfiliado, $promoDe, (int) $business->type,
+                    $product, $estaAfiliado, $promoDe, (int) $business->type, $conInventario,
                 ))->resolve()),
 
             /*

@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 class RangoDeFechas
 {
     /** @return array{0: Carbon, 1: Carbon}|null null si no llegó ninguna fecha */
-    public static function opcional(Request $request): ?array
+    public static function opcional(Request $request, ?int $topeDias = 365): ?array
     {
         $datos = validator($request->query(), [
             'desde' => 'nullable|date_format:Y-m-d',
@@ -31,7 +31,11 @@ class RangoDeFechas
             [$desde, $hasta] = [$hasta->copy()->startOfDay(), $desde->copy()->endOfDay()];
         }
 
-        return [$desde->max($hasta->copy()->subDays(365)->startOfDay()), $hasta];
+        if ($topeDias === null) {
+            return [$desde, $hasta];
+        }
+
+        return [$desde->max($hasta->copy()->subDays($topeDias)->startOfDay()), $hasta];
     }
 
     /** @return array{0: Carbon, 1: Carbon} por defecto, los últimos 30 días */
@@ -40,5 +44,54 @@ class RangoDeFechas
         $hoy = Carbon::now('America/Bogota');
 
         return self::opcional($request) ?? [$hoy->copy()->subDays(29)->startOfDay(), $hoy->copy()->endOfDay()];
+    }
+
+    // Sin tope: el Excel del panel titula con lo elegido y un recorte callado lo desmentiría.
+    /** @return array{0: Carbon, 1: Carbon}|null */
+    public static function delPanel(Request $request): ?array
+    {
+        return self::opcional($request, null);
+    }
+
+    // Medio abierto, como `FiltroDeFechas`: sigue exacto si la columna gana microsegundos.
+    /**
+     * @template TConsulta
+     *
+     * @param  TConsulta  $consulta
+     * @param  array{0: Carbon, 1: Carbon}|null  $rango
+     * @return TConsulta
+     */
+    public static function recortar(mixed $consulta, ?array $rango, string $columna): mixed
+    {
+        if ($rango === null) {
+            return $consulta;
+        }
+
+        return $consulta->where($columna, '>=', $rango[0])->where($columna, '<', self::finAbierto($rango));
+    }
+
+    // Vigente en algún día del rango; sin inicio o sin fin cuenta como abierto, no como fuera.
+    /**
+     * @template TConsulta
+     *
+     * @param  TConsulta  $consulta
+     * @param  array{0: Carbon, 1: Carbon}|null  $rango
+     * @return TConsulta
+     */
+    public static function cruzar(mixed $consulta, ?array $rango, string $inicio, string $fin): mixed
+    {
+        if ($rango === null) {
+            return $consulta;
+        }
+
+        return $consulta
+            ->where(fn ($q) => $q->whereNull($inicio)->orWhere($inicio, '<', self::finAbierto($rango)))
+            ->where(fn ($q) => $q->whereNull($fin)->orWhere($fin, '>=', $rango[0]->copy()->startOfDay()));
+    }
+
+    /** @param array{0: Carbon, 1: Carbon} $rango */
+    private static function finAbierto(array $rango): Carbon
+    {
+        return $rango[1]->copy()->addDay()->startOfDay();
     }
 }

@@ -10,6 +10,7 @@ use App\Services\CreditoDeTienda;
 use App\Services\PagoEnLinea;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -84,19 +85,25 @@ class PedidosDelPanel
             ->selectRaw('(SELECT si.product_name FROM sale_items si WHERE si.sale_id = o."orderSales_id" ORDER BY si.id LIMIT 1) as first_item');
     }
 
-    /** @return Collection<int, stdClass> */
-    public function resumenDomiciliarios(?int $negocioId = null): Collection
+    /**
+     * @param  array{0: Carbon, 1: Carbon}|null  $rango  entregas y ganancias de esos días
+     * @return Collection<int, stdClass>
+     */
+    public function resumenDomiciliarios(?int $negocioId = null, ?array $rango = null): Collection
     {
         $activos = implode(', ', OrdersSales::ACTIVOS);
-        $entregado = OrdersSales::ENTREGADO;
+        // El periodo toca lo entregado y lo ganado; lo que va en camino se cuenta siempre.
+        $entregado = OrdersSales::ENTREGADO.($rango ? ' AND COALESCE(o.delivery_date, o.sale_date) >= ?'
+            .' AND COALESCE(o.delivery_date, o.sale_date) < ?' : '');
+        $ligados = $rango ? [$rango[0], $rango[1]->copy()->addDay()->startOfDay()] : [];
         // Agregados en una pasada aparte: unir pedidos y tiendas multiplicaba las ganancias.
         $deOrdenes = PedidosComoAntes::tabla('o')
             ->whereNotNull('o.domiciliary_id')
             ->groupBy('o.domiciliary_id')
             ->select('o.domiciliary_id')
-            ->selectRaw("COUNT(*) FILTER (WHERE o.state = {$entregado}) as deliveries")
+            ->selectRaw("COUNT(*) FILTER (WHERE o.state = {$entregado}) as deliveries", $ligados)
             ->selectRaw("COUNT(*) FILTER (WHERE o.state IN ({$activos})) as active_deliveries")
-            ->selectRaw("COALESCE(SUM(o.domiciliary_fee) FILTER (WHERE o.state = {$entregado}), 0) as earnings");
+            ->selectRaw("COALESCE(SUM(o.domiciliary_fee) FILTER (WHERE o.state = {$entregado}), 0) as earnings", $ligados);
 
         // Quitar de la tienda deja el vínculo en 0 (ADR-007 hecho 12): solo cuentan los activos.
         $tiendas = DB::table('business_couriers as bd')

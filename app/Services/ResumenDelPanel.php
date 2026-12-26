@@ -141,6 +141,14 @@ class ResumenDelPanel
        ================================================================== */
 
     /** Permisos ya recortados por el nivel de quien pregunta. */
+    // El tablero general recorta datos personales con esto: basta con ver uno de los módulos.
+    public function veAlguno(Request $request, string ...$modulos): bool
+    {
+        $matriz = $this->permisosDe($request)['matriz'];
+
+        return collect($modulos)->contains(fn (string $m) => ($matriz[$m]['view'] ?? false) === true);
+    }
+
     private function permisosDe(Request $request): array
     {
         $user = $request->user();
@@ -173,6 +181,7 @@ class ResumenDelPanel
         'comercial' => ['comercial', 'dinero', 'operacion', 'calidad'],
         'sst' => ['sst', 'operacion'],
         'calidad' => ['calidad', 'operacion', 'comercial'],
+        'operaciones' => ['operacion', 'calidad', 'comercial'],
     ];
 
     private const ORDEN_POR_DEFECTO = [

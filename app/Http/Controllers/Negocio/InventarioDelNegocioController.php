@@ -9,6 +9,7 @@ use App\Http\Requests\Negocio\Inventario\GuardarAjustesDeInventario;
 use App\Http\Requests\Negocio\Inventario\MinimoDelProducto;
 use App\Services\Inventario\AjustesDeInventario;
 use App\Services\Inventario\AlertasDeInventario;
+use App\Services\Inventario\VentaConInventario;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,18 +21,36 @@ class InventarioDelNegocioController extends Controller
     public function __construct(
         private readonly AjustesDeInventario $ajustes,
         private readonly AlertasDeInventario $alertas,
+        private readonly VentaConInventario $venta,
     ) {}
 
     public function ajustes(Request $request): JsonResponse
     {
-        return response()->json(['ajustes' => $this->ajustes->de($this->negocio($request)), 'waitlist_disponible' => false]);
+        $negocio = $this->negocio($request);
+
+        return response()->json([
+            'ajustes' => $this->ajustes->de($negocio),
+            'waitlist_disponible' => false,
+            'vende_con_inventario' => $this->venta->activa($negocio),
+        ]);
     }
 
     public function guardar(GuardarAjustesDeInventario $request): JsonResponse
     {
-        $ajustes = $this->ajustes->guardar($this->negocio($request), $request->validated(), $request->user()?->getKey());
+        $negocio = $this->negocio($request);
+        $datos = $request->validated();
+        $ajustes = $this->ajustes->guardar($negocio, $datos, $request->user()?->getKey());
 
-        return response()->json(['ajustes' => $ajustes, 'waitlist_disponible' => false, 'message' => 'Guardado.']);
+        if (array_key_exists('vende_con_inventario', $datos)) {
+            $this->venta->cambiar($negocio, (bool) $datos['vende_con_inventario']);
+        }
+
+        return response()->json([
+            'ajustes' => $ajustes,
+            'waitlist_disponible' => false,
+            'vende_con_inventario' => $this->venta->activa($negocio),
+            'message' => 'Guardado.',
+        ]);
     }
 
     public function alertas(Request $request): JsonResponse

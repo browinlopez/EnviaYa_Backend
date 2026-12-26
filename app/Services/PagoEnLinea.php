@@ -40,6 +40,9 @@ class PagoEnLinea
 
     public const PROVEEDOR = 'bold';
 
+    // Por dónde entró la plata de Bold: Contabilidad cuadra cada canal contra su extracto.
+    public const CANALES = ['qr' => [self::QR], 'datafono' => [self::DATAFONO], 'enlace' => [2, self::PSE], 'nequi' => [self::NEQUI]];
+
     private const DISPOSITIVO = [
         'device_type' => 'MOBILE', 'os' => 'Android', 'model' => 'ReactNative', 'browser' => 'MobileApp',
         'java_enabled' => false, 'language' => 'es', 'color_depth' => 24, 'screen_height' => 800,
@@ -50,6 +53,17 @@ class PagoEnLinea
     public static function metodosQueSeCobran(): array
     {
         return array_merge(self::CONTRA_ENTREGA, self::CON_PASARELA, self::CREDITO_DE_TIENDA);
+    }
+
+    // El canal de Bold de un método de pago, en SQL; null si no entra por Bold.
+    public static function canalSql(string $columnaMetodo): string
+    {
+        $casos = '';
+        foreach (self::CANALES as $canal => $metodos) {
+            $casos .= " WHEN {$columnaMetodo} IN (".implode(', ', $metodos).") THEN '{$canal}'";
+        }
+
+        return "(CASE{$casos} END)";
     }
 
     public function __construct(private readonly BoldService $bold) {}

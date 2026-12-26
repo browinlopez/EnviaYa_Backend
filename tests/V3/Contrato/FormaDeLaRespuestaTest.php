@@ -3,6 +3,7 @@
 use App\Models\User\UserAddress;
 use App\Services\Avisos;
 use App\Services\BoldService;
+use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
@@ -184,11 +185,14 @@ it('los bancos de PSE devuelven la forma congelada', function () {
 });
 
 it('las tiendas para copiar devuelven la forma congelada', function () {
-    [$dueno] = Tiendas::conDueno(['name' => 'La Esquina']);
+    [$dueno, $esquina] = Tiendas::conDueno(['name' => 'La Esquina']);
     $vecina = Tiendas::crear(['name' => 'La de Enfrente']);
+    // Solo se copia entre negocios del mismo dueño y del mismo tipo.
+    app(DuenosDelNegocio::class)->vincular((int) $dueno->getKey(), (int) $vecina->getKey());
     Surtido::oferta($vecina, 5000, 3, producto: Surtido::producto(['name' => 'Arroz Diana']));
 
     Sanctum::actingAs($dueno);
+    test()->withHeader('X-Negocio', (string) $esquina->id);
 
     $r = test()->getJson('/v1/negocio/productos/tiendas-para-copiar');
     expect($r->status())->toBe(200, $r->getContent());

@@ -17,6 +17,9 @@ class CancelacionDelPedido
 
     public const TIENDA = 'tienda';
 
+    // La central (Administrador): cancela por el cliente o la tienda y les avisa a los dos.
+    public const CENTRAL = 'central';
+
     public const CANCELADO = OrdersSales::CANCELADO;
 
     public function __construct(
@@ -27,7 +30,11 @@ class CancelacionDelPedido
 
     public function motivoPorDefecto(string $origen): string
     {
-        return $origen === self::TIENDA ? 'Cancelado por el negocio' : 'Cancelado por el comprador';
+        return match ($origen) {
+            self::TIENDA => 'Cancelado por el negocio',
+            self::CENTRAL => 'Cancelado por la central',
+            default => 'Cancelado por el comprador',
+        };
     }
 
     /**
@@ -82,9 +89,11 @@ class CancelacionDelPedido
         $datos = ['order_id' => $order->id, 'motivo' => $motivo, 'devolucion' => $devolucion];
 
         if ($compradorId = $order->buyer?->user_id) {
-            $mensaje = $origen === self::TIENDA
-                ? 'El negocio canceló tu pedido #'.$order->id.': '.$motivo
-                : 'Tu pedido #'.$order->id.' fue cancelado.';
+            $mensaje = match ($origen) {
+                self::TIENDA => 'El negocio canceló tu pedido #'.$order->id.': '.$motivo,
+                self::CENTRAL => "VeciPa'Ya canceló tu pedido #".$order->id.': '.$motivo,
+                default => 'Tu pedido #'.$order->id.' fue cancelado.',
+            };
             Avisos::para($compradorId, 'pedido_cancelado', $mensaje.($aviso ? ' '.$aviso : ''), $datos);
         }
 

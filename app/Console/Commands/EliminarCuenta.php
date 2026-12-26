@@ -24,14 +24,8 @@ class EliminarCuenta extends Command
     {
         $usuario = User::find((int) $this->argument('usuario'));
 
-        if (! $usuario || $usuario->email === "eliminada-{$usuario->getKey()}@vecipaya.invalid") {
-            return $this->rechazar('La cuenta no existe o ya se eliminó.');
-        }
-        if ($usuario->area_id !== null) {
-            return $this->rechazar('Es una cuenta del equipo: se retira desde el panel.');
-        }
-        if (($n = $baja->pedidosSinTerminar($usuario)) > 0) {
-            return $this->rechazar("Tiene {$n} pedidos sin terminar: se elimina cuando cierren.");
+        if ($motivo = $baja->impedimento($usuario)) {
+            return $this->rechazar($motivo);
         }
 
         $solicitud = null;

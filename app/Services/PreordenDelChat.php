@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\ProductoAgotado;
 use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\LineaDePreorden;
@@ -14,6 +15,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\Product\ProductBusiness;
 use App\Models\User;
 use App\Services\Identidad\RolesDelUsuario;
+use App\Services\Inventario\VentaConInventario;
 use App\Services\Ventas\CicloDeLaVenta;
 use App\Support\Pesos;
 use App\Support\Texto;
@@ -40,6 +42,7 @@ class PreordenDelChat
         private readonly NegocioDelUsuario $negocios,
         private readonly CuentaDeLaPreorden $cuenta,
         private readonly EconomiaDelPedido $economia,
+        private readonly VentaConInventario $inventario,
     ) {}
 
     /** @return array<string, mixed>|null */
@@ -643,7 +646,40 @@ class PreordenDelChat
             $quedan[] = [...$original, ...$pesado, 'quantity' => $i['quantity'], 'price' => $precio];
         }
 
-        return $quedan === [] ? 'sin_productos' : $quedan;
+        if ($quedan === []) {
+            return 'sin_productos';
+        }
+
+        $this->sinAgotados($negocioId, $quedan, $pedidas);
+
+        return $quedan;
+    }
+
+    // Con inventario, lo que la tienda agrega o sube no pasa de lo que hay; bajar siempre se puede.
+    /**
+     * @param  list<array<string, mixed>>  $quedan
+     * @param  Collection<int, array<string, mixed>>  $pedidas
+     */
+    private function sinAgotados(int $negocioId, array $quedan, Collection $pedidas): void
+    {
+        $suben = array_values(array_filter($quedan, function (array $l) use ($pedidas) {
+            $antes = $pedidas->get((int) ($l['product_id'] ?? 0));
+
+            return $antes === null
+                || (float) ($l['quantity'] ?? 0) > (float) ($antes['quantity'] ?? 0)
+                || (float) ($l['requested_qty'] ?? 0) > (float) ($antes['requested_qty'] ?? 0);
+        }));
+
+        if ($suben !== [] && ($falta = $this->inventario->faltante($negocioId, $suben)) !== null) {
+            throw new ProductoAgotado($falta);
+        }
+    }
+
+    // La tarjeta nueva del cliente (o de la tienda) tampoco puede llevar lo agotado.
+    /** @param  array<string, mixed>  $t */
+    public function agotadoAlMandar(int $negocioId, array $t): ?string
+    {
+        return $this->inventario->faltante($negocioId, array_values($t['items'] ?? []))['message'] ?? null;
     }
 
     // Al peso se cambia el peso o la plata pedida, no los toques: es lo que se cobra.

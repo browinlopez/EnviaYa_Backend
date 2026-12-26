@@ -40,9 +40,14 @@ class PagosApiController extends Controller
     /** Pagos, paginados en el servidor: crecen al mismo ritmo que los pedidos. */
     public function payments(Request $request)
     {
-        $proveedor = '(COALESCE(p.provider, CASE WHEN p.payment_method_id = '.self::METODO_EFECTIVO." THEN '".self::EFECTIVO."' END))";
+        $deBold = self::deBold();
+        // Pasarela, efectivo o ninguno: el fiado y la transferencia sin Bold no son plata de VeciPa'Ya.
+        $proveedor = "(CASE WHEN {$deBold} THEN '".PagoEnLinea::PROVEEDOR."' WHEN p.payment_method_id = "
+            .self::METODO_EFECTIVO." THEN '".self::EFECTIVO."' END)";
         $pagos = DB::table('payments as p')
             ->join('sales as s', 's.id', '=', 'p.sale_id')
+            // El Mostrador es caja de la tienda; solo el cobrado con QR o datáfono pasa por VeciPa'Ya.
+            ->where(fn ($w) => $w->whereRaw("s.channel IS DISTINCT FROM 'pos'")->orWhereRaw($deBold))
             // El borrador no es un pedido (ADR-006 hecho 3), salvo que Bold cobrara o aún deba contestar.
             ->where(fn ($w) => $w->where('s.status', '!=', 'draft')->orWhereExists(self::marca())
                 ->orWhere(fn ($e) => $e->where('p.status', 'pending')->whereNotNull('p.payment_intent_id')))
@@ -98,7 +103,14 @@ class PagosApiController extends Controller
                 // La comisión de Bold congelada al cobrar; siempre estimada, porque Bold no la informa.
                 'p.gateway_fee',
             ])
+            // El Mostrador y el borrador no tienen ficha en Órdenes: «Ver el pedido» no lleva a ninguna.
+            ->selectRaw('(o."orderSales_id" IS NOT NULL) as es_pedido')
             ->selectRaw("(p.provider = 'bold' AND p.payment_status = 1) as gateway_fee_estimada")
+            // «A quién le toca», como el reporte financiero: a VeciPa'Ya le queda tras Bold y el domiciliario.
+            ->selectRaw('ROUND(COALESCE(p.subtotal, 0) - COALESCE(p.descuento_negocio, 0) - COALESCE(p.comision_plataforma, 0), 2)'
+                .' as reparto_negocio')
+            ->selectRaw('ROUND(COALESCE(p.total, p.amount) - (COALESCE(p.subtotal, 0) - COALESCE(p.descuento_negocio, 0)'
+                .' - COALESCE(p.comision_plataforma, 0)) - COALESCE(p.domiciliary_fee, 0) - COALESCE(p.gateway_fee, 0), 2) as reparto_vecipaya')
             // Cobrado por Bold sin casar con el pedido (tarde, cancelado u otro monto): devolver a mano.
             ->selectRaw('(p.sin_capturar IS NOT NULL) as cobro_sin_capturar')
             ->addSelect('p.sin_capturar as cobro_sin_capturar_motivo')
@@ -133,6 +145,12 @@ class PagosApiController extends Controller
             ->orderByDesc('e.id')->limit(1);
     }
 
+    // Como el corte: Bold cobró por la pasarela o con el QR y el datáfono, en la puerta o el mostrador.
+    private static function deBold(): string
+    {
+        return "(p.provider = '".PagoEnLinea::PROVEEDOR."' OR p.payment_method_id IN (".implode(', ', PagoEnLinea::DE_BOLD).'))';
+    }
+
     // `PaymentRefund::comoAntes` en SQL, sobre la fila derivada `p`.
     private static function devolucionComoAntes(): string
     {
@@ -164,11 +182,13 @@ class PagosApiController extends Controller
         // Efectivo contra pasarela. El corte es por `provider` y no por el
         // método declarado en el pedido: lo que importa para cuadrar la caja es
         // por dónde entró la plata, no por dónde se dijo que iba a entrar.
-        match ($request->query('channel')) {
-            'cash' => $q->where('p.provider', self::EFECTIVO),
-            'gateway' => $q->where(fn ($sub) => $sub
-                ->where('p.provider', '!=', self::EFECTIVO)
-                ->orWhereNull('p.provider')),
+        $canal = (string) $request->query('channel');
+        match (true) {
+            $canal === 'cash' => $q->where('p.provider', self::EFECTIVO),
+            $canal === 'gateway' => $q->where('p.provider', PagoEnLinea::PROVEEDOR),
+            // QR, datáfono, enlace o Nequi: cada canal de Bold se cuadra aparte contra su extracto.
+            isset(PagoEnLinea::CANALES[$canal]) => $q->where('p.provider', PagoEnLinea::PROVEEDOR)
+                ->whereIn('p.payment_method_id', PagoEnLinea::CANALES[$canal]),
             default => null,
         };
 
@@ -187,21 +207,29 @@ class PagosApiController extends Controller
     {
         $ok = "'approved'";
         $efectivo = self::EFECTIVO;
+        $bold = PagoEnLinea::PROVEEDOR;
+        // El fiado no es plata recibida: Recaudado es solo lo que entró en efectivo o por Bold.
+        $recibido = "p.status IN ({$ok}) AND p.provider IN ('{$efectivo}', '{$bold}')";
 
         $r = ListadoPaginado::soloAgregados($q, "
-            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN p.amount ELSE 0 END), 0) as recaudado,
+            COUNT(*) as n,
+            COALESCE(SUM(p.amount), 0) as monto,
+            COALESCE(SUM(CASE WHEN {$recibido} THEN p.amount ELSE 0 END), 0) as recaudado,
             SUM(CASE WHEN p.status IN ({$ok}) THEN 1 ELSE 0 END) as aprobados_n,
             COALESCE(SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END), 0) as pendiente,
             SUM(CASE WHEN p.status = 'pending' THEN 1 ELSE 0 END) as pendiente_n,
             COALESCE(SUM(CASE WHEN p.status IN ({$ok}) AND p.provider = '{$efectivo}' THEN p.amount ELSE 0 END), 0) as efectivo,
             SUM(CASE WHEN p.status IN ({$ok}) AND p.provider = '{$efectivo}' THEN 1 ELSE 0 END) as efectivo_n,
-            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) AND (p.provider <> '{$efectivo}' OR p.provider IS NULL) THEN p.amount ELSE 0 END), 0) as pasarela,
-            SUM(CASE WHEN p.status IN ({$ok}) AND (p.provider <> '{$efectivo}' OR p.provider IS NULL) THEN 1 ELSE 0 END) as pasarela_n,
+            COALESCE(SUM(CASE WHEN p.status IN ({$ok}) AND p.provider = '{$bold}' THEN p.amount ELSE 0 END), 0) as pasarela,
+            SUM(CASE WHEN p.status IN ({$ok}) AND p.provider = '{$bold}' THEN 1 ELSE 0 END) as pasarela_n,
             COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN p.domiciliary_fee ELSE 0 END), 0) as comisiones,
             COALESCE(SUM(CASE WHEN p.status IN ({$ok}) THEN p.gateway_fee ELSE 0 END), 0) as comision_bold
         ");
 
         return [
+            // Todo lo filtrado, cobrado o no: «Cobros sin pedido» lo usa como el monto en juego.
+            'n' => (int) ($r->n ?? 0),
+            'monto' => round((float) ($r->monto ?? 0), 2),
             'recaudado' => round((float) ($r->recaudado ?? 0), 2),
             'aprobadosN' => (int) ($r->aprobados_n ?? 0),
             'pendiente' => round((float) ($r->pendiente ?? 0), 2),
@@ -214,7 +242,32 @@ class PagosApiController extends Controller
             // Lo que se quedó Bold de lo filtrado, con la tarifa del panel (Bold no la informa).
             'comisionBold' => round((float) ($r->comision_bold ?? 0), 2),
             'comisionBoldEstimada' => true,
+            'porCanal' => $this->boldPorCanal($q),
         ];
+    }
+
+    // Lo aprobado por Bold en cada canal, sobre lo filtrado: suma lo mismo que «Por pasarela».
+    /** @return array<string, array{monto: float, n: int, comisionBold: float}> */
+    private function boldPorCanal($q): array
+    {
+        $canal = PagoEnLinea::canalSql('p.payment_method_id');
+        $base = clone $q;
+        $base->columns = null;
+        $base->bindings['select'] = [];
+        $filas = $base->reorder()->where('p.status', 'approved')->where('p.provider', PagoEnLinea::PROVEEDOR)
+            ->groupByRaw($canal)
+            ->selectRaw("{$canal} as canal, COALESCE(SUM(p.amount), 0) as monto, COUNT(*) as n,"
+                .' COALESCE(SUM(p.gateway_fee), 0) as comision')
+            ->get()->keyBy('canal');
+
+        $porCanal = [];
+        foreach ([...array_keys(PagoEnLinea::CANALES), 'otro'] as $nombre) {
+            $f = $filas->get($nombre === 'otro' ? '' : $nombre);
+            $porCanal[$nombre] = ['monto' => round((float) ($f->monto ?? 0), 2), 'n' => (int) ($f->n ?? 0),
+                'comisionBold' => round((float) ($f->comision ?? 0), 2)];
+        }
+
+        return $porCanal;
     }
 
     // Si Bold está avisando sus cobros: el panel lo muestra arriba de Pagos cuando no.

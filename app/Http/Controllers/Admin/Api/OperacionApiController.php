@@ -10,14 +10,15 @@ use App\Http\Requests\Admin\FiltrarLiquidacionesRequest;
 use App\Http\Requests\Admin\GenerarLiquidacionRequest;
 use App\Http\Requests\Admin\RegistrarAjusteRequest;
 use App\Http\Requests\Admin\RegistrarGiroRequest;
+use App\Http\Requests\Admin\VentasSinCorteRequest;
 use App\Models\Operacion\Settlement;
 use App\Queries\VentasSinCorte;
 use App\Services\LiquidacionService;
 use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
+use App\Support\RangoDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -51,25 +52,36 @@ class OperacionApiController extends Controller
             $q->where('settlements.business_id', (int) $request->query('business_id'));
         }
 
+        // Un corte es un periodo: entra si sus días se cruzan con los elegidos, en lista y cifras.
+        $rango = RangoDeFechas::delPanel($request);
+        RangoDeFechas::cruzar($q, $rango, 'settlements.period_start', 'settlements.period_end');
+        $cortes = fn () => RangoDeFechas::cruzar(
+            DB::table('settlements'), $rango, 'settlements.period_start', 'settlements.period_end',
+        );
+        $pagos = DB::table('payouts')->where('status', 'paid');
+
         return response()->json([
             'data' => $q->get(),
             'summary' => [
                 // Un borrador todavía no es deuda: se reporta aparte para no inflar lo que hay que girar.
-                'por_pagar' => round((float) DB::table('settlements')->where('status', 'approved')
+                'por_pagar' => round((float) $cortes()->where('status', 'approved')
                     ->selectRaw('COALESCE(SUM(settlements.net_payable - '.self::PAGADO_SQL.'), 0) as s')->value('s'), 2),
-                'en_borrador' => round((float) DB::table('settlements')->where('status', 'draft')->sum('net_payable'), 2),
-                'pagado_mes' => round((float) FiltroDeFechas::elMes(
-                    DB::table('payouts')->where('status', 'paid'), 'paid_at', (int) now()->year, (int) now()->month,
+                'en_borrador' => round((float) $cortes()->where('status', 'draft')->sum('net_payable'), 2),
+                // Con fechas elegidas, lo girado en ellas; sin fechas, lo del mes en curso.
+                'pagado_mes' => round((float) ($rango
+                    ? RangoDeFechas::recortar($pagos, $rango, 'paid_at')
+                    : FiltroDeFechas::elMes($pagos, 'paid_at', (int) now()->year, (int) now()->month)
                 )->sum('amount'), 2),
-                'borradores' => Settlement::where('status', 'draft')->count(),
+                'borradores' => $cortes()->where('status', 'draft')->count(),
+
             ],
         ]);
     }
 
     // Qué tiendas vendieron cada día y qué días quedaron sin corte, para generarlos de una vez.
-    public function ventasSinCorte(Request $request): JsonResponse
+    public function ventasSinCorte(VentasSinCorteRequest $request): JsonResponse
     {
-        $hasta = $request->validate(['hasta' => ['nullable', 'date_format:Y-m-d']])['hasta'] ?? null;
+        $hasta = $request->validated()['hasta'] ?? null;
 
         return response()->json(VentasSinCorte::resumen($hasta));
     }

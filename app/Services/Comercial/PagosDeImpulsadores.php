@@ -130,6 +130,25 @@ class PagosDeImpulsadores
         }
     }
 
+    // Lo del impulsador que mira desde el celular: sus cortes y lo ganado que aún no entra en uno.
+    /** @return array<string, mixed> */
+    public function delImpulsador(Promoter $p): array
+    {
+        $porCobrar = DB::table('promoter_downloads')->where('promoter_id', $p->id)->whereNull('payout_id')
+            ->selectRaw('count(*) as descargas, coalesce(sum(amount), 0) as total')->first();
+        $cortes = DB::table('promoter_payouts')->where('promoter_id', $p->id)->orderByDesc('id')->limit(24)
+            ->get(['id', 'period_from', 'period_to', 'downloads_count', 'total', 'status', 'paid_at', 'payment_reference', 'created_at']);
+
+        return [
+            'por_cobrar' => ['descargas' => (int) ($porCobrar->descargas ?? 0), 'total' => (int) ($porCobrar->total ?? 0)],
+            'por_pagar' => (int) $cortes->where('status', 'pendiente')->sum('total'),
+            'pagado' => (int) DB::table('promoter_payouts')->where('promoter_id', $p->id)->where('status', 'pagado')->sum('total'),
+            // Sin documento o cuenta no se le genera el corte: que lo sepa y lo pida.
+            'datos_de_pago_completos' => $this->datosCompletos($p),
+            'cortes' => $cortes,
+        ];
+    }
+
     private function datosCompletos(Promoter $p): bool
     {
         return $p->document_number !== null && $p->payout_account !== null;
