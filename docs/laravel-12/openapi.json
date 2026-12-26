@@ -26357,6 +26357,9 @@
                                             "type": "string"
                                         }
                                     },
+                                    "categoria_id": {
+                                        "type": "integer"
+                                    },
                                     "hasta": {
                                         "type": "string"
                                     },
@@ -26503,6 +26506,9 @@
                                         "items": {
                                             "type": "string"
                                         }
+                                    },
+                                    "categoria_id": {
+                                        "type": "integer"
                                     },
                                     "hasta": {
                                         "type": "string"
