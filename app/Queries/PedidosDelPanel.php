@@ -114,7 +114,7 @@ class PedidosDelPanel
             ->selectRaw('COUNT(*) as businesses_count')
             ->selectRaw("STRING_AGG(b2.name, '|' ORDER BY b2.name) as businesses_names");
 
-        return PeriodoDelListado::aplicar(DB::table('couriers as d'), $periodo, 'u.created_at')
+        return DB::table('couriers as d')
             ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->leftJoinSub($deOrdenes, 'ag', 'ag.domiciliary_id', '=', 'd.id')
             ->leftJoinSub($tiendas, 'bt', 'bt.courier_id', '=', 'd.id')

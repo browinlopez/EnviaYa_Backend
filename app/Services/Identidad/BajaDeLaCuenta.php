@@ -136,7 +136,7 @@ final class BajaDeLaCuenta
         if ($usuario->area_id !== null) {
             return 'Es una cuenta del equipo: se retira desde el panel.';
         }
-        if (($n = $this->pedidosSinTerminar($usuario)) > 0) {
+        if (($n = $this->pedidosSinTerminar((int) $usuario->getKey())) > 0) {
             return "Tiene {$n} pedidos sin terminar: se elimina cuando cierren.";
         }
 

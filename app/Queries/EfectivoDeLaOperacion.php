@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Models\Operacion\CashDeposit;
 use App\Support\ListadoPaginado;
+use App\Support\RangoDeFechas;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -32,8 +33,8 @@ class EfectivoDeLaOperacion
      *
      * @return Collection<int, CashDeposit>
      */
-    /** @param  array{desde: ?string, hasta: ?string}|null  $periodo  Fecha de la entrega del efectivo. */
-    public function depositos(?string $estado = null, ?int $domiciliario = null, ?array $periodo = null): Collection
+    /** @param  array{0: Carbon, 1: Carbon}|null  $rango  días en que se entregó el efectivo */
+    public function depositos(?string $estado = null, ?int $domiciliario = null, ?array $rango = null): Collection
     {
         $q = CashDeposit::query()
             ->leftJoin('couriers as d', 'd.id', '=', 'cash_deposits.courier_id')
@@ -51,10 +52,10 @@ class EfectivoDeLaOperacion
             $q->where('cash_deposits.courier_id', $domiciliario);
         }
 
-        PeriodoDelListado::aplicar($q, $periodo, 'cash_deposits.deposited_at');
+        RangoDeFechas::recortar($q, $rango, 'cash_deposits.deposited_at');
 
         // Sin periodo, los 200 más recientes; con periodo se acota por fechas y el tope sube.
-        return $q->latest('cash_deposits.created_at')->limit($periodo ? 5000 : 200)->get();
+        return $q->latest('cash_deposits.created_at')->limit($rango ? 5000 : 200)->get();
     }
 
     // Para cuadrar contra el extracto: el día de la consignación, no el de la confirmación.

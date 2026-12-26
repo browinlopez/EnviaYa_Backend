@@ -35,7 +35,7 @@ class ChatsDelPanel
      */
     public function listado(?array $rango = null): Collection
     {
-        $chats = PeriodoDelListado::aplicar(DB::table('chats as c'), $periodo, 'c.created_at')
+        $chats = DB::table('chats as c')
             ->leftJoin('messages as m', 'm.chat_id', '=', 'c.id')
             // Una conversación vieja que se reabrió en el periodo es del periodo: cuenta el movimiento.
             ->when($rango, fn ($q) => $q->where(fn ($w) => $w

@@ -33,7 +33,6 @@ class PreordenesDelPanel
 
         return [
             'days' => $dias,
-            'periodo' => $periodo,
             'creadas' => $creadas,
             'confirmadas' => $filas->whereNotNull('confirmed_at')->count(),
             'pagadas' => $pagadas->count(),
