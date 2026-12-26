@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\FiltrarLiquidacionesRequest;
 use App\Http\Requests\Admin\GenerarLiquidacionRequest;
 use App\Http\Requests\Admin\RegistrarAjusteRequest;
 use App\Http\Requests\Admin\RegistrarGiroRequest;
+use App\Http\Requests\Admin\VentasSinCorteRequest;
 use App\Models\Operacion\Settlement;
 use App\Queries\VentasSinCorte;
 use App\Services\LiquidacionService;
@@ -18,7 +19,6 @@ use App\Support\FiltroDeFechas;
 use App\Support\RangoDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -79,9 +79,9 @@ class OperacionApiController extends Controller
     }
 
     // Qué tiendas vendieron cada día y qué días quedaron sin corte, para generarlos de una vez.
-    public function ventasSinCorte(Request $request): JsonResponse
+    public function ventasSinCorte(VentasSinCorteRequest $request): JsonResponse
     {
-        $hasta = $request->validate(['hasta' => ['nullable', 'date_format:Y-m-d']])['hasta'] ?? null;
+        $hasta = $request->validated()['hasta'] ?? null;
 
         return response()->json(VentasSinCorte::resumen($hasta));
     }
