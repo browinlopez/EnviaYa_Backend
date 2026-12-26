@@ -45,7 +45,7 @@ function arrozDelCliente(Pedidos $e): array
     return ['product_id' => $e->arroz->product_id, 'name' => 'Arroz', 'image' => null, 'quantity' => 2, 'price' => 3500];
 }
 
-it('reemplaza un producto con la misma cantidad y el precio de la tienda, y el total sale al 100 con la promoción', function () {
+it('sin cantidad ni precio, el reemplazo lleva lo pedido al precio de la tienda, y el total sale al 100 con la promoción', function () {
     $e = Pedidos::armar();
     $pan = Surtido::oferta($e->negocio, 2000, 20);
     $frijol = Surtido::oferta($e->negocio, 4450, 20);
@@ -57,9 +57,9 @@ it('reemplaza un producto con la misma cantidad y el precio de la tienda, y el t
     $panDelCliente = ['product_id' => $pan->product_id, 'name' => 'Pan', 'image' => null, 'quantity' => 1, 'price' => 2000];
     [$mensaje, $tarjeta] = tarjetaParaReemplazar($e, [arrozDelCliente($e), $panDelCliente]);
 
-    // Cantidad y precio del panel no cuentan: se copia lo pedido y se cobra el de lista.
+    // Sin cantidad ni precio se copia lo pedido y se cobra el de lista.
     ajustarConReemplazo($e, $mensaje, $tarjeta, [
-        ['product_id' => $frijol->product_id, 'reemplaza' => $e->arroz->product_id, 'quantity' => 9, 'price' => 1],
+        ['product_id' => $frijol->product_id, 'reemplaza' => $e->arroz->product_id],
         $panDelCliente,
     ])->assertOk()->assertJsonPath('success', true);
 
@@ -172,4 +172,61 @@ it('al peso, el reemplazo lleva el mismo peso en la misma medida', function () {
     $e->pedir([['product_id' => $quesillo->product_id, 'amount' => 1, 'pedido_por' => 'cantidad', 'requested_qty' => 1.5]],
         ['preorder_message_id' => $mensaje, 'pickup' => true, 'address_id' => null, 'expected_total' => 15000])
         ->assertCreated();
+});
+
+it('la tienda le pone al reemplazo otra cantidad y otro precio, y el cliente paga eso', function () {
+    $e = Pedidos::armar();
+    $frijol = Surtido::oferta($e->negocio, 4000, 20);
+    [$mensaje, $tarjeta] = tarjetaParaReemplazar($e, [arrozDelCliente($e)]);
+
+    ajustarConReemplazo($e, $mensaje, $tarjeta, [
+        ['product_id' => $frijol->product_id, 'reemplaza' => $e->arroz->product_id, 'quantity' => 3, 'price' => 3500],
+    ])->assertOk();
+
+    $carta = tarjetaDelReemplazo($mensaje);
+    expect($carta['items'][0])->toMatchArray(['product_id' => $frijol->product_id, 'quantity' => 3, 'price' => 3500,
+        'reemplaza' => $e->arroz->product_id])
+        ->and($carta['total'])->toEqual(10500);
+
+    $mensajes = DB::table('messages')->where('chat_id', DB::table('messages')->where('id', $mensaje)->value('chat_id'))
+        ->where('id', '>', $mensaje)->pluck('content')->implode("\n");
+    expect($mensajes)->toContain('×3 ($10.500)');
+
+    $e->pedir([Pedidos::unidades($frijol->product_id, 3)],
+        ['preorder_message_id' => $mensaje, 'pickup' => true, 'address_id' => null, 'expected_total' => 10500])
+        ->assertCreated();
+});
+
+it('el reemplazo no acepta cantidades en cero, partidas o absurdas, ni un precio a mano por debajo de $100', function () {
+    $e = Pedidos::armar();
+    $frijol = Surtido::oferta($e->negocio, 4000, 20);
+    [$mensaje, $tarjeta] = tarjetaParaReemplazar($e, [arrozDelCliente($e)]);
+    $nueva = ['product_id' => $frijol->product_id, 'reemplaza' => $e->arroz->product_id];
+
+    foreach ([0, 1.5, 1000] as $cantidad) {
+        ajustarConReemplazo($e, $mensaje, $tarjeta, [[...$nueva, 'quantity' => $cantidad]])
+            ->assertStatus(422)->assertJsonPath('reason', 'cantidad_invalida');
+    }
+    foreach ([0, 50] as $precio) {
+        ajustarConReemplazo($e, $mensaje, $tarjeta, [[...$nueva, 'price' => $precio]])
+            ->assertStatus(422)->assertJsonPath('reason', 'precio_invalido');
+    }
+
+    expect(tarjetaDelReemplazo($mensaje)['status'])->toBe('pending');
+});
+
+it('al peso, la tienda puede cambiar el peso y el precio del reemplazo', function () {
+    $e = Pedidos::armar();
+    $quesillo = Surtido::oferta($e->negocio, 10000, 6, ['sale_unit' => 'libra']);
+    $queso = ['product_id' => $e->queso->product_id, 'name' => 'Queso', 'image' => null, 'quantity' => 1, 'price' => 9000,
+        'pedido_por' => 'cantidad', 'requested_qty' => 1.5];
+    [$mensaje, $tarjeta] = tarjetaParaReemplazar($e, [$queso]);
+
+    ajustarConReemplazo($e, $mensaje, $tarjeta, [['product_id' => $quesillo->product_id, 'reemplaza' => $e->queso->product_id,
+        'requested_qty' => 2, 'price' => 9500]])->assertOk();
+
+    $carta = tarjetaDelReemplazo($mensaje);
+    expect($carta['items'][0])->toMatchArray(['product_id' => $quesillo->product_id, 'price' => 9500,
+        'pedido_por' => 'cantidad', 'requested_qty' => 2])
+        ->and($carta['total'])->toEqual(19000);
 });
