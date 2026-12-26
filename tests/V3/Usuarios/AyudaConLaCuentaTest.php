@@ -20,7 +20,7 @@ function rastroDeUsuario(int $id, string $evento): ?object
         ->where('event', $evento)->orderByDesc('id')->first();
 }
 
-function conSegundoFactor(User $u): void
+function usuarioConSegundoFactor(User $u): void
 {
     DB::table('users')->where('id', $u->getKey())->update([
         'two_factor_secret' => encrypt('secreto'), 'two_factor_confirmed_at' => now(),
@@ -42,7 +42,7 @@ it('Tecnología manda el enlace de recuperación y no ve la clave', function () 
 
 it('mandar el enlace o quitar el 2FA pide gestionar usuarios', function () {
     $gestor = Personas::con(4, ['area' => 'calidad']);
-    conSegundoFactor($gestor);
+    usuarioConSegundoFactor($gestor);
 
     Sanctum::actingAs(Personas::con(4, ['area' => 'gerencia']));
     $this->postJson("/v1/admin/users/{$gestor->getKey()}/enlace-de-clave")->assertForbidden();
@@ -54,7 +54,7 @@ it('mandar el enlace o quitar el 2FA pide gestionar usuarios', function () {
 
 it('se ve quién tiene 2FA y Tecnología lo quita con motivo, dejando rastro', function () {
     $gestor = Personas::con(4, ['area' => 'calidad']);
-    conSegundoFactor($gestor);
+    usuarioConSegundoFactor($gestor);
     $admin = Personas::con(4, ['area' => 'sistema']);
     Sanctum::actingAs($admin);
 
@@ -73,7 +73,7 @@ it('se ve quién tiene 2FA y Tecnología lo quita con motivo, dejando rastro', f
     expect(json_decode($rastro->new_values, true)['motivo'])->toBe('Perdió el teléfono');
 
     // El propio se quita en Mi cuenta, con la contraseña.
-    conSegundoFactor($admin);
+    usuarioConSegundoFactor($admin);
     $this->deleteJson("/v1/admin/users/{$admin->getKey()}/segundo-factor", ['motivo' => 'Me lo quito'])
         ->assertStatus(422);
 });
