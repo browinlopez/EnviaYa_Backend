@@ -203,7 +203,10 @@ it('la migración suma y quita lo puntual y respeta lo que Tecnología ajustó a
     $gerencia = Area::where('code', 'gerencia')->value('id');
     DB::table('area_modules')->where('area_id', $calidad)->where('module', 'chats')->update(['can_manage' => false]);
     DB::table('area_modules')->where('area_id', $calidad)->where('module', 'fallos')->update(['can_view' => false]);
-    DB::table('area_modules')->where('area_id', $gerencia)->where('module', 'sst.documentos')->update(['can_view' => true]);
+    DB::table('area_modules')->upsert(
+        [['area_id' => $gerencia, 'module' => 'sst.documentos', 'can_view' => true, 'can_manage' => false]],
+        ['area_id', 'module'], ['can_view', 'can_manage'],
+    );
     DB::table('area_modules')->where('area_id', $gerencia)->where('module', 'efectivo')->update(['can_view' => false]);
     // Lo que Tecnología puso a mano: Calidad con usuarios y Contabilidad gestionando finanzas.
     DB::table('area_modules')->upsert(
