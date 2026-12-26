@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Models\Audit\Audit;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\DescuentoDeLaVenta;
+use App\Models\Product\Category;
 use App\Models\Product\Product;
 use App\Support\Pesos;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,6 +92,7 @@ class Promotion extends Audit
         'tipo',
         'lleva',
         'paga',
+        'category_id',
     ];
 
     protected $casts = [
@@ -100,12 +102,46 @@ class Promotion extends Audit
         'end_date' => 'datetime',
         'recipients_count' => 'integer',
         'status' => 'integer',
+        'category_id' => 'integer',
     ];
 
     /** @return BelongsTo<Business, $this> */
     public function business(): BelongsTo
     {
         return $this->belongsTo(Business::class, 'business_id');
+    }
+
+    /** @return BelongsTo<Category, $this> */
+    public function categoria(): BelongsTo
+    {
+        return $this->belongsTo(Category::class, 'category_id');
+    }
+
+    // Con productos escogidos manda la lista; si no, la categoría; sin ninguna de las dos, todo.
+    public function alcanza(int $productoId, ?int $categoriaDelProducto): bool
+    {
+        if ($this->products->isNotEmpty()) {
+            return $this->products->contains(fn ($p) => (int) $p->products_id === $productoId);
+        }
+
+        return $this->category_id === null || $this->category_id === $categoriaDelProducto;
+    }
+
+    // La categoría del surtido manda sobre la del catálogo, igual que en la vitrina.
+    /**
+     * @param  list<int>|null  $productos  sin lista, todo el surtido de la tienda
+     * @return array<int, int|null> producto => categoría
+     */
+    public static function categoriasDelSurtido(int $negocioId, ?array $productos = null): array
+    {
+        return DB::table('business_products as bp')
+            ->join('products as p', 'p.id', '=', 'bp.product_id')
+            ->where('bp.business_id', $negocioId)
+            ->when($productos !== null, fn ($q) => $q->whereIn('bp.product_id', $productos))
+            ->selectRaw('bp.product_id, COALESCE(bp.category_id, p.category_id) AS categoria')
+            ->pluck('categoria', 'product_id')
+            ->map(fn ($c) => $c === null ? null : (int) $c)
+            ->all();
     }
 
     /** @return HasMany<DescuentoDeLaVenta, $this> */

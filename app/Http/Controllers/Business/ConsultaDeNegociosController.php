@@ -413,11 +413,14 @@ class ConsultaDeNegociosController extends Controller
             ->get()
             ->filter(fn (Promotion $p) => $p->vigente());
 
+        $categorias = $promociones->contains(fn (Promotion $p) => $p->category_id !== null)
+            ? Promotion::categoriasDelSurtido((int) $business->id)
+            : [];
+
         /** La que rebaja más de las que alcanzan a este producto. */
-        $promoDe = function (int $productoId) use ($promociones) {
+        $promoDe = function (int $productoId) use ($promociones, $categorias) {
             $alcanzan = $promociones->filter(
-                fn (Promotion $p) => $p->products->isEmpty()
-                    || $p->products->contains(fn ($x) => (int) $x->products_id === $productoId),
+                fn (Promotion $p) => $p->alcanza($productoId, $categorias[$productoId] ?? null),
             );
 
             if ($alcanzan->isEmpty()) {

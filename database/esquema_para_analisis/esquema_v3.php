@@ -1723,6 +1723,7 @@ return new class extends Migration
             $table->smallInteger('status')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->bigInteger('category_id')->nullable();
             $table->integer('promotion_id');
             $table->integer('busines_id');
             $table->string('code_promotions')->nullable();

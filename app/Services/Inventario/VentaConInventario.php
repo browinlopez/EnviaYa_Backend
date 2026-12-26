@@ -10,7 +10,7 @@ use App\Support\UnidadDeVenta;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-// Con inventario la app y el chat no piden lo agotado; el Mostrador y lo no llevado no se frenan.
+// Con inventario la app, el chat y el Mostrador no venden lo agotado; lo no llevado no se frena.
 final class VentaConInventario
 {
     // Con el módulo de inventario apagado no hay cómo llevar existencias: no frena nada.

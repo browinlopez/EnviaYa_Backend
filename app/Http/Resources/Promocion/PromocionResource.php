@@ -49,6 +49,10 @@ class PromocionResource extends JsonResource
             'promotion_id' => $promocion->promotion_id,
             'busines_id' => $promocion->busines_id,
             'texto' => $promocion->description,
+            'categoria' => $promocion->category_id === null ? null : [
+                'id' => (int) $promocion->category_id,
+                'name' => $promocion->relationLoaded('categoria') ? $promocion->categoria?->name : null,
+            ],
             'productos' => $promocion->relationLoaded('products')
                 ? $promocion->products->map(fn ($p) => [
                     'products_id' => $p->products_id,
