@@ -78,6 +78,27 @@ final class BajaDeLaCuenta
         }
     }
 
+    // El comando y el panel rechazan por lo mismo: dos listas de motivos se separan con el tiempo.
+    public function impedimento(?User $usuario): ?string
+    {
+        if (! $usuario || self::yaEliminada($usuario)) {
+            return 'La cuenta no existe o ya se eliminó.';
+        }
+        if ($usuario->area_id !== null) {
+            return 'Es una cuenta del equipo: se retira desde el panel.';
+        }
+        if (($n = $this->pedidosSinTerminar($usuario)) > 0) {
+            return "Tiene {$n} pedidos sin terminar: se elimina cuando cierren.";
+        }
+
+        return null;
+    }
+
+    public static function yaEliminada(User $usuario): bool
+    {
+        return $usuario->email === "eliminada-{$usuario->getKey()}@vecipaya.invalid";
+    }
+
     // Lo que la persona no puede dejar a medias: compras o entregas sin terminar.
     public function pedidosSinTerminar(User $usuario): int
     {

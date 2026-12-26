@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Models\Business;
+use App\Services\Inventario\VentaConInventario;
+use App\Support\RangoDeFechas;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -58,9 +60,9 @@ class NegociosDelPanel
      *
      * @return Collection<int, stdClass>
      */
-    public function listado(): Collection
+    public function listado(?array $rango = null): Collection
     {
-        return DB::table('businesses as b')
+        return RangoDeFechas::recortar(DB::table('businesses as b'), $rango, 'b.created_at')
             ->orderBy('b.name')
             ->leftJoin('organizations as org', 'org.id', '=', 'b.organization_id')
             ->leftJoin('municipalities as m', 'm.id', '=', 'b.municipality_id')
@@ -136,6 +138,8 @@ class NegociosDelPanel
                 ? DB::table('users')->where('id', $negocio->approval_reviewed_by)->value('name')
                 : null,
             'approval_rejection_reason' => $negocio->approval_rejection_reason,
+            // Solo lectura: lo escoge la tienda en su panel; con el módulo apagado cuenta como sin.
+            'vende_con_inventario' => app(VentaConInventario::class)->activa((int) $negocio->id),
         ]);
     }
 

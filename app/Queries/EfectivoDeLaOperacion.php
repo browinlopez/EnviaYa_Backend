@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Models\Operacion\CashDeposit;
+use App\Support\ListadoPaginado;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -48,6 +51,47 @@ class EfectivoDeLaOperacion
         }
 
         return $q->latest('cash_deposits.created_at')->limit(200)->get();
+    }
+
+    // Para cuadrar contra el extracto: el día de la consignación, no el de la confirmación.
+    private const FECHA = 'COALESCE(cash_deposits.deposited_at, cash_deposits.created_at)';
+
+    /** @param array{0: Carbon, 1: Carbon}|null $rango */
+    public function consignaciones(?string $estado, ?int $domiciliario, ?array $rango, ?string $canal): Builder
+    {
+        $estados = collect(CashDeposit::ESTADOS_DE_ANTES)->map(fn ($es, $v3) => "WHEN '{$v3}' THEN '{$es}'")->implode(' ');
+        $canales = collect(CashDeposit::CANALES_DE_ANTES)->map(fn ($es, $v3) => "WHEN '{$v3}' THEN '{$es}'")->implode(' ');
+
+        return DB::table('cash_deposits')
+            ->leftJoin('couriers as d', 'd.id', '=', 'cash_deposits.courier_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
+            ->leftJoin('businesses as b', 'b.id', '=', 'cash_deposits.business_id')
+            ->leftJoin('users as cu', 'cu.id', '=', 'cash_deposits.confirmed_by')
+            ->when($estado, fn ($q) => $q->where('cash_deposits.status', CashDeposit::estadoEnV3((string) $estado)))
+            ->when($domiciliario, fn ($q) => $q->where('cash_deposits.courier_id', $domiciliario))
+            ->when($canal, fn ($q) => $q->where('cash_deposits.channel', array_flip(CashDeposit::CANALES_DE_ANTES)[$canal] ?? $canal))
+            ->when($rango, fn ($q) => $q->whereRaw(self::FECHA.' >= ?', [$rango[0]])
+                ->whereRaw(self::FECHA.' < ?', [$rango[1]->copy()->addDay()->startOfDay()]))
+            ->select(['cash_deposits.id', 'cash_deposits.courier_id as domiciliary_id', 'u.name as domiciliary_name',
+                'b.name as business_name', 'cash_deposits.amount', 'cash_deposits.reference', 'cash_deposits.deposited_at',
+                'cash_deposits.created_at', 'cash_deposits.confirmed_at', 'cu.name as confirmed_by_name', 'cash_deposits.notes'])
+            ->selectRaw(self::FECHA.' as fecha')
+            ->selectRaw("(CASE cash_deposits.status {$estados} END) as state")
+            ->selectRaw("(CASE cash_deposits.channel {$canales} END) as canal");
+    }
+
+    /** @return array<string, float|int> */
+    public function resumenDeConsignaciones(Builder $filtrada): array
+    {
+        $r = ListadoPaginado::soloAgregados($filtrada, 'COUNT(*) AS n, COALESCE(SUM(cash_deposits.amount), 0) AS total,'
+            ." COALESCE(SUM(cash_deposits.amount) FILTER (WHERE cash_deposits.status = 'confirmed'), 0) AS confirmado,"
+            ." COUNT(*) FILTER (WHERE cash_deposits.status = 'confirmed') AS confirmadas,"
+            ." COALESCE(SUM(cash_deposits.amount) FILTER (WHERE cash_deposits.status = 'pending'), 0) AS pendiente,"
+            ." COUNT(*) FILTER (WHERE cash_deposits.status = 'pending') AS pendientes");
+
+        return ['n' => (int) ($r->n ?? 0), 'total' => round((float) ($r->total ?? 0), 2),
+            'confirmado' => round((float) ($r->confirmado ?? 0), 2), 'confirmadas' => (int) ($r->confirmadas ?? 0),
+            'pendiente' => round((float) ($r->pendiente ?? 0), 2), 'pendientes' => (int) ($r->pendientes ?? 0)];
     }
 
     // Quién debe cuánto ahora mismo, de la vista de saldos; los que están en cero no salen.

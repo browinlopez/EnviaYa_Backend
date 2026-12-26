@@ -17,6 +17,7 @@ use App\Services\Identidad\RolesDelUsuario;
 use App\Services\MediaService;
 use App\Services\VinculosDelRol;
 use App\Support\ErrorParaElCliente;
+use App\Support\RangoDeFechas;
 use App\Support\SqlPortable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,9 +28,12 @@ class DomiciliariosApiController extends Controller
 {
     public function domiciliaries(Request $request)
     {
+        // El periodo filtra las entregas y lo ganado, no quién aparece: la lista es el equipo.
         return response()->json((new PedidosDelPanel)->resumenDomiciliarios(
             (int) $request->query('business_id') ?: null,
+            RangoDeFechas::delPanel($request),
         ));
+
     }
 
     /**

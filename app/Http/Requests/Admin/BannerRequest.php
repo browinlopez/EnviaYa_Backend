@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Marketing\Banner;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -61,9 +62,10 @@ class BannerRequest extends FormRequest
             'campaign_id' => 'sometimes|nullable|integer|exists:ad_campaigns,id',
             'title' => "{$regla}|string|max:150",
             'subtitle' => 'sometimes|nullable|string|max:255',
-            'placement' => 'sometimes|in:home_hero,home_strip,listing_inline,splash,web_home',
-            'platform' => 'sometimes|in:app,web,both',
-            'link_type' => 'sometimes|in:none,url,business,product,category',
+            // Solo lo que la app pinta; las filas viejas se leen igual y un cambio parcial no las toca.
+            'placement' => 'sometimes|in:'.implode(',', Banner::SITIOS_DE_LA_APP),
+            'platform' => 'sometimes|in:'.implode(',', Banner::PLATAFORMAS),
+            'link_type' => 'sometimes|in:'.implode(',', Banner::ACCIONES),
             'link_value' => 'sometimes|nullable|string|max:500',
             'priority' => 'sometimes|integer|min:0|max:999',
             'starts_at' => 'sometimes|nullable|date',

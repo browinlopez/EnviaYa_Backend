@@ -11,6 +11,7 @@ use App\Queries\ResumenDelUsuario;
 use App\Services\AltasYCambiosDeUsuario;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\ListadoPaginado;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -26,6 +27,9 @@ class UsuariosApiController extends Controller
         if ($rol = (int) $request->query('rol')) {
             $q->whereRaw(RolesDelUsuario::sqlDelRol('u.id').' = ?', [$rol]);
         }
+
+        // Por la fecha de alta: el resumen se arma sobre esta misma consulta y queda del periodo.
+        RangoDeFechas::recortar($q, RangoDeFechas::delPanel($request), 'u.created_at');
 
         return response()->json(ListadoPaginado::responder(
             $request,

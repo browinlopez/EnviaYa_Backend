@@ -15,6 +15,8 @@ use App\Models\Operacion\CashMovement;
 use App\Queries\EfectivoDeLaOperacion;
 use App\Services\CustodiaDeEfectivo;
 use App\Support\ErrorParaElCliente;
+use App\Support\ListadoPaginado;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -117,6 +119,21 @@ class EfectivoController extends Controller
     /** Los depositos declarados. La consulta vive en `Queries/EfectivoDeLaOperacion`. */
     public function index(FiltrarDepositosRequest $request)
     {
+        // Paginada y por fechas: la lista para cuadrar contra el banco; sin página, la de pendientes.
+        if ($request->has('page') || $request->has('per_page')) {
+            $operacion = new EfectivoDeLaOperacion;
+
+            return response()->json(ListadoPaginado::responder(
+                $request,
+                $operacion->consignaciones($request->query('state'), ((int) $request->query('domiciliary_id')) ?: null,
+                    RangoDeFechas::delPanel($request), $request->query('canal')),
+                buscables: ['u.name', 'cash_deposits.reference', 'b.name'],
+                ordenables: ['fecha' => 'fecha', 'amount' => 'cash_deposits.amount', 'id' => 'cash_deposits.id'],
+                ordenPorDefecto: 'fecha',
+                resumen: fn ($filtrada) => $operacion->resumenDeConsignaciones($filtrada),
+            ));
+        }
+
         return response()->json([
             'data' => (new EfectivoDeLaOperacion)->depositos(
                 estado: $request->query('state'),

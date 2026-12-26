@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PromocionesDelPanelRequest;
 use App\Models\Promotion;
 use App\Services\PromocionesDeLaTienda;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -47,6 +48,9 @@ class PromocionesDelPanelController extends Controller
         if ($request->filled('estado')) {
             $q->where('p.status', array_search($request->input('estado'), self::ESTADOS, true));
         }
+
+        // Las vigentes algún día del rango; el borrador sin fechas sigue saliendo, como sin filtro.
+        RangoDeFechas::cruzar($q, RangoDeFechas::delPanel($request), 'p.start_date', 'p.end_date');
 
         $filas = $q->get();
         $truncado = $filas->count() > self::TOPE;

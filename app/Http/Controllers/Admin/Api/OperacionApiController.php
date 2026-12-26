@@ -10,12 +10,17 @@ use App\Http\Requests\Admin\FiltrarLiquidacionesRequest;
 use App\Http\Requests\Admin\GenerarLiquidacionRequest;
 use App\Http\Requests\Admin\RegistrarAjusteRequest;
 use App\Http\Requests\Admin\RegistrarGiroRequest;
+use App\Http\Requests\Admin\VentasSinCorteRequest;
 use App\Models\Operacion\Settlement;
+use App\Queries\VentasSinCorte;
 use App\Services\LiquidacionService;
 use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
+use App\Support\RangoDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -47,24 +52,75 @@ class OperacionApiController extends Controller
             $q->where('settlements.business_id', (int) $request->query('business_id'));
         }
 
+        // Un corte es un periodo: entra si sus días se cruzan con los elegidos, en lista y cifras.
+        $rango = RangoDeFechas::delPanel($request);
+        RangoDeFechas::cruzar($q, $rango, 'settlements.period_start', 'settlements.period_end');
+        $cortes = fn () => RangoDeFechas::cruzar(
+            DB::table('settlements'), $rango, 'settlements.period_start', 'settlements.period_end',
+        );
+        $pagos = DB::table('payouts')->where('status', 'paid');
+
         return response()->json([
             'data' => $q->get(),
             'summary' => [
                 // Un borrador todavía no es deuda: se reporta aparte para no inflar lo que hay que girar.
-                'por_pagar' => round((float) DB::table('settlements')->where('status', 'approved')
+                'por_pagar' => round((float) $cortes()->where('status', 'approved')
                     ->selectRaw('COALESCE(SUM(settlements.net_payable - '.self::PAGADO_SQL.'), 0) as s')->value('s'), 2),
-                'en_borrador' => round((float) DB::table('settlements')->where('status', 'draft')->sum('net_payable'), 2),
-                'pagado_mes' => round((float) FiltroDeFechas::elMes(
-                    DB::table('payouts')->where('status', 'paid'), 'paid_at', (int) now()->year, (int) now()->month,
+                'en_borrador' => round((float) $cortes()->where('status', 'draft')->sum('net_payable'), 2),
+                // Con fechas elegidas, lo girado en ellas; sin fechas, lo del mes en curso.
+                'pagado_mes' => round((float) ($rango
+                    ? RangoDeFechas::recortar($pagos, $rango, 'paid_at')
+                    : FiltroDeFechas::elMes($pagos, 'paid_at', (int) now()->year, (int) now()->month)
                 )->sum('amount'), 2),
-                'borradores' => Settlement::where('status', 'draft')->count(),
+                'borradores' => $cortes()->where('status', 'draft')->count(),
+
             ],
         ]);
     }
 
+    // Qué tiendas vendieron cada día y qué días quedaron sin corte, para generarlos de una vez.
+    public function ventasSinCorte(VentasSinCorteRequest $request): JsonResponse
+    {
+        $hasta = $request->validated()['hasta'] ?? null;
+
+        return response()->json(VentasSinCorte::resumen($hasta));
+    }
+
     public function showLiquidacion($id): JsonResponse
     {
-        return response()->json($this->corte($id)->load(['items', 'payouts', 'adjustments.autor', 'adjustments.anulador']));
+        $corte = $this->corte($id)->load(['items', 'payouts', 'adjustments.autor', 'adjustments.anulador'])->toArray();
+        $corte['items'] = $this->pedidosDelCorte($corte['items'] ?? []);
+
+        return response()->json($corte);
+    }
+
+    // Cada renglón con fecha, canal, entrega, medio y comisión: el corte se lee sin abrir pedidos.
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    private function pedidosDelCorte(array $items): array
+    {
+        $ventas = DB::table('sales as s')
+            ->whereIn('s.id', array_map(fn ($i) => (int) $i['order_id'], $items))
+            ->select('s.id', 's.channel', 's.fulfillment_type', 's.platform_fee')
+            ->selectRaw('coalesce(s.completed_at, s.created_at) as fecha')
+            ->selectSub(fn ($q) => $q->from('payments as p')->join('payment_methods as m', 'm.id', '=', 'p.payment_method_id')
+                ->whereColumn('p.sale_id', 's.id')->where('p.status', 'succeeded')
+                ->orderByDesc('p.id')->limit(1)->select('m.name'), 'medio')
+            ->get()->keyBy('id');
+
+        return array_map(function (array $i) use ($ventas) {
+            $v = $ventas->get((int) $i['order_id']);
+
+            return [...$i,
+                'fecha' => $v?->fecha ? Carbon::parse($v->fecha)->toIso8601String() : null,
+                'canal' => $v?->channel,
+                'entrega' => $v?->fulfillment_type,
+                'medio' => $v?->medio,
+                'comision' => $v ? round((float) $v->platform_fee, 2) : null,
+            ];
+        }, $items);
     }
 
     public function generarLiquidacion(GenerarLiquidacionRequest $request): JsonResponse
@@ -79,6 +135,9 @@ class OperacionApiController extends Controller
             return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
+        // La lectura de arriba dice qué tiendas quedan sin corte: con el corte nuevo ya cambió.
+        Cache::forget('lectura-modulo:liquidaciones');
+
         return response()->json([
             'message' => 'Liquidación generada con '.$liq->toArray()['orders_count'].' pedido(s).',
             'id' => $liq->id,
@@ -92,6 +151,9 @@ class OperacionApiController extends Controller
         $datos = $request->validated();
         $actual = $s->estadoDeAntes();
         $nuevo = array_key_exists('state', $datos) ? (int) $datos['state'] : $actual;
+
+        // Aprobar o pagar cambia los borradores que cuenta la lectura de arriba.
+        Cache::forget('lectura-modulo:liquidaciones');
 
         try {
             match (true) {
@@ -127,6 +189,7 @@ class OperacionApiController extends Controller
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+        Cache::forget('lectura-modulo:liquidaciones');
 
         return response()->json(['message' => 'Liquidación eliminada.']);
     }

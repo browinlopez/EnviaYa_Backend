@@ -41,6 +41,8 @@ class ProductoDeLaFichaResource extends JsonResource
         private readonly bool $estaAfiliado,
         private $promoDe,
         private readonly ?int $tipoDeNegocio = null,
+        /** La tienda vende con inventario: el agotado no se puede pedir. */
+        private readonly bool $conInventario = false,
     ) {
         parent::__construct($producto);
     }
@@ -127,6 +129,20 @@ class ProductoDeLaFichaResource extends JsonResource
             'promocion' => UnidadDeVenta::esPeso($product->pivot->sale_unit ?? 'unidad')
                 ? null
                 : $promoDe((int) $product->products_id),
+            ...$this->existencias($product->pivot),
         ];
+    }
+
+    // Sin inventario, o sin fila de saldo, `disponible` va nulo: la app no limita nada.
+    /** @return array{agotado: bool, disponible: float|null} */
+    private function existencias(mixed $oferta): array
+    {
+        if (! $this->conInventario || $oferta?->getAttribute('disponible') === null) {
+            return ['agotado' => false, 'disponible' => null];
+        }
+
+        $hay = max(0.0, UnidadDeVenta::esPeso($oferta->sale_unit) ? (float) $oferta->stock_weight : (float) $oferta->amount);
+
+        return ['agotado' => $hay <= 0, 'disponible' => $hay];
     }
 }

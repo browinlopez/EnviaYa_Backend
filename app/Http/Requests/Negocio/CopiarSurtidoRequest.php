@@ -6,9 +6,7 @@ namespace App\Http\Requests\Negocio;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/**
- * Copiar que vende otra tienda, sin sus precios.
- */
+// Copiar el surtido de otro negocio del mismo dueño y del mismo tipo.
 class CopiarSurtidoRequest extends FormRequest
 {
     /*

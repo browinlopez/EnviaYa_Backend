@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Queries\ResenasDelPanel;
 use App\Services\ModeracionDeResenas;
 use App\Support\ListadoPaginado;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,11 @@ class ResenasApiController extends Controller
             puntaje: $request->query('score'),
             visibilidad: $request->query('visibilidad'),
         );
+
+        // Las reseñas de clientes no guardan fecha: ahí el panel no ofrece el selector.
+        if ($m['has_dates']) {
+            RangoDeFechas::recortar($q, RangoDeFechas::delPanel($request), 'r.created_at');
+        }
 
         $r = ListadoPaginado::responder(
             $request,

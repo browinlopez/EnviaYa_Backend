@@ -240,6 +240,9 @@ class Settlement extends Model
             'counter_qr' => number_format((float) ($this->attributes['por_qr'] ?? 0), 2, '.', ''),
             'cash_balance' => $v3['cash_balance'] ?? null,
             'cash_charged' => $v3['cash_charged'] ?? null,
+            // Lo que suman las comisiones de los pedidos: la V3 guarda neto = renglones + arrastre.
+            'courier_fees' => $this->type === 'courier'
+                ? number_format((float) $this->net_payable - (float) $this->carried_in, 2, '.', '') : null,
             'paid' => number_format($this->pagado(), 2, '.', ''),
             'outstanding' => number_format($this->pendiente(), 2, '.', ''),
             'adjustments_total' => number_format($this->ajustes(), 2, '.', ''),

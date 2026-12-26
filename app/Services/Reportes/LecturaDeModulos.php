@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Reportes;
 
+use App\Exports\Conjunto\CifrasDelReporte;
+use App\Queries\VentasSinCorte;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 // Frases arriba de cada módulo que dicen qué mirar para decidir; mismos tonos que los reportes.
@@ -229,12 +232,58 @@ class LecturaDeModulos
         $borradores = DB::selectOne("select count(*) cuantos, min(period_end) desde from settlements where status = 'draft'");
 
         return [
+            ...($modulo === 'liquidaciones' ? $this->cortesPorHacer() : []),
             (float) $calle->total > 0 ? ['tono' => 'ojo', 'texto' => self::pesos($calle->total).' en efectivo siguen en la calle con '.self::cuantos((int) $calle->cuantos, 'domiciliario', 'domiciliarios').'.'] : null,
             (int) $borradores->cuantos > 0 ? [
                 'tono' => $modulo === 'liquidaciones' ? 'ojo' : 'info',
                 'texto' => self::cuantos((int) $borradores->cuantos, 'corte en borrador espera', 'cortes en borrador esperan')
-                    .' aprobación; el más viejo cierra el '.$borradores->desde.'.',
+                    .' aprobación; el más viejo cierra el '.self::dia((string) $borradores->desde).'.',
             ] : null,
         ];
+    }
+
+    private static function dia(string $fecha): string
+    {
+        return CifrasDelReporte::fechaCorta(CarbonImmutable::parse($fecha));
+    }
+
+    // Si las tiendas que vendieron hoy ya tienen corte, y qué tiendas arrastran días sin corte.
+    /** @return list<?array{tono: string, texto: string}> */
+    private function cortesPorHacer(): array
+    {
+        $r = VentasSinCorte::resumen();
+        $hoy = collect($r['dias'])->firstWhere('fecha', $r['hasta']);
+        $frases = [];
+
+        if ($hoy !== null) {
+            $faltan = count($hoy['sin_corte']);
+            $quienes = self::nombres(array_map(fn ($t) => (object) $t, $hoy['sin_corte']));
+            $vendieron = $hoy['vendieron'] === 1 ? 'Hoy vendió 1 tienda' : "Hoy vendieron {$hoy['vendieron']} tiendas";
+            $frases[] = [
+                'tono' => $faltan > 0 ? 'info' : 'bien',
+                'texto' => $vendieron.match (true) {
+                    $faltan === 0 => $hoy['vendieron'] === 1 ? ' y ya tiene corte.' : ' y todas tienen corte.',
+                    $faltan === $hoy['vendieron'] => ($faltan === 1 ? ' y no tiene corte todavía: ' : ' y ninguna tiene corte todavía: ').$quienes.'.',
+                    default => ': '.self::cuantos($hoy['con_corte'], 'ya tiene', 'ya tienen').' corte y '.$faltan.' no ('.$quienes.').',
+                },
+            ];
+        }
+
+        // Los días de antes de hoy: los de hoy ya se dicen arriba.
+        $pendientes = array_values(array_filter(array_map(fn ($n) => [...$n,
+            'dias' => array_values(array_filter($n['dias'], fn ($d) => $d['fecha'] < $r['hasta']))], $r['negocios']),
+            fn ($n) => $n['dias'] !== []));
+        if ($pendientes !== []) {
+            $lista = array_map(fn ($n) => '«'.$n['name'].'» desde el '.self::dia($n['primer_dia'])
+                .' ('.self::cuantos(count($n['dias']), 'día', 'días').')', array_slice($pendientes, 0, 3));
+            $resto = count($pendientes) - count($lista);
+            $frases[] = [
+                'tono' => 'ojo',
+                'texto' => self::cuantos(count($pendientes), 'tienda tiene', 'tiendas tienen').' días anteriores sin corte: '
+                    .implode(', ', $lista).($resto > 0 ? " y {$resto} más" : '').'.',
+            ];
+        }
+
+        return $frases;
     }
 }
