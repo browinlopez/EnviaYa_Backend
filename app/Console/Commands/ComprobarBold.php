@@ -212,6 +212,8 @@ class ComprobarBold extends Command
         $llave = (string) config('services.bold.datafono_key');
         $correo = (string) config('services.bold.datafono_email');
 
+        $entorno = (string) config('services.bold.datafono_entorno');
+        $this->fila('Entorno del datáfono', true, $entorno === 'prueba' ? 'prueba (sandbox: no cobra plata)' : 'producción');
         $this->fila('BOLD_DATAFONO_KEY', $llave !== '', $llave !== '' ? 'puesta ('.strlen($llave).' caracteres)' : 'VACÍA');
         $this->fila('BOLD_DATAFONO_EMAIL', $correo !== '', $correo !== '' ? $correo : 'VACÍO');
 
