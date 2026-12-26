@@ -75,6 +75,7 @@ class FallosDeLaAppApiController extends Controller
                 'app_version' => 'e.app_version',
             ],
             ordenPorDefecto: 'created_at',
+            columnaDelPeriodo: 'e.created_at',
         ));
     }
 

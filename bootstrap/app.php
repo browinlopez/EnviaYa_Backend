@@ -124,8 +124,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // edificios distintos y compartir la puerta ampliaría en silencio
             // quién llega a la administración de la plataforma.
             'conjunto' => EnsureComplexStaff::class,
-            // El celador con la clave que le dio el administrador no trabaja
-            // hasta que ponga la suya. Va detrás de `conjunto`.
+            // Va detrás de `conjunto` o `negocio`: con la clave que otro les dio no trabajan.
             'clave.propia' => ClaveProvisional::class,
             'en.turno' => CeladorEnTurno::class,
             // Puerta del panel del tendero, hermana de la anterior. Deja puesto el

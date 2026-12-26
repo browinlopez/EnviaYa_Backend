@@ -31,50 +31,29 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
+    <x-pdf.estilos margen="22pt 22pt 24pt 22pt" />
     <style>
-        @page { margin: 20px 22px; }
-        body {
-            font-family: 'DejaVu Sans', sans-serif;
-            font-size: 11px;
-            color: #1f2333;
-            line-height: 1.45;
-        }
-        .encabezado { border-bottom: 1.5px solid #1f2333; padding-bottom: 10px; }
-        .marca { font-size: 17px; font-weight: bold; letter-spacing: -0.3px; }
-        .numero { font-size: 16px; font-weight: bold; }
-        .tenue { color: #6b7189; }
-        .micro { font-size: 9px; }
+        body { font-size: 8.4pt; }
+        .encabezado { border-bottom: 1px solid #d7d4f0; padding-bottom: 8pt; }
+        .numero { font-size: 13pt; font-weight: 800; color: #1b1464; }
+        .tenue { color: #575e6b; }
+        .micro { font-size: 7pt; }
         table { width: 100%; border-collapse: collapse; }
-        .partes td { vertical-align: top; padding: 11px 0 0; width: 50%; }
-        .rotulo {
-            font-size: 8.5px; text-transform: uppercase; letter-spacing: .07em;
-            color: #8a90a6; font-weight: bold; padding-bottom: 3px;
-        }
-        .items { margin-top: 13px; }
-        .items th {
-            text-align: left; font-size: 9px; text-transform: uppercase;
-            letter-spacing: .06em; color: #6b7189;
-            border-bottom: 1px solid #c9cde0; padding: 4px;
-        }
-        /* El relleno de la fila es lo que decide cuántos renglones caben en la
-           hoja: cada píxel de arriba y abajo cuesta un renglón cada seis. */
-        .items td { padding: 4px; border-bottom: 1px solid #eef0f7; }
+        .partes td { vertical-align: top; padding: 9pt 0 0; width: 50%; }
+        .rotulo { font-size: 6.6pt; text-transform: uppercase; letter-spacing: 0.8pt; color: #6c5ce7; font-weight: bold; padding-bottom: 2pt; }
+        .tabla { margin-top: 10pt; }
+        .tabla td:first-child { font-weight: normal; }
+        .tabla td { padding: 4pt 7pt; }
+        .tabla th { padding: 6pt 7pt; }
         .der { text-align: right; }
-        .totales { margin-top: 11px; }
-        .totales td { padding: 3px 4px; }
-        .total-final td {
-            border-top: 1.5px solid #1f2333; font-weight: bold;
-            font-size: 15px; padding-top: 6px;
-        }
-        .anulada {
-            margin-top: 13px; padding: 8px 10px;
-            border: 1.5px solid #c02626; color: #c02626;
-            font-weight: bold; text-align: center;
-        }
-        .pie {
-            margin-top: 18px; padding-top: 10px;
-            border-top: 1px solid #eef0f7; color: #8a90a6;
-        }
+        .totales { margin-top: 8pt; }
+        .totales td { padding: 2pt 4pt; }
+        .total-final td { border-top: 1px solid #d7d4f0; font-weight: 800; color: #1b1464; font-size: 11.5pt; padding-top: 5pt; }
+        .anulada { margin-top: 10pt; padding: 7pt 9pt; border: 1px solid #f3b4ae; background: #feecec; color: #b42318; border-radius: 9pt; font-weight: bold; text-align: center; }
+        .aviso { margin-top: 12pt; padding: 8pt 10pt; font-size: 7pt; }
+        .aviso .ico { width: 28pt; }
+        .aviso .ico div { width: 20pt; height: 20pt; padding-top: 3.5pt; border-radius: 6pt; }
+        .aviso .ico img { width: 11pt; height: 11pt; }
     </style>
 </head>
 <body>
@@ -134,7 +113,7 @@
     </tr>
 </table>
 
-<table class="items">
+<div class="tabla"><table>
     <thead>
         <tr>
             <th>Producto</th>
@@ -166,7 +145,7 @@
             </tr>
         @endforelse
     </tbody>
-</table>
+</table></div>
 
 <table class="totales">
     <tr>
@@ -217,13 +196,13 @@
     </div>
 @endif
 
-<div class="pie micro">
-    Comprobante interno de la operación. <strong>No es una factura electrónica</strong>
+<x-pdf.aviso tono="saber" titulo="Comprobante interno de la operación">
+    <strong>No es una factura electrónica</strong>
     y no reemplaza la facturación ante la DIAN.
     <br>
     Los valores son los que se cobraron al entregar el pedido y no cambian
     después.
-</div>
+</x-pdf.aviso>
 
 </body>
 </html>

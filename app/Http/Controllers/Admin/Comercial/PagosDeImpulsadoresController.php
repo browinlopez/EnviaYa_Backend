@@ -84,7 +84,11 @@ class PagosDeImpulsadoresController extends Controller
     public function excel(Request $request): BinaryFileResponse
     {
         return Excel::download(
-            new CortesDeImpulsadoresExport($this->filtrados($request)->orderBy('p.id')->get()),
+            new CortesDeImpulsadoresExport(
+                $this->filtrados($request)->orderBy('p.id')->get(),
+                RangoDeFechas::opcional($request),
+                in_array($request->query('estado'), PromoterPayout::ESTADOS, true) ? $request->query('estado') : null,
+            ),
             'cortes-impulsadores-'.now('America/Bogota')->toDateString().'.xlsx',
         );
     }

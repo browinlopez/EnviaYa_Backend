@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Exports\Conjunto\Hojas;
 
+use App\Exports\Compartido\MembreteDeMarca;
 use App\Exports\Compartido\SinFormulas;
 use App\Exports\Conjunto\CifrasDelReporte;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -43,6 +44,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  */
 abstract class HojaDelReporte extends SinFormulas implements FromArray, WithEvents, WithStrictNullComparison, WithTitle
 {
+    use MembreteDeMarca;
+
     public const MARCA = '1B1464';
 
     public const CORAL = 'FF6B5B';
@@ -132,7 +135,7 @@ abstract class HojaDelReporte extends SinFormulas implements FromArray, WithEven
     {
         if ($this->filas === null) {
             $this->filas = [
-                ["VeciPa'Ya · Reporte de la portería"],
+                ['Reporte del conjunto'],
                 [$this->encabezado()],
                 [$this->subtitulo()],
                 [$this->c->generadoEl().' · Sin nombres de residentes'],
@@ -247,19 +250,7 @@ abstract class HojaDelReporte extends SinFormulas implements FromArray, WithEven
         $hoja->setShowGridlines(false);
         $hoja->getTabColor()->setRGB($this->colorDePestana());
 
-        // La franja de marca.
-        $hoja->mergeCells("A1:{$ultima}1");
-        $hoja->getStyle("A1:{$ultima}1")->applyFromArray([
-            'font' => ['bold' => true, 'size' => 11, 'color' => ['rgb' => 'FFFFFF']],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::MARCA]],
-            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'indent' => 1],
-        ]);
-        $hoja->getRowDimension(1)->setRowHeight(24);
-
-        $hoja->getStyle('A2')->getFont()->setBold(true)->setSize(16)->getColor()->setRGB(self::MARCA);
-        $hoja->getRowDimension(2)->setRowHeight(26);
-        $hoja->getStyle('A3')->getFont()->setSize(11)->getColor()->setRGB('4A4867');
-        $hoja->getStyle('A4')->getFont()->setItalic(true)->setSize(9)->getColor()->setRGB('8A88A3');
+        $this->vestirMembrete($hoja, $ultima, self::MARCA);
 
         $texto = $this->columnaDeTexto();
 
@@ -372,11 +363,11 @@ abstract class HojaDelReporte extends SinFormulas implements FromArray, WithEven
         $hoja->getPageMargins()->setTop(0.6)->setBottom(0.6)->setLeft(0.4)->setRight(0.4)
             ->setHeader(0.3)->setFooter(0.3);
 
-        // En los códigos de encabezado «&» es una orden: el texto ajeno lo duplica.
-        $texto = fn (string $t) => str_replace('&', '&&', $t);
-
-        $hoja->getHeaderFooter()
-            ->setOddHeader('&L&B'.$texto($this->c->conjunto).'&B&R&9'.$texto($this->title().' · '.$this->c->periodo()))
-            ->setOddFooter('&L&8'.$texto($this->c->generadoEl()).' · Sin nombres de residentes&R&8Página &P de &N');
+        $this->encabezadoDeImpresion(
+            $hoja,
+            "VeciPa'Ya · Reporte del conjunto",
+            $this->c->conjunto.' · '.$this->title().' · '.$this->c->periodo(),
+            $this->c->generadoEl().' · Sin nombres de residentes',
+        );
     }
 }

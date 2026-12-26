@@ -10,8 +10,7 @@ use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Support\DatosDelEmisor;
 use App\Support\ImporteDeLinea;
-use Dompdf\Dompdf;
-use Dompdf\Options;
+use App\Support\PdfDeMarca;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -175,29 +174,20 @@ class FacturaService
             ]);
         }
 
-        $html = view('documentos.factura', [
-            'f' => $factura,
-            'snapshot' => $factura->snapshot ?? [],
-            'empresa' => [
-                'nombre' => config('services.contrato.empresa'),
-                'nit' => config('services.contrato.nit'),
-                'plataforma' => config('services.contrato.plataforma'),
-            ],
-        ])->render();
-
-        $opciones = new Options;
-        $opciones->set('defaultFont', 'DejaVu Sans');
-        // Nada externo: el documento tiene que salir igual sin red.
-        $opciones->set('isRemoteEnabled', false);
-        $opciones->set('isHtml5ParserEnabled', true);
-
-        $dompdf = new Dompdf($opciones);
-        $dompdf->loadHtml($html, 'UTF-8');
         // Media carta: es un comprobante de entrega, no un contrato.
-        $dompdf->setPaper([0, 0, 396, 612], 'portrait');
-        $dompdf->render();
-
-        return (string) $dompdf->output();
+        return PdfDeMarca::generar(
+            fn () => view('documentos.factura', [
+                'f' => $factura,
+                'snapshot' => $factura->snapshot ?? [],
+                'empresa' => [
+                    'nombre' => config('services.contrato.empresa'),
+                    'nit' => config('services.contrato.nit'),
+                    'plataforma' => config('services.contrato.plataforma'),
+                ],
+            ])->render(),
+            papel: [0, 0, 396, 612],
+            numerar: false,
+        );
     }
 
     public function nombreArchivo(Invoice $factura): string

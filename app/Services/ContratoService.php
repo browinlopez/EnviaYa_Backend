@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Support\DatosDelEmisor;
-use Dompdf\Dompdf;
-use Dompdf\Options;
+use App\Support\PdfDeMarca;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -232,18 +231,7 @@ class ContratoService
             return $html;
         }
 
-        $opciones = new Options;
-        $opciones->set('defaultFont', 'DejaVu Sans');
-        // La firma llega como data URL: no hay ninguna descarga que habilitar.
-        $opciones->set('isRemoteEnabled', false);
-        $opciones->set('isHtml5ParserEnabled', true);
-
-        $dompdf = new Dompdf($opciones);
-        $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper('letter', 'portrait');
-        $dompdf->render();
-
-        return $dompdf->output();
+        return PdfDeMarca::generar(fn () => $html, pie: "VeciPa'Ya · Acuerdo de vinculación · ".($d->name ?? 'Sin nombre'));
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DocumentoRequest;
 use App\Http\Resources\Sst\DocumentoDelDomiciliarioResource;
 use App\Models\Operacion\DomiciliaryDocument;
+use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -35,6 +36,9 @@ class DocumentosApiController extends Controller
         if ($request->filled('type')) {
             $q->where('courier_documents.type', DomiciliaryDocument::enV3((string) $request->query('type')));
         }
+
+        // Fecha en que se cargó el documento.
+        PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'courier_documents.created_at');
 
         $filas = $q->get([
             'courier_documents.*',

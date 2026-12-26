@@ -138,6 +138,7 @@ class EfectivoController extends Controller
             'data' => (new EfectivoDeLaOperacion)->depositos(
                 estado: $request->query('state'),
                 domiciliario: ((int) $request->query('domiciliary_id')) ?: null,
+                periodo: PeriodoDelListado::leer($request),
             ),
         ]);
     }

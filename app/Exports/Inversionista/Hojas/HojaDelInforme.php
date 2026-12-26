@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Exports\Inversionista\Hojas;
 
+use App\Exports\Compartido\MembreteDeMarca;
 use App\Exports\Compartido\SinFormulas;
 use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -15,7 +16,6 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
@@ -37,6 +37,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  */
 abstract class HojaDelInforme extends SinFormulas implements FromArray, WithEvents, WithStrictNullComparison, WithTitle
 {
+    use MembreteDeMarca;
+
     public const MARCA = '1B1464';
 
     public const ENTERO = '#,##0';
@@ -245,20 +247,7 @@ abstract class HojaDelInforme extends SinFormulas implements FromArray, WithEven
         $hoja->setShowGridlines(false);
         $hoja->getTabColor()->setRGB(self::MARCA);
 
-        // El membrete: el logo blanco sobre la franja de marca y el nombre del
-        // documento a la derecha.
-        $hoja->mergeCells("A1:{$ultima}1");
-        $hoja->getStyle("A1:{$ultima}1")->applyFromArray([
-            'font' => ['bold' => true, 'size' => 11, 'color' => ['rgb' => 'FFFFFF']],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::MARCA]],
-            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'horizontal' => Alignment::HORIZONTAL_RIGHT, 'indent' => 1],
-        ]);
-        $hoja->getRowDimension(1)->setRowHeight(42);
-        $this->logo($hoja);
-        $hoja->getStyle('A2')->getFont()->setBold(true)->setSize(16)->getColor()->setRGB(self::MARCA);
-        $hoja->getRowDimension(2)->setRowHeight(26);
-        $hoja->getStyle('A3')->getFont()->setSize(11)->getColor()->setRGB('4A4867');
-        $hoja->getStyle('A4')->getFont()->setItalic(true)->setSize(9)->getColor()->setRGB('8A88A3');
+        $this->vestirMembrete($hoja, $ultima, self::MARCA);
 
         foreach ($this->secciones as $f) {
             $hoja->getStyle("A{$f}:{$ultima}{$f}")->applyFromArray([
@@ -313,29 +302,6 @@ abstract class HojaDelInforme extends SinFormulas implements FromArray, WithEven
         $pagina->setPaperSize(PageSetup::PAPERSIZE_LETTER);
         $pagina->setFitToWidth(1);
         $pagina->setFitToHeight(0);
-        // En los códigos de encabezado «&» es una orden: se duplica.
-        $texto = fn (string $t) => str_replace('&', '&&', $t);
-        $hoja->getHeaderFooter()
-            ->setOddHeader('&L&B'.$texto("VeciPa'Ya · ".$this->documento()).'&B&R&9'.$texto($this->title().' · '.$this->alcance()))
-            ->setOddFooter('&L&8'.$texto($this->pie()).'&R&8Página &P de &N');
-    }
-
-    /** El logo de VeciPa'Ya, en blanco, en la esquina de la franja de marca. */
-    private function logo(Worksheet $hoja): void
-    {
-        $archivo = resource_path('marca/logotipo-blanco.png');
-        if (! is_file($archivo)) {
-            return;
-        }
-
-        $logo = new Drawing;
-        $logo->setName("VeciPa'Ya");
-        $logo->setDescription("Logo de VeciPa'Ya");
-        $logo->setPath($archivo);
-        $logo->setHeight(52);
-        $logo->setCoordinates('A1');
-        $logo->setOffsetX(6);
-        $logo->setOffsetY(2);
-        $logo->setWorksheet($hoja);
+        $this->encabezadoDeImpresion($hoja, "VeciPa'Ya · ".$this->documento(), $this->title().' · '.$this->alcance(), $this->pie());
     }
 }

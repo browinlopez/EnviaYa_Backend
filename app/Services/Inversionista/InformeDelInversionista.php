@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Inversionista;
 
+use App\Support\PdfDeMarca;
 use Carbon\Carbon;
-use Dompdf\Dompdf;
-use Dompdf\Options;
 
 /**
  * EL INFORME DEL INVERSIONISTA: LOS SEIS MÓDULOS EN UN ARCHIVO.
@@ -70,35 +69,12 @@ class InformeDelInversionista
     /** El mismo informe en PDF, en carta y sin nada externo. */
     public function pdf(array $datos): string
     {
-        $html = view('documentos.informe-inversionista', ['d' => $datos])->render();
+        $dia = Carbon::parse($datos['generado'])->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
 
-        $opciones = new Options;
-        $opciones->set('defaultFont', 'DejaVu Sans');
-        // Nada externo: el documento tiene que salir igual sin red.
-        $opciones->set('isRemoteEnabled', false);
-        $opciones->set('isHtml5ParserEnabled', true);
-
-        $dompdf = new Dompdf($opciones);
-        $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper('letter', 'portrait');
-        $dompdf->render();
-
-        /*
-         * «Página X de Y» en el pie de cada hoja. Va por el lienzo y no por
-         * CSS: dompdf no sabe cuántas páginas hay mientras arma el HTML
-         * (`counter(pages)` sale en cero), y acá ya lo sabe.
-         */
-        $lienzo = $dompdf->getCanvas();
-        $letra = $dompdf->getFontMetrics()->getFont('DejaVu Sans');
-        $lienzo->page_text(
-            $lienzo->get_width() - 92,
-            $lienzo->get_height() - 30,
-            'Página {PAGE_NUM} de {PAGE_COUNT}',
-            $letra,
-            7,
-            [0.54, 0.53, 0.64],
+        return PdfDeMarca::generar(
+            fn (array $paginas) => view('documentos.informe-inversionista', ['d' => $datos, 'paginas' => $paginas])->render(),
+            pie: "VeciPa'Ya · Informe para inversionistas · {$dia}",
+            conPortada: true,
         );
-
-        return $dompdf->output();
     }
 }

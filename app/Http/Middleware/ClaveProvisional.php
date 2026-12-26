@@ -5,34 +5,26 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\Conjunto\ComplexStaff;
+use App\Models\User;
+use App\Services\Negocios\AdministradorDeLaTienda;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * El celador con clave provisional no trabaja hasta que la cambie.
- *
- * Va sobre el grupo `conjunto` entero —portería incluida— y no ruta por ruta:
- * una lista de rutas a proteger se queda corta el día que alguien agrega un
- * endpoint. Lo único que se deja pasar es `conjunto/me`, porque el panel lo
- * necesita para saber de qué conjunto es la persona y llevarla a la pantalla
- * de «Crea tu clave». El perfil, el cambio de clave y cerrar sesión viven
- * fuera de `/conjunto` y no pasan por aquí.
- *
- * Solo al CELADOR: es el único al que se le enciende la marca, y mirar el rol
- * evita que una fila mal puesta bloquee a un administrador o a un tendero.
- */
+// Al celador o administrador de tienda no se le atiende con la clave que otro le dio.
 class ClaveProvisional
 {
-    private const EXENTAS = ['v1/conjunto/me'];
+    // El panel las necesita para llevar a la persona a «Crea tu clave».
+    private const EXENTAS = ['v1/conjunto/me', 'v1/negocio/me'];
 
     public function handle(Request $request, Closure $next): Response
     {
-        $usuario = $request->user();
+        // El administrador se atiende a nombre del dueño: la marca es la de quien entró.
+        $usuario = AdministradorDeLaTienda::quien($request);
 
         if (! $usuario
             || ! $usuario->must_change_password
-            || (int) $usuario->rol !== ComplexStaff::ROL_CELADOR
+            || ! $this->leDieronLaCuenta($request, $usuario)
             || in_array(trim($request->path(), '/'), self::EXENTAS, true)) {
             return $next($request);
         }
@@ -41,5 +33,10 @@ class ClaveProvisional
             'message' => 'Antes de seguir, crea tu propia clave.',
             'reason' => 'must_change_password',
         ], 403);
+    }
+
+    private function leDieronLaCuenta(Request $request, User $usuario): bool
+    {
+        return (int) $usuario->rol === ComplexStaff::ROL_CELADOR || AdministradorDeLaTienda::esAdministrador($request);
     }
 }

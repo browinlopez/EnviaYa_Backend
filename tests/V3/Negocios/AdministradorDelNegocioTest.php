@@ -203,3 +203,28 @@ it('el administrador ve las conversaciones de la tienda y responde como ella', f
     Sanctum::actingAs(User::findOrFail($admin->id));
     $this->postJson('/v1/chats/user-chats', ['user_id' => $dueno->id])->assertForbidden();
 });
+
+it('el administrador con la clave que le dio el dueño no opera hasta poner la suya', function () {
+    [$dueno, $negocio] = Tiendas::conDueno();
+    $admin = administradorDe($dueno, [$negocio->id]);
+    Sanctum::actingAs($dueno);
+    $this->postJson("/v1/negocio/equipo/{$admin->id}/clave", ['password' => 'Provisional123'])->assertOk();
+
+    Sanctum::actingAs(User::findOrFail($admin->id));
+    $this->getJson('/v1/negocio/me')->assertOk();
+    $this->getJson('/v1/negocio/pedidos')->assertForbidden()->assertJsonPath('reason', 'must_change_password');
+    $this->postJson('/v1/chats/user-chats', ['user_id' => $admin->id], ['X-Negocio' => (string) $negocio->id])
+        ->assertForbidden()->assertJsonPath('reason', 'must_change_password');
+
+    DB::table('users')->where('id', $admin->id)->update(['must_change_password' => false]);
+    Sanctum::actingAs(User::findOrFail($admin->id));
+    $this->getJson('/v1/negocio/pedidos')->assertOk();
+});
+
+it('la marca de clave provisional no bloquea al dueño de la tienda', function () {
+    [$dueno] = Tiendas::conDueno();
+    DB::table('users')->where('id', $dueno->getKey())->update(['must_change_password' => true]);
+
+    Sanctum::actingAs(User::findOrFail($dueno->getKey()));
+    $this->getJson('/v1/negocio/pedidos')->assertOk();
+});

@@ -13,86 +13,27 @@
 <head>
     <meta charset="utf-8">
     <title>Acuerdo de vinculación · {{ $trabajador['nombre'] }}</title>
+    <x-pdf.estilos margen="64pt 56pt 64pt 56pt" />
     <style>
-        @page { margin: 2.2cm 2cm 2.4cm 2cm; }
-
-        body {
-            font-family: DejaVu Sans, sans-serif;
-            font-size: 10pt;
-            line-height: 1.45;
-            color: #1a1a1a;
-        }
-
-        h1 {
-            font-size: 12pt;
-            text-align: center;
-            line-height: 1.35;
-            margin: 0 0 18px;
-        }
-
-        h2 {
-            font-size: 10pt;
-            margin: 16px 0 6px;
-        }
-
-        p { margin: 0 0 8px; text-align: justify; }
-
-        ul { margin: 0 0 8px; padding-left: 16px; }
-        li { margin-bottom: 3px; text-align: justify; }
-
-        .dato { font-weight: bold; }
-
-        /* Espacio en blanco del documento en papel que no se pudo completar. */
-        .vacio {
-            display: inline-block;
-            min-width: 150px;
-            border-bottom: 1px solid #555;
-        }
-
-        /* Las dos firmas van juntas y en su propia hoja: repartidas entre dos
-           páginas, la del trabajador quedaba suelta sin el encabezado. */
-        .firmas {
-            page-break-before: always;
-            page-break-inside: avoid;
-        }
-
-        .firma-bloque {
-            width: 100%;
-            margin-bottom: 26px;
-            page-break-inside: avoid;
-        }
-
-        .firma-titulo {
-            font-weight: bold;
-            font-size: 9.5pt;
-            margin-bottom: 10px;
-        }
-
-        .firma-imagen {
-            height: 70px;
-            margin-bottom: 2px;
-        }
-
-        .firma-linea {
-            border-top: 1px solid #333;
-            width: 260px;
-            padding-top: 3px;
-            font-size: 9pt;
-        }
-
-        .firma-dato { font-size: 9.5pt; margin: 0 0 3px; }
-
-        .pie {
-            margin-top: 22px;
-            padding-top: 8px;
-            border-top: 1px solid #ddd;
-            font-size: 7.5pt;
-            color: #666;
-            text-align: center;
-        }
+        body { font-size: 9.6pt; line-height: 1.5; }
+        h1 { font-size: 13pt; text-align: center; line-height: 1.35; margin: 4pt 0 16pt; letter-spacing: -0.1pt; }
+        h2 { font-size: 9.6pt; margin: 14pt 0 5pt; letter-spacing: 0.3pt; }
+        p { margin: 0 0 7pt; text-align: justify; }
+        ul { margin: 0 0 7pt; padding-left: 14pt; }
+        li { margin-bottom: 3pt; text-align: justify; }
+        .dato { font-weight: bold; color: #1b1464; }
+        .vacio { display: inline-block; min-width: 150px; border-bottom: 1px solid #575e6b; }
+        .firmas { page-break-before: always; page-break-inside: avoid; }
+        .firma-bloque { margin-bottom: 14pt; page-break-inside: avoid; border: 1px solid #e4e7ec; border-radius: 12pt; padding: 12pt 16pt; }
+        .firma-titulo { font-weight: bold; font-size: 9pt; color: #1b1464; margin-bottom: 8pt; }
+        .firma-imagen { height: 70px; margin-bottom: 2px; }
+        .firma-linea { border-top: 1px solid #3a4454; width: 260px; padding-top: 3px; font-size: 8.6pt; color: #575e6b; }
+        .firma-dato { font-size: 9pt; margin: 0 0 3px; }
+        .aviso { margin-top: 16pt; font-size: 8pt; }
     </style>
 </head>
 <body>
+<x-pdf.membrete titulo="Acuerdo de vinculación" :detalle="$trabajador['nombre']" />
 
 <h1>ACUERDO DE VINCULACIÓN COMO TRABAJADOR DIGITAL INDEPENDIENTE DE SERVICIOS DE
     REPARTO MEDIANTE PLATAFORMA DIGITAL</h1>
@@ -458,11 +399,11 @@
 
 {{-- Trazabilidad: sin esto, un PDF firmado en pantalla no se distingue de uno
      que alguien armó por su cuenta. --}}
-<div class="pie">
+<x-pdf.aviso tono="saber" titulo="Trazabilidad del documento">
     Documento generado electrónicamente por {{ $empresa['plataforma'] }} el
     {{ $firma['generado'] }}. Firma capturada {{ $firma['capturado_por'] }}.
     Identificador de verificación: {{ $firma['huella'] }}.
-</div>
+</x-pdf.aviso>
 
 </body>
 </html>

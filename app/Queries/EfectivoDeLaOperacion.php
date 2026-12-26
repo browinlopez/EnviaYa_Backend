@@ -32,7 +32,8 @@ class EfectivoDeLaOperacion
      *
      * @return Collection<int, CashDeposit>
      */
-    public function depositos(?string $estado = null, ?int $domiciliario = null): Collection
+    /** @param  array{desde: ?string, hasta: ?string}|null  $periodo  Fecha de la entrega del efectivo. */
+    public function depositos(?string $estado = null, ?int $domiciliario = null, ?array $periodo = null): Collection
     {
         $q = CashDeposit::query()
             ->leftJoin('couriers as d', 'd.id', '=', 'cash_deposits.courier_id')
@@ -50,7 +51,10 @@ class EfectivoDeLaOperacion
             $q->where('cash_deposits.courier_id', $domiciliario);
         }
 
-        return $q->latest('cash_deposits.created_at')->limit(200)->get();
+        PeriodoDelListado::aplicar($q, $periodo, 'cash_deposits.deposited_at');
+
+        // Sin periodo, los 200 más recientes; con periodo se acota por fechas y el tope sube.
+        return $q->latest('cash_deposits.created_at')->limit($periodo ? 5000 : 200)->get();
     }
 
     // Para cuadrar contra el extracto: el día de la consignación, no el de la confirmación.

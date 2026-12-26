@@ -146,3 +146,31 @@ it('el comando espera a que cierren los pedidos y luego atiende la solicitud', f
         ->and($s->fresh()->state)->toBe(LandingRequest::ATENDIDA);
     $this->artisan('cuenta:eliminar', $orden)->assertFailed();
 });
+
+it('el repaso cuenta sin tocar y luego limpia las bajas de antes, no las cuentas vivas', function () {
+    $e = Pedidos::armar();
+    $id = Flota::despachado($e);
+    $viejo = $e->vecino->getKey();
+    // Así quedaba una baja de antes: la cuenta cerrada y lo demás intacto.
+    DB::table('users')->where('id', $viejo)->update(['name' => BajaDeLaCuenta::NOMBRE, 'phone' => null, 'status' => 0,
+        'email' => "eliminada-{$viejo}@vecipaya.invalid", 'deleted_at' => '2026-12-10 10:00:00']);
+    $baja = app(BajaDeLaCuenta::class);
+    $direccion = fn () => DB::table('sale_addresses')->where('sale_id', $id)->value('address_line');
+
+    expect($baja->dadasDeBaja())->toContain($viejo)->not->toContain($e->domi->getKey())
+        ->and($baja->loQueQueda($viejo)['direcciones'])->toBe(2);
+
+    // Con el pedido en camino se la salta: el domiciliario todavía necesita la dirección.
+    $this->artisan('cuentas:repasar-bajas', ['--aplicar' => true, '--si' => true])->assertSuccessful();
+    expect($direccion())->toBe('Casa azul, Calle 10 # 5-20');
+
+    Flota::entregar($e, $id, $e->domi);
+    $this->artisan('cuentas:repasar-bajas')->expectsOutputToContain('no se tocó nada')->assertSuccessful();
+    expect($direccion())->toBe('Casa azul, Calle 10 # 5-20');
+
+    $this->artisan('cuentas:repasar-bajas', ['--aplicar' => true, '--si' => true])->assertSuccessful();
+    expect($direccion())->toBe(BajaDeLaCuenta::DIRECCION)
+        ->and(array_sum($baja->loQueQueda($viejo)))->toBe(0)
+        ->and((string) DB::table('users')->where('id', $viejo)->value('deleted_at'))->toStartWith('2026-12-10')
+        ->and(DB::table('users')->where('id', $e->domi->getKey())->value('deleted_at'))->toBeNull();
+});
