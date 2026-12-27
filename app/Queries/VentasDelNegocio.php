@@ -187,9 +187,13 @@ final class VentasDelNegocio
     /** @return array{total: int, app: int, mostrador: int, cancelados: int} */
     public static function pedidosDelDia(int $negocio, CarbonInterface $dia): array
     {
-        $desde = $dia->copy()->startOfDay();
-        $hasta = $dia->copy()->endOfDay();
+        return self::pedidosEntre($negocio, $dia->copy()->startOfDay(), $dia->copy()->endOfDay());
+    }
 
+    // El tablero por periodo usa la misma regla del día: un rango de días enteros, el último incluido.
+    /** @return array{total: int, app: int, mostrador: int, cancelados: int} */
+    public static function pedidosEntre(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): array
+    {
         $app = OrdersSales::query()->withoutEagerLoads()
             ->where('sales.business_id', $negocio)
             ->confirmados()
@@ -198,7 +202,7 @@ final class VentasDelNegocio
             ->count();
 
         $mostrador = self::delMostrador($negocio, $desde, $hasta)->count();
-        $cancelados = self::canceladosDelDia($negocio, $desde, $dia->copy()->addDay()->startOfDay())->count();
+        $cancelados = self::canceladosDelDia($negocio, $desde, $hasta->copy()->startOfDay()->addDay())->count();
 
         return ['total' => $app + $mostrador, 'app' => $app, 'mostrador' => $mostrador, 'cancelados' => $cancelados];
     }

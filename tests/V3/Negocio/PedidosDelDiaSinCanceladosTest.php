@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\PinDeEntrega;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Ventas\Pedidos;
 
@@ -56,4 +57,31 @@ it('el cierre del día lista los cancelados aparte y sin plata', function () {
         ->and($porId[$this->rechazado]['motivo'])->toBe('No hay arroz')
         ->and($porId[$this->canceladoTarde]['rechazado'])->toBeFalse()
         ->and((float) $c['ventas'])->toBe((float) $c['valor_pedidos']);
+});
+
+it('el tablero por periodo cuenta los aceptados con el mostrador y los cancelados por el día en que se cancelaron', function () {
+    $this->postJson('/v1/negocio/ventas-mostrador', [
+        'lineas' => [['products_id' => $this->e->arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'efectivo',
+    ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+    // Aceptado hoy y cancelado mañana: cuenta en el periodo de mañana, no en el de hoy.
+    $cancelaManana = (int) $this->e->pedir([Pedidos::unidades($this->e->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
+    $this->e->mover($this->e->dueno, $cancelaManana, 2)->assertOk();
+    $this->travel(1)->days();
+    Sanctum::actingAs($this->e->dueno);
+    $this->putJson("/v1/negocio/pedidos/{$cancelaManana}/cancelar", ['motivo' => 'Cerramos temprano'])->assertOk();
+
+    $dia = now()->subDay()->toDateString();
+    $t = $this->getJson("/v1/negocio/pedidos/historial?desde={$dia}&hasta={$dia}")->assertOk()->json('totales');
+
+    expect($t['pedidos'])->toBe(3)
+        ->and($t['pedidos_app'])->toBe(2)
+        ->and($t['pedidos_mostrador'])->toBe(1)
+        ->and($t['cancelados'])->toBe(2)
+        ->and($t['entregados'])->toBe(1)
+        ->and($t['cerrados'])->toBe(4);
+
+    $siguiente = now()->toDateString();
+    $despues = $this->getJson("/v1/negocio/pedidos/historial?desde={$siguiente}&hasta={$siguiente}")->assertOk()->json('totales');
+
+    expect($despues['pedidos'])->toBe(0)->and($despues['cancelados'])->toBe(1);
 });
