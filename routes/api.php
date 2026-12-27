@@ -115,7 +115,9 @@ use App\Http\Controllers\Negocio\CajaDeLaTiendaController;
 use App\Http\Controllers\Negocio\CancelacionDelPedidoController;
 use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
+use App\Http\Controllers\Negocio\CerrarElDiaController;
 use App\Http\Controllers\Negocio\CierreDelDiaController;
+use App\Http\Controllers\Negocio\CierresDelNegocioController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
 use App\Http\Controllers\Negocio\CobroConDatafonoDelNegocioController;
 use App\Http\Controllers\Negocio\ComprasDelNegocioController;
@@ -914,6 +916,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('datafonos', [DatafonosDelNegocioController::class, 'index']);
         Route::post('datafonos', [DatafonosDelNegocioController::class, 'guardar'])->middleware('throttle:30,1');
         Route::delete('datafonos/{id}', [DatafonosDelNegocioController::class, 'quitar'])->whereNumber('id');
+        Route::put('datafonos/{id}', [DatafonosDelNegocioController::class, 'renombrar'])->whereNumber('id');
 
         /*
          * CANCELAR. La tienda no tenía cómo: el único camino al estado 5
@@ -999,6 +1002,15 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('cierre-del-dia', CierreDelDiaController::class);
         // El cuadre a ciegas: cuenta la caja de hoy y guarda la diferencia con su nota.
         Route::post('cierre-del-dia/cuadre', CuadreDeCajaController::class)->middleware('idempotente');
+        // Cerrar el día: guarda la foto con el conteo, cuando ya terminó el horario; vale el último.
+        Route::post('cierre-del-dia/cerrar', CerrarElDiaController::class)->middleware('idempotente');
+        // Los cierres guardados: el dueño revisa cómo quedó cada día y los descarga.
+        Route::middleware('dueno')->prefix('cierres')->group(function () {
+            Route::get('/', [CierresDelNegocioController::class, 'index']);
+            Route::get('excel', [CierresDelNegocioController::class, 'excel']);
+            Route::get('{id}', [CierresDelNegocioController::class, 'show'])->whereNumber('id');
+            Route::get('{id}/pdf', [CierresDelNegocioController::class, 'pdf'])->whereNumber('id');
+        });
         // La plata día por día con la regla del Cierre: el panel no suma filas del historial.
         Route::get('resumen-por-dia', ResumenPorDiaController::class);
         /*
@@ -1008,11 +1020,16 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::post('ventas-mostrador', [VentaDeMostradorController::class, 'registrar'])->middleware('idempotente')->middleware('modulo-tienda:mostrador');
         Route::get('ventas-mostrador', [VentaDeMostradorController::class, 'delDia'])->middleware('modulo-tienda:mostrador');
+        // Con qué se puede cobrar: el efectivo siempre; QR y datáfono si el Administrador los encendió.
+        Route::get('ventas-mostrador/formas-de-pago', [VentaDeMostradorController::class, 'formasDePago'])->middleware('modulo-tienda:mostrador');
         // La pantalla enseña el descuento de la promoción antes de anotar la venta.
         Route::post('ventas-mostrador/cotizar', [VentaDeMostradorController::class, 'cotizar'])->middleware('modulo-tienda:mostrador');
         // El QR Bre-B: cómo va el pago y cancelarlo si el vecino no pagó.
         Route::get('ventas-mostrador/{id}/pago', [VentaDeMostradorController::class, 'pago'])->whereNumber('id')->middleware('modulo-tienda:mostrador');
         Route::post('ventas-mostrador/{id}/cancelar', [VentaDeMostradorController::class, 'cancelar'])->whereNumber('id')->middleware('idempotente')->middleware('modulo-tienda:mostrador');
+        // El datáfono rechazó, o el cliente cambió de QR a tarjeta: la misma venta va otra vez.
+        Route::post('ventas-mostrador/{id}/cobro-datafono', [VentaDeMostradorController::class, 'cobroDatafono'])->whereNumber('id')
+            ->middleware(['throttle:10,1', 'idempotente', 'modulo-tienda:mostrador']);
         /*
          * «Hormiga culona, $3.000»: un producto que el catálogo no tiene,
          * solo para esta tienda, con nombre y precio. Ver `crearPropio`.
@@ -1455,6 +1472,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');
         Route::get('businesses/{id}', [NegociosApiController::class, 'showBusiness'])->middleware('modulo:negocios');
         Route::get('businesses/{id}/datafonos', [DatafonosApiController::class, 'delNegocio'])->whereNumber('id')->middleware('modulo:negocios');
+        // La cuenta de Bold es una sola: VeciPa'Ya decide qué datáfono va a cada tienda.
+        Route::get('datafonos', [DatafonosApiController::class, 'deLaCuenta'])->middleware('modulo:negocios');
+        Route::post('businesses/{id}/datafonos', [DatafonosApiController::class, 'asignar'])
+            ->whereNumber('id')->middleware('modulo:negocios,gestionar');
+        Route::delete('businesses/{id}/datafonos/{datafonoId}', [DatafonosApiController::class, 'quitar'])
+            ->whereNumber(['id', 'datafonoId'])->middleware('modulo:negocios,gestionar');
         // Finanzas de SOLO LECTURA de la tienda: caja, fiado, gastos y margen.
         Route::get('businesses/{id}/finanzas', [NegociosApiController::class, 'finanzas'])
             ->whereNumber('id')->middleware('modulo:negocios.finanzas');
@@ -1530,6 +1553,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
                 Route::get('{id}/movimientos', [TiendasApiController::class, 'movimientos'])->whereNumber('id');
                 Route::get('{id}/cierre-del-dia', [TiendasApiController::class, 'cierre'])->whereNumber('id');
                 Route::get('{id}/cuadres-de-caja', [TiendasApiController::class, 'cuadres'])->whereNumber('id');
+                Route::get('{id}/cierres', [TiendasApiController::class, 'cierres'])->whereNumber('id');
+                Route::get('{id}/cierres/excel', [TiendasApiController::class, 'cierresExcel'])->whereNumber('id');
+                Route::get('{id}/cierres/{cierre}', [TiendasApiController::class, 'cierreGuardado'])->whereNumber(['id', 'cierre']);
+                Route::get('{id}/cierres/{cierre}/pdf', [TiendasApiController::class, 'cierrePdf'])->whereNumber(['id', 'cierre']);
             });
             // Compras, proveedores, conteos y entregas al dueño: también son las cuentas del tendero.
             Route::middleware('modulo:negocios.finanzas')->prefix('{id}')->whereNumber('id')->group(function () {

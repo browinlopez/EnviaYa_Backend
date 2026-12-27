@@ -39,7 +39,10 @@ class RegistrarVentaDeMostradorRequest extends FormRequest
             // Mínimo $100: por debajo de $50 el redondeo al 100 lo dejaba en $0.
             'lineas.*.price' => 'nullable|numeric|min:100|max:100000000',
             // `qr`: Bre-B por Bold. La transferencia ya no se anota; las viejas se siguen leyendo.
-            'forma_de_pago' => 'nullable|in:efectivo,qr',
+            'forma_de_pago' => 'nullable|in:efectivo,qr,datafono',
+            // Con datáfono: cuál, si la tienda tiene varios, y QR (lo de siempre) o tarjeta.
+            'datafono_id' => 'nullable|integer|min:1',
+            'medio' => 'nullable|in:qr,tarjeta',
             'cash_tendered' => 'nullable|numeric|min:0|max:10000000',
         ];
     }
@@ -49,7 +52,8 @@ class RegistrarVentaDeMostradorRequest extends FormRequest
     {
         return [
             'lineas.*.price.min' => 'El precio por unidad debe ser de al menos $100.',
-            'forma_de_pago.in' => 'En el mostrador se cobra en efectivo o con QR.',
+            'forma_de_pago.in' => 'En el mostrador se cobra en efectivo, con QR o con el datáfono.',
+            'medio.in' => 'Con el datáfono se cobra con QR o con tarjeta.',
         ];
     }
 }

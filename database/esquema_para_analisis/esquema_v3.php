@@ -112,6 +112,7 @@ return new class extends Migration
             $table->string('name')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->timestamp('deleted_at')->nullable();
         });
 
         Schema::create('business_cash_handovers', function (Blueprint $table) {
@@ -399,6 +400,20 @@ return new class extends Migration
             $table->integer('products_id');
             $table->string('posicion')->nullable();
             $table->string('condicion')->nullable();
+        });
+
+        Schema::create('cash_day_closings', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->date('day');
+            $table->bigInteger('cash_day_count_id');
+            $table->decimal('expected_amount');
+            $table->decimal('counted_amount');
+            $table->decimal('difference');
+            $table->string('notes')->nullable();
+            $table->json('snapshot');
+            $table->bigInteger('closed_by')->nullable();
+            $table->timestamp('closed_at');
         });
 
         Schema::create('cash_day_counts', function (Blueprint $table) {
@@ -1076,6 +1091,7 @@ return new class extends Migration
             $table->bigInteger('approved_by')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('approved_at')->nullable();
+            $table->timestamp('expired_at')->nullable();
         });
 
         Schema::create('inventory_movements', function (Blueprint $table) {

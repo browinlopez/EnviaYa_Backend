@@ -30,9 +30,7 @@ class CobroConDatafonoController extends Controller
 
     public function generar(CobrarConDatafonoRequest $request, int $id): JsonResponse
     {
-        $datafono = $request->validated('datafono_id');
-
-        return $this->enviarCobro($this->suya($request, $id), $datafono === null ? null : (int) $datafono);
+        return $this->enviarCobro($this->suya($request, $id), $request->datafono(), $request->medio());
     }
 
     public function estado(Request $request, int $id): JsonResponse

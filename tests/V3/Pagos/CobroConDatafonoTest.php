@@ -47,7 +47,7 @@ it('el domiciliario manda el cobro a su datáfono con la referencia del pedido y
 
     expect(Datafono::$enviados)->toHaveCount(1)
         ->and(Datafono::$enviados[0])->toMatchArray([
-            'reference' => "DAT-{$id}", 'terminal_serial' => 'SERIAL-A', 'terminal_model' => 'N86', 'payment_method' => '',
+            'reference' => "DAT-{$id}", 'terminal_serial' => 'SERIAL-A', 'terminal_model' => 'N86', 'payment_method' => 'PAY_BY_QR_BOLD',
             'user_email' => 'cuenta@vecipaya.test',
         ])
         ->and(Datafono::$enviados[0]['amount'])->toMatchArray(['currency' => 'COP', 'total_amount' => (int) $total, 'tip_amount' => 0])

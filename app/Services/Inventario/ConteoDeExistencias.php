@@ -6,21 +6,52 @@ namespace App\Services\Inventario;
 
 use App\Models\Product\ProductBusiness;
 use App\Support\UnidadDeVenta;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 // El conteo, siempre disponible: sirve de primera carga y al aprobarse deja el saldo en lo contado.
 final class ConteoDeExistencias
 {
+    // El conteo es del día de la tienda, en hora de Colombia: a medianoche el borrador vence.
+    public const ZONA = 'America/Bogota';
+
     public function __construct(private readonly InventarioV3 $inventario) {}
 
     /** @return list<array<string, mixed>> */
     public function lista(int $negocioId): array
     {
+        $this->anularVencidos($negocioId);
+
         return DB::table('inventory_counts as c')->where('c.business_id', $negocioId)->orderByDesc('c.id')->limit(50)
-            ->get(['c.id', 'c.status', 'c.created_at', 'c.approved_at',
+            ->get(['c.id', 'c.status', 'c.created_at', 'c.approved_at', 'c.expired_at',
                 DB::raw('(select count(*) from app.inventory_count_items i where i.inventory_count_id = c.id) as productos')])
-            ->map(fn ($f) => array_merge((array) $f, ['productos' => (int) $f->productos]))->values()->all();
+            ->map(fn ($f) => ['id' => (int) $f->id, 'status' => $f->status, 'created_at' => $f->created_at,
+                'approved_at' => $f->approved_at, 'productos' => (int) $f->productos] + self::delDia($f))
+            ->values()->all();
+    }
+
+    // Borrado suave: el borrador de otro día queda cancelado y con la hora en que venció.
+    public function anularVencidos(int $negocioId): int
+    {
+        return DB::table('inventory_counts')->where('business_id', $negocioId)->where('status', 'draft')
+            ->where('created_at', '<', self::inicioDeHoy())
+            ->update(['status' => 'cancelled', 'expired_at' => now()]);
+    }
+
+    private static function inicioDeHoy(): CarbonImmutable
+    {
+        return CarbonImmutable::now(self::ZONA)->startOfDay();
+    }
+
+    /** @return array{abierto_at: string, vence_hoy: bool, vencio: bool} */
+    private static function delDia(object $conteo): array
+    {
+        return [
+            'abierto_at' => CarbonImmutable::parse($conteo->created_at)->toIso8601String(),
+            'vence_hoy' => $conteo->status === 'draft' && CarbonImmutable::parse($conteo->created_at)->gte(self::inicioDeHoy()),
+            'vencio' => $conteo->expired_at !== null,
+        ];
     }
 
     // Un borrador abierto a la vez: dos conteos en paralelo se pisarían al aprobar.
@@ -28,6 +59,7 @@ final class ConteoDeExistencias
     {
         return DB::transaction(function () use ($negocioId, $autor) {
             DB::table('businesses')->where('id', $negocioId)->lockForUpdate()->value('id');
+            $this->anularVencidos($negocioId);
             $abierto = DB::table('inventory_counts')->where('business_id', $negocioId)->where('status', 'draft')->value('id');
 
             return $abierto !== null ? (int) $abierto : (int) DB::table('inventory_counts')->insertGetId([
@@ -39,6 +71,7 @@ final class ConteoDeExistencias
     /** @return array<string, mixed> */
     public function ver(int $negocioId, int $id): array
     {
+        $this->anularVencidos($negocioId);
         $conteo = DB::table('inventory_counts')->where('business_id', $negocioId)->where('id', $id)->first();
         if ($conteo === null) {
             throw new RuntimeException('no_existe');
@@ -64,7 +97,7 @@ final class ConteoDeExistencias
             })->values()->all();
 
         return ['id' => (int) $conteo->id, 'status' => $conteo->status, 'created_at' => $conteo->created_at,
-            'approved_at' => $conteo->approved_at, 'renglones' => $renglones];
+            'approved_at' => $conteo->approved_at] + self::delDia($conteo) + ['renglones' => $renglones];
     }
 
     // Lo esperado es lo físico al contar (lo apartado también está en el estante); recontar reemplaza.
@@ -97,10 +130,16 @@ final class ConteoDeExistencias
     // La clave por conteo y producto hace que aprobar dos veces no ajuste dos veces.
     public function aprobar(int $negocioId, int $id, int $autor): int
     {
+        $this->anularVencidos($negocioId);
+
         return DB::transaction(function () use ($negocioId, $id, $autor) {
-            $estado = DB::table('inventory_counts')->where('business_id', $negocioId)->where('id', $id)->lockForUpdate()->value('status');
+            $conteo = DB::table('inventory_counts')->where('business_id', $negocioId)->where('id', $id)->lockForUpdate()->first();
+            $estado = $conteo?->status;
             if ($estado === 'approved') {
                 return 0;
+            }
+            if ($conteo?->expired_at !== null) {
+                throw new ConteoVencido;
             }
             if ($estado !== 'draft' && $estado !== 'submitted') {
                 throw new RuntimeException($estado === null ? 'no_existe' : 'cerrado');
@@ -128,9 +167,14 @@ final class ConteoDeExistencias
 
     private function borrador(int $negocioId, int $id): void
     {
-        $estado = DB::table('inventory_counts')->where('business_id', $negocioId)->where('id', $id)->value('status');
+        $this->anularVencidos($negocioId);
+        $conteo = DB::table('inventory_counts')->where('business_id', $negocioId)->where('id', $id)->first(['status', 'expired_at']);
+        $estado = $conteo?->status;
         if ($estado === null) {
             throw new RuntimeException('no_existe');
+        }
+        if ($conteo->expired_at !== null) {
+            throw new ConteoVencido;
         }
         if ($estado !== 'draft') {
             throw new RuntimeException('cerrado');

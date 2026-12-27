@@ -94,10 +94,12 @@ class CobroDeMostradorConQr
             DB::table('payment_transactions')->where('sale_id', $fresca->id)->where('status', 'pending')->update(['status' => 'cancelled']);
             DB::table('payment_intents')->where('sale_id', $fresca->id)->whereIn('status', ['pending', 'active'])
                 ->update(['status' => 'cancelled']);
+            // Sirve también para el datáfono del mostrador: la misma venta abierta, otro medio.
+            $conDatafono = DB::table('payments')->where('sale_id', $fresca->id)->where('payment_method_id', PagoEnLinea::DATAFONO)->exists();
             $fresca->forceFill([
                 'status' => 'cancelled',
                 'cancelled_at' => now(),
-                'cancellation_reason' => 'No se pagó con QR',
+                'cancellation_reason' => $conDatafono ? 'No se pagó con el datáfono' : 'No se pagó con QR',
                 'cancelled_by' => $porQuien,
             ])->save();
         });

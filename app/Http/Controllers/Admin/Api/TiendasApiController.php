@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Negocio\CierresDelNegocioController;
 use App\Http\Requests\Admin\ModulosDeLaTiendaRequest;
 use App\Http\Requests\Admin\SupervisionDeTiendasRequest;
 use App\Queries\Admin\SupervisionDeLasTiendas;
 use App\Services\CierreDelDia;
 use App\Services\CuadreDeCaja;
 use App\Services\Inventario\KardexDelInventario;
+use App\Services\Negocios\CierresDeLaTienda;
+use App\Services\Negocios\DocumentosDelCierre;
 use App\Services\Negocios\ModulosDeLaTienda;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 // Inventario y caja de las tiendas vistos desde el panel: consulta, nunca mueve saldo ni plata.
 class TiendasApiController extends Controller
@@ -79,6 +84,39 @@ class TiendasApiController extends Controller
         $desde = $rango[0] ?? $hasta->copy()->subDays(29)->startOfDay();
 
         return response()->json(['data' => $cuadre->delPeriodo($id, $desde, $hasta)]);
+    }
+
+    // Los cierres guardados de la tienda, un renglón por día; por defecto los últimos 30.
+    public function cierres(SupervisionDeTiendasRequest $request, int $id, CierresDeLaTienda $cierres): JsonResponse
+    {
+        $this->existe($id);
+        [$desde, $hasta] = CierresDelNegocioController::periodo($request);
+
+        return response()->json(['data' => $cierres->historial($id, $desde, $hasta)]);
+    }
+
+    public function cierreGuardado(int $id, int $cierre, CierresDeLaTienda $cierres): JsonResponse
+    {
+        $this->existe($id);
+        $detalle = $cierres->detalle($id, $cierre);
+        abort_if($detalle === null, 404, 'Ese cierre no existe.');
+
+        return response()->json(['data' => $detalle]);
+    }
+
+    public function cierresExcel(SupervisionDeTiendasRequest $request, int $id, DocumentosDelCierre $documentos): BinaryFileResponse
+    {
+        $this->existe($id);
+        [$desde, $hasta] = CierresDelNegocioController::periodo($request);
+
+        return $documentos->excel($id, $desde, $hasta);
+    }
+
+    public function cierrePdf(int $id, int $cierre, DocumentosDelCierre $documentos): Response
+    {
+        $this->existe($id);
+
+        return $documentos->pdf($id, $cierre) ?? abort(404, 'Ese cierre no existe.');
     }
 
     // Lo que VeciPa'Ya le tiene prendido o apagado a esta tienda, y quiénes la administran.

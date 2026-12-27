@@ -8,6 +8,7 @@ use App\Models\Operacion\CashDeposit;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Payment\Payment;
 use App\Queries\VentasDelNegocio;
+use App\Services\Negocios\CierresDeLaTienda;
 use App\Services\Ventas\ArqueoDeCaja;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -135,6 +136,9 @@ class CierreDelDia
             // Si ya se contó, el último conteo; el panel esconde el efectivo mientras sea null.
             'cuadre' => $conteos[0] ?? null,
             'conteos' => $conteos,
+            // El último cierre guardado del día y, solo hoy, si ya terminó el horario para cerrar.
+            'cierre' => app(CierresDeLaTienda::class)->ultimoDelDia($negocio, $desde),
+            'puede_cerrar' => $desde->isToday() ? app(CierresDeLaTienda::class)->puedeCerrar($negocio) : null,
             'domicilios_gratis' => [
                 'pedidos' => $conDomicilioGratis->count(),
                 'total' => round((float) $conDomicilioGratis->sum('delivery_subsidy'), 2),

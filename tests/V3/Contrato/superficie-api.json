@@ -338,6 +338,32 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/businesses/{id}/datafonos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/businesses/{id}/datafonos/{datafonoId}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/businesses/{id}/finanzas",
         "nombre": null,
@@ -1174,6 +1200,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:conjuntos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/datafonos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
         ]
     },
     {
@@ -3433,6 +3472,62 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/cierres",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/cierres/excel",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/cierres/{cierre}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/cierres/{cierre}/pdf",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/tiendas/{id}/compras",
         "nombre": null,
         "middleware": [
@@ -5494,6 +5589,20 @@
     },
     {
         "verbo": "POST",
+        "uri": "v1/negocio/cierre-del-dia/cerrar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
         "uri": "v1/negocio/cierre-del-dia/cuadre",
         "nombre": null,
         "middleware": [
@@ -5503,6 +5612,62 @@
             "clave.propia",
             "cuenta.habilitada",
             "idempotente",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/cierres",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/cierres/excel",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/cierres/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/cierres/{id}/pdf",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
             "negocio"
         ]
     },
@@ -5701,6 +5866,19 @@
     },
     {
         "verbo": "DELETE",
+        "uri": "v1/negocio/datafonos/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "PUT",
         "uri": "v1/negocio/datafonos/{id}",
         "nombre": null,
         "middleware": [
@@ -7216,6 +7394,20 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/negocio/ventas-mostrador/formas-de-pago",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:mostrador",
+            "negocio"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/negocio/ventas-mostrador/{id}/cancelar",
         "nombre": null,
@@ -7228,6 +7420,22 @@
             "idempotente",
             "modulo-tienda:mostrador",
             "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/ventas-mostrador/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo-tienda:mostrador",
+            "negocio",
+            "throttle:10,1"
         ]
     },
     {

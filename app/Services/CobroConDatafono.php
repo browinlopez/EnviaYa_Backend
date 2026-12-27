@@ -18,10 +18,17 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
-// El cobro va al datáfono Bold que lleva el domiciliario; el cliente escoge tarjeta, QR o Nequi.
+// El cobro va al datáfono Bold del domiciliario: con QR, o con tarjeta si el cliente la pide.
 class CobroConDatafono
 {
     public const PREFIJO = 'DAT-';
+
+    // El del pedido y el del mostrador: los dos solo se confirman por el aviso firmado.
+    public static function esDelDatafono(?string $referencia): bool
+    {
+        return $referencia !== null && (str_starts_with($referencia, self::PREFIJO)
+            || str_starts_with($referencia, CobroDeMostradorConDatafono::PREFIJO));
+    }
 
     // Bold pide no abusar de la consulta de respaldo: pasado un rato y una vez por ventana.
     private const ESPERA_PARA_CONSULTAR = 20;
@@ -48,7 +55,7 @@ class CobroConDatafono
         return $consulta->get();
     }
 
-    public function cobrar(OrdersSales $venta, ?int $datafonoId = null): Payment
+    public function cobrar(OrdersSales $venta, ?int $datafonoId = null, string $medio = 'qr'): Payment
     {
         $this->exigirCobrable($venta);
 
@@ -70,12 +77,12 @@ class CobroConDatafono
             throw new RuntimeException('El total del pedido tiene centavos y no se puede cobrar con el datáfono.');
         }
 
-        $pago = DB::transaction(fn () => $this->preparar($venta, $anterior, $datafono));
+        $pago = DB::transaction(fn () => $this->preparar($venta, $anterior, $datafono, $medio));
         $referencia = (string) $pago->intent?->provider_reference;
 
         try {
             $integracion = $this->bold->cobrar($datafono->model, $datafono->serial, $referencia,
-                (int) round((float) $venta->total), "Pedido #{$venta->id}");
+                (int) round((float) $venta->total), "Pedido #{$venta->id}", $medio);
         } catch (\Throwable $e) {
             // Bold no recibió el cobro: el pedido vuelve a como estaba para que la entrega no se trabe.
             $this->soltar($venta, $pago);
@@ -142,24 +149,13 @@ class CobroConDatafono
     /** @param array<string, mixed> $aviso */
     public function aplicarAviso(PaymentIntent $intento, array $aviso): string
     {
-        $datos = is_array($aviso['data'] ?? null) ? $aviso['data'] : [];
-        $estado = match ($aviso['type'] ?? null) {
-            'SALE_APPROVED' => 'APPROVED',
-            'SALE_REJECTED' => 'REJECTED',
-            default => null,
-        };
+        $consulta = self::consultaDesdeAviso($aviso);
 
-        if ($estado === null) {
+        if ($consulta === null) {
             return ConfirmacionDePago::EN_CURSO;
         }
 
-        $idBold = isset($datos['payment_id']) && is_scalar($datos['payment_id']) ? (string) $datos['payment_id'] : '';
-        $consulta = array_filter([
-            'status' => $estado,
-            'transaction_id' => $idBold !== '' ? $idBold : null,
-            'amount' => ['total_amount' => $datos['amount']['total'] ?? null, 'currency' => $datos['amount']['currency'] ?? null],
-            'payment_method' => $datos['payment_method'] ?? null,
-        ], fn ($v) => $v !== null);
+        $estado = $consulta['status'];
 
         if ($estado === 'APPROVED') {
             $intento = DB::transaction(fn () => $this->rescatar($intento, $consulta)) ?? $intento;
@@ -174,6 +170,34 @@ class CobroConDatafono
         }
 
         return $resultado;
+    }
+
+    // El aviso del datáfono con la forma de la consulta a Bold; null si no es aprobado ni rechazado.
+    /**
+     * @param  array<string, mixed>  $aviso
+     * @return array<string, mixed>|null
+     */
+    public static function consultaDesdeAviso(array $aviso): ?array
+    {
+        $datos = is_array($aviso['data'] ?? null) ? $aviso['data'] : [];
+        $estado = match ($aviso['type'] ?? null) {
+            'SALE_APPROVED' => 'APPROVED',
+            'SALE_REJECTED' => 'REJECTED',
+            default => null,
+        };
+
+        if ($estado === null) {
+            return null;
+        }
+
+        $idBold = isset($datos['payment_id']) && is_scalar($datos['payment_id']) ? (string) $datos['payment_id'] : '';
+
+        return array_filter([
+            'status' => $estado,
+            'transaction_id' => $idBold !== '' ? $idBold : null,
+            'amount' => ['total_amount' => $datos['amount']['total'] ?? null, 'currency' => $datos['amount']['currency'] ?? null],
+            'payment_method' => $datos['payment_method'] ?? null,
+        ], fn ($v) => $v !== null);
     }
 
     // Se volvió a efectivo y el cliente igual pagó en el datáfono: la plata entró y el pago vale.
@@ -253,7 +277,7 @@ class CobroConDatafono
         };
     }
 
-    private function preparar(OrdersSales $venta, Payment $anterior, BoldTerminal $datafono): Payment
+    private function preparar(OrdersSales $venta, Payment $anterior, BoldTerminal $datafono, string $medio): Payment
     {
         $soltado = Payment::whereKey($anterior->id)->where('status', 'pending')->update(['status' => 'cancelled']);
         if ($soltado === 0) {
@@ -275,6 +299,7 @@ class CobroConDatafono
                 'reference' => $referencia,
                 'antes' => (int) $anterior->payment_method_id === PagoEnLinea::DATAFONO ? 'datafono' : 'efectivo',
                 'datafono' => $datafono->forma(),
+                'medio' => $medio,
             ],
         ]);
 

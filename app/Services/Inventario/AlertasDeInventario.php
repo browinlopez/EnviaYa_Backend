@@ -122,8 +122,9 @@ final class AlertasDeInventario
         return $bajos;
     }
 
+    // Un renglón por lote; las cifras del inventario cuentan con esta misma lista.
     /** @return list<array<string, mixed>> */
-    private function porVencer(int $negocioId, int $dias): array
+    public function porVencer(int $negocioId, int $dias): array
     {
         return DB::table('v_inventory_batch_balances as l')
             ->join('business_products as bp', 'bp.id', '=', 'l.business_product_id')
