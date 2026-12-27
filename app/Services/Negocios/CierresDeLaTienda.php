@@ -62,7 +62,7 @@ class CierresDeLaTienda
         return [
             'habilitado' => $ahora >= $desde,
             'desde' => $desde->toIso8601String(),
-            'motivo' => $ahora >= $desde ? null : 'Se habilita a las '.$desde->format('g:i a').', cuando termina tu horario.',
+            'motivo' => $ahora >= $desde ? null : 'Se habilita a las '.$desde->locale('es')->isoFormat('h:mm a').', cuando termina tu horario.',
         ];
     }
 

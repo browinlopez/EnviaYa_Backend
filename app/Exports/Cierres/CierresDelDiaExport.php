@@ -64,7 +64,7 @@ class CierresDelDiaExport extends HojaDelInforme
                 $d['fecha'],
                 self::ESTADOS[$d['estado']] ?? $d['estado'],
                 $d['quien'] ?? null,
-                isset($d['at']) ? Carbon::parse($d['at'])->setTimezone('America/Bogota')->format('d/m/Y h:i a') : null,
+                isset($d['at']) ? Carbon::parse($d['at'])->setTimezone('America/Bogota')->locale('es')->isoFormat('DD/MM/YYYY h:mm a') : null,
                 $d['ventas'] ?? null,
                 $d['esperado'] ?? null,
                 $d['contado'] ?? null,

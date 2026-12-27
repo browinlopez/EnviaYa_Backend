@@ -1,7 +1,7 @@
 {{-- El cierre de un día tal como quedó al cerrarlo: todo sale de la foto, nada de consultas vivas. --}}
 @php
     $pesos = fn ($v) => '$ ' . number_format((float) $v, 0, ',', '.');
-    $hora = fn ($t) => $t ? \Carbon\Carbon::parse($t)->setTimezone('America/Bogota')->format('h:i a') : '—';
+    $hora = fn ($t) => $t ? \Carbon\Carbon::parse($t)->setTimezone('America/Bogota')->locale('es')->isoFormat('h:mm a') : '—';
     $fecha = \Carbon\Carbon::parse($cierre['fecha'])->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY');
     $estado = ['cuadro' => 'Cuadró', 'falto' => 'Faltó', 'sobro' => 'Sobró'][$cierre['estado']] ?? $cierre['estado'];
     $formas = ['efectivo' => 'Efectivo', 'qr' => 'QR o datáfono', 'en_linea' => 'En la app', 'fiado' => 'Fiado'];

@@ -54,7 +54,7 @@ it('antes de terminar el horario no deja cerrar y dice desde qué hora', functio
 
     $this->getJson('/v1/negocio/cierre-del-dia')->assertOk()
         ->assertJsonPath('puede_cerrar.habilitado', false)
-        ->assertJsonPath('puede_cerrar.motivo', 'Se habilita a las 9:01 pm, cuando termina tu horario.');
+        ->assertJsonPath('puede_cerrar.motivo', 'Se habilita a las 9:01 p. m., cuando termina tu horario.');
     cerrarElDia(['contado' => 7000])->assertStatus(422)->assertJsonPath('code', 'aun_abierta');
     expect(DB::table('cash_day_closings')->count())->toBe(0)->and(DB::table('cash_day_counts')->count())->toBe(0);
 });
