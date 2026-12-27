@@ -243,6 +243,8 @@ return new class extends Migration
             $table->string('role_scope')->nullable();
             $table->boolean('is_active');
             $table->timestamp('created_at');
+            $table->json('permissions')->nullable();
+            $table->timestamp('last_seen_at')->nullable();
         });
 
         Schema::create('business_owners', function (Blueprint $table) {

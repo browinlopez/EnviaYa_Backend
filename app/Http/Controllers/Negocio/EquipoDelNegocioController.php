@@ -9,12 +9,15 @@ use App\Http\Requests\Negocio\Equipo\AsignarTiendasRequest;
 use App\Http\Requests\Negocio\Equipo\BitacoraRequest;
 use App\Http\Requests\Negocio\Equipo\ClaveProvisionalRequest;
 use App\Http\Requests\Negocio\Equipo\CrearAdministradorRequest;
+use App\Http\Requests\Negocio\Equipo\PermisosDelAdministradorRequest;
 use App\Models\User;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\NegocioDelUsuario;
 use App\Services\Negocios\BitacoraDelNegocio;
+use App\Services\Negocios\PermisosDelAdministrador;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -32,7 +35,8 @@ class EquipoDelNegocioController extends Controller
             ->where('m.role_id', $this->rolAdministrador())
             ->whereIn('m.business_id', $tiendas->keys())
             ->orderBy('u.name')
-            ->get(['u.id', 'u.name', 'u.email', 'u.phone', 'u.must_change_password', 'm.business_id', 'm.is_active']);
+            ->get(['u.id', 'u.name', 'u.email', 'u.phone', 'u.must_change_password', 'm.business_id', 'm.is_active', 'm.permissions', 'm.last_seen_at']);
+        $abierta = (int) $request->attributes->get('busines_id');
 
         $equipo = $filas->groupBy('id')->map(fn ($suyas) => [
             'user_id' => (int) $suyas->first()->id,
@@ -42,6 +46,12 @@ class EquipoDelNegocioController extends Controller
             'clave_provisional' => (bool) $suyas->first()->must_change_password,
             'tiendas' => $suyas->where('is_active', true)->pluck('business_id')->map(fn ($id) => (int) $id)->sort()->values(),
             'activo' => $suyas->contains('is_active', true),
+            // Los de la tienda abierta, que es la que cambia el PUT; null si no entra a esta.
+            'permisos' => ($aqui = $suyas->first(fn ($m) => (int) $m->business_id === $abierta && $m->is_active))
+                ? PermisosDelAdministrador::leer($aqui->permissions) : null,
+            'permisos_por_tienda' => $suyas->where('is_active', true)
+                ->mapWithKeys(fn ($m) => [(int) $m->business_id => PermisosDelAdministrador::leer($m->permissions)]),
+            'ultima_vez' => ($visto = $suyas->max('last_seen_at')) ? Carbon::parse($visto)->toIso8601String() : null,
         ])->values();
 
         return response()->json([
@@ -93,6 +103,25 @@ class EquipoDelNegocioController extends Controller
             'message' => $tiendas === [] ? 'Administrador desactivado.' : 'Tiendas actualizadas.',
             'tiendas' => $tiendas,
         ]);
+    }
+
+    public function permisos(PermisosDelAdministradorRequest $request, int $userId): JsonResponse
+    {
+        $this->delEquipo($request, $userId);
+        $negocioId = (int) $request->attributes->get('busines_id');
+        $entra = DB::table('business_memberships')->where('user_id', $userId)->where('business_id', $negocioId)
+            ->where('role_id', $this->rolAdministrador())->where('is_active', true)->exists();
+        abort_unless($entra, 422, 'Ese administrador no entra a esta tienda. Dale la tienda primero.');
+
+        // El cambio y su renglón en la bitácora van juntos: uno sin el otro engaña al dueño.
+        $permisos = DB::transaction(function () use ($request, $userId, $negocioId) {
+            $permisos = PermisosDelAdministrador::guardar($userId, $negocioId, $request->validated('permisos'));
+            BitacoraDelNegocio::anotarDelDueno($request, $negocioId, ['administrador' => $userId, 'permisos' => $permisos]);
+
+            return $permisos;
+        });
+
+        return response()->json(['message' => 'Permisos guardados.', 'user_id' => $userId, 'permisos' => $permisos]);
     }
 
     public function clave(ClaveProvisionalRequest $request, int $userId): JsonResponse

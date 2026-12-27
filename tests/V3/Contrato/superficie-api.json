@@ -4503,6 +4503,7 @@
             "clave.propia",
             "como-la-tienda",
             "cuenta.habilitada",
+            "permiso-tienda:chats",
             "sesion:cuenta,rechazar,user_id"
         ]
     },
@@ -4517,6 +4518,7 @@
             "clave.propia",
             "como-la-tienda",
             "cuenta.habilitada",
+            "permiso-tienda:chats",
             "sesion:cuenta,rechazar,user_id"
         ]
     },
@@ -4530,7 +4532,8 @@
             "auth:sanctum",
             "clave.propia",
             "como-la-tienda",
-            "cuenta.habilitada"
+            "cuenta.habilitada",
+            "permiso-tienda:chats"
         ]
     },
     {
@@ -4544,6 +4547,7 @@
             "clave.propia",
             "como-la-tienda",
             "cuenta.habilitada",
+            "permiso-tienda:chats",
             "sesion:cuenta,rechazar,user_id"
         ]
     },
@@ -5648,7 +5652,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5663,7 +5668,8 @@
             "cuenta.habilitada",
             "idempotente",
             "modulo-tienda:mostrador",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5676,7 +5682,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5689,7 +5696,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5702,7 +5710,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5716,6 +5725,7 @@
             "clave.propia",
             "cuenta.habilitada",
             "negocio",
+            "permiso-tienda",
             "throttle:5,10"
         ]
     },
@@ -5729,7 +5739,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5743,7 +5754,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "idempotente",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5757,7 +5769,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "idempotente",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5771,7 +5784,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5785,7 +5799,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5799,7 +5814,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5813,7 +5829,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5826,7 +5843,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5839,7 +5857,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5852,7 +5871,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5865,7 +5885,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5879,7 +5900,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5893,7 +5915,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5907,7 +5930,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:creditos",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5922,7 +5946,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:creditos",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5937,7 +5962,8 @@
             "cuenta.habilitada",
             "idempotente",
             "modulo-tienda:creditos",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5951,7 +5977,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:creditos",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5965,7 +5992,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:creditos",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5979,7 +6007,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -5992,7 +6021,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6006,6 +6036,7 @@
             "clave.propia",
             "cuenta.habilitada",
             "negocio",
+            "permiso-tienda",
             "throttle:30,1"
         ]
     },
@@ -6019,7 +6050,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6032,7 +6064,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6045,7 +6078,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6060,6 +6094,7 @@
             "cuenta.habilitada",
             "modulo-tienda:domiciliarios",
             "negocio",
+            "permiso-tienda",
             "throttle:30,1"
         ]
     },
@@ -6075,6 +6110,7 @@
             "cuenta.habilitada",
             "modulo-tienda:domiciliarios",
             "negocio",
+            "permiso-tienda",
             "throttle:30,1"
         ]
     },
@@ -6088,7 +6124,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6101,7 +6138,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6115,7 +6153,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:domiciliarios",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6128,7 +6167,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6142,7 +6182,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:domiciliarios",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6156,7 +6197,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:domiciliarios",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6169,7 +6211,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6182,7 +6225,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6196,7 +6240,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "idempotente",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6209,7 +6254,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6223,7 +6269,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "idempotente",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6237,7 +6284,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6251,7 +6299,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6266,6 +6315,7 @@
             "cuenta.habilitada",
             "dueno",
             "negocio",
+            "permiso-tienda",
             "throttle:10,1"
         ]
     },
@@ -6280,7 +6330,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6294,7 +6345,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6309,7 +6361,23 @@
             "cuenta.habilitada",
             "dueno",
             "negocio",
+            "permiso-tienda",
             "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/negocio/equipo/{userId}/permisos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6323,7 +6391,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6338,7 +6407,8 @@
             "cuenta.habilitada",
             "dueno",
             "idempotente",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6352,7 +6422,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6366,7 +6437,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6379,7 +6451,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6392,7 +6465,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6405,7 +6479,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6418,7 +6493,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6432,7 +6508,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6446,7 +6523,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6461,7 +6539,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6476,7 +6555,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6490,7 +6570,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6505,7 +6586,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6520,7 +6602,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6535,7 +6618,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6550,7 +6634,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6565,7 +6650,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6580,7 +6666,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6595,7 +6682,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6610,7 +6698,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6624,7 +6713,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6638,7 +6728,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6652,7 +6743,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6666,7 +6758,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6680,7 +6773,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6694,7 +6788,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6708,7 +6803,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6722,7 +6818,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6736,7 +6833,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6751,7 +6849,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6766,7 +6865,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6781,7 +6881,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6796,7 +6897,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6810,7 +6912,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6825,7 +6928,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6839,7 +6943,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6853,7 +6958,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6868,7 +6974,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6882,7 +6989,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6896,7 +7004,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6909,7 +7018,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6923,7 +7033,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6937,7 +7048,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6950,7 +7062,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6964,7 +7077,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6977,7 +7091,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -6990,7 +7105,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7003,7 +7119,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7016,7 +7133,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7029,7 +7147,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7042,7 +7161,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7055,7 +7175,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7070,6 +7191,7 @@
             "cuenta.habilitada",
             "idempotente",
             "negocio",
+            "permiso-tienda",
             "throttle:10,1"
         ]
     },
@@ -7083,7 +7205,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7096,7 +7219,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7109,7 +7233,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7122,7 +7247,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7135,7 +7261,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7148,7 +7275,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7162,6 +7290,7 @@
             "clave.propia",
             "cuenta.habilitada",
             "negocio",
+            "permiso-tienda",
             "sin-precio:costo"
         ]
     },
@@ -7176,7 +7305,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7190,7 +7320,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7204,7 +7335,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7218,7 +7350,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7232,7 +7365,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7245,7 +7379,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7259,7 +7394,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7273,6 +7409,7 @@
             "clave.propia",
             "cuenta.habilitada",
             "negocio",
+            "permiso-tienda",
             "sin-precio:costo"
         ]
     },
@@ -7287,7 +7424,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "dueno",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7300,7 +7438,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7314,6 +7453,7 @@
             "clave.propia",
             "cuenta.habilitada",
             "negocio",
+            "permiso-tienda",
             "sin-precio:price,costo"
         ]
     },
@@ -7328,7 +7468,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:inventario",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7342,6 +7483,7 @@
             "clave.propia",
             "cuenta.habilitada",
             "negocio",
+            "permiso-tienda",
             "sin-precio:costo"
         ]
     },
@@ -7357,7 +7499,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:promociones",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7372,7 +7515,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:promociones",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7387,7 +7531,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:promociones",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7402,7 +7547,8 @@
             "cuenta.habilitada",
             "dueno",
             "modulo-tienda:promociones",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7415,7 +7561,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7428,7 +7575,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7441,7 +7589,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7454,7 +7603,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7467,7 +7617,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7480,7 +7631,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7493,7 +7645,8 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7507,7 +7660,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7522,7 +7676,8 @@
             "cuenta.habilitada",
             "idempotente",
             "modulo-tienda:mostrador",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7536,7 +7691,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7550,7 +7706,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7565,7 +7722,8 @@
             "cuenta.habilitada",
             "idempotente",
             "modulo-tienda:mostrador",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -7581,6 +7739,7 @@
             "idempotente",
             "modulo-tienda:mostrador",
             "negocio",
+            "permiso-tienda",
             "throttle:10,1"
         ]
     },
@@ -7595,7 +7754,8 @@
             "clave.propia",
             "cuenta.habilitada",
             "modulo-tienda:mostrador",
-            "negocio"
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {

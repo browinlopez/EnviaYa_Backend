@@ -616,10 +616,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
     // Chat
     Route::prefix('chats')->group(function () {
-        Route::post('/user-chats', [ChatController::class, 'getUserChats'])->middleware(['como-la-tienda', 'clave.propia', 'sesion:cuenta,rechazar,user_id']); // listar chats de un user
-        Route::post('/messages', [ChatController::class, 'getMessages'])->middleware(['como-la-tienda', 'clave.propia', 'sesion:cuenta,rechazar,user_id']);   // listar mensajes
-        Route::post('/updateMessage', [ChatController::class, 'updateMessage'])->middleware(['como-la-tienda', 'clave.propia']); // Actualizar mensaje estado
-        Route::post('/send-message', [ChatController::class, 'sendMessage'])->middleware(['como-la-tienda', 'clave.propia', 'sesion:cuenta,rechazar,user_id']); // enviar mensaje
+        Route::post('/user-chats', [ChatController::class, 'getUserChats'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats', 'sesion:cuenta,rechazar,user_id']); // listar chats de un user
+        Route::post('/messages', [ChatController::class, 'getMessages'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats', 'sesion:cuenta,rechazar,user_id']);   // listar mensajes
+        Route::post('/updateMessage', [ChatController::class, 'updateMessage'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats']); // Actualizar mensaje estado
+        Route::post('/send-message', [ChatController::class, 'sendMessage'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats', 'sesion:cuenta,rechazar,user_id']); // enviar mensaje
     });
 
     // Lo que el comprador tiene por pagar o por contestar, para su inicio.
@@ -838,7 +838,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
      * con nombre, telefono y direccion de cada comprador. Aca ese numero no se
      * puede elegir.
      */
-    Route::prefix('negocio')->middleware(['negocio', 'clave.propia'])->group(function () {
+    Route::prefix('negocio')->middleware(['negocio', 'clave.propia', 'permiso-tienda'])->group(function () {
         Route::get('me', [MiNegocioController::class, 'mio']);
         Route::get('preordenes/pendientes', [PreordenesPendientesController::class, 'delNegocio']);
         Route::put('me', [MiNegocioController::class, 'actualizar'])->middleware('dueno');
@@ -1163,6 +1163,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('equipo', [EquipoDelNegocioController::class, 'crear'])->middleware('throttle:10,1');
             Route::get('equipo/bitacora', [EquipoDelNegocioController::class, 'bitacora']);
             Route::put('equipo/{userId}', [EquipoDelNegocioController::class, 'asignar'])->whereNumber('userId');
+            Route::put('equipo/{userId}/permisos', [EquipoDelNegocioController::class, 'permisos'])->whereNumber('userId');
             Route::post('equipo/{userId}/clave', [EquipoDelNegocioController::class, 'clave'])
                 ->whereNumber('userId')->middleware('throttle:10,1');
             Route::post('entregas-al-dueno/{id}/resolver', [EntregasAlDuenoController::class, 'resolver'])->whereNumber('id');

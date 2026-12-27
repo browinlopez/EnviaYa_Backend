@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Negocios;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 // Lo que hizo cada administrador, en palabras del dueño y no como rutas.
@@ -28,6 +29,7 @@ class BitacoraDelNegocio
         ['POST', '#/inventario/conteos/\{id\}/aprobar$#', 'conteo_aprobado'],
         ['POST', '#/inventario/traslados/\{id\}/recibir$#', 'traslado_recibido'],
         ['PUT', '#/me/recibiendo$#', 'tienda_pausa'],
+        ['PUT', '#/equipo/\{userId\}/permisos$#', 'permisos_administrador'],
         ['#', '#/horario#', 'horario'],
         ['#', '#/domiciliarios#', 'domiciliarios'],
         ['#', '#/clientes#', 'clientes'],
@@ -58,6 +60,7 @@ class BitacoraDelNegocio
         'clientes' => 'Cambió algo de los clientes',
         'mensaje' => 'Respondió una conversación',
         'preorden' => 'Ajustó una preorden',
+        'permisos_administrador' => 'Cambió lo que puede ver un administrador',
         'otra' => 'Otro cambio',
     ];
 
@@ -72,6 +75,23 @@ class BitacoraDelNegocio
         }
 
         return 'otra';
+    }
+
+    // Lo que hace el dueño no pasa por `anotar`, que es del administrador; esto sí se deja escrito.
+    /** @param  array<string, mixed>  $detalle */
+    public static function anotarDelDueno(Request $request, int $negocioId, array $detalle): void
+    {
+        $plantilla = '/'.ltrim((string) $request->route()?->uri(), '/');
+
+        DB::table('business_staff_log')->insert([
+            'business_id' => $negocioId,
+            'user_id' => AdministradorDeLaTienda::quien($request)?->getKey(),
+            'action' => self::accion($request->method(), $plantilla),
+            'method' => $request->method(),
+            'path' => mb_substr($plantilla, 0, 200),
+            'status' => 200,
+            'detail' => json_encode($detalle, JSON_UNESCAPED_UNICODE),
+        ]);
     }
 
     /** @return array{data: list<array<string, mixed>>, total: int, pagina: int, por_pagina: int} */
