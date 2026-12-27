@@ -40,6 +40,8 @@ class ActualizarMiNegocioRequest extends FormRequest
              * distinta de no haber puesto tope. Se distinguen.
              */
             'max_courier_cash' => 'nullable|numeric|min:0|max:99999999',
+            // El conjunto donde queda la tienda; vacío, no está en un conjunto.
+            'complex_id' => 'sometimes|nullable|integer|exists:residential_complexes,id',
         ];
     }
 }

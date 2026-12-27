@@ -119,6 +119,7 @@ use App\Http\Controllers\Negocio\CierreDelDiaController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
 use App\Http\Controllers\Negocio\CobroConDatafonoDelNegocioController;
 use App\Http\Controllers\Negocio\ComprasDelNegocioController;
+use App\Http\Controllers\Negocio\ConjuntosParaLaTiendaController;
 use App\Http\Controllers\Negocio\ConteoDelNegocioController;
 use App\Http\Controllers\Negocio\CreditosDelNegocioController;
 use App\Http\Controllers\Negocio\CuadreDeCajaController;
@@ -837,6 +838,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('me', [MiNegocioController::class, 'mio']);
         Route::get('preordenes/pendientes', [PreordenesPendientesController::class, 'delNegocio']);
         Route::put('me', [MiNegocioController::class, 'actualizar'])->middleware('dueno');
+        // Para escoger en «Mi negocio» el conjunto donde queda la tienda.
+        Route::get('conjuntos', [ConjuntosParaLaTiendaController::class, 'index']);
 
         /*
          * «Recibiendo pedidos». Un interruptor, no un formulario: se pulsa
@@ -1446,6 +1449,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('businesses', [NegociosApiController::class, 'businesses'])->middleware('modulo:negocios');
         // Propietarios para el selector «Dueño» del formulario de negocio.
         Route::get('businesses/owner-options', [NegociosApiController::class, 'ownerOptions'])->middleware('modulo:negocios');
+        Route::get('businesses/complex-options', [NegociosApiController::class, 'complexOptions'])->middleware('modulo:negocios');
         Route::get('promociones', [PromocionesDelPanelController::class, 'index'])->middleware('modulo:negocios');
         Route::post('promociones/{id}/retirar', [PromocionesDelPanelController::class, 'retirar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');

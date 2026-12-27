@@ -53,10 +53,9 @@ class CuentaDeLaPreorden
             })->values()->all();
     }
 
+    // Cotiza la preorden contra el surtido y las reglas de hoy; `$entrega` es null con recogida.
     /**
-     * Cotiza la preorden contra el surtido y las reglas de hoy.
-     *
-     * @param  array{0: ?float, 1: ?float}|null  $entrega  lat/lon de la puerta; null con recogida
+     * @param  array{0: ?float, 1: ?float, 2?: ?int}|null  $entrega
      * @return array{lineas: list<array<string, mixed>>, precios: Collection<int, mixed>, surtido: Collection<int, mixed>, faltantes: Collection<int, mixed>, cifras: array<string, mixed>}
      */
     public function cotizar(
@@ -99,6 +98,7 @@ class CuentaDeLaPreorden
             $entrega[1] ?? null,
             $surtido,
             array_values(array_unique($aMano)),
+            isset($entrega[2]) ? (int) $entrega[2] : null,
         );
 
         return compact('lineas', 'precios', 'surtido', 'faltantes', 'cifras');
@@ -118,6 +118,7 @@ class CuentaDeLaPreorden
             $direccion === null ? null : [
                 $direccion->latitude !== null ? (float) $direccion->latitude : null,
                 $direccion->longitude !== null ? (float) $direccion->longitude : null,
+                $direccion->complex_id !== null ? (int) $direccion->complex_id : null,
             ],
         )['cifras'];
 
