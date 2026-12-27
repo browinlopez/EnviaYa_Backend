@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Queries;
+
+use App\Models\Operacion\Payout;
+use App\Models\Operacion\Settlement;
+use App\Models\Operacion\SettlementAdjustment;
+use App\Support\RangoDeFechas;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+// Los cortes de VeciPa'Ya vistos por la tienda: las cifras salen de Settlement, como en el panel.
+class CortesDeLaTienda
+{
+    public const ESTADOS = [
+        'por_pagar' => 'Por pagar',
+        'pagado' => 'Pagado',
+        'en_rojo' => 'En rojo: le debes a VeciPa\'Ya',
+    ];
+
+    /**
+     * @param  array{0: Carbon, 1: Carbon}|null  $rango
+     * @return array{data: list<array<string, mixed>>, total: int, pagina: int, por_pagina: int}
+     */
+    public static function de(int $negocioId, ?array $rango, int $pagina, int $porPagina): array
+    {
+        $base = RangoDeFechas::cruzar(self::suyos($negocioId), $rango, 'settlements.period_start', 'settlements.period_end');
+
+        $cortes = (clone $base)->conCuentas()->with('payouts')
+            ->orderByDesc('settlements.period_end')->orderByDesc('settlements.id')
+            ->forPage($pagina, $porPagina)->get();
+        $bold = self::comisionBold($cortes->pluck('id')->all());
+
+        return [
+            'data' => $cortes->map(fn (Settlement $c) => self::fila($c, $bold[$c->id] ?? 0.0))->values()->all(),
+            'total' => (clone $base)->count(),
+            'pagina' => $pagina,
+            'por_pagina' => $porPagina,
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function uno(int $negocioId, int $id): ?array
+    {
+        $corte = self::suyos($negocioId)->conCuentas()->with(['payouts', 'items', 'adjustments'])->find($id);
+
+        if (! $corte instanceof Settlement) {
+            return null;
+        }
+
+        $fila = self::fila($corte, self::comisionBold([$corte->id])[$corte->id] ?? 0.0);
+        $fila['ajustes_detalle'] = $corte->adjustments->whereNull('voided_at')->map(fn (SettlementAdjustment $a) => [
+            'monto' => round((float) $a->amount, 2),
+            'motivo' => $a->reason,
+            'fecha' => $a->created_at?->toIso8601String(),
+        ])->values()->all();
+        $fila['pedidos'] = array_map(fn (array $i) => [
+            'pedido_id' => (int) $i['order_id'],
+            'fecha' => $i['fecha'],
+            'canal' => $i['canal'],
+            'entrega' => $i['entrega'],
+            'medio' => $i['medio'],
+            'vendido' => round((float) $i['gross'], 2),
+            'descuento' => round((float) $i['discount'], 2),
+            'fiado' => round((float) $i['credit'], 2),
+            'comision_veci' => $i['comision'],
+            'neto' => round((float) $i['net'], 2),
+        ], PedidosDelCorte::de($corte->items->toArray()));
+
+        return $fila;
+    }
+
+    // Solo los de su tienda y ya aprobados: un borrador todavía lo está revisando VeciPa'Ya.
+    /** @return Builder<Settlement> */
+    private static function suyos(int $negocioId): Builder
+    {
+        return Settlement::query()->where('settlements.type', 'business')
+            ->where('settlements.business_id', $negocioId)->where('settlements.status', 'approved');
+    }
+
+    /** @return array<string, mixed> */
+    private static function fila(Settlement $corte, float $bold): array
+    {
+        $c = $corte->toArray();
+        $estado = match (true) {
+            (float) $corte->net_payable < 0 => 'en_rojo',
+            $corte->pendiente() <= 0 => 'pagado',
+            default => 'por_pagar',
+        };
+
+        return [
+            'id' => $corte->id,
+            'periodo' => ['desde' => $c['period_start'], 'hasta' => $c['period_end']],
+            'estado' => $estado,
+            'estado_texto' => self::ESTADOS[$estado],
+            'pedidos_count' => $c['orders_count'],
+            'vendido' => round((float) $c['gross'], 2),
+            'descuentos' => round((float) $c['discounts'], 2),
+            'fiado' => round((float) $c['credit_sales'], 2),
+            'comision_veci' => round((float) $c['platform_fee'], 2),
+            // Decisión del dueño (2026-12-23): Bold lo paga VeciPa'Ya; se muestra para que se entienda.
+            'comision_bold' => round($bold, 2),
+            'comision_bold_la_paga_veci' => true,
+            'ajustes' => round((float) $c['adjustments_total'], 2),
+            'en_mostrador' => round((float) $c['counter_cash'], 2),
+            'cobrado_en_tienda' => round((float) $c['cobrado_en_tienda'], 2),
+            'arrastre' => round((float) $c['carried_in'], 2),
+            'neto' => round((float) $c['net_payable'], 2),
+            'pagado' => round((float) $c['paid'], 2),
+            'pendiente' => round((float) $c['outstanding'], 2),
+            'aprobado_en' => $c['approved_at'],
+            'consignaciones' => $corte->payouts->where('status', 'paid')->map(fn (Payout $p) => [
+                'monto' => round((float) $p->amount, 2),
+                'fecha' => $p->paid_at ? Carbon::parse($p->paid_at)->toIso8601String() : null,
+                'canal' => array_search($p->provider, Settlement::CANALES_DE_GIRO, true) ?: $p->provider,
+                'comprobante' => $p->provider_reference,
+            ])->values()->all(),
+            // Hoy no se guarda una factura por la comisión: el campo queda para cuando exista.
+            'factura' => null,
+        ];
+    }
+
+    /**
+     * @param  list<int>  $cortes
+     * @return array<int, float>
+     */
+    private static function comisionBold(array $cortes): array
+    {
+        if ($cortes === []) {
+            return [];
+        }
+
+        return DB::table('settlement_items as si')
+            ->join('payments as p', 'p.sale_id', '=', 'si.sale_id')
+            ->whereIn('si.settlement_id', $cortes)->where('p.status', 'succeeded')
+            ->groupBy('si.settlement_id')
+            ->selectRaw('si.settlement_id, COALESCE(SUM(p.gateway_fee), 0) as bold')
+            ->pluck('bold', 'settlement_id')->map(fn ($v) => (float) $v)->all();
+    }
+}

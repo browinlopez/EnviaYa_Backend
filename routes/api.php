@@ -141,6 +141,7 @@ use App\Http\Controllers\Negocio\InventarioDelNegocioController;
 use App\Http\Controllers\Negocio\KardexDelNegocioController;
 use App\Http\Controllers\Negocio\MasVendidosController;
 use App\Http\Controllers\Negocio\MiNegocioController;
+use App\Http\Controllers\Negocio\MisCortesController;
 use App\Http\Controllers\Negocio\PesajeDelPedidoController;
 use App\Http\Controllers\Negocio\ProductosDelNegocioController;
 use App\Http\Controllers\Negocio\PromocionesController;
@@ -1168,6 +1169,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
                 ->whereNumber('userId')->middleware('throttle:10,1');
             Route::post('entregas-al-dueno/{id}/resolver', [EntregasAlDuenoController::class, 'resolver'])->whereNumber('id');
         });
+        // Mis pagos de VeciPa'Ya: los cortes de la tienda abierta; el administrador necesita `plata`.
+        Route::get('cortes', [MisCortesController::class, 'index']);
+        Route::get('cortes/{id}', [MisCortesController::class, 'show'])->whereNumber('id');
         Route::get('entregas-al-dueno', [EntregasAlDuenoController::class, 'index']);
         Route::post('entregas-al-dueno', [EntregasAlDuenoController::class, 'registrar'])->middleware('idempotente');
 
