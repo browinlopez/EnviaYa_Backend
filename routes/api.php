@@ -1005,6 +1005,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::post('ventas-mostrador', [VentaDeMostradorController::class, 'registrar'])->middleware('idempotente')->middleware('modulo-tienda:mostrador');
         Route::get('ventas-mostrador', [VentaDeMostradorController::class, 'delDia'])->middleware('modulo-tienda:mostrador');
+        // Con qué se puede cobrar: el efectivo siempre; QR y datáfono si el Administrador los encendió.
+        Route::get('ventas-mostrador/formas-de-pago', [VentaDeMostradorController::class, 'formasDePago'])->middleware('modulo-tienda:mostrador');
         // La pantalla enseña el descuento de la promoción antes de anotar la venta.
         Route::post('ventas-mostrador/cotizar', [VentaDeMostradorController::class, 'cotizar'])->middleware('modulo-tienda:mostrador');
         // El QR Bre-B: cómo va el pago y cancelarlo si el vecino no pagó.

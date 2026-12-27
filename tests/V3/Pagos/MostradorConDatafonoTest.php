@@ -20,6 +20,7 @@ beforeEach(function () {
     Ajustes::olvidar();
     MediosDePago::olvidar();
     Datafono::falso();
+    Datafono::encender();
 });
 
 /** @param array<string, mixed> $extra */

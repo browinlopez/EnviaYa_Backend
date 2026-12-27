@@ -7190,6 +7190,20 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/negocio/ventas-mostrador/formas-de-pago",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:mostrador",
+            "negocio"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/negocio/ventas-mostrador/{id}/cancelar",
         "nombre": null,

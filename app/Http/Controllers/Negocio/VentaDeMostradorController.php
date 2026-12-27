@@ -23,6 +23,7 @@ use App\Services\CobroDeMostradorConDatafono;
 use App\Services\CobroDeMostradorConQr;
 use App\Services\DescuentoPorPromocion;
 use App\Services\DescuentosDeLaVenta;
+use App\Services\FormasDePagoDelMostrador;
 use App\Services\Inventario\InventarioV3;
 use App\Services\Inventario\VentaConInventario;
 use App\Services\PagoEnLinea;
@@ -56,6 +57,7 @@ class VentaDeMostradorController extends Controller
         private readonly DescuentosDeLaVenta $descuentos,
         private readonly VentaConInventario $conInventario,
         private readonly CobroDeMostradorConDatafono $datafono,
+        private readonly FormasDePagoDelMostrador $formas,
     ) {}
 
     private function negocio(Request $request): int
@@ -68,6 +70,11 @@ class VentaDeMostradorController extends Controller
         $datos = $request->validated();
         $negocio = $this->negocio($request);
         $forma = $datos['forma_de_pago'] ?? 'efectivo';
+
+        if (! FormasDePagoDelMostrador::encendida($forma, $this->vendedor($request))) {
+            return $this->formaApagada();
+        }
+
         $armada = $this->armar($negocio, $datos['lineas']);
 
         if ($armada instanceof JsonResponse) {
@@ -107,6 +114,24 @@ class VentaDeMostradorController extends Controller
         }
 
         return response()->json(['message' => 'Venta registrada', 'data' => $this->forma($venta)], 201);
+    }
+
+    // Solo lo que el Administrador tiene encendido para quien vende, y el datáfono si la tienda tiene.
+    public function formasDePago(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->formas->para($this->negocio($request), $this->vendedor($request))]);
+    }
+
+    private function vendedor(Request $request): ?int
+    {
+        $id = $request->user()?->user_id;
+
+        return $id === null ? null : (int) $id;
+    }
+
+    private function formaApagada(): JsonResponse
+    {
+        return response()->json(['message' => FormasDePagoDelMostrador::APAGADA, 'code' => 'forma_apagada'], 422);
     }
 
     // Lo que costará la venta antes de anotarla: la pantalla enseña el mismo descuento que se cobra.
@@ -284,6 +309,11 @@ class VentaDeMostradorController extends Controller
         if ($venta->status !== 'pending') {
             return response()->json(['message' => $venta->status === 'cancelled'
                 ? 'La venta ya estaba cancelada: anótala otra vez.' : 'Ya pagó: la venta quedó anotada.', 'data' => $this->forma($venta)], 409);
+        }
+
+        // Apagado mientras la venta esperaba: no se reenvía y la tienda cobra de otra forma.
+        if (! FormasDePagoDelMostrador::encendida('datafono', $this->vendedor($request))) {
+            return $this->formaApagada();
         }
 
         try {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\V3\Pagos;
 
 use App\Models\User;
+use App\Services\MediosDePago;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -113,6 +114,13 @@ final class Datafono
             'HTTP_ACCEPT' => 'application/json',
             'HTTP_X_BOLD_SIGNATURE' => hash_hmac('sha256', base64_encode($cuerpo), $llave ?? self::LLAVE),
         ], $cuerpo);
+    }
+
+    // En la plantilla viene apagado y el Mostrador solo ofrece el datáfono que esté encendido.
+    public static function encender(): void
+    {
+        DB::table('payment_methods')->where('id', 8)->update(['status' => 1, 'only_testers' => false]);
+        MediosDePago::olvidar();
     }
 
     // Un datáfono guardado por la tienda y, si se dice, los domiciliarios que lo llevan.
