@@ -7205,6 +7205,22 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/negocio/ventas-mostrador/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo-tienda:mostrador",
+            "negocio",
+            "throttle:10,1"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/negocio/ventas-mostrador/{id}/pago",
         "nombre": null,

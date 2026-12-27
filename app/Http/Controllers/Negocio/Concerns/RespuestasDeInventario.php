@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Negocio\Concerns;
 
 use App\Services\Inventario\CantidadInvalida;
+use App\Services\Inventario\ConteoVencido;
 use App\Services\Inventario\SinExistencias;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -30,6 +31,8 @@ trait RespuestasDeInventario
     {
         try {
             return $hacer();
+        } catch (ConteoVencido $e) {
+            return response()->json(['message' => $e->getMessage(), 'code' => 'conteo_vencido'], 422);
         } catch (CantidadInvalida|SinExistencias $e) {
             return response()->json(['message' => $e->getMessage()], $e instanceof SinExistencias ? 409 : 422);
         } catch (RuntimeException $e) {

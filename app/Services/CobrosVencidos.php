@@ -29,6 +29,7 @@ class CobrosVencidos
         private readonly CobroDeMostradorConQr $mostrador,
         private readonly LiberacionDelCobroFallido $liberacion,
         private readonly CobroEnLaPuertaConQr $puerta,
+        private readonly CobroDeMostradorConDatafono $datafonoDelMostrador,
     ) {}
 
     // Margen sobre el vencimiento del QR: un pago hecho en el último segundo alcanza a llegar a Bold.
@@ -58,7 +59,29 @@ class CobrosVencidos
             $cuenta[$this->resolverEnLaPuerta($pago)]++;
         }
 
+        $cuenta[self::VENCIDO] += $this->cancelarSinCobroVivo(now()->subMinutes(DescuentoDeLaVenta::MINUTOS_QUE_APARTA_EL_COBRO));
+
         return $cuenta;
+    }
+
+    // El datáfono del mostrador rechazado y nunca reenviado: la venta no queda abierta para siempre.
+    private function cancelarSinCobroVivo(?\DateTimeInterface $antesDe, ?int $turnoId = null): int
+    {
+        $ventas = OrdersSales::query()->where('channel', 'pos')->where('status', 'pending')
+            ->when($antesDe !== null, fn ($q) => $q->whereNotExists(fn ($r) => $r->from('payments as p')
+                ->whereColumn('p.sale_id', 'sales.id')->where('p.updated_at', '>=', $antesDe)->selectRaw('1')))
+            ->when($turnoId !== null, fn ($q) => $q->where('cash_register_session_id', $turnoId))
+            ->whereExists(fn ($q) => $q->from('payments as p')->whereColumn('p.sale_id', 'sales.id')
+                ->where('p.payment_method_id', PagoEnLinea::DATAFONO)->selectRaw('1'))
+            ->whereNotExists(fn ($q) => $q->from('payments as p')->whereColumn('p.sale_id', 'sales.id')
+                ->where('p.status', 'pending')->selectRaw('1'))
+            ->orderBy('id')->limit(200)->get();
+
+        foreach ($ventas as $venta) {
+            $this->mostrador->cancelar($venta, null);
+        }
+
+        return $ventas->count();
     }
 
     // El QR de la puerta que nadie pagó ni rechazó: el pedido ya es de la tienda, así que solo vence el QR.
@@ -122,6 +145,8 @@ class CobrosVencidos
         foreach ($abiertas as $abierta) {
             $this->resolver((int) $abierta->sale_id, (int) $abierta->payment_intent_id);
         }
+
+        $this->cancelarSinCobroVivo(null, $turnoId);
     }
 
     // Bold decide: si cobró se captura; si no, el pedido queda escondido como un rechazo (hecho 3).
@@ -187,6 +212,11 @@ class CobrosVencidos
     /** @return array<string, mixed>|null */
     private function consultar(PaymentIntent $intento): ?array
     {
+        // El datáfono no tiene la consulta del botón de pagos: se mira el aviso guardado en Bold.
+        if (CobroDeMostradorConDatafono::esDeMostrador((string) $intento->provider_reference)) {
+            return $this->datafonoDelMostrador->consultaDeRespaldo($intento);
+        }
+
         try {
             return $this->bold->checkPayment((string) $intento->provider_reference);
         } catch (FalloDeLaPasarela $e) {

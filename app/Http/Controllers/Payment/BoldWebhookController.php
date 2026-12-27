@@ -12,6 +12,7 @@ use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
 use App\Services\BoldService;
 use App\Services\CobroConDatafono;
+use App\Services\CobroDeMostradorConDatafono;
 use App\Services\ConfirmacionDePago;
 use App\Services\DevolucionDelPedido;
 use App\Services\PagoEnLinea;
@@ -32,6 +33,7 @@ class BoldWebhookController extends Controller
         private readonly ConfirmacionDePago $confirmacion,
         private readonly DevolucionDelPedido $devoluciones,
         private readonly CobroConDatafono $datafono,
+        private readonly CobroDeMostradorConDatafono $mostrador,
     ) {}
 
     public function handle(Request $request): JsonResponse
@@ -68,7 +70,7 @@ class BoldWebhookController extends Controller
 
         $evento->forceFill(['payment_intent_id' => $intento->id])->save();
 
-        if (str_starts_with((string) $intento->provider_reference, CobroConDatafono::PREFIJO)) {
+        if (CobroConDatafono::esDelDatafono((string) $intento->provider_reference)) {
             return $this->delDatafono($evento, $intento, $aviso);
         }
 
@@ -109,6 +111,7 @@ class BoldWebhookController extends Controller
         $resultado = match (true) {
             $repetido => ConfirmacionDePago::COBRADO,
             in_array($tipo, self::DE_ANULACION, true) => $this->devoluciones->confirmarAnulacion($intento, 'VOIDED'),
+            CobroDeMostradorConDatafono::esDeMostrador((string) $intento->provider_reference) => $this->mostrador->aplicarAviso($intento, $aviso),
             default => $this->datafono->aplicarAviso($intento, $aviso),
         };
 

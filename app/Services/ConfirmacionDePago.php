@@ -175,7 +175,10 @@ class ConfirmacionDePago
             DB::table('inventory_reservations')->where('sale_id', $venta->id)->where('status', 'active')
                 ->update(['status' => 'released']);
         } elseif ($venta->channel === 'pos' && $venta->status === 'pending') {
-            $venta->forceFill(['status' => 'cancelled', 'cancelled_at' => now(), 'cancellation_reason' => 'No se pagó con QR'])->save();
+            // El datáfono del mostrador se reenvía: la venta sigue abierta hasta que la tienda la cancele.
+            if (! CobroDeMostradorConDatafono::esDeMostrador((string) $intento->provider_reference)) {
+                $venta->forceFill(['status' => 'cancelled', 'cancelled_at' => now(), 'cancellation_reason' => 'No se pagó con QR'])->save();
+            }
         } elseif (str_starts_with((string) $intento->provider_reference, CobroEnLaPuertaConQr::PREFIJO)) {
             // El QR de la puerta rechazado o vencido: el pedido vuelve a efectivo por cobrar, sin esperar al domiciliario.
             CobroEnLaPuertaConQr::efectivoPendiente($venta);

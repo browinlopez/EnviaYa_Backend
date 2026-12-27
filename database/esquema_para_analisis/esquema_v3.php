@@ -1075,6 +1075,7 @@ return new class extends Migration
             $table->bigInteger('approved_by')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('approved_at')->nullable();
+            $table->timestamp('expired_at')->nullable();
         });
 
         Schema::create('inventory_movements', function (Blueprint $table) {
