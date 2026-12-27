@@ -11,6 +11,7 @@ use App\Http\Requests\Negocio\SubirLogoRequest;
 use App\Http\Resources\Negocio\MiNegocioResource;
 use App\Models\Order\OrdersSales;
 use App\Queries\VentasDelNegocio;
+use App\Services\Ajustes;
 use App\Services\BusinessMediaService;
 use App\Services\NegocioDelUsuario;
 use App\Services\Negocios\AdministradorDeLaTienda;
@@ -130,6 +131,9 @@ class MiNegocioController extends Controller
             'permissions' => $this->permisos($rol, ModulosDeLaTienda::apagados((int) $negocio->busines_id)),
             'disabled_modules' => ModulosDeLaTienda::apagados((int) $negocio->busines_id),
             'stats' => $this->resumen((int) $negocio->busines_id),
+            // El panel avisa el pedido sin domiciliario con el mismo tope que el Administrador.
+            'ajustes' => ['minutos_sin_domiciliario' => (int) Ajustes::valor('operacion.minutos_sin_domiciliario')],
+            'soporte' => ['whatsapp' => (string) Ajustes::valor('soporte.whatsapp')],
         ]);
     }
 

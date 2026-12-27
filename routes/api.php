@@ -1108,7 +1108,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::put('domiciliarios/{id}/datafonos', [DatafonosDelNegocioController::class, 'delDomiciliario'])
             ->whereNumber('id')->middleware('modulo-tienda:domiciliarios');
         Route::post('domiciliarios/{id}/documentos', [DocumentosDelDomiciliarioController::class, 'subir'])
-            ->whereNumber('id');
+            ->whereNumber('id')->middleware('modulo-tienda:domiciliarios');
         Route::get('domiciliarios/{id}/documentos/{tipo}/archivo', [DocumentosDelDomiciliarioController::class, 'ver'])
             ->whereNumber('id')->whereAlpha('tipo');
 
