@@ -157,7 +157,7 @@ class CopiaDeLosDatos
             ->join('businesses as b', 'b.id', '=', 'f.business_id')
             ->where('f.user_id', $id)
             ->get(['b.name', 'f.credit_limit', 'f.balance', 'f.available'])
-            ->map(fn ($f) => [$f->name, (float) $f->credit_limit, (float) $f->balance, (float) $f->available])->all(), [1, 2, 3]);
+            ->map(fn ($f) => [$f->name, (float) $f->credit_limit, (float) $f->balance, (float) $f->available])->all(), range(1, 3));
     }
 
     private function domiciliosGratis(int $id): ?array
