@@ -12,6 +12,7 @@ use App\Models\Business\BusinessFieldValue;
 use App\Models\Order\OrdersSales;
 use App\Queries\FinanzasDelNegocio;
 use App\Queries\NegociosDelPanel;
+use App\Services\Comercial\Captacion;
 use App\Services\MediaService;
 use App\Services\Negocios\DuenosDelNegocio;
 use App\Support\ImagenPrincipalEnLaFila;
@@ -113,9 +114,16 @@ class NegociosApiController extends Controller
     }
 
     /** Campos editables de un negocio, compartidos por crear y actualizar. */
-    public function storeBusiness(NegocioRequest $request, DuenosDelNegocio $duenos)
+    public function storeBusiness(NegocioRequest $request, DuenosDelNegocio $duenos, Captacion $captacion)
     {
         $datos = $request->validated();
+
+        $prospecto = isset($datos['prospect_id']) ? $captacion->tiendaPorCrear((int) $datos['prospect_id']) : null;
+        unset($datos['prospect_id']);
+        // Si el editor no dijo nada del conjunto, la tienda queda en el que anotó Comercial.
+        if ($prospecto !== null && ! array_key_exists('complex_id', $datos)) {
+            $datos['complex_id'] = $prospecto->complex_id;
+        }
 
         // El dueño no vive en `businesses`: se sincroniza aparte, así que se saca antes de `fill`.
         unset($datos['owner_id']);
@@ -124,8 +132,11 @@ class NegociosApiController extends Controller
         $datos['qualification'] = 0;
 
         // Por el modelo y no por DB::table: así nace con su organización (ADR-003).
-        $negocio = DB::transaction(function () use ($datos, $request) {
+        $negocio = DB::transaction(function () use ($datos, $request, $prospecto, $captacion) {
             $negocio = Business::create($datos);
+            if ($prospecto !== null) {
+                $captacion->convertirEnTienda($prospecto, $negocio, $request->user());
+            }
             // Lo llenado en «Campos del tipo» al crear se perdía: solo lo guardaba la edición.
             $this->guardarCamposExtra($negocio, $request->input('extra_fields'));
 

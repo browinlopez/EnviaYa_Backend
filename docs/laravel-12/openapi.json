@@ -942,6 +942,9 @@
                                     },
                                     "owner_id": {
                                         "type": "integer"
+                                    },
+                                    "prospect_id": {
+                                        "type": "integer"
                                     }
                                 },
                                 "required": [

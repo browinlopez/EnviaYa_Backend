@@ -36,7 +36,8 @@ class NegocioRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        return self::reglas(creando: true);
+        // Solo al crear: la tienda puede nacer de un prospecto de Comercial.
+        return [...self::reglas(creando: true), 'prospect_id' => 'sometimes|nullable|integer|exists:prospects,id'];
     }
 
     /**

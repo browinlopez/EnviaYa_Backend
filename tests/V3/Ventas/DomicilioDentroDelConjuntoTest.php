@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Comercial\Prospect;
 use App\Services\Ajustes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -150,4 +151,46 @@ it('el listado de tiendas con el conjunto del vecino muestra la tarifa del conju
 
     expect((float) $tarifa($lejos + ['complex_id' => $conjunto]))->toBe(1000.0)
         ->and((float) $tarifa($lejos))->toBe(3500.0);
+});
+
+it('la tienda creada desde un prospecto queda en su conjunto y el prospecto se cierra enlazado', function () {
+    $conjunto = conjuntoParaDomicilio();
+    $admin = Personas::con(4);
+    Sanctum::actingAs($admin);
+    $prospecto = Prospect::create([
+        'kind' => 'tienda', 'source' => 'calle', 'stage' => 'interesado', 'name' => 'Don Pedro',
+        'business_name' => 'Minimercado La 80', 'complex_id' => $conjunto, 'captured_by' => $admin->getKey(),
+        'captured_at' => now(), 'data_consent_at' => now(),
+    ]);
+
+    $id = test()->postJson('/v1/admin/businesses', ['name' => 'Minimercado La 80', 'type' => 1, 'prospect_id' => $prospecto->id])
+        ->assertCreated()->json('busines_id');
+
+    expect((int) DB::table('businesses')->where('id', $id)->value('complex_id'))->toBe($conjunto)
+        ->and($prospecto->fresh())->stage->toBe('activo')->converted_business_id->toBe($id)
+        ->and(DB::table('prospect_events')->where('prospect_id', $prospecto->id)->where('type', 'conversion')->exists())->toBeTrue();
+
+    $fila = collect(test()->getJson('/v1/admin/comercial/prospectos?per_page=100')->assertOk()->json('data'))->firstWhere('id', $prospecto->id);
+    expect($fila['converted_business_name'])->toBe('Minimercado La 80');
+
+    // El mismo prospecto no da para una segunda tienda, ni uno de comprador para ninguna.
+    test()->postJson('/v1/admin/businesses', ['name' => 'Otra', 'type' => 1, 'prospect_id' => $prospecto->id])
+        ->assertStatus(422)->assertJsonValidationErrors('prospect_id');
+    $comprador = Prospect::create(['kind' => 'comprador', 'source' => 'calle', 'stage' => 'captado', 'name' => 'Vecino', 'captured_by' => $admin->getKey(), 'captured_at' => now(), 'data_consent_at' => now()]);
+    test()->postJson('/v1/admin/businesses', ['name' => 'Otra', 'type' => 1, 'prospect_id' => $comprador->id])->assertStatus(422);
+});
+
+it('si el editor escoge otro conjunto o ninguno, manda el editor y no el prospecto', function () {
+    $conjunto = conjuntoParaDomicilio();
+    $admin = Personas::con(4);
+    Sanctum::actingAs($admin);
+    $prospecto = Prospect::create([
+        'kind' => 'tienda', 'source' => 'calle', 'stage' => 'captado', 'name' => 'Doña Luz',
+        'complex_id' => $conjunto, 'captured_by' => $admin->getKey(), 'captured_at' => now(), 'data_consent_at' => now(),
+    ]);
+
+    $id = test()->postJson('/v1/admin/businesses', ['name' => 'Tienda Luz', 'type' => 1, 'prospect_id' => $prospecto->id, 'complex_id' => null])
+        ->assertCreated()->json('busines_id');
+
+    expect(DB::table('businesses')->where('id', $id)->value('complex_id'))->toBeNull();
 });
