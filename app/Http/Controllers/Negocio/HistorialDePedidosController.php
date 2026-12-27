@@ -124,6 +124,7 @@ class HistorialDePedidosController extends Controller
         $cifras = PlataDelDia::cifras($plata);
         $deLaApp = $plata->where('origen', 'app');
         $cuenta = VentasDelNegocio::pedidosEntre($businessId, $desde, $hasta);
+        $cerrados = (int) (clone $base())->count();
 
         return response()->json([
             'periodo' => [
@@ -131,15 +132,17 @@ class HistorialDePedidosController extends Controller
                 'hasta' => $hasta->toDateString(),
             ],
             'totales' => [
-                // Regla del dueño (2026-12-26): «pedidos» son los aceptados, app y mostrador, como el día.
-                'pedidos' => $cuenta['total'],
-                'pedidos_app' => $cuenta['app'],
-                'pedidos_mostrador' => $cuenta['mostrador'],
-                // Lo que trae la lista (entregados y cancelados): el número de «Todos» en el archivo.
-                'cerrados' => (int) (clone $base())->count(),
+                // Lo que trae la lista, entregados y cancelados: la app publicada lo enseña como «Pedidos».
+                'pedidos' => $cerrados,
+                'cerrados' => $cerrados,
                 'entregados' => (int) (clone $entregados)->count(),
-                // Por el día en que se cancelaron, como «Pedidos hoy»; van aparte de los aceptados.
-                'cancelados' => $cuenta['cancelados'],
+                'cancelados' => (int) (clone $base())->where('sales.status', 'cancelled')->count(),
+                // Regla del dueño (2026-12-26) para el tablero: los aceptados, app y mostrador, como el día.
+                'aceptados' => $cuenta['total'],
+                'aceptados_app' => $cuenta['app'],
+                'aceptados_mostrador' => $cuenta['mostrador'],
+                // Por el día en que se cancelaron, como «Pedidos hoy»; `cancelados` sigue a la lista.
+                'cancelados_aparte' => $cuenta['cancelados'],
                 /*
                  * LO VENDIDO, con la definición de `VentasDelNegocio`: los
                  * pedidos entregados (sin el domicilio, que es del

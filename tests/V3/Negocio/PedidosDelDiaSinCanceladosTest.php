@@ -73,15 +73,20 @@ it('el tablero por periodo cuenta los aceptados con el mostrador y los cancelado
     $dia = now()->subDay()->toDateString();
     $t = $this->getJson("/v1/negocio/pedidos/historial?desde={$dia}&hasta={$dia}")->assertOk()->json('totales');
 
-    expect($t['pedidos'])->toBe(3)
-        ->and($t['pedidos_app'])->toBe(2)
-        ->and($t['pedidos_mostrador'])->toBe(1)
-        ->and($t['cancelados'])->toBe(2)
+    // `pedidos` y `cancelados` siguen a la lista, como los lee la app publicada.
+    expect($t['pedidos'])->toBe(4)
+        ->and($t['cerrados'])->toBe(4)
         ->and($t['entregados'])->toBe(1)
-        ->and($t['cerrados'])->toBe(4);
+        ->and($t['cancelados'])->toBe(3)
+        ->and($t['aceptados'])->toBe(3)
+        ->and($t['aceptados_app'])->toBe(2)
+        ->and($t['aceptados_mostrador'])->toBe(1)
+        ->and($t['cancelados_aparte'])->toBe(2);
 
     $siguiente = now()->toDateString();
     $despues = $this->getJson("/v1/negocio/pedidos/historial?desde={$siguiente}&hasta={$siguiente}")->assertOk()->json('totales');
 
-    expect($despues['pedidos'])->toBe(0)->and($despues['cancelados'])->toBe(1);
+    expect($despues['aceptados'])->toBe(0)
+        ->and($despues['cancelados_aparte'])->toBe(1)
+        ->and($despues['pedidos'])->toBe(0);
 });
