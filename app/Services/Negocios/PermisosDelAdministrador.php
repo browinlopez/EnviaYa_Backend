@@ -30,7 +30,7 @@ class PermisosDelAdministrador
     // Primer tramo de la ruta bajo /v1/negocio y la clave que la abre; lo que no está queda para todos.
     private const RUTAS = [
         'pedidos' => 'pedidos', 'preordenes' => 'pedidos',
-        'caja' => 'mostrador', 'ventas-mostrador' => 'mostrador',
+        'caja' => 'mostrador', 'ventas-mostrador' => 'mostrador', 'devoluciones' => 'mostrador',
         'productos' => 'productos', 'catalogo' => 'productos', 'inventario' => 'productos',
         'domiciliarios' => 'domiciliarios', 'torre' => 'domiciliarios', 'efectivo' => 'domiciliarios',
         'chats' => 'chats', 'respuestas-rapidas' => 'chats',

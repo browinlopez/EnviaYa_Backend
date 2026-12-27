@@ -89,6 +89,8 @@ class LoDevolvible
             $destino === RegistroDeLaDevolucion::SALDO => 'en_saldo',
             $destino === RegistroDeLaDevolucion::EFECTIVO => 'devuelta_en_caja',
             str_starts_with($marca, RegistroDeLaDevolucion::POR_FIADO) => 'rebajada_del_fiado',
+            str_starts_with($marca, RegistroDeLaDevolucion::POR_LA_TIENDA) => $refunds->contains('status', 'pending')
+                ? 'por_transferir_tienda' : 'devuelta',
             $refunds->contains('status', 'failed') => 'rechazada',
             $refunds->contains(fn ($r) => $r->status === 'pending' && $r->provider_refund_id === null) => 'por_hacer_a_mano',
             $refunds->contains('status', 'pending') => 'solicitada',
@@ -105,6 +107,7 @@ class LoDevolvible
             'en_saldo' => "Quedaron {$plata} de saldo a favor del cliente en tu tienda.",
             'devuelta_en_caja' => "Entrégale {$plata} en efectivo: ya salieron de la caja.",
             'rebajada_del_fiado' => "Le bajamos {$plata} a lo que el cliente te debe.",
+            'por_transferir_tienda' => "Transfiérele {$plata} al cliente.",
             'por_hacer_a_mano' => "Quedan {$plata} por devolver por transferencia. VeciPa'Ya la hace y la marca hecha.",
             'solicitada' => "Le pedimos a Bold devolver {$plata} a la tarjeta del cliente.",
             'anulada' => "Bold anuló el cobro de {$plata}.",

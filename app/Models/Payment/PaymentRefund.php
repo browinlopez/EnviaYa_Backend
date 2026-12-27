@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Payment;
 
 use App\Models\Audit\Audit;
+use App\Services\Devoluciones\RegistroDeLaDevolucion;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -51,6 +52,7 @@ class PaymentRefund extends Audit
             $this->status === 'succeeded' && str_starts_with($referencia, self::PREFIJO_ANULACION) => 'anulada',
             $this->status === 'succeeded' => 'devuelta',
             in_array($this->status, ['failed', 'cancelled'], true) => 'rechazada',
+            str_starts_with($referencia, RegistroDeLaDevolucion::POR_LA_TIENDA) => 'de_la_tienda',
             $referencia !== '' => 'solicitada',
             $metodoId === Payment::METODO_TARJETA => 'pendiente',
             default => 'manual',

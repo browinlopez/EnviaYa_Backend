@@ -253,6 +253,7 @@ class DevolucionDelPedido
         $enCurso = PaymentRefund::where('status', 'pending')->whereNotNull('provider_refund_id')
             ->where('provider_refund_id', 'not like', PaymentRefund::PREFIJO_ANULACION.'%')
             ->where('provider_refund_id', 'not like', self::PREFIJO_MANUAL.'%')
+            ->where('provider_refund_id', 'not like', RegistroDeLaDevolucion::POR_LA_TIENDA.'%')
             ->orderBy('id')->limit(100)->get();
 
         foreach ($enCurso as $devolucion) {
@@ -267,7 +268,8 @@ class DevolucionDelPedido
         $id = (string) $d->provider_refund_id;
 
         return $d->status === 'pending' && $id !== ''
-            && ! str_starts_with($id, PaymentRefund::PREFIJO_ANULACION) && ! str_starts_with($id, self::PREFIJO_MANUAL);
+            && ! str_starts_with($id, PaymentRefund::PREFIJO_ANULACION) && ! str_starts_with($id, self::PREFIJO_MANUAL)
+            && ! str_starts_with($id, RegistroDeLaDevolucion::POR_LA_TIENDA);
     }
 
     // QR, PSE o la tarjeta devuelta en el panel de Bold: el equipo la da por hecha con su soporte.

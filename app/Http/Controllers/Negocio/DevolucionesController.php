@@ -7,11 +7,15 @@ namespace App\Http\Controllers\Negocio;
 use App\Exceptions\DevolucionNoPermitida;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\CambioPorDanadoRequest;
+use App\Http\Requests\Negocio\DevolucionesDeLaTiendaRequest;
+use App\Http\Requests\Negocio\DevolucionTransferidaRequest;
 use App\Http\Requests\Negocio\DevolverVentaRequest;
 use App\Models\Order\OrdersSales;
+use App\Queries\DevolucionesDeLaTienda;
 use App\Services\Devoluciones\CambioPorDanado;
 use App\Services\Devoluciones\DevolucionDelMostrador;
 use App\Services\Devoluciones\DevolucionDeUnPedido;
+use App\Services\Devoluciones\TransferenciaDeLaTienda;
 use App\Services\Inventario\SinExistencias;
 use App\Services\Negocios\AdministradorDeLaTienda;
 use App\Services\Negocios\BitacoraDelNegocio;
@@ -63,6 +67,38 @@ class DevolucionesController extends Controller
         return $this->intentar(fn () => $this->hecho($request, 'Devolución registrada.', $this->pedidos->devolver(
             $pedido, $this->lineas($d['lineas']), $d['motivo'], $d['nota'] ?? null, $d['destino'] ?? null, $this->quien($request),
         )));
+    }
+
+    public function index(DevolucionesDeLaTiendaRequest $request, DevolucionesDeLaTienda $lista): JsonResponse
+    {
+        $d = $request->validated();
+
+        return response()->json($lista->listar($this->negocio($request), (bool) ($d['pendientes'] ?? false),
+            (int) ($d['pagina'] ?? 1), (int) ($d['por_pagina'] ?? 50)));
+    }
+
+    public function transferida(
+        DevolucionTransferidaRequest $request,
+        int $id,
+        TransferenciaDeLaTienda $transferencia,
+        DevolucionesDeLaTienda $lista,
+    ): JsonResponse {
+        $d = $request->validated();
+        $negocio = $this->negocio($request);
+
+        return $this->intentar(function () use ($request, $id, $d, $negocio, $transferencia, $lista) {
+            abort_if($transferencia->marcar($negocio, $id, $d['comprobante'] ?? null) === null, 404, 'Esa devolución no es de tu tienda.');
+            $ficha = $lista->una($negocio, $id) ?? [];
+
+            if (! AdministradorDeLaTienda::esAdministrador($request)) {
+                BitacoraDelNegocio::anotarDelDueno($request, $negocio, array_filter([
+                    'devolucion' => $id, 'venta' => $ficha['venta_id'] ?? null, 'monto' => $ficha['monto'] ?? null,
+                    'comprobante' => $d['comprobante'] ?? null, 'nota' => $d['nota'] ?? null,
+                ], fn ($v) => $v !== null));
+            }
+
+            return response()->json(['message' => 'Listo. La devolución quedó transferida.', 'data' => $ficha]);
+        });
     }
 
     public function cambioDelMostrador(CambioPorDanadoRequest $request, int $id): JsonResponse

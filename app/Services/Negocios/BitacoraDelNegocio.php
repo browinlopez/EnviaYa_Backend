@@ -14,6 +14,7 @@ class BitacoraDelNegocio
     private const ACCIONES = [
         ['POST', '#/ventas-mostrador/\{id\}/cancelar$#', 'venta_anulada'],
         ['POST', '#/ventas-mostrador/\{id\}/devolucion$#', 'venta_devuelta'],
+        ['POST', '#/devoluciones/\{id\}/transferida$#', 'devolucion_transferida'],
         ['POST', '#/(ventas-mostrador|pedidos)/\{id\}/cambio$#', 'cambio_danado'],
         ['POST', '#/ventas-mostrador$#', 'venta_mostrador'],
         ['POST', '#/caja/cerrar$#', 'caja_cerrada'],
@@ -43,6 +44,7 @@ class BitacoraDelNegocio
         'venta_anulada' => 'Anuló una venta del Mostrador',
         'venta_mostrador' => 'Registró una venta en el Mostrador',
         'venta_devuelta' => 'Devolvió productos de una venta del Mostrador',
+        'devolucion_transferida' => 'Marcó como transferida una devolución al cliente',
         'cambio_danado' => 'Cambió un producto dañado',
         'caja_cerrada' => 'Cerró la caja',
         'pedido_cancelado' => 'Canceló un pedido',

@@ -16,6 +16,7 @@ use App\Queries\PedidosComoAntes;
 use App\Services\CobrosVencidos;
 use App\Services\ConfirmacionDePago;
 use App\Services\DevolucionDelPedido;
+use App\Services\Devoluciones\RegistroDeLaDevolucion;
 use App\Services\PagoEnLinea;
 use App\Services\Pagos\SaludDelAvisoDeBold;
 use App\Support\ListadoPaginado;
@@ -155,9 +156,11 @@ class PagosApiController extends Controller
     private static function devolucionComoAntes(): string
     {
         $anulacion = PaymentRefund::PREFIJO_ANULACION;
+        $tienda = RegistroDeLaDevolucion::POR_LA_TIENDA;
 
         return "CASE WHEN p.refund_v3 = 'succeeded' AND p.provider_refund_id LIKE '{$anulacion}%' THEN 'anulada'"
             ." WHEN p.refund_v3 = 'succeeded' THEN 'devuelta' WHEN p.refund_v3 IN ('failed', 'cancelled') THEN 'rechazada'"
+            ." WHEN p.provider_refund_id LIKE '{$tienda}%' THEN 'de_la_tienda'"
             ." WHEN p.provider_refund_id IS NOT NULL AND p.provider_refund_id <> '' THEN 'solicitada'"
             .' WHEN p.payment_method_id = '.Payment::METODO_TARJETA." THEN 'pendiente' ELSE 'manual' END";
     }

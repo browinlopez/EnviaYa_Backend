@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Operacion\CashDeposit;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Payment\Payment;
+use App\Queries\DevolucionesDeLaTienda;
 use App\Queries\VentasDelNegocio;
 use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use App\Services\Negocios\CierresDeLaTienda;
@@ -118,6 +119,8 @@ class CierreDelDia
                 'resta_al_corte' => $dev['resta_al_corte'],
                 'perdida_por_danados' => $dev['perdida_por_danados'],
                 'cambios_danados' => $dev['cambios_danados'],
+                // De cualquier día: las transferencias del Mostrador que el tendero aún no marca hechas.
+                'por_transferir_tienda' => app(DevolucionesDeLaTienda::class)->porTransferir($negocio),
             ],
             'valor_pedidos' => $valorPedidos,
             'puso_vecipaya' => round((float) $pedidos->sum('puso_vecipaya'), 2),

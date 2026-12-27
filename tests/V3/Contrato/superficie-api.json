@@ -6112,6 +6112,37 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/negocio/devoluciones",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:mostrador",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/devoluciones/{id}/transferida",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo-tienda:mostrador",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/negocio/domiciliarios",
         "nombre": null,
         "middleware": [

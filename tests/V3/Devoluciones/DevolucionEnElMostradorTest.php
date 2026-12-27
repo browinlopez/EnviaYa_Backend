@@ -61,9 +61,9 @@ it('lo dañado no vuelve al estante y la devolución con QR queda por transferen
 
     Devoluciones::devolver($e, 'ventas-mostrador', $venta, [
         'lineas' => [['linea_id' => $linea, 'cantidad' => 1]], 'motivo' => 'danado', 'destino' => 'transferencia',
-    ])->assertCreated()->assertJsonPath('data.como_va', 'por_hacer_a_mano')->assertJsonPath('data.estado', 'plata_en_camino');
+    ])->assertCreated()->assertJsonPath('data.como_va', 'por_transferir_tienda')->assertJsonPath('data.estado', 'plata_en_camino');
 
-    // La caja no se toca: la transferencia la hace VeciPa'Ya y la marca hecha en su lista.
+    // La caja no se toca: la transferencia la hace el tendero y la marca hecha en su panel.
     expect((float) Surtido::saldo($e->arroz)->on_hand)->toBe(8.0)
         ->and(Devoluciones::caja($venta))->toBe(7000.0)
         ->and(DB::table('payment_refunds')->where('return_id', DB::table('returns')->where('sale_id', $venta)->value('id'))->value('status'))

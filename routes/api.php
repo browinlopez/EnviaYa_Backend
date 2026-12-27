@@ -1047,6 +1047,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware(['idempotente', 'modulo-tienda:mostrador']);
         Route::post('ventas-mostrador/{id}/cambio', [DevolucionesController::class, 'cambioDelMostrador'])->whereNumber('id')
             ->middleware(['idempotente', 'modulo-tienda:mostrador']);
+        // La transferencia de una devolución del Mostrador la hace el tendero; aquí la ve y la marca hecha.
+        Route::get('devoluciones', [DevolucionesController::class, 'index'])->middleware('modulo-tienda:mostrador');
+        Route::post('devoluciones/{id}/transferida', [DevolucionesController::class, 'transferida'])->whereNumber('id')
+            ->middleware(['idempotente', 'modulo-tienda:mostrador']);
         // El datáfono rechazó, o el cliente cambió de QR a tarjeta: la misma venta va otra vez.
         Route::post('ventas-mostrador/{id}/cobro-datafono', [VentaDeMostradorController::class, 'cobroDatafono'])->whereNumber('id')
             ->middleware(['throttle:10,1', 'idempotente', 'modulo-tienda:mostrador']);

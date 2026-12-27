@@ -52,7 +52,7 @@ class DevolucionesDelPeriodo
     // Cada refund dice por dónde salió con su marca; sin marca, Bold o el equipo aún lo hacen.
     /**
      * @param  list<int>  $ids
-     * @return array{caja: float, saldo: float, fiado: float, bold: float, por_hacer_a_mano: float}
+     * @return array{caja: float, saldo: float, fiado: float, tienda: float, bold: float, por_hacer_a_mano: float}
      */
     private function porDonde(array $ids): array
     {
@@ -66,7 +66,9 @@ class DevolucionesDelPeriodo
             'caja' => $suma($marca(RegistroDeLaDevolucion::POR_CAJA)),
             'saldo' => $suma($marca(RegistroDeLaDevolucion::POR_SALDO)),
             'fiado' => $suma($marca(RegistroDeLaDevolucion::POR_FIADO)),
-            'bold' => $suma(fn ($r) => ! $aMano($r) && ! preg_match('/^(caja|saldo|fiado):/', (string) $r->provider_refund_id)),
+            // La transferencia que hace el tendero desde su cuenta, hecha o aún por hacer.
+            'tienda' => $suma($marca(RegistroDeLaDevolucion::POR_LA_TIENDA)),
+            'bold' => $suma(fn ($r) => ! $aMano($r) && ! preg_match('/^(caja|saldo|fiado|tienda):/', (string) $r->provider_refund_id)),
             'por_hacer_a_mano' => $suma($aMano),
         ];
     }

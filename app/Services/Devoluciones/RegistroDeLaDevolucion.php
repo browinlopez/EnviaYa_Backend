@@ -33,6 +33,9 @@ class RegistroDeLaDevolucion
 
     public const POR_FIADO = 'fiado:';
 
+    // La transferencia del Mostrador la hace el tendero: queda pendiente hasta que la marque hecha.
+    public const POR_LA_TIENDA = 'tienda:';
+
     public function __construct(
         private readonly CuentaDeLaDevolucion $cuenta,
         private readonly SaldoAFavor $saldo,
@@ -63,8 +66,10 @@ class RegistroDeLaDevolucion
             throw new DevolucionNoPermitida('Esta venta no tiene cliente: el saldo a favor necesita a quién abonarlo.');
         }
 
-        [$comisionBold, $quienPaga] = $this->comisionDeBold($destinoReal, $piezas, $causa);
-        $ponLaTienda = $destinoReal === self::EFECTIVO || $this->esFiado($destinoReal, $piezas) ? $plan['monto'] : 0.0;
+        $laTransfiereLaTienda = self::laTransfiereLaTienda($venta, $destinoReal);
+        [$comisionBold, $quienPaga] = $laTransfiereLaTienda ? [0.0, null] : $this->comisionDeBold($destinoReal, $piezas, $causa);
+        $ponLaTienda = $destinoReal === self::EFECTIVO || $laTransfiereLaTienda || $this->esFiado($destinoReal, $piezas)
+            ? $plan['monto'] : 0.0;
         $ajuste = $cifras->al_corte
             ? round($plan['tienda'] - $plan['comision_devuelta'] + ($quienPaga === 'store' ? $comisionBold : 0.0) - $ponLaTienda, 2)
             : 0.0;
@@ -92,6 +97,12 @@ class RegistroDeLaDevolucion
 
         return ['id' => $id, 'venta_id' => (int) $venta->id, 'monto' => $plan['monto'], 'destino' => $destinoReal,
             'estado' => $estado, 'por_bold' => $porBold, 'plan' => $plan];
+    }
+
+    // Decisión del dueño: en el Mostrador la plata la tiene la tienda, así que ella transfiere.
+    public static function laTransfiereLaTienda(OrdersSales $venta, string $destino): bool
+    {
+        return $venta->channel === 'pos' && $destino === self::TRANSFERENCIA;
     }
 
     // Cuando ya no queda plata en camino, la devolución se cierra; la llaman también Bold y el panel.
@@ -209,7 +220,9 @@ class RegistroDeLaDevolucion
     private function devolverPlata(int $id, OrdersSales $venta, object $pago, float $monto, string $destino, ?int $comprador, int $quien): PaymentRefund
     {
         $metodo = (int) $pago->payment_method_id;
+        $porLaTienda = self::laTransfiereLaTienda($venta, $destino);
         $marca = match (true) {
+            $porLaTienda => self::POR_LA_TIENDA.$id,
             $destino === self::SALDO => self::POR_SALDO.$id,
             $destino === self::EFECTIVO => self::POR_CAJA.$id,
             $destino === self::MEDIO_ORIGINAL && $metodo === CreditoDeTienda::METODO => self::POR_FIADO.$id,
@@ -217,13 +230,14 @@ class RegistroDeLaDevolucion
         };
 
         $refund = PaymentRefund::create([
-            'payment_id' => $pago->id, 'amount' => $monto, 'status' => $marca === null ? 'pending' : 'succeeded',
+            'payment_id' => $pago->id, 'amount' => $monto, 'status' => $marca === null || $porLaTienda ? 'pending' : 'succeeded',
             'provider_refund_id' => $marca, 'idempotency_key' => 'devolucion:'.$id,
             'reason' => 'Devolución de la venta #'.$venta->id, 'requested_by' => $quien,
-            'confirmed_at' => $marca === null ? null : now(), 'return_id' => $id,
+            'confirmed_at' => $marca === null || $porLaTienda ? null : now(), 'return_id' => $id,
         ]);
 
         match (true) {
+            $porLaTienda => null,
             $destino === self::SALDO => $this->saldo->abonar((int) $venta->business_id, (int) $comprador, $monto, $id, (int) $refund->id, $quien),
             $destino === self::EFECTIVO => $this->sacarDeLaCaja($venta, (int) $refund->id, $monto, $quien),
             $marca !== null => $this->rebajarFiado($venta, (int) $pago->id, (int) $refund->id, $monto, $quien),
