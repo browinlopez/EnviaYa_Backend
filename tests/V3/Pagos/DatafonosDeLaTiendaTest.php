@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Logistica\Flota;
 use Tests\V3\Negocios\Tiendas;
@@ -11,55 +13,62 @@ use Tests\V3\Ventas\Pedidos;
 
 beforeEach(fn () => Datafono::falso());
 
-it('la tienda ve los datáfonos de Bold, guarda uno con el modelo de Bold y le dice quién lo lleva', function () {
+it('la tienda ve solo los suyos, sin los de la cuenta de Bold, y no los agrega ni los quita', function () {
     $e = Pedidos::armar();
-    $otro = Flota::otroDomi($e->negocio);
+    $id = Datafono::guardar($e->negocio->id, 'SERIAL-A');
 
     Sanctum::actingAs($e->dueno);
     $this->getJson('/v1/negocio/datafonos')->assertOk()
         ->assertJsonPath('configurado', true)->assertJsonPath('error_de_bold', null)
-        ->assertJsonPath('guardados', [])->assertJsonCount(3, 'disponibles')
-        ->assertJsonPath('disponibles.0', ['model' => 'N86', 'serial' => 'SERIAL-A', 'name' => 'Smart Pro A', 'status' => 'BINDED', 'guardado' => false]);
+        ->assertJsonCount(1, 'guardados')->assertJsonPath('guardados.0.serial', 'SERIAL-A')
+        ->assertJsonPath('disponibles', []);
+    // La lista ya no le pregunta a Bold: los de la cuenta los ve el Administrador.
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'binded-terminals'));
 
-    $id = (int) $this->postJson('/v1/negocio/datafonos', ['serial' => 'SERIAL-C', 'name' => 'El de la moto'])->assertCreated()
-        ->assertJsonPath('model', 'N910')->assertJsonPath('name', 'El de la moto')->json('id');
-    // Guardarlo otra vez solo le cambia el nombre.
-    $this->postJson('/v1/negocio/datafonos', ['serial' => 'SERIAL-C'])->assertOk()->assertJsonPath('id', $id);
-    $this->postJson('/v1/negocio/datafonos', ['serial' => 'NO-EXISTE'])->assertStatus(422);
+    $this->postJson('/v1/negocio/datafonos', ['serial' => 'SERIAL-C'])->assertForbidden()
+        ->assertJsonPath('message', 'Los datáfonos los asigna VeciPa\'Ya.');
+    $this->deleteJson("/v1/negocio/datafonos/{$id}")->assertForbidden()
+        ->assertJsonPath('message', 'Los datáfonos los asigna VeciPa\'Ya.');
+    expect(DB::table('bold_terminals')->where('business_id', $e->negocio->id)->whereNull('deleted_at')->count())->toBe(1);
+});
 
-    // Uno para dos domiciliarios.
+it('la tienda le pone nombre a su datáfono y lo reparte entre sus domiciliarios', function () {
+    $e = Pedidos::armar();
+    $otro = Flota::otroDomi($e->negocio);
+    $id = Datafono::guardar($e->negocio->id, 'SERIAL-C');
+
+    Sanctum::actingAs($e->dueno);
+    $this->putJson("/v1/negocio/datafonos/{$id}", ['name' => 'El de la moto'])->assertOk()
+        ->assertJsonPath('id', $id)->assertJsonPath('name', 'El de la moto')->assertJsonPath('serial', 'SERIAL-C');
+    // Sin nombre vuelve al de los últimos del serial; el nombre se pide aunque venga vacío.
+    $this->putJson("/v1/negocio/datafonos/{$id}", ['name' => null])->assertOk()->assertJsonPath('name', 'Datáfono AL-C');
+    $this->putJson("/v1/negocio/datafonos/{$id}", [])->assertStatus(422);
+    $this->putJson("/v1/negocio/datafonos/{$id}", ['name' => str_repeat('a', 121)])->assertStatus(422);
+
     foreach ([$e->domi, $otro] as $domi) {
         $this->putJson('/v1/negocio/domiciliarios/'.Flota::domiId($domi).'/datafonos', ['datafonos' => [$id]])->assertOk()
             ->assertJsonPath('datafonos.0.id', $id);
     }
-    $this->getJson('/v1/negocio/datafonos')->assertOk()->assertJsonCount(2, 'guardados.0.domiciliarios')
-        ->assertJsonPath('disponibles.2.guardado', true);
+    $this->getJson('/v1/negocio/datafonos')->assertOk()->assertJsonCount(2, 'guardados.0.domiciliarios');
 
-    // Lista vacía: ya no lleva ninguno.
     $this->putJson('/v1/negocio/domiciliarios/'.Flota::domiId($otro).'/datafonos', ['datafonos' => []])->assertOk();
     expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->count())->toBe(1);
-
-    $this->deleteJson("/v1/negocio/datafonos/{$id}")->assertOk();
-    expect(DB::table('bold_terminals')->where('id', $id)->exists())->toBeFalse()
-        ->and(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->count())->toBe(0);
 });
 
-it('una tienda no toca los datáfonos ni los domiciliarios de otra', function () {
+it('una tienda no nombra ni reparte los datáfonos de otra', function () {
     $e = Pedidos::armar();
     $ajeno = Datafono::guardar($e->negocio->id, 'SERIAL-A', $e->domi);
     [$otroDueno, $otraTienda] = Tiendas::conDueno();
     $suyo = Datafono::guardar($otraTienda->id, 'SERIAL-B');
 
     Sanctum::actingAs($otroDueno);
-    $lista = $this->getJson('/v1/negocio/datafonos')->assertOk();
-    expect(collect($lista->json('disponibles'))->pluck('serial')->all())->not->toContain('SERIAL-A');
-    $this->postJson('/v1/negocio/datafonos', ['serial' => 'SERIAL-A'])->assertStatus(422);
-    $this->deleteJson("/v1/negocio/datafonos/{$ajeno}")->assertNotFound();
+    $this->putJson("/v1/negocio/datafonos/{$ajeno}", ['name' => 'Mío'])->assertNotFound();
     $this->putJson('/v1/negocio/domiciliarios/'.Flota::domiId($e->domi).'/datafonos', ['datafonos' => [$suyo]])->assertNotFound();
 
     Sanctum::actingAs($e->dueno);
     $this->putJson('/v1/negocio/domiciliarios/'.Flota::domiId($e->domi).'/datafonos', ['datafonos' => [$suyo]])->assertStatus(422);
-    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $ajeno)->count())->toBe(1);
+    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $ajeno)->count())->toBe(1)
+        ->and(DB::table('bold_terminals')->where('id', $ajeno)->value('name'))->toBe('Datáfono SERIAL-A');
 });
 
 it('sin la llave del datáfono la lista lo dice y los guardados siguen', function () {

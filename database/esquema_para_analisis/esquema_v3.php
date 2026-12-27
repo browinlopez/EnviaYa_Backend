@@ -112,6 +112,7 @@ return new class extends Migration
             $table->string('name')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->timestamp('deleted_at')->nullable();
         });
 
         Schema::create('business_cash_handovers', function (Blueprint $table) {

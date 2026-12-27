@@ -6,76 +6,123 @@ namespace App\Services;
 
 use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Payment\BoldTerminal;
+use App\Support\RastroEnAuditoria;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-// Los datáfonos que Bold tiene enlazados a la llave, los guardados y quién lleva cada uno.
+// La cuenta de Bold es una sola: VeciPa'Ya asigna cada datáfono a una tienda y ella lo reparte.
 class DatafonosDeLaTienda
 {
     public function __construct(private readonly BoldDatafono $bold) {}
 
+    // La tienda ve solo los suyos: ya no escoge entre los de la cuenta, así que no se llama a Bold.
     /** @return array<string, mixed> */
     public function listar(int $negocio): array
     {
-        $guardados = $this->guardados($negocio);
-        $deOtras = BoldTerminal::where('business_id', '<>', $negocio)->pluck('serial')->all();
-        $error = null;
-        $deBold = [];
-
-        if (! $this->bold->configurado()) {
-            $error = 'Falta la llave del datáfono de Bold. Pídesela a VeciPa\'Ya.';
-        } else {
-            try {
-                $deBold = $this->bold->terminales();
-            } catch (FalloDeLaPasarela|ConnectionException) {
-                $error = 'Bold no contestó. Los datáfonos guardados siguen sirviendo.';
-            }
-        }
-
-        $suyos = array_column($guardados, 'serial');
-
         return [
             'configurado' => $this->bold->configurado(),
-            'error_de_bold' => $error,
-            'guardados' => $guardados,
-            // Los de otra tienda no se ofrecen: la llave es una sola para todo VeciPa'Ya.
-            'disponibles' => array_values(array_map(fn (array $t) => $t + ['guardado' => in_array($t['serial'], $suyos, true)],
-                array_filter($deBold, fn (array $t) => ! in_array($t['serial'], $deOtras, true)))),
+            'error_de_bold' => $this->bold->configurado() ? null : 'Falta la llave del datáfono de Bold. Pídesela a VeciPa\'Ya.',
+            'guardados' => $this->guardados($negocio),
+            // El panel de antes la lee; vacía, ya no ofrece «Agregar».
+            'disponibles' => [],
         ];
     }
 
-    /** @return array{0: array<string, mixed>, 1: bool} el datáfono y si es nuevo */
-    public function guardar(int $negocio, string $serial, ?string $nombre): array
+    // Los de la cuenta de Bold con la tienda que tiene cada uno, para que el Administrador escoja.
+    /** @return array{configurado: bool, error_de_bold: string|null, data: list<array<string, mixed>>} */
+    public function deLaCuenta(): array
+    {
+        if (! $this->bold->configurado()) {
+            return ['configurado' => false, 'error_de_bold' => 'Falta la llave del datáfono de Bold.', 'data' => []];
+        }
+
+        try {
+            $deBold = $this->bold->terminales();
+        } catch (FalloDeLaPasarela|ConnectionException) {
+            return ['configurado' => true, 'error_de_bold' => 'Bold no contestó. Intenta de nuevo en un momento.', 'data' => []];
+        }
+
+        $asignados = BoldTerminal::query()->join('businesses as b', 'b.id', '=', 'bold_terminals.business_id')
+            ->whereIn('bold_terminals.serial', array_column($deBold, 'serial'))
+            ->get(['bold_terminals.serial', 'bold_terminals.business_id', 'b.name as business_name'])->keyBy('serial');
+
+        return ['configurado' => true, 'error_de_bold' => null, 'data' => array_map(function (array $t) use ($asignados) {
+            $suyo = $asignados->get($t['serial']);
+
+            return $t + ['asignado_a' => $suyo === null ? null
+                : ['business_id' => (int) $suyo->business_id, 'nombre' => (string) $suyo->getAttribute('business_name')]];
+        }, $deBold)];
+    }
+
+    /** @return array{0: array<string, mixed>, 1: bool} el datáfono y si es nuevo en la tienda */
+    public function asignarATienda(int $negocio, string $serial, ?string $nombre): array
     {
         $existente = BoldTerminal::where('serial', $serial)->first();
 
         if ($existente !== null && (int) $existente->business_id !== $negocio) {
-            throw new RuntimeException('Ese datáfono ya lo tiene guardado otra tienda.');
+            throw new RuntimeException($this->yaEsDeOtra($existente));
         }
+
+        if ($existente !== null) {
+            if ($nombre !== null && $nombre !== '') {
+                $existente->update(['name' => $nombre]);
+            }
+
+            return [$this->uno($existente), false];
+        }
+
+        $deBold = $this->deBold($serial);
 
         try {
-            $deBold = collect($this->bold->terminales())->firstWhere('serial', $serial);
-        } catch (FalloDeLaPasarela|ConnectionException) {
-            throw new RuntimeException('Bold no contestó. Intenta de nuevo en un momento.');
+            // Una sola línea en Auditoría que diga qué pasó, en vez del «creado» genérico del modelo.
+            $datafono = BoldTerminal::withoutAuditing(fn () => BoldTerminal::create(['business_id' => $negocio,
+                'serial' => $serial, 'model' => $deBold['model'], 'name' => $nombre ?: ($deBold['name'] ?: null)]));
+        } catch (UniqueConstraintViolationException) {
+            // Otra persona lo asignó en el mismo instante: el índice único parcial frena el segundo.
+            $ganador = BoldTerminal::where('serial', $serial)->first();
+
+            throw new RuntimeException($ganador === null ? 'Ese datáfono cambió. Intenta de nuevo.' : $this->yaEsDeOtra($ganador));
         }
 
-        if ($deBold === null) {
-            throw new RuntimeException('Bold no tiene ese datáfono conectado. En la app Bold: Conexiones API.');
-        }
+        RastroEnAuditoria::anotar(BoldTerminal::class, (int) $datafono->id, 'asignado_a_la_tienda', [],
+            ['business_id' => $negocio, 'serial' => $serial, 'name' => $datafono->nombre()]);
 
-        $datafono = BoldTerminal::updateOrCreate(['serial' => $serial], [
-            'business_id' => $negocio,
-            'model' => $deBold['model'],
-            'name' => $nombre ?: ($deBold['name'] ?: null),
-        ]);
-
-        return [$this->uno($datafono), $existente === null];
+        return [$this->uno($datafono), true];
     }
 
-    public function quitar(int $negocio, int $id): void
+    /** @return array{datafono: array<string, mixed>, domiciliarios: list<array{id: int, name: string}>} */
+    public function quitarDeTienda(int $negocio, int $id): array
     {
-        BoldTerminal::where('business_id', $negocio)->findOrFail($id)->delete();
+        $datafono = BoldTerminal::where('business_id', $negocio)->findOrFail($id);
+
+        // Si se quita con un cobro en el aire, el aviso de Bold llegaría a un datáfono que ya no está.
+        if ($this->tieneCobroPendiente($datafono)) {
+            throw new RuntimeException('Ese datáfono tiene un cobro pendiente. Espera a que se pague o se anule.');
+        }
+
+        $antes = $this->uno($datafono);
+
+        DB::transaction(function () use ($datafono, $antes) {
+            DB::table('courier_bold_terminal')->where('bold_terminal_id', $datafono->id)->delete();
+            BoldTerminal::withoutAuditing(fn () => $datafono->delete());
+            RastroEnAuditoria::anotar(BoldTerminal::class, (int) $datafono->id, 'quitado_de_la_tienda', [
+                'business_id' => (int) $datafono->business_id, 'serial' => $datafono->serial, 'name' => $antes['name'],
+                'domiciliarios' => array_column($antes['domiciliarios'], 'id'),
+            ], []);
+        });
+
+        return ['datafono' => $antes, 'domiciliarios' => $antes['domiciliarios']];
+    }
+
+    /** @return array<string, mixed> */
+    public function renombrar(int $negocio, int $id, ?string $nombre): array
+    {
+        $datafono = BoldTerminal::where('business_id', $negocio)->findOrFail($id);
+        $datafono->update(['name' => $nombre !== null && $nombre !== '' ? $nombre : null]);
+
+        return $this->uno($datafono);
     }
 
     // Solo toca los datáfonos de esta tienda: los que el domiciliario lleve de otra se quedan.
@@ -128,6 +175,37 @@ class DatafonosDeLaTienda
 
         return $datafonos->map(fn (BoldTerminal $d) => $d->forma() + ['domiciliarios' => $quienes[$d->id] ?? [],
             'created_at' => $d->created_at?->toIso8601String()])->values()->all();
+    }
+
+    /** @return array{model: string, serial: string, name: string, status: string} */
+    private function deBold(string $serial): array
+    {
+        if (! $this->bold->configurado()) {
+            throw new RuntimeException('Falta la llave del datáfono de Bold.');
+        }
+
+        try {
+            $deBold = collect($this->bold->terminales())->firstWhere('serial', $serial);
+        } catch (FalloDeLaPasarela|ConnectionException) {
+            throw new RuntimeException('Bold no contestó. Intenta de nuevo en un momento.');
+        }
+
+        return $deBold ?? throw new RuntimeException('Bold no tiene ese datáfono conectado. En la app Bold: Conexiones API.');
+    }
+
+    private function yaEsDeOtra(BoldTerminal $datafono): string
+    {
+        $tienda = (string) DB::table('businesses')->where('id', $datafono->business_id)->value('name');
+
+        return "Ese datáfono ya está asignado a {$tienda}. Quítaselo primero.";
+    }
+
+    private function tieneCobroPendiente(BoldTerminal $datafono): bool
+    {
+        return DB::table('payments as p')->join('payment_intents as i', 'i.id', '=', 'p.payment_intent_id')
+            ->where('p.business_id', $datafono->business_id)->where('p.status', 'pending')
+            ->where('p.payment_method_id', PagoEnLinea::DATAFONO)
+            ->whereRaw("i.payload->'datafono'->>'id' = ?", [(string) $datafono->id])->exists();
     }
 
     /** @return array<string, mixed> */

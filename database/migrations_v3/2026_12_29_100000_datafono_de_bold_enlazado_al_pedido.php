@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 // El datáfono de Bold cobra el pedido: medio 8 apagado, datáfonos de la tienda y quién los lleva.
 return new class extends Migration
 {
-    // La tienda quita un datáfono o cambia los que lleva un domiciliario borrando sus filas.
-    public const CON_BORRADO = ['bold_terminals', 'courier_bold_terminal'];
+    // El reparto entre domiciliarios borra filas; el datáfono se quita suave desde 2026_12_31_950000.
+    public const CON_BORRADO = ['courier_bold_terminal'];
 
     public function up(): void
     {
