@@ -5877,6 +5877,20 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/negocio/clientes/{userId}/saldo-a-favor",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/negocio/conjuntos",
         "nombre": null,
         "middleware": [
@@ -7166,6 +7180,21 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/negocio/pedidos/{id}/cambio",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/negocio/pedidos/{id}/cancelar",
         "nombre": null,
@@ -7240,6 +7269,21 @@
     {
         "verbo": "POST",
         "uri": "v1/negocio/pedidos/{id}/devolucion",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/pedidos/{id}/devolvible",
         "nombre": null,
         "middleware": [
             "api",
@@ -7740,6 +7784,22 @@
     },
     {
         "verbo": "POST",
+        "uri": "v1/negocio/ventas-mostrador/{id}/cambio",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo-tienda:mostrador",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
+        "verbo": "POST",
         "uri": "v1/negocio/ventas-mostrador/{id}/cancelar",
         "nombre": null,
         "middleware": [
@@ -7769,6 +7829,37 @@
             "negocio",
             "permiso-tienda",
             "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/ventas-mostrador/{id}/devolucion",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo-tienda:mostrador",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/ventas-mostrador/{id}/devolvible",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:mostrador",
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {
@@ -8128,6 +8219,28 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/saldo-a-favor",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/saldo-a-favor/tienda/{negocioId}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
         ]
     },
     {

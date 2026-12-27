@@ -81,6 +81,7 @@ use App\Http\Controllers\Business\CategoryBusinessController;
 use App\Http\Controllers\Business\ConsultaDeNegociosController;
 use App\Http\Controllers\Business\FavoriteController;
 use App\Http\Controllers\Buyer\MiCreditoController;
+use App\Http\Controllers\Buyer\MiSaldoAFavorController;
 use App\Http\Controllers\Buyer\ResidentialComplexController;
 use App\Http\Controllers\Category\CategoryController;
 use App\Http\Controllers\Chat\ChatController;
@@ -130,6 +131,7 @@ use App\Http\Controllers\Negocio\CuadreDeCajaController;
 use App\Http\Controllers\Negocio\CuantoTeQuedaController;
 use App\Http\Controllers\Negocio\DatafonosDelNegocioController;
 use App\Http\Controllers\Negocio\DesempenoDeDomiciliariosController;
+use App\Http\Controllers\Negocio\DevolucionesController;
 use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
 use App\Http\Controllers\Negocio\EntregasAlDuenoController;
@@ -666,6 +668,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
     // El crédito que las tiendas le dieron a quien pregunta.
     Route::get('creditos', [MiCreditoController::class, 'index']);
     Route::get('creditos/tienda/{negocioId}', [MiCreditoController::class, 'enTienda'])->whereNumber('negocioId');
+    // Su saldo a favor por devoluciones, tienda por tienda; usarlo al pagar llega después.
+    Route::get('saldo-a-favor', [MiSaldoAFavorController::class, 'index']);
+    Route::get('saldo-a-favor/tienda/{negocioId}', [MiSaldoAFavorController::class, 'enTienda'])->whereNumber('negocioId');
 
     Route::prefix('favorites')->group(function () {
         Route::post('toggle', [FavoriteController::class, 'toggleFavorite'])->middleware('sesion:cuenta,rechazar,user_id');
@@ -928,9 +933,14 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::put('pedidos/{id}/cancelar', [CancelacionDelPedidoController::class, 'cancelar']);
         Route::get('pedidos/{id}/comprobante', [ComprobanteDelPedidoController::class, 'deMiTienda']);
-        // El PIN, por si el cliente no lo encuentra; y cerrar una devolución.
+        // El PIN, por si el cliente no lo encuentra.
         Route::get('pedidos/{id}/pin', [PinDeEntregaController::class, 'delNegocio']);
-        Route::post('pedidos/{id}/devolucion', [PinDeEntregaController::class, 'recibirDevolucion']);
+        // Devolver parte de un pedido entregado; sin `lineas` cierra la devolución en la puerta de siempre.
+        Route::get('pedidos/{id}/devolvible', [DevolucionesController::class, 'devolvibleDelPedido'])->whereNumber('id');
+        Route::post('pedidos/{id}/devolucion', [DevolucionesController::class, 'devolverDelPedido'])->whereNumber('id')
+            ->middleware('idempotente');
+        Route::post('pedidos/{id}/cambio', [DevolucionesController::class, 'cambioDelPedido'])->whereNumber('id')
+            ->middleware('idempotente');
         Route::get('ingresos', [ConsultaDePedidosController::class, 'incomeBusiness'])->middleware('dueno');
 
         /*
@@ -1030,6 +1040,13 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // El QR Bre-B: cómo va el pago y cancelarlo si el vecino no pagó.
         Route::get('ventas-mostrador/{id}/pago', [VentaDeMostradorController::class, 'pago'])->whereNumber('id')->middleware('modulo-tienda:mostrador');
         Route::post('ventas-mostrador/{id}/cancelar', [VentaDeMostradorController::class, 'cancelar'])->whereNumber('id')->middleware('idempotente')->middleware('modulo-tienda:mostrador');
+        // Devolver o cambiar una venta ya cobrada: efectivo de la caja o transferencia a mano.
+        Route::get('ventas-mostrador/{id}/devolvible', [DevolucionesController::class, 'devolvibleDelMostrador'])->whereNumber('id')
+            ->middleware('modulo-tienda:mostrador');
+        Route::post('ventas-mostrador/{id}/devolucion', [DevolucionesController::class, 'devolverDelMostrador'])->whereNumber('id')
+            ->middleware(['idempotente', 'modulo-tienda:mostrador']);
+        Route::post('ventas-mostrador/{id}/cambio', [DevolucionesController::class, 'cambioDelMostrador'])->whereNumber('id')
+            ->middleware(['idempotente', 'modulo-tienda:mostrador']);
         // El datáfono rechazó, o el cliente cambió de QR a tarjeta: la misma venta va otra vez.
         Route::post('ventas-mostrador/{id}/cobro-datafono', [VentaDeMostradorController::class, 'cobroDatafono'])->whereNumber('id')
             ->middleware(['throttle:10,1', 'idempotente', 'modulo-tienda:mostrador']);
@@ -1149,6 +1166,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('clientes/buscar', [ClientesDelNegocioController::class, 'buscar']);
         Route::post('clientes/{userId}', [ClientesDelNegocioController::class, 'afiliar'])->whereNumber('userId');
         Route::delete('clientes/{userId}', [ClientesDelNegocioController::class, 'desafiliar'])->whereNumber('userId');
+        // El saldo a favor del cliente en esta tienda, con su libro de movimientos.
+        Route::get('clientes/{userId}/saldo-a-favor', [ClientesDelNegocioController::class, 'saldoAFavor'])->whereNumber('userId');
 
         Route::get('creditos', [CreditosDelNegocioController::class, 'index'])->middleware('modulo-tienda:creditos');
         Route::put('creditos/{userId}', [CreditosDelNegocioController::class, 'asignar'])->whereNumber('userId')->middleware(['dueno', 'modulo-tienda:creditos']);

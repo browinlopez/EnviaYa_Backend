@@ -13,6 +13,8 @@ class BitacoraDelNegocio
     // Del más específico al más general: gana la primera que coincide.
     private const ACCIONES = [
         ['POST', '#/ventas-mostrador/\{id\}/cancelar$#', 'venta_anulada'],
+        ['POST', '#/ventas-mostrador/\{id\}/devolucion$#', 'venta_devuelta'],
+        ['POST', '#/(ventas-mostrador|pedidos)/\{id\}/cambio$#', 'cambio_danado'],
         ['POST', '#/ventas-mostrador$#', 'venta_mostrador'],
         ['POST', '#/caja/cerrar$#', 'caja_cerrada'],
         ['PUT', '#/pedidos/\{id\}/cancelar$#', 'pedido_cancelado'],
@@ -40,11 +42,13 @@ class BitacoraDelNegocio
     public const ETIQUETAS = [
         'venta_anulada' => 'Anuló una venta del Mostrador',
         'venta_mostrador' => 'Registró una venta en el Mostrador',
+        'venta_devuelta' => 'Devolvió productos de una venta del Mostrador',
+        'cambio_danado' => 'Cambió un producto dañado',
         'caja_cerrada' => 'Cerró la caja',
         'pedido_cancelado' => 'Canceló un pedido',
         'pedido_estado' => 'Cambió el estado de un pedido',
         'pedido_pesaje' => 'Ajustó el pesaje de un pedido',
-        'pedido_devolucion' => 'Recibió una devolución',
+        'pedido_devolucion' => 'Registró o recibió una devolución de un pedido',
         'efectivo_recibido' => 'Recibió efectivo de un domiciliario',
         'entrega_al_dueno' => 'Registró una entrega de efectivo al dueño',
         'entrega_resuelta' => 'Intentó confirmar o rechazar una entrega',

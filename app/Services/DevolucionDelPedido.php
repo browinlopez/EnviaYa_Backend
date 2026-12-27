@@ -9,12 +9,13 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentRefund;
+use App\Services\Devoluciones\RegistroDeLaDevolucion;
 use DomainException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-// ADR-006 §3: devolución total en `payment_refunds`; Bold anula o reembolsa solo la tarjeta.
+// ADR-006 §3: devoluciones en `payment_refunds`; Bold anula o reembolsa solo la tarjeta.
 class DevolucionDelPedido
 {
     // Pasada esta hora Bold ya no anula: toca reembolso.
@@ -74,6 +75,43 @@ class DevolucionDelPedido
             return $devolucion->comoAntes($metodo);
         }
 
+        $this->aBold($pago, $devolucion, $motivo, (int) $venta->id);
+
+        return $devolucion->comoAntes($metodo);
+    }
+
+    // Una devolución de lo ya entregado; Bold no recibe monto, así que una parte va a mano.
+    public function pedirABold(PaymentRefund $devolucion, string $motivo): string
+    {
+        $pago = $devolucion->payment;
+        $metodo = (int) $pago->payment_method_id;
+
+        if ($devolucion->status !== 'pending' || $devolucion->provider_refund_id !== null
+            || $metodo !== Payment::METODO_TARJETA || $pago->provider !== PagoEnLinea::PROVEEDOR) {
+            return $devolucion->comoAntes($metodo);
+        }
+
+        if ($this->esParcial($devolucion, $pago)) {
+            Log::warning('Devolución PARCIAL con tarjeta: hay que hacerla A MANO en el panel de Bold', [
+                'sale_id' => $pago->sale_id, 'payment_id' => $pago->id, 'refund_id' => $devolucion->id, 'monto' => $devolucion->amount,
+            ]);
+
+            return 'manual';
+        }
+
+        $this->aBold($pago, $devolucion, $motivo, (int) $pago->sale_id);
+
+        return $devolucion->refresh()->comoAntes($metodo);
+    }
+
+    private function esParcial(PaymentRefund $devolucion, Payment $pago): bool
+    {
+        return round((float) $devolucion->amount, 2) < round((float) $pago->amount, 2);
+    }
+
+    // No lanza: si Bold falla, la devolución queda pendiente y el panel la reintenta.
+    private function aBold(Payment $pago, PaymentRefund $devolucion, string $motivo, int $ventaId): void
+    {
         $transaccion = (string) $pago->provider_payment_id;
 
         try {
@@ -84,6 +122,7 @@ class DevolucionDelPedido
                     'provider_refund_id' => PaymentRefund::PREFIJO_ANULACION.$transaccion,
                     'confirmed_at' => now(),
                 ])->save();
+                $this->cerrarSuDevolucion($devolucion);
             } else {
                 $referencia = (string) PaymentIntent::whereKey($pago->payment_intent_id)->value('provider_reference');
                 $respuesta = $this->bold->devolver($referencia, $transaccion, $motivo);
@@ -93,10 +132,16 @@ class DevolucionDelPedido
             }
         } catch (\Throwable $e) {
             // Queda `pendiente`, no `rechazada`: no sabemos que Bold dijera que no.
-            Log::error('No se pudo devolver el cobro', ['sale_id' => $venta->id, 'payment_id' => $pago->id, 'error' => $e->getMessage()]);
+            Log::error('No se pudo devolver el cobro', ['sale_id' => $ventaId, 'payment_id' => $pago->id, 'error' => $e->getMessage()]);
         }
+    }
 
-        return $devolucion->comoAntes($metodo);
+    // La devolución de productos se cierra cuando su plata deja de estar en camino.
+    private function cerrarSuDevolucion(PaymentRefund $devolucion): void
+    {
+        if ($devolucion->return_id !== null) {
+            app(RegistroDeLaDevolucion::class)->cerrarSiYa((int) $devolucion->return_id);
+        }
     }
 
     // Aviso VOID_APPROVED: con la consulta a Bold en VOIDED, la devolución apartada queda hecha.
@@ -115,6 +160,7 @@ class DevolucionDelPedido
             'provider_refund_id' => $devolucion->provider_refund_id ?? PaymentRefund::PREFIJO_ANULACION.$pago->provider_payment_id,
             'confirmed_at' => now(),
         ])->save();
+        $this->cerrarSuDevolucion($devolucion);
 
         return 'anulada';
     }
@@ -131,6 +177,11 @@ class DevolucionDelPedido
 
         if ($this->esReembolsoSolicitado($devolucion)) {
             return $this->consultar($devolucion);
+        }
+
+        // Pedirla otra vez sin monto le devolvería todo el cobro al cliente.
+        if ($this->esParcial($devolucion, $pago)) {
+            throw new DomainException('Es una devolución parcial: Bold no deja devolver una parte. Hazla en su panel y márcala hecha.');
         }
 
         return DB::transaction(function () use ($devolucion, $pago, $metodo, $porQuien) {
@@ -189,6 +240,7 @@ class DevolucionDelPedido
 
             if ($this->esReembolsoSolicitado($fila)) {
                 $fila->forceFill($nuevo)->save();
+                $this->cerrarSuDevolucion($fila);
             }
 
             return $fila;
@@ -234,6 +286,7 @@ class DevolucionDelPedido
                 'provider_refund_id' => self::PREFIJO_MANUAL.$referencia,
                 'confirmed_at' => now(),
             ])->save();
+            $this->cerrarSuDevolucion($fila);
 
             return $fila;
         });

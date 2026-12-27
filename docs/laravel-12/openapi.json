@@ -22088,6 +22088,50 @@
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
+        "/v1/negocio/clientes/{userId}/saldo-a-favor": {
+            "get": {
+                "operationId": "get_v1_negocio_clientes_userId_saldo_a_favor",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\ClientesDelNegocioController@saldoAFavor",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/v1/negocio/conjuntos": {
             "get": {
                 "operationId": "get_v1_negocio_conjuntos",
@@ -26511,6 +26555,117 @@
                 "x-form-request": "App\\Http\\Requests\\Negocio\\RegistrarPesajeRequest"
             }
         },
+        "/v1/negocio/pedidos/{id}/cambio": {
+            "post": {
+                "operationId": "post_v1_negocio_pedidos_id_cambio",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\DevolucionesController@cambioDelPedido",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "linea_id": {
+                                        "type": "integer"
+                                    },
+                                    "cantidad": {
+                                        "type": "number"
+                                    },
+                                    "modo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "mismo",
+                                            "devolver",
+                                            "otro"
+                                        ]
+                                    },
+                                    "destino": {
+                                        "type": "string",
+                                        "enum": [
+                                            "saldo",
+                                            "medio_original",
+                                            "efectivo",
+                                            "transferencia"
+                                        ]
+                                    },
+                                    "products_id": {
+                                        "type": "integer"
+                                    },
+                                    "cantidad_nueva": {
+                                        "type": "integer"
+                                    },
+                                    "nota": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "linea_id",
+                                    "cantidad",
+                                    "modo"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\CambioPorDanadoRequest"
+            }
+        },
         "/v1/negocio/pedidos/{id}/cancelar": {
             "put": {
                 "operationId": "put_v1_negocio_pedidos_id_cancelar",
@@ -26800,7 +26955,112 @@
                 "tags": [
                     "negocio"
                 ],
-                "summary": "App\\Http\\Controllers\\Order\\PinDeEntregaController@recibirDevolucion",
+                "summary": "App\\Http\\Controllers\\Negocio\\DevolucionesController@devolverDelPedido",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "lineas": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "motivo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "danado",
+                                            "equivocado",
+                                            "no_lo_quiere",
+                                            "vencido",
+                                            "otro"
+                                        ]
+                                    },
+                                    "nota": {
+                                        "type": "string"
+                                    },
+                                    "destino": {
+                                        "type": "string",
+                                        "enum": [
+                                            "saldo",
+                                            "medio_original",
+                                            "efectivo",
+                                            "transferencia"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "lineas"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\DevolverVentaRequest"
+            }
+        },
+        "/v1/negocio/pedidos/{id}/devolvible": {
+            "get": {
+                "operationId": "get_v1_negocio_pedidos_id_devolvible",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\DevolucionesController@devolvibleDelPedido",
                 "x-middleware": [
                     "api",
                     "audit.api",
@@ -26824,9 +27084,6 @@
                     },
                     "403": {
                         "description": "La sesion no alcanza este recurso."
-                    },
-                    "422": {
-                        "description": "Validacion fallida."
                     }
                 },
                 "parameters": [
@@ -26838,8 +27095,7 @@
                             "type": "string"
                         }
                     }
-                ],
-                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+                ]
             }
         },
         "/v1/negocio/pedidos/{id}/listo": {
@@ -28700,6 +28956,118 @@
                 }
             }
         },
+        "/v1/negocio/ventas-mostrador/{id}/cambio": {
+            "post": {
+                "operationId": "post_v1_negocio_ventas_mostrador_id_cambio",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\DevolucionesController@cambioDelMostrador",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo-tienda:mostrador",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "linea_id": {
+                                        "type": "integer"
+                                    },
+                                    "cantidad": {
+                                        "type": "number"
+                                    },
+                                    "modo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "mismo",
+                                            "devolver",
+                                            "otro"
+                                        ]
+                                    },
+                                    "destino": {
+                                        "type": "string",
+                                        "enum": [
+                                            "saldo",
+                                            "medio_original",
+                                            "efectivo",
+                                            "transferencia"
+                                        ]
+                                    },
+                                    "products_id": {
+                                        "type": "integer"
+                                    },
+                                    "cantidad_nueva": {
+                                        "type": "integer"
+                                    },
+                                    "nota": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "linea_id",
+                                    "cantidad",
+                                    "modo"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\CambioPorDanadoRequest"
+            }
+        },
         "/v1/negocio/ventas-mostrador/{id}/cancelar": {
             "post": {
                 "operationId": "post_v1_negocio_ventas_mostrador_id_cancelar",
@@ -28847,6 +29215,157 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Negocio\\CobrarConDatafonoRequest"
+            }
+        },
+        "/v1/negocio/ventas-mostrador/{id}/devolucion": {
+            "post": {
+                "operationId": "post_v1_negocio_ventas_mostrador_id_devolucion",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\DevolucionesController@devolverDelMostrador",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo-tienda:mostrador",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "lineas": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "motivo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "danado",
+                                            "equivocado",
+                                            "no_lo_quiere",
+                                            "vencido",
+                                            "otro"
+                                        ]
+                                    },
+                                    "nota": {
+                                        "type": "string"
+                                    },
+                                    "destino": {
+                                        "type": "string",
+                                        "enum": [
+                                            "saldo",
+                                            "medio_original",
+                                            "efectivo",
+                                            "transferencia"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "lineas"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\DevolverVentaRequest"
+            }
+        },
+        "/v1/negocio/ventas-mostrador/{id}/devolvible": {
+            "get": {
+                "operationId": "get_v1_negocio_ventas_mostrador_id_devolvible",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\DevolucionesController@devolvibleDelMostrador",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "modulo-tienda:mostrador",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
             }
         },
         "/v1/negocio/ventas-mostrador/{id}/pago": {
@@ -31364,6 +31883,72 @@
                         "description": "Sin token, o token invalido."
                     }
                 }
+            }
+        },
+        "/v1/saldo-a-favor": {
+            "get": {
+                "operationId": "get_v1_saldo_a_favor",
+                "tags": [
+                    "saldo-a-favor"
+                ],
+                "summary": "App\\Http\\Controllers\\Buyer\\MiSaldoAFavorController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            }
+        },
+        "/v1/saldo-a-favor/tienda/{negocioId}": {
+            "get": {
+                "operationId": "get_v1_saldo_a_favor_tienda_negocioId_",
+                "tags": [
+                    "saldo-a-favor"
+                ],
+                "summary": "App\\Http\\Controllers\\Buyer\\MiSaldoAFavorController@enTienda",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "negocioId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
             }
         },
         "/v1/solicitudes-free": {

@@ -11,7 +11,9 @@ use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
 use App\Services\AfiliacionPorUbicacion;
 use App\Services\CreditoDeTienda;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\Identidad\RolesDelUsuario;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
@@ -37,7 +39,20 @@ class ClientesDelNegocioController extends Controller
     public function __construct(
         private readonly CreditoDeTienda $creditos,
         private readonly AfiliacionPorUbicacion $ubicacion,
+        private readonly SaldoAFavor $saldos,
     ) {}
+
+    // Lo que la tienda le debe al cliente por devoluciones; sin cuenta, cero y sin movimientos.
+    public function saldoAFavor(Request $request, int $userId): JsonResponse
+    {
+        $negocioId = (int) $request->attributes->get('busines_id');
+
+        return response()->json(['data' => [
+            'user_id' => $userId,
+            'saldo' => $this->saldos->saldo($negocioId, $userId),
+            'movimientos' => $this->saldos->movimientos($negocioId, $userId),
+        ]]);
+    }
 
     /**
      * Buscar un comprador por su teléfono, para afiliarlo.
@@ -76,6 +91,7 @@ class ClientesDelNegocioController extends Controller
                 'afiliado' => BusinessUserAffiliation::where('business_id', $negocioId)
                     ->where('user_id', $usuario->user_id)
                     ->exists(),
+                'saldo_a_favor' => $this->saldos->saldo($negocioId, (int) $usuario->user_id),
             ],
         ]);
     }

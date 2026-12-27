@@ -192,7 +192,7 @@ return new class extends Migration
         CREATE TRIGGER trg_customer_balance_movements_guard BEFORE INSERT OR UPDATE OR DELETE ON app.customer_balance_movements
             FOR EACH ROW EXECUTE FUNCTION app.guard_customer_balance_movement();
 
-        -- La devolución cerrada solo admite que un corte la tome o la suelte; lo demás sigue igual.
+        -- Cerrada, solo un corte la toma o la suelta; lo cobrado en efectivo también puede ir al saldo.
         CREATE OR REPLACE FUNCTION app.guard_return() RETURNS trigger LANGUAGE plpgsql
         SET search_path = pg_catalog, app AS $$
         BEGIN
@@ -203,7 +203,7 @@ return new class extends Migration
          IF OLD.status='completed' AND NEW.status='completed' AND (to_jsonb(NEW)-'settlement_id') = (to_jsonb(OLD)-'settlement_id') THEN RETURN NEW; END IF;
          IF NEW.sale_id<>OLD.sale_id OR OLD.status IN ('completed','rejected','cancelled') OR NOT ((OLD.status='requested' AND NEW.status IN ('requested','approved','rejected','cancelled')) OR (OLD.status='approved' AND NEW.status IN ('approved','completed','cancelled'))) THEN RAISE EXCEPTION 'Invalid return transition' USING ERRCODE='23514'; END IF;
          IF NEW.status='approved' AND NOT EXISTS(SELECT 1 FROM app.return_items WHERE return_id=NEW.id) THEN RAISE EXCEPTION 'Return has no items' USING ERRCODE='23514'; END IF;
-         IF NEW.status='completed' AND EXISTS(SELECT 1 FROM app.payment_refunds r JOIN app.payments p ON p.id=r.payment_id JOIN app.payment_methods pm ON pm.id=p.payment_method_id WHERE r.return_id=NEW.id AND (r.status='pending' OR (r.status='succeeded' AND ((pm.code='cash' AND NOT EXISTS(SELECT 1 FROM app.cash_register_movements cm WHERE cm.refund_id=r.id)) OR (pm.code='store_credit' AND NOT EXISTS(SELECT 1 FROM app.store_credit_movements cm WHERE cm.refund_id=r.id)))))) THEN RAISE EXCEPTION 'Return refund posting pending' USING ERRCODE='23514'; END IF;
+         IF NEW.status='completed' AND EXISTS(SELECT 1 FROM app.payment_refunds r JOIN app.payments p ON p.id=r.payment_id JOIN app.payment_methods pm ON pm.id=p.payment_method_id WHERE r.return_id=NEW.id AND (r.status='pending' OR (r.status='succeeded' AND ((pm.code='cash' AND NOT EXISTS(SELECT 1 FROM app.cash_register_movements cm WHERE cm.refund_id=r.id) AND NOT EXISTS(SELECT 1 FROM app.customer_balance_movements bm WHERE bm.refund_id=r.id)) OR (pm.code='store_credit' AND NOT EXISTS(SELECT 1 FROM app.store_credit_movements cm WHERE cm.refund_id=r.id)))))) THEN RAISE EXCEPTION 'Return refund posting pending' USING ERRCODE='23514'; END IF;
          IF NEW.status='completed' AND EXISTS(SELECT 1 FROM app.return_items ri WHERE ri.return_id=NEW.id AND ri.restock_quantity>0 AND (SELECT coalesce(sum(m.quantity_delta),0) FROM app.inventory_movements m WHERE m.return_item_id=ri.id)<>ri.restock_quantity) THEN RAISE EXCEPTION 'Return restock pending' USING ERRCODE='23514'; END IF;
          IF NEW.status='cancelled' AND (EXISTS(SELECT 1 FROM app.payment_refunds WHERE return_id=NEW.id AND status IN ('pending','succeeded')) OR EXISTS(SELECT 1 FROM app.inventory_movements m JOIN app.return_items ri ON ri.id=m.return_item_id WHERE ri.return_id=NEW.id)) THEN RAISE EXCEPTION 'Return already has financial or stock effects' USING ERRCODE='23514'; END IF;
          RETURN NEW;
