@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Jobs\AvisarDeCasoDeSoporte;
 use App\Models\Operacion\Pqrs;
 use App\Models\User;
 
@@ -25,7 +26,7 @@ class RadicacionDePqrs
     {
         $prioridad = $datos['type'] === 'reclamo' ? 'alta' : 'media';
 
-        return Pqrs::create([
+        $pqrs = Pqrs::create([
             'code' => Pqrs::siguienteRadicado(),
             'type' => $datos['type'],
             'channel' => 'app',
@@ -42,5 +43,10 @@ class RadicacionDePqrs
             'state' => Pqrs::ABIERTO,
             'due_at' => now()->addDays(Pqrs::PLAZOS[$prioridad]),
         ]);
+
+        // Después del commit: si la transacción se cae, no se avisa de un caso que no existe.
+        AvisarDeCasoDeSoporte::dispatch((int) $pqrs->getKey())->afterCommit();
+
+        return $pqrs;
     }
 }

@@ -1,8 +1,6 @@
 <?php
 
-use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\VerificacionDeCorreoController;
-use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -66,48 +64,5 @@ Route::get('/verify-email', [VerificacionDeCorreoController::class, 'verify'])
 Route::post('/verify-email/reenviar', [VerificacionDeCorreoController::class, 'reenviarDesdeLaWeb'])
     ->middleware('throttle:10,1')
     ->name('verify.email.reenviar');
-
-/*
- * `dashboard` sobrevive solo como señal, sin vista ni controlador.
- *
- * Aquí estaba la portada del panel viejo, y la usan como destino todos los
- * controladores de sesión de Breeze (`redirect()->intended(route('dashboard'))`)
- * y su barra de navegación. Borrar el nombre habría hecho estallar el login con
- * un "route not found" en vez de arreglar nada.
- *
- * Así que se queda apuntando a donde de verdad está la administración: quien
- * llegue buscándola acaba en el panel.
- */
-Route::get('/dashboard', fn () => redirect(config('app.panel_url') ?: '/'))
-    ->middleware('auth')
-    ->name('dashboard');
-
-Route::middleware('auth')->group(function () {
-    /*
-     * La cuenta PROPIA y nada más.
-     *
-     * Es lo único que queda detrás de una sesión web. No hay administración
-     * acá: un usuario puede ver y cambiar sus datos, que son los suyos.
-     */
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-
-    /*
-     * LA VERIFICACIÓN NATIVA DE LARAVEL VIVE EN `auth.php`, NO AQUÍ.
-     *
-     * Estas tres rutas estaban declaradas en los dos archivos, y `web.php`
-     * carga `auth.php` al final: el nombre `verification.send` resolvía a la
-     * versión de allá —`EmailVerificationNotificationController`— mientras que
-     * el POST lo atendía la de aquí, `AuthController::resendVerificationEmail`.
-     * Generar la URL por el nombre y llamarla llevaban a controladores
-     * distintos.
-     *
-     * Se quedan las de `auth.php`, que es el archivo de Breeze y donde alguien
-     * las va a buscar. Nada del proyecto depende de esta copia: la
-     * verificación que se usa de verdad es la de abajo, por token propio, y el
-     * reenvío desde la app va por `/v1/resend-verification-email`.
-     */
-});
 
 require __DIR__.'/auth.php';

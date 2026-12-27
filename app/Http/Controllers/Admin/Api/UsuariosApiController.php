@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin\Api;
 
+use App\Exports\Personas\CopiaDeLosDatosExport;
 use App\Http\Controllers\Controller;
 use App\Models\Area;
 use App\Models\User;
 use App\Queries\ResumenDelUsuario;
 use App\Services\AltasYCambiosDeUsuario;
+use App\Services\Identidad\CopiaDeLosDatos;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\ListadoPaginado;
 use App\Support\RangoDeFechas;
+use App\Support\RastroEnAuditoria;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 
 class UsuariosApiController extends Controller
 {
@@ -129,5 +133,16 @@ class UsuariosApiController extends Controller
         abort_unless(DB::table('users')->where('id', $id)->exists(), 404, 'El usuario no existe.');
 
         return response()->json(ResumenDelUsuario::de($id));
+    }
+
+    // La copia de sus datos para entregársela (Ley 1581); queda en Auditoría quién la bajó.
+    public function copiaDeLosDatos(int $id, CopiaDeLosDatos $copia)
+    {
+        $datos = $copia->de($id);
+        abort_if($datos === null, 404, 'El usuario no existe.');
+
+        RastroEnAuditoria::anotar(User::class, $id, 'copia_de_datos', [], ['secciones' => count($datos['secciones'])]);
+
+        return Excel::download(new CopiaDeLosDatosExport($datos), "datos-de-la-cuenta-{$id}.xlsx");
     }
 }

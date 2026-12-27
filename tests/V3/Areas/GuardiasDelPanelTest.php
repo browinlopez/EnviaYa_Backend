@@ -29,13 +29,6 @@ it('los libros de Excel del panel nuevo piden permiso', function () {
     $this->getJson('/v1/admin/reports/financial/excel')->assertForbidden();
 });
 
-it('quien llega al dashboard viejo acaba en el panel', function () {
-    config(['app.panel_url' => 'https://panel.ejemplo.test']);
-    $this->actingAs(Personas::con(1));
-
-    $this->get('/dashboard')->assertRedirect('https://panel.ejemplo.test');
-});
-
 dataset('listados con filtro de estado', [
     'campañas de pauta' => ['/v1/admin/marketing/campaigns', [0, 1, 2, 3], 99],
     'incidentes de SST' => ['/v1/admin/sst/incidentes', [0, 1, 2], 99],

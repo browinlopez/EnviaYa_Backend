@@ -4015,6 +4015,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/users/{id}/copia-de-datos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:usuarios,gestionar"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/users/{id}/delivery-credits",
         "nombre": null,
         "middleware": [
