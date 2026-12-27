@@ -52,17 +52,18 @@ return new class extends Migration
             SELECT s.id, m.title, m.body, now(), now()
             FROM app.daily_push_slots s
             JOIN (VALUES
-                ('manana', '¡Buenos días, vecino! ☀️', 'El pan, los huevos y el café están a un toque. Pide a la tienda de tu barrio y te lo llevan.'),
-                ('manana', '¿Ya desayunaste?', 'Arranca el día sin salir: tu tienda de confianza te lleva el desayuno a la puerta.'),
-                ('manana', 'Que no te falte nada hoy', 'Leche, arepas, fruta… Pídelo ahora y llega antes de que salgas.'),
-                ('almuerzo', 'Se acerca el almuerzo 🍽️', 'Lo que falta para la olla lo trae tu tienda del barrio. Pide ya y llega a tiempo.'),
-                ('almuerzo', '¿Qué hay de almuerzo?', 'Arroz, granos, verduras o una gaseosa bien fría: pídelo y te lo llevan.'),
-                ('almuerzo', 'Antes de que se haga tarde', 'Pide ahora lo del almuerzo y llega mientras pones la mesa.'),
-                ('tarde', 'Cerrando el día 🌇', '¿Falta algo para la comida o el algo? Tu tienda te lo lleva antes de que cierre.'),
-                ('tarde', 'Para la comida de hoy', 'Pídele a tu tienda lo de la noche y descansa: te lo llevamos a la puerta.'),
-                ('tarde', 'Antes de que cierren las tiendas', 'Haz tu pedido ahora y deja listo lo de mañana temprano.')
-            ) AS m(code, title, body) ON m.code = s.code
-            WHERE NOT EXISTS (SELECT 1 FROM app.daily_push_messages d WHERE d.slot_id = s.id);
+                (4, 'manana', '¡Buenos días, vecino! ☀️', 'El pan, los huevos y el café están a un toque. Pide a la tienda de tu barrio y te lo llevan.'),
+                (5, 'manana', '¿Ya desayunaste?', 'Arranca el día sin salir: tu tienda de confianza te lleva el desayuno a la puerta.'),
+                (6, 'manana', 'Que no te falte nada hoy', 'Leche, arepas, fruta… Pídelo ahora y llega antes de que salgas.'),
+                (7, 'almuerzo', 'Se acerca el almuerzo 🍽️', 'Lo que falta para la olla lo trae tu tienda del barrio. Pide ya y llega a tiempo.'),
+                (8, 'almuerzo', '¿Qué hay de almuerzo?', 'Arroz, granos, verduras o una gaseosa bien fría: pídelo y te lo llevan.'),
+                (9, 'almuerzo', 'Antes de que se haga tarde', 'Pide ahora lo del almuerzo y llega mientras pones la mesa.'),
+                (10, 'tarde', 'Cerrando el día 🌇', '¿Falta algo para la comida o el algo? Tu tienda te lo lleva antes de que cierre.'),
+                (11, 'tarde', 'Para la comida de hoy', 'Pídele a tu tienda lo de la noche y descansa: te lo llevamos a la puerta.'),
+                (12, 'tarde', 'Antes de que cierren las tiendas', 'Haz tu pedido ahora y deja listo lo de mañana temprano.')
+            ) AS m(ord, code, title, body) ON m.code = s.code
+            WHERE NOT EXISTS (SELECT 1 FROM app.daily_push_messages d WHERE d.slot_id = s.id)
+            ORDER BY m.ord;
             SQL);
         DB::connection($this->getConnection())->unprepared('GRANT DELETE ON app.daily_push_messages TO '.$this->rol().';');
     }
