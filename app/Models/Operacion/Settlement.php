@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Audit\Audit;
 use App\Models\Business;
 use App\Models\Domiciliary;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  * @property float|string|null $cash_charged
  * @property string|null $notes
  */
-class Settlement extends Model
+class Settlement extends Audit
 {
     protected $table = 'settlements';
 

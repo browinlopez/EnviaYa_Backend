@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Audit\Audit;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 // El libro de efectivo con signo: el saldo es la suma (`v_courier_cash_balances`), auditable.
@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read int $domiciliary_id
  * @property-read int|null $order_id
  */
-class CashMovement extends Model
+class CashMovement extends Audit
 {
     use NombresDeAntes {
         toArray as private toArrayDeAntes;

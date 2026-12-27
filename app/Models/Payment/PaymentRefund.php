@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models\Payment;
 
+use App\Models\Audit\Audit;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 // La devolución de un pago (ADR-006 §3): solo totales; el tope lo pone `guard_payment_refund`.
@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property Carbon|null $created_at
  * @property Carbon|null $confirmed_at
  */
-class PaymentRefund extends Model
+class PaymentRefund extends Audit
 {
     protected $table = 'payment_refunds';
 

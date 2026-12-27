@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Audit\Audit;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $voided_at
  * @property int|null $voided_by
  */
-class SettlementAdjustment extends Model
+class SettlementAdjustment extends Audit
 {
     protected $table = 'settlement_adjustments';
 
