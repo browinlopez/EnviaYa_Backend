@@ -9,7 +9,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Business\ActualizarNegocioRequest;
 use App\Http\Requests\Business\CrearNegocioRequest;
 use App\Models\Business;
-use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Support\Facades\DB;
 
 class BusinessController extends Controller
@@ -82,12 +81,7 @@ class BusinessController extends Controller
                 'razonSocial_DCD',
                 'logo',
                 'type',
-                'state',
             ]));
-
-            if ($request->filled('owner_ids')) {
-                app(DuenosDelNegocio::class)->sincronizar((int) $business->getKey(), $request->owner_ids);
-            }
 
             DB::commit();
 
