@@ -10,6 +10,7 @@ use App\Http\Resources\Pagos\CobroConDatafonoResource;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\BoldTerminal;
 use App\Models\Payment\Payment;
+use App\Services\BoldDatafono;
 use App\Services\CobroConDatafono;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -20,17 +21,21 @@ trait RespondeElCobroConDatafono
 {
     abstract protected function cobro(): CobroConDatafono;
 
-    protected function enviarCobro(OrdersSales $venta, ?int $datafonoId): JsonResponse
+    protected function enviarCobro(OrdersSales $venta, ?int $datafonoId, string $medio = 'qr'): JsonResponse
     {
         try {
-            $pago = $this->cobro()->cobrar($venta, $datafonoId);
+            $pago = $this->cobro()->cobrar($venta, $datafonoId, $medio);
         } catch (DatafonoPorEscoger $e) {
             return response()->json(['message' => $e->getMessage(), 'reason' => 'escoger_datafono',
                 'datafonos' => $this->cobro()->datafonosPara($venta)->map(fn (BoldTerminal $d) => $d->forma())->values()], 422);
         } catch (FalloDeLaPasarela $e) {
-            return response()->json(['message' => self::porQueBold($e->codigo()), 'reason' => 'bold'], 422);
+            if ($e->codigo() === 'AP003') {
+                return response()->json(['message' => BoldDatafono::MEDIO_NO_ACTIVO, 'code' => 'medio_no_activo', 'reason' => 'bold'], 422);
+            }
+
+            return response()->json(['message' => BoldDatafono::porQue($e->codigo()), 'reason' => 'bold'], 422);
         } catch (ConnectionException) {
-            return response()->json(['message' => self::porQueBold(null), 'reason' => 'bold'], 422);
+            return response()->json(['message' => BoldDatafono::porQue(null), 'reason' => 'bold'], 422);
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 409);
         }
@@ -60,15 +65,5 @@ trait RespondeElCobroConDatafono
     private function forma(OrdersSales $venta, ?Payment $pago): CobroConDatafonoResource
     {
         return new CobroConDatafonoResource($venta, $pago, $this->cobro()->datafonosPara($venta));
-    }
-
-    // Lo que dice Bold, en palabras de quien está en la puerta (AP001 a AP006).
-    private static function porQueBold(?string $codigo): string
-    {
-        return match ($codigo) {
-            'AP004' => 'Ese datáfono no está conectado. En la app Bold: Mi perfil, Preferencias de cobro, Conexiones API.',
-            'AP003' => 'Bold no tiene activo ese medio de pago en el datáfono.',
-            default => 'No se pudo enviar el cobro al datáfono. Cobra en efectivo o intenta de nuevo.',
-        };
     }
 }

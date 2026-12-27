@@ -124,7 +124,7 @@ class CuadreConBold
     /** @return array<string, mixed>|null */
     private function renglonDelCobro(object $c): ?array
     {
-        $bold = $this->preguntar(fn () => str_starts_with((string) $c->provider_reference, CobroConDatafono::PREFIJO)
+        $bold = $this->preguntar(fn () => CobroConDatafono::esDelDatafono((string) $c->provider_reference)
             ? $this->delDatafono((string) $c->provider_reference)
             : $this->bold->checkPayment($c->provider_reference));
         $base = ['payment_id' => $c->pago_id, 'expected_amount' => $c->estado_pago === 'succeeded' ? $c->monto_pago : null];

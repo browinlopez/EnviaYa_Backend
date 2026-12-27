@@ -19880,6 +19880,13 @@
                                 "properties": {
                                     "datafono_id": {
                                         "type": "integer"
+                                    },
+                                    "medio": {
+                                        "type": "string",
+                                        "enum": [
+                                            "qr",
+                                            "tarjeta"
+                                        ]
                                     }
                                 }
                             }
@@ -25740,6 +25747,13 @@
                                 "properties": {
                                     "datafono_id": {
                                         "type": "integer"
+                                    },
+                                    "medio": {
+                                        "type": "string",
+                                        "enum": [
+                                            "qr",
+                                            "tarjeta"
+                                        ]
                                     }
                                 }
                             }
@@ -27522,7 +27536,18 @@
                                         "type": "string",
                                         "enum": [
                                             "efectivo",
-                                            "qr"
+                                            "qr",
+                                            "datafono"
+                                        ]
+                                    },
+                                    "datafono_id": {
+                                        "type": "integer"
+                                    },
+                                    "medio": {
+                                        "type": "string",
+                                        "enum": [
+                                            "qr",
+                                            "tarjeta"
                                         ]
                                     },
                                     "cash_tendered": {
@@ -27591,7 +27616,18 @@
                                         "type": "string",
                                         "enum": [
                                             "efectivo",
-                                            "qr"
+                                            "qr",
+                                            "datafono"
+                                        ]
+                                    },
+                                    "datafono_id": {
+                                        "type": "integer"
+                                    },
+                                    "medio": {
+                                        "type": "string",
+                                        "enum": [
+                                            "qr",
+                                            "tarjeta"
                                         ]
                                     },
                                     "cash_tendered": {
@@ -27606,6 +27642,40 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Negocio\\RegistrarVentaDeMostradorRequest"
+            }
+        },
+        "/v1/negocio/ventas-mostrador/formas-de-pago": {
+            "get": {
+                "operationId": "get_v1_negocio_ventas_mostrador_formas_de_pago",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\VentaDeMostradorController@formasDePago",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "modulo-tienda:mostrador",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
             }
         },
         "/v1/negocio/ventas-mostrador/{id}/cancelar": {
@@ -27668,6 +27738,91 @@
                     }
                 ],
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/negocio/ventas-mostrador/{id}/cobro-datafono": {
+            "post": {
+                "operationId": "post_v1_negocio_ventas_mostrador_id_cobro_datafono",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\VentaDeMostradorController@cobroDatafono",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "idempotente",
+                    "modulo-tienda:mostrador",
+                    "negocio",
+                    "throttle:10,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "datafono_id": {
+                                        "type": "integer"
+                                    },
+                                    "medio": {
+                                        "type": "string",
+                                        "enum": [
+                                            "qr",
+                                            "tarjeta"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\CobrarConDatafonoRequest"
             }
         },
         "/v1/negocio/ventas-mostrador/{id}/pago": {

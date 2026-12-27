@@ -42,6 +42,18 @@ class ArqueoDeCaja
         ];
     }
 
+    // Lo que debería haber en el turno abierto (base más movimientos); null si no hay turno.
+    public function esperadoDelTurno(int $negocioId): ?float
+    {
+        $turno = DB::table('cash_register_sessions as s')
+            ->join('cash_registers as r', 'r.id', '=', 's.cash_register_id')
+            ->where('s.business_id', $negocioId)->where('r.code', CajaAutomatica::CODIGO)->whereNull('s.closed_at')
+            ->first(['s.id', 's.opening_amount']);
+
+        return $turno === null ? null : round((float) $turno->opening_amount
+            + (float) DB::table('cash_register_movements')->where('cash_register_session_id', $turno->id)->sum('amount_delta'), 2);
+    }
+
     /** @return array{turno_id: int, esperado: float, contado: float, diferencia: float} */
     public function cerrar(int $negocioId, int $quien, float $contado, ?string $notas): array
     {
@@ -69,7 +81,7 @@ class ArqueoDeCaja
                 DB::table('cash_register_sessions')->where('id', $turno->id)->update(['closed_at' => now(), 'closed_by' => $quien]);
             } catch (QueryException $e) {
                 if (str_contains($e->getMessage(), 'Resolve open POS sales')) {
-                    throw new RuntimeException('Hay ventas de mostrador esperando el pago: termínalas o cancélalas antes de cerrar.');
+                    throw new VentasEsperandoElPago;
                 }
                 throw $e;
             }

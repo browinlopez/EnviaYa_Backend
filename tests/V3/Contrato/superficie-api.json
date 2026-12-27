@@ -7342,6 +7342,20 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/negocio/ventas-mostrador/formas-de-pago",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:mostrador",
+            "negocio"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/negocio/ventas-mostrador/{id}/cancelar",
         "nombre": null,
@@ -7354,6 +7368,22 @@
             "idempotente",
             "modulo-tienda:mostrador",
             "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/negocio/ventas-mostrador/{id}/cobro-datafono",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "modulo-tienda:mostrador",
+            "negocio",
+            "throttle:10,1"
         ]
     },
     {

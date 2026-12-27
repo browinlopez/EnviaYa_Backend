@@ -19,6 +19,13 @@ final class KardexDelInventario
     // El inventario vale a costo promedio; sin compras registradas, al costo de referencia.
     private const COSTO = 'coalesce(bp.avg_cost, bp.unit_cost)';
 
+    // Se acabó solo lo que alguna vez tuvo inventario; lo nunca contado va aparte.
+    private const CON_MOVIMIENTOS = 'exists (select 1 from app.inventory_movements m where m.business_product_id = bp.id)';
+
+    private const AGOTADO = 'bp.is_active and '.self::CON_MOVIMIENTOS.' and coalesce(a.sellable_available, 0) <= 0';
+
+    private const SIN_CONTAR = 'bp.is_active and not '.self::CON_MOVIMIENTOS;
+
     public const MOTIVOS = ['merma', 'dano', 'vencido', 'consumo_propio', 'regalo', 'robo', 'correccion'];
 
     // Merma, daño y vencido son pérdida (`waste`); lo demás es un ajuste común.
@@ -30,6 +37,7 @@ final class KardexDelInventario
     public function __construct(
         private readonly InventarioV3 $inventario,
         private readonly AjustesDeInventario $ajustes,
+        private readonly AlertasDeInventario $alertas,
     ) {}
 
     /**
@@ -45,7 +53,11 @@ final class KardexDelInventario
             ->when($filtros['categoria'] ?? null, fn ($q, $c) => $q->whereRaw('coalesce(bp.category_id, p.category_id) = ?', [(int) $c]))
             ->when(($filtros['filtro'] ?? null) === 'negativos', fn ($q) => $q->where('a.on_hand', '<', 0))
             ->when(($filtros['filtro'] ?? null) === 'bajo_minimo', fn ($q) => $q
-                ->whereRaw("{$minimo} IS NOT NULL AND coalesce(a.sellable_available, 0) / ".self::FACTOR." <= {$minimo}"));
+                ->whereRaw("{$minimo} IS NOT NULL AND coalesce(a.sellable_available, 0) / ".self::FACTOR." <= {$minimo}"))
+            ->when(($filtros['filtro'] ?? null) === 'agotados', fn ($q) => $q->whereRaw(self::AGOTADO))
+            ->when(($filtros['filtro'] ?? null) === 'sin_contar', fn ($q) => $q->whereRaw(self::SIN_CONTAR))
+            ->when(($filtros['filtro'] ?? null) === 'por_vencer', fn ($q) => $q->whereIn('bp.id',
+                array_column($this->porVencer($negocioId), 'business_product_id')));
 
         $total = (clone $filas)->count();
         $porPagina = min(max((int) ($filtros['por_pagina'] ?? 50), 1), 200);
@@ -167,7 +179,7 @@ final class KardexDelInventario
     /** @return list<mixed> */
     private function columnas(string $minimo): array
     {
-        return ['bp.id', 'bp.product_id', 'p.name', 'p.barcode', 'bp.is_active', 'bp.sale_unit', 'bp.display_unit',
+        return ['bp.id', 'bp.product_id', 'p.name', 'p.barcode', 'p.image', 'bp.is_active', 'bp.sale_unit', 'bp.display_unit',
             DB::raw('coalesce(bp.category_id, p.category_id) as category_id'), 'c.name as category_name',
             DB::raw('a.business_product_id is not null as con_registro'),
             DB::raw('coalesce(a.on_hand, 0) as on_hand'), DB::raw('coalesce(a.reserved, 0) as reserved'),
@@ -186,7 +198,7 @@ final class KardexDelInventario
 
         return [
             'business_product_id' => (int) $f->id, 'products_id' => (int) $f->product_id, 'name' => $f->name,
-            'barcode' => $f->barcode, 'category_id' => $f->category_id === null ? null : (int) $f->category_id,
+            'barcode' => $f->barcode, 'image' => $f->image ?: null, 'category_id' => $f->category_id === null ? null : (int) $f->category_id,
             'category' => $f->category_name, 'unidad' => UnidadDeVenta::deLaV3($f->sale_unit, $f->display_unit),
             'is_active' => (bool) $f->is_active, 'con_registro' => (bool) $f->con_registro,
             'fisico' => $fisico, 'apartado' => round((float) $f->reserved / $factor, 3), 'disponible' => $disponible,
@@ -198,7 +210,7 @@ final class KardexDelInventario
         ];
     }
 
-    /** @return array{valor: float, productos: int, en_negativo: int, bajo_minimo: int} */
+    /** @return array{valor: float, productos: int, en_negativo: int, bajo_minimo: int, agotados: int, por_vencer: int, sin_contar: int} */
     private function totales(int $negocioId, string $minimo): array
     {
         $t = $this->base($negocioId)->first([
@@ -206,10 +218,20 @@ final class KardexDelInventario
             DB::raw('count(*) as productos'),
             DB::raw('count(*) filter (where a.on_hand < 0) as en_negativo'),
             DB::raw("count(*) filter (where {$minimo} IS NOT NULL AND coalesce(a.sellable_available, 0) / ".self::FACTOR." <= {$minimo}) as bajo_minimo"),
+            DB::raw('count(*) filter (where '.self::AGOTADO.') as agotados'),
+            DB::raw('count(*) filter (where '.self::SIN_CONTAR.') as sin_contar'),
         ]);
 
         return ['valor' => round((float) $t->valor, 2), 'productos' => (int) $t->productos,
-            'en_negativo' => (int) $t->en_negativo, 'bajo_minimo' => (int) $t->bajo_minimo];
+            'en_negativo' => (int) $t->en_negativo, 'bajo_minimo' => (int) $t->bajo_minimo, 'agotados' => (int) $t->agotados,
+            'por_vencer' => count($this->porVencer($negocioId)), 'sin_contar' => (int) $t->sin_contar];
+    }
+
+    // Con los días de aviso de la tienda aunque tenga apagado el aviso al celular.
+    /** @return list<array<string, mixed>> */
+    private function porVencer(int $negocioId): array
+    {
+        return $this->alertas->porVencer($negocioId, $this->ajustes->de($negocioId)['expiry_days']);
     }
 
     // Como las alertas: lo que va al peso solo tiene mínimo si el tendero se lo puso.

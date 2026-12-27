@@ -4,20 +4,29 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Negocio;
 
+use App\Exceptions\DatafonoPorEscoger;
 use App\Exceptions\DescuentoAgotado;
+use App\Exceptions\FalloDeLaPasarela;
+use App\Exceptions\SinDatafono;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Negocio\CobrarConDatafonoRequest;
 use App\Http\Requests\Negocio\RegistrarVentaDeMostradorRequest;
 use App\Http\Requests\Negocio\VentasDelDiaRequest;
 use App\Models\Order\OrdersSales;
 use App\Models\Order\OrdersSalesDetail;
+use App\Models\Payment\BoldTerminal;
 use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
 use App\Services\Ajustes;
+use App\Services\BoldDatafono;
+use App\Services\CobroDeMostradorConDatafono;
 use App\Services\CobroDeMostradorConQr;
 use App\Services\DescuentoPorPromocion;
 use App\Services\DescuentosDeLaVenta;
+use App\Services\FormasDePagoDelMostrador;
 use App\Services\Inventario\InventarioV3;
 use App\Services\Inventario\VentaConInventario;
+use App\Services\PagoEnLinea;
 use App\Services\Ventas\CajaAutomatica;
 use App\Support\Pesos;
 use App\Support\PrecioDeLaLinea;
@@ -34,7 +43,7 @@ use Illuminate\Support\Facades\Log;
 class VentaDeMostradorController extends Controller
 {
     // La forma de pago de antes y su medio en `payment_methods` (los ids de la V3 son los de MySQL).
-    private const MEDIOS = ['efectivo' => 1, 'transferencia' => 4, 'qr' => 5];
+    private const MEDIOS = ['efectivo' => 1, 'transferencia' => 4, 'qr' => 5, 'datafono' => PagoEnLinea::DATAFONO];
 
     private const PROMO_AGOTADA = 'Una promoción se acaba de agotar. Anota la venta otra vez para cobrarla sin ella.';
 
@@ -47,6 +56,8 @@ class VentaDeMostradorController extends Controller
         private readonly DescuentoPorPromocion $promociones,
         private readonly DescuentosDeLaVenta $descuentos,
         private readonly VentaConInventario $conInventario,
+        private readonly CobroDeMostradorConDatafono $datafono,
+        private readonly FormasDePagoDelMostrador $formas,
     ) {}
 
     private function negocio(Request $request): int
@@ -59,6 +70,11 @@ class VentaDeMostradorController extends Controller
         $datos = $request->validated();
         $negocio = $this->negocio($request);
         $forma = $datos['forma_de_pago'] ?? 'efectivo';
+
+        if (! FormasDePagoDelMostrador::encendida($forma, $this->vendedor($request))) {
+            return $this->formaApagada();
+        }
+
         $armada = $this->armar($negocio, $datos['lineas']);
 
         if ($armada instanceof JsonResponse) {
@@ -85,6 +101,12 @@ class VentaDeMostradorController extends Controller
                 return $this->conQr($request, $negocio, $lineas, $cifras);
             }
 
+            if ($forma === 'datafono') {
+                $id = $datos['datafono_id'] ?? null;
+
+                return $this->conDatafono($request, $negocio, $lineas, $cifras, $id === null ? null : (int) $id, $datos['medio'] ?? 'qr');
+            }
+
             // Sin inventario el saldo no frena el mostrador (ADR-005): un negativo pide actualizar.
             $venta = DB::transaction(fn () => $this->guardar($request, $negocio, $lineas, $cifras, $forma, $recibido));
         } catch (DescuentoAgotado) {
@@ -92,6 +114,24 @@ class VentaDeMostradorController extends Controller
         }
 
         return response()->json(['message' => 'Venta registrada', 'data' => $this->forma($venta)], 201);
+    }
+
+    // Solo lo que el Administrador tiene encendido para quien vende, y el datáfono si la tienda tiene.
+    public function formasDePago(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->formas->para($this->negocio($request), $this->vendedor($request))]);
+    }
+
+    private function vendedor(Request $request): ?int
+    {
+        $id = $request->user()?->user_id;
+
+        return $id === null ? null : (int) $id;
+    }
+
+    private function formaApagada(): JsonResponse
+    {
+        return response()->json(['message' => FormasDePagoDelMostrador::APAGADA, 'code' => 'forma_apagada'], 422);
     }
 
     // Lo que costará la venta antes de anotarla: la pantalla enseña el mismo descuento que se cobra.
@@ -231,11 +271,80 @@ class VentaDeMostradorController extends Controller
         return response()->json(['message' => 'Muéstrale el código al cliente', 'data' => $this->forma($venta->fresh() ?? $venta)], 201);
     }
 
+    // Como el QR: la venta espera abierta y el aviso firmado de Bold la cierra (referencia MDT-).
     /**
      * @param  list<array<string, mixed>>  $lineas
      * @param  array<string, mixed>  $cifras
      */
-    private function abrirVenta(int $negocio, int $quien, array $lineas, array $cifras, bool $conQr = false): OrdersSales
+    private function conDatafono(Request $request, int $negocio, array $lineas, array $cifras, ?int $datafonoId, string $medio): JsonResponse
+    {
+        try {
+            $datafono = $this->datafono->escoger($negocio, $datafonoId);
+        } catch (\RuntimeException $e) {
+            return $this->noSeEnvio($e, $negocio);
+        }
+
+        $quien = (int) $request->user()?->user_id;
+        $venta = DB::transaction(fn () => $this->abrirVenta($negocio, $quien, $lineas, $cifras, true));
+
+        try {
+            $this->datafono->cobrar($venta, $datafono, $medio);
+        } catch (\RuntimeException|ConnectionException $e) {
+            // Bold no lo recibió y nadie lo pudo pagar: se cancela y la tienda cobra de otra forma.
+            Log::warning('No se pudo enviar al datáfono la venta del mostrador', ['venta' => $venta->id, 'error' => $e->getMessage()]);
+            $this->qr->cancelar($venta, $quien);
+
+            return $this->noSeEnvio($e, $negocio);
+        }
+
+        return response()->json(['message' => 'Enviado al datáfono', 'data' => $this->forma($venta->fresh() ?? $venta)], 201);
+    }
+
+    // Tras un rechazo, o con el otro medio: la misma venta va otra vez al datáfono.
+    public function cobroDatafono(CobrarConDatafonoRequest $request, int $id): JsonResponse
+    {
+        $venta = $this->deMiTienda($request, $id);
+        $negocio = $this->negocio($request);
+
+        if ($venta->status !== 'pending') {
+            return response()->json(['message' => $venta->status === 'cancelled'
+                ? 'La venta ya estaba cancelada: anótala otra vez.' : 'Ya pagó: la venta quedó anotada.', 'data' => $this->forma($venta)], 409);
+        }
+
+        // Apagado mientras la venta esperaba: no se reenvía y la tienda cobra de otra forma.
+        if (! FormasDePagoDelMostrador::encendida('datafono', $this->vendedor($request))) {
+            return $this->formaApagada();
+        }
+
+        try {
+            $this->datafono->cobrar($venta, $this->datafono->escoger($negocio, $request->datafono()), $request->medio());
+        } catch (\RuntimeException|ConnectionException $e) {
+            return $this->noSeEnvio($e, $negocio);
+        }
+
+        return response()->json(['message' => 'Enviado al datáfono', 'data' => $this->forma($venta->fresh() ?? $venta)], 201);
+    }
+
+    private function noSeEnvio(\Throwable $e, int $negocio): JsonResponse
+    {
+        return match (true) {
+            $e instanceof SinDatafono => response()->json(['message' => $e->getMessage(), 'code' => 'sin_datafono'], 422),
+            $e instanceof DatafonoPorEscoger => response()->json(['message' => $e->getMessage(), 'code' => 'datafono_por_escoger',
+                'reason' => 'escoger_datafono',
+                'datafonos' => $this->datafono->datafonos($negocio)->map(fn (BoldTerminal $d) => ['id' => (int) $d->id, 'name' => $d->nombre()])->values()], 422),
+            $e instanceof FalloDeLaPasarela && $e->codigo() === 'AP003' => response()->json(['message' => BoldDatafono::MEDIO_NO_ACTIVO,
+                'code' => 'medio_no_activo'], 422),
+            $e instanceof FalloDeLaPasarela => response()->json(['message' => BoldDatafono::porQue($e->codigo()), 'code' => 'bold'], 422),
+            $e instanceof ConnectionException => response()->json(['message' => BoldDatafono::porQue(null), 'code' => 'bold'], 422),
+            default => response()->json(['message' => $e->getMessage()], 422),
+        };
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lineas
+     * @param  array<string, mixed>  $cifras
+     */
+    private function abrirVenta(int $negocio, int $quien, array $lineas, array $cifras, bool $conBold = false): OrdersSales
     {
         $venta = OrdersSales::create([
             'business_id' => $negocio,
@@ -255,8 +364,8 @@ class VentaDeMostradorController extends Controller
         $venta->forceFill(['discount' => (string) $this->descuentos->guardar($venta, $cifras)])->save();
         $venta->refresh();
 
-        // El QR pasa por VeciPa'Ya: lleva el 1,5 % en pesos enteros (#228); Bold lo paga la plataforma.
-        if ($conQr) {
+        // QR y datáfono pasan por VeciPa'Ya: llevan el 1,5 % en pesos enteros (#228); Bold lo paga ella.
+        if ($conBold) {
             $tasa = (float) Ajustes::valor('operacion.comision_plataforma');
             $venta->forceFill(['platform_fee' => round((float) $venta->total * $tasa)])->save();
         }
@@ -384,7 +493,7 @@ class VentaDeMostradorController extends Controller
     public function pago(Request $request, int $id): JsonResponse
     {
         $venta = $this->deMiTienda($request, $id);
-        $this->qr->consultar($venta);
+        $this->consultar($venta);
 
         return response()->json(['data' => $this->forma($venta->fresh() ?? $venta)]);
     }
@@ -393,7 +502,7 @@ class VentaDeMostradorController extends Controller
     public function cancelar(Request $request, int $id): JsonResponse
     {
         $venta = $this->deMiTienda($request, $id);
-        $this->qr->consultar($venta);
+        $this->consultar($venta);
         $venta = $venta->fresh() ?? $venta;
 
         // Rechazado o vencido, el QR ya anuló la venta: cancelar otra vez no es «ya pagó».
@@ -432,6 +541,18 @@ class VentaDeMostradorController extends Controller
         ]);
     }
 
+    // El datáfono no tiene la consulta del QR: cada cobro se pregunta por su lado.
+    private function consultar(OrdersSales $venta): void
+    {
+        if ((int) $venta->pago?->payment_method_id === PagoEnLinea::DATAFONO) {
+            $this->datafono->consultar($venta);
+
+            return;
+        }
+
+        $this->qr->consultar($venta);
+    }
+
     private function deMiTienda(Request $request, int $id): OrdersSales
     {
         return OrdersSales::where('business_id', $this->negocio($request))->where('channel', 'pos')->findOrFail($id);
@@ -445,6 +566,7 @@ class VentaDeMostradorController extends Controller
         $forma = array_search((int) $pago?->payment_method_id, self::MEDIOS, true);
         $recibido = $pago?->cash_tendered !== null ? (float) $pago->cash_tendered : null;
         $estado = self::ESTADOS_DEL_PAGO[$pago->status ?? 'succeeded'] ?? 'pagada';
+        $conDatafono = (int) $pago?->payment_method_id === PagoEnLinea::DATAFONO ? CobroDeMostradorConDatafono::delPago($pago) : null;
 
         return [
             'venta_id' => (int) $v->id,
@@ -455,6 +577,8 @@ class VentaDeMostradorController extends Controller
             'estado_pago' => $estado,
             'qr_payload' => $estado === 'esperando' ? $pago?->qr_payload : null,
             'qr_expira_at' => $pago?->qr_expires_at?->toIso8601String(),
+            // Solo la venta con datáfono suma `datafono` y `medio`: la forma de las demás está congelada.
+        ] + ($conDatafono ?? []) + [
             'cash_tendered' => $recibido,
             'change_given' => $recibido !== null ? round($recibido - (float) $v->total, 2) : null,
             'vendida_at' => ($v->completed_at ?? $v->created_at)?->toIso8601String(),

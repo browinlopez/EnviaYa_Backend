@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\Ventas\ArqueoDeCaja;
+use App\Services\Ventas\VentasEsperandoElPago;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 // Conteo a ciegas: lo esperado es el «debes tener» del Cierre, no lo que diga el tendero.
 class CuadreDeCaja
 {
+    public const CAJA_SIGUE_ABIERTA = 'La caja del Mostrador sigue abierta: hay ventas esperando el pago.';
+
+    public function __construct(private readonly ArqueoDeCaja $arqueo) {}
+
     /** @return array<string, mixed> */
     public function contar(int $negocio, int $quien, float $contado, ?string $nota): array
     {
@@ -36,7 +43,30 @@ class CuadreDeCaja
             'counted_by' => $quien,
         ]);
 
-        return $this->conteos($negocio, $hoy)[0] + ['id' => $id];
+        return $this->conteos($negocio, $hoy)[0] + ['id' => $id] + $this->cerrarLaCaja($negocio, $quien, $contado - $esperado, $nota);
+    }
+
+    // El cuadre ya quedó: si el turno del Mostrador no cierra, se dice y no se pierde lo contado.
+    /** @return array{caja_cerrada: bool, caja_aviso?: string} */
+    private function cerrarLaCaja(int $negocio, int $quien, float $diferencia, ?string $nota): array
+    {
+        $esperado = $this->arqueo->esperadoDelTurno($negocio);
+
+        if ($esperado === null) {
+            return ['caja_cerrada' => false];
+        }
+
+        try {
+            // Lo del turno más lo que sobró o faltó en el cuadre: el descuadre queda también en la caja.
+            $this->arqueo->cerrar($negocio, $quien, max(0.0, round($esperado + $diferencia, 2)), $nota ?? 'Cerrada con el cuadre del día.');
+        } catch (VentasEsperandoElPago) {
+            return ['caja_cerrada' => false, 'caja_aviso' => self::CAJA_SIGUE_ABIERTA];
+        } catch (RuntimeException) {
+            // Otra venta la cerró o la abrió entretanto: el cuadre vale igual.
+            return ['caja_cerrada' => false];
+        }
+
+        return ['caja_cerrada' => true];
     }
 
     // El último primero: el primero de la lista es el que vale.

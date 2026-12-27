@@ -41,6 +41,8 @@ class CobroConDatafonoResource extends JsonResource
         $intento = $pago->payment_intent_id === null ? null : PaymentIntent::find($pago->payment_intent_id);
         $datafono = is_array($intento?->payload['datafono'] ?? null) ? $intento->payload['datafono'] : null;
         $nombre = $datafono['name'] ?? 'el datáfono';
+        // Los cobros de antes no lo guardaban: ahí el cliente escogía en el datáfono.
+        $medio = in_array($intento?->payload['medio'] ?? null, ['qr', 'tarjeta'], true) ? $intento->payload['medio'] : null;
 
         return [
             'payment_id' => (int) $pago->id,
@@ -49,12 +51,17 @@ class CobroConDatafonoResource extends JsonResource
             'paid' => $pago->status === 'succeeded',
             'reference' => $intento?->provider_reference,
             'datafono' => $datafono,
+            'medio' => $medio,
             'sent_at' => $pago->created_at?->toIso8601String(),
             'message' => match ($pago->status) {
                 'succeeded' => 'Pagado con datáfono.',
                 'failed' => 'El datáfono rechazó el pago. Puedes reenviarlo o cobrar en efectivo.',
                 'cancelled' => 'Este cobro se anuló.',
-                default => "Enviado a {$nombre}: ".Pesos::texto((float) $pago->amount).'. El cliente escoge tarjeta, QR o Nequi.',
+                default => "Enviado a {$nombre}: ".Pesos::texto((float) $pago->amount).match ($medio) {
+                    'tarjeta' => '. El cliente paga con tarjeta en el datáfono.',
+                    'qr' => '. El cliente paga con el QR que sale en el datáfono.',
+                    default => '. El cliente escoge tarjeta, QR o Nequi.',
+                },
             },
         ];
     }

@@ -1019,11 +1019,16 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::post('ventas-mostrador', [VentaDeMostradorController::class, 'registrar'])->middleware('idempotente')->middleware('modulo-tienda:mostrador');
         Route::get('ventas-mostrador', [VentaDeMostradorController::class, 'delDia'])->middleware('modulo-tienda:mostrador');
+        // Con qué se puede cobrar: el efectivo siempre; QR y datáfono si el Administrador los encendió.
+        Route::get('ventas-mostrador/formas-de-pago', [VentaDeMostradorController::class, 'formasDePago'])->middleware('modulo-tienda:mostrador');
         // La pantalla enseña el descuento de la promoción antes de anotar la venta.
         Route::post('ventas-mostrador/cotizar', [VentaDeMostradorController::class, 'cotizar'])->middleware('modulo-tienda:mostrador');
         // El QR Bre-B: cómo va el pago y cancelarlo si el vecino no pagó.
         Route::get('ventas-mostrador/{id}/pago', [VentaDeMostradorController::class, 'pago'])->whereNumber('id')->middleware('modulo-tienda:mostrador');
         Route::post('ventas-mostrador/{id}/cancelar', [VentaDeMostradorController::class, 'cancelar'])->whereNumber('id')->middleware('idempotente')->middleware('modulo-tienda:mostrador');
+        // El datáfono rechazó, o el cliente cambió de QR a tarjeta: la misma venta va otra vez.
+        Route::post('ventas-mostrador/{id}/cobro-datafono', [VentaDeMostradorController::class, 'cobroDatafono'])->whereNumber('id')
+            ->middleware(['throttle:10,1', 'idempotente', 'modulo-tienda:mostrador']);
         /*
          * «Hormiga culona, $3.000»: un producto que el catálogo no tiene,
          * solo para esta tienda, con nombre y precio. Ver `crearPropio`.
