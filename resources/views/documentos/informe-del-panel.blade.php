@@ -185,16 +185,17 @@
                 @foreach ([
                     ['Conjuntos', $num($t['complexes'])], ['Entregas', $num($t['delivered'])],
                     ['Comisión', $pesos($t['commission'])], ['Domicilios', $pesos($t['delivery_revenue'])],
+                    ['Entre vecinos', $num($t['between_neighbors'] ?? 0)],
                 ] as [$rot, $valor])
                     <td><div class="kpi"><small>{{ $rot }}</small><b>{{ $valor }}</b><span class="gris">en el periodo</span></div></td>
                 @endforeach
             </tr></table>
             <div class="tabla"><table>
-                <thead><tr><th>Conjunto</th><th>Entregas</th><th>Compradores</th><th>Comisión</th><th>Domicilios</th></tr></thead>
+                <thead><tr><th>Conjunto</th><th>Entregas</th><th>Compradores</th><th>Comisión</th><th>Domicilios</th><th>Entre vecinos</th></tr></thead>
                 @forelse ($r['complexes'] ?? [] as $c)
-                    <tr><td>{{ $c['name'] }}</td><td>{{ $num($c['delivered']) }}</td><td>{{ $num($c['buyers']) }}</td><td>{{ $pesos($c['commission']) }}</td><td>{{ $pesos($c['delivery_revenue']) }}</td></tr>
+                    <tr><td>{{ $c['name'] }}</td><td>{{ $num($c['delivered']) }}</td><td>{{ $num($c['buyers']) }}</td><td>{{ $pesos($c['commission']) }}</td><td>{{ $pesos($c['delivery_revenue']) }}</td><td>{{ $num($c['between_neighbors'] ?? 0) }}</td></tr>
                 @empty
-                    <tr><td colspan="5">Sin entregas en conjuntos</td></tr>
+                    <tr><td colspan="6">Sin entregas en conjuntos</td></tr>
                 @endforelse
             </table></div>
         @endif

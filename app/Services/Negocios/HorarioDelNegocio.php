@@ -209,6 +209,21 @@ final class HorarioDelNegocio
             ->delete() > 0;
     }
 
+    // Cuándo termina la última franja del día en su zona; nula si ese día no abre o no hay horario.
+    public function finDeLaJornada(Business $negocio, CarbonInterface $dia): ?CarbonImmutable
+    {
+        $fecha = $this->enSuZona($negocio, $dia)->startOfDay();
+        $franjas = $this->franjasDelDia($negocio, $fecha);
+        if ($franjas === []) {
+            return null;
+        }
+
+        $cierra = max(array_map(fn (array $f) => $f[1] === '00:00:00' ? self::MEDIANOCHE : $f[1], $franjas));
+        [$h, $m, $s] = array_map('intval', explode(':', $cierra));
+
+        return $fecha->addHours($h)->addMinutes($m)->addSeconds($s);
+    }
+
     public function tieneHorario(int $negocioId): bool
     {
         return DB::table('business_hour_intervals')

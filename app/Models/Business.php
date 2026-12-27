@@ -10,6 +10,7 @@ use App\Models\Business\ExcepcionDelHorario;
 use App\Models\Business\FranjaDelHorario;
 use App\Models\Business\VinculoDelDomiciliario;
 use App\Models\Business\VinculoDelDueno;
+use App\Models\Buyer\ResidentialComplex;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Maps\Municipality;
 use App\Models\Order\OrdersSales;
@@ -27,6 +28,7 @@ use Illuminate\Support\Carbon;
 
 // Anotado entero: Larastan no ve los moldes de casts() ni las columnas de la tabla V3.
 /**
+ * @property int|null $complex_id
  * @property Carbon|null $accepting_until
  * @property Carbon|null $accepting_changed_at
  * @property bool $recibiendo_ahora
@@ -90,6 +92,8 @@ class Business extends Audit
         'approval_status', 'approval_reviewed_by', 'approval_reviewed_at', 'approval_rejection_reason',
         // Sale traducido como `vende_con_inventario` donde hace falta: no cambia las respuestas de antes.
         'sells_with_inventory',
+        // Va con nombre solo donde se usa (ficha del panel, Mi negocio): no cambia la forma de antes.
+        'complex_id',
     ];
 
     public const PENDIENTE = 'pendiente';
@@ -150,6 +154,8 @@ class Business extends Audit
         'accepting_changed_at',
         // Hasta cuándo dura la pausa. Nula = sin hora, la enciende él.
         'accepting_until',
+        // El conjunto donde queda la tienda: sus vecinos pagan el domicilio del mismo conjunto.
+        'complex_id',
     ];
 
     protected function casts(): array
@@ -262,6 +268,12 @@ class Business extends Audit
         return $this->belongsToMany(Owner::class, 'business_owners', 'business_id', 'owner_id')
             ->using(VinculoDelDueno::class)
             ->withPivot('status');
+    }
+
+    /** @return BelongsTo<ResidentialComplex, $this> */
+    public function conjunto(): BelongsTo
+    {
+        return $this->belongsTo(ResidentialComplex::class, 'complex_id');
     }
 
     /** @return BelongsTo<Organization, $this> */

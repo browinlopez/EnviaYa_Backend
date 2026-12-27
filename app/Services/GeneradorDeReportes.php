@@ -539,9 +539,13 @@ class GeneradorDeReportes
                 DB::raw('COUNT(DISTINCT o.buyer_id) as buyers'),
                 DB::raw('COALESCE(SUM(o.complex_fee), 0) as commission'),
                 DB::raw('COALESCE(SUM(o.domicilio), 0) as delivery_revenue'),
+                DB::raw('COUNT(*) FILTER (WHERE o.same_complex_delivery) as between_neighbors'),
+                DB::raw('COALESCE(SUM(o.domicilio) FILTER (WHERE o.same_complex_delivery), 0) as between_neighbors_revenue'),
             ])
             ->map(function ($c) {
                 $c->delivered = (int) $c->delivered;
+                $c->between_neighbors = (int) $c->between_neighbors;
+                $c->between_neighbors_revenue = round((float) $c->between_neighbors_revenue, 2);
                 $c->buyers = (int) $c->buyers;
                 $c->commission = round((float) $c->commission, 2);
                 $c->delivery_revenue = round((float) $c->delivery_revenue, 2);
@@ -557,6 +561,8 @@ class GeneradorDeReportes
                 'delivered' => (int) $filas->sum('delivered'),
                 'commission' => round($filas->sum('commission'), 2),
                 'delivery_revenue' => round($filas->sum('delivery_revenue'), 2),
+                'between_neighbors' => (int) $filas->sum('between_neighbors'),
+                'between_neighbors_revenue' => round($filas->sum('between_neighbors_revenue'), 2),
             ],
             'complexes' => $filas,
         ];

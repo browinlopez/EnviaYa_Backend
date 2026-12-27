@@ -73,6 +73,7 @@ class ArmadoDelPedido
             'courier_fee' => round((float) $cifras['domiciliaryFee'], 2),
             'platform_fee' => round((float) $cifras['platformFee'], 2),
             'delivery_subsidy' => round((float) $cifras['rebajaDomicilio'], 2),
+            'same_complex_delivery' => (bool) ($cifras['mismoConjunto'] ?? false),
         ]);
 
         foreach ($lineas as $p) {

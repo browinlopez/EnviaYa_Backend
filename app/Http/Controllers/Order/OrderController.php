@@ -274,6 +274,7 @@ class OrderController extends Controller
                     [
                         $address?->latitude !== null ? (float) $address->latitude : null,
                         $address?->longitude !== null ? (float) $address->longitude : null,
+                        $address?->complex_id !== null ? (int) $address->complex_id : null,
                     ],
                     $request->input('coupon_code'),
                 );
@@ -312,6 +313,7 @@ class OrderController extends Controller
                     $address?->latitude !== null ? (float) $address->latitude : null,
                     $address?->longitude !== null ? (float) $address->longitude : null,
                     $surtido,
+                    conjuntoDeEntrega: $address?->complex_id !== null ? (int) $address->complex_id : null,
                 );
             }
 

@@ -255,6 +255,8 @@ class EconomiaDelPedido
         $surtido = null,
         // Productos de la preorden con el precio cambiado a mano: ese precio ya es la rebaja.
         array $sinPromocion = [],
+        // El conjunto de la dirección: si es el de la tienda, cobra la tarifa del mismo conjunto.
+        ?int $conjuntoDeEntrega = null,
     ): array {
         $subtotal = collect($lineas)
             ->sum(fn ($p) => $this->importeDeLinea($p, $precios, $surtido));
@@ -284,9 +286,12 @@ class EconomiaDelPedido
          * cobraba hasta hoy. Nadie paga de mas por un dato que le falta al
          * sistema.
          */
+        $conjuntoTienda = $esRecogida || $conjuntoDeEntrega === null ? null
+            : DB::table('businesses')->where('id', $negocioId)->value('complex_id');
         $distancia = $esRecogida
-            ? ['tarifa' => 0.0, 'km' => null]
-            : $this->distancias->entre($latNegocio, $lonNegocio, $latEntrega, $lonEntrega);
+            ? ['tarifa' => 0.0, 'km' => null, 'mismo_conjunto' => false]
+            : $this->distancias->entre($latNegocio, $lonNegocio, $latEntrega, $lonEntrega,
+                $conjuntoTienda === null ? null : (int) $conjuntoTienda, $conjuntoDeEntrega);
 
         $tarifaBase = round((float) $distancia['tarifa']);
         $kmDeEntrega = $distancia['km'];
@@ -397,6 +402,7 @@ class EconomiaDelPedido
             'cupon' => $cupon,
             // Con que distancia se calculo, para poder decirlo en pantalla.
             'km' => $kmDeEntrega,
+            'mismoConjunto' => $distancia['mismo_conjunto'],
             // Para que el armado otorgue o gaste créditos de domicilio.
             'bonoPrimera' => $bono['primera'],
             'bonoConsumirCredito' => $bono['gratis'] && ! $bono['primera'],

@@ -160,6 +160,7 @@ class CotizacionController extends Controller
                     [
                         $direccion?->latitude !== null ? (float) $direccion->latitude : null,
                         $direccion?->longitude !== null ? (float) $direccion->longitude : null,
+                        $direccion?->complex_id !== null ? (int) $direccion->complex_id : null,
                     ],
                     $request->input('coupon_code'),
                 );
@@ -222,6 +223,7 @@ class CotizacionController extends Controller
                 $direccion?->latitude !== null ? (float) $direccion?->latitude : null,
                 $direccion?->longitude !== null ? (float) $direccion?->longitude : null,
                 $surtido,
+                conjuntoDeEntrega: $direccion?->complex_id !== null ? (int) $direccion->complex_id : null,
             );
         } catch (CuponQueNoAplica $e) {
             return response()->json(['message' => $e->getMessage()], $e->estado);
@@ -250,6 +252,8 @@ class CotizacionController extends Controller
             'domicilio' => round($cifras['domicilio'], 2),
             'total' => round($cifras['total'], 2),
             'distancia_km' => $cifras['km'],
+            // La tienda está en el conjunto de la dirección: el domicilio es el del mismo conjunto.
+            'mismo_conjunto' => $cifras['mismoConjunto'] ?? false,
             /*
              * Si reparte hasta acá. El carrito ya lo comprobaba por su cuenta
              * con `in_range` del listado, que es una foto del momento en que

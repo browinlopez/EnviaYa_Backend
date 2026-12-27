@@ -41,13 +41,14 @@ class ProspectosDelPanel
             ->leftJoin('promoters as i', 'i.id', '=', 'p.promoter_id')
             ->leftJoin('users as cap', 'cap.id', '=', 'p.captured_by')
             ->leftJoin('users as ase', 'ase.id', '=', 'p.assigned_to')
+            ->leftJoin('businesses as nb', 'nb.id', '=', 'p.converted_business_id')
             ->select([
                 'p.id', 'p.kind', 'p.source', 'p.stage', 'p.name', 'p.phone', 'p.email', 'p.complex_id',
                 'c.name as complex_name', 'p.tower_unit', 'p.business_name', 'p.neighborhood', 'p.notes',
                 'p.latitude', 'p.longitude', 'p.promoter_id', 'i.name as promoter_name', 'i.code as promoter_code',
                 'p.captured_by', 'cap.name as captured_by_name', 'p.assigned_to', 'ase.name as assigned_to_name',
                 'p.captured_at', 'p.registered_at', 'p.first_purchase_at', 'p.converted_user_id', 'p.landing_request_id',
-                'p.next_contact_at', 'p.next_contact_note',
+                'p.next_contact_at', 'p.next_contact_note', 'p.converted_business_id', 'nb.name as converted_business_name',
             ])
             ->selectRaw('round((extract(epoch from (p.registered_at - p.captured_at)) / 86400)::numeric, 1)::float as dias_a_registro');
     }

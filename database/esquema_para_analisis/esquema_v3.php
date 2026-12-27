@@ -353,6 +353,7 @@ return new class extends Migration
             $table->timestamp('approval_reviewed_at')->nullable();
             $table->string('approval_rejection_reason')->nullable();
             $table->boolean('sells_with_inventory');
+            $table->bigInteger('complex_id')->nullable();
             $table->integer('busines_id');
             $table->integer('type')->nullable();
             $table->boolean('state');
@@ -398,6 +399,20 @@ return new class extends Migration
             $table->integer('products_id');
             $table->string('posicion')->nullable();
             $table->string('condicion')->nullable();
+        });
+
+        Schema::create('cash_day_closings', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->date('day');
+            $table->bigInteger('cash_day_count_id');
+            $table->decimal('expected_amount');
+            $table->decimal('counted_amount');
+            $table->decimal('difference');
+            $table->string('notes')->nullable();
+            $table->json('snapshot');
+            $table->bigInteger('closed_by')->nullable();
+            $table->timestamp('closed_at');
         });
 
         Schema::create('cash_day_counts', function (Blueprint $table) {
@@ -2135,6 +2150,7 @@ return new class extends Migration
             $table->bigInteger('cancelled_by')->nullable();
             $table->bigInteger('complex_id')->nullable();
             $table->decimal('complex_fee');
+            $table->boolean('same_complex_delivery');
             $table->integer('orderSales_id');
             $table->integer('busines_id');
             $table->decimal('domicilio');

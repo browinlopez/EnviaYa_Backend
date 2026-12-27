@@ -77,6 +77,16 @@ class CatalogoDeAjustes
                 'reglas' => 'required|integer|min:0|max:100000',
             ],
 
+            'operacion.tarifa_mismo_conjunto' => [
+                'grupo' => 'operacion',
+                'etiqueta' => 'Domicilio dentro del mismo conjunto',
+                'tipo' => 'entero',
+                'sufijo' => 'COP',
+                'ayuda' => 'Lo que paga un vecino cuando la tienda queda en su mismo conjunto, sin importar la distancia. Fuera del conjunto rige la tarifa de domicilio por distancia. Se congela en cada pedido al crearlo.',
+                'defecto' => 1000,
+                'reglas' => 'required|integer|min:0|max:100000',
+            ],
+
             /*
              * LA TARIFA POR DISTANCIA.
              *

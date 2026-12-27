@@ -53,6 +53,8 @@ class ConsultaDeNegociosController extends Controller
          */
         $lat = $request->filled('lat') ? (float) $request->input('lat') : null;
         $lon = $request->filled('lng') ? (float) $request->input('lng') : null;
+        // El conjunto de la dirección elegida: en las tiendas de ese conjunto, el domicilio del conjunto.
+        $conjunto = $request->filled('complex_id') ? (int) $request->input('complex_id') : null;
 
         // Si se envía el user_id, validamos y cargamos afiliaciones
         if ($userId) {
@@ -154,7 +156,7 @@ class ConsultaDeNegociosController extends Controller
          * Se lee arriba, antes de armar la consulta, porque ahora tambien
          * decide QUE SE CARGA y no solo que se serializa.
          */
-        $formatted = $businesses->map(function ($business) use ($affiliatedIds, $userId, $lat, $lon, $ligero, $sinCatalogo) {
+        $formatted = $businesses->map(function ($business) use ($affiliatedIds, $userId, $lat, $lon, $conjunto, $ligero, $sinCatalogo) {
             $isAffiliated = in_array($business->busines_id, $affiliatedIds);
 
             /*
@@ -176,7 +178,7 @@ class ConsultaDeNegociosController extends Controller
                 $business,
                 reparto: [
                     'distance_km' => $km === null ? null : round($km, 2),
-                    'delivery_fee' => $this->distancias->paraDistancia($km),
+                    'delivery_fee' => $this->distancias->paraElPedido($km, $business->complex_id === null ? null : (int) $business->complex_id, $conjunto)['tarifa'],
                     'delivery_time_minutes' => $this->plazos->minutosPara($km),
                     'in_range' => $this->distancias->reparteHasta($km),
                 ],
@@ -275,6 +277,8 @@ class ConsultaDeNegociosController extends Controller
          */
         $lat = $request->filled('lat') ? (float) $request->input('lat') : null;
         $lon = $request->filled('lng') ? (float) $request->input('lng') : null;
+        // El conjunto de la dirección elegida: en las tiendas de ese conjunto, el domicilio del conjunto.
+        $conjunto = $request->filled('complex_id') ? (int) $request->input('complex_id') : null;
 
         $relaciones = ['owners', 'municipality'];
         $sinCatalogo = $ligero;
@@ -300,7 +304,7 @@ class ConsultaDeNegociosController extends Controller
             ->get();
 
         // Mapeamos los datos
-        $formatted = $businesses->map(function ($business) use ($affiliatedIds, $userId, $ligero, $lat, $lon, $sinCatalogo) {
+        $formatted = $businesses->map(function ($business) use ($affiliatedIds, $userId, $ligero, $lat, $lon, $conjunto, $sinCatalogo) {
             $isAffiliated = in_array($business->busines_id, $affiliatedIds);
 
             $km = $this->distancias->kilometros(
@@ -314,7 +318,7 @@ class ConsultaDeNegociosController extends Controller
                 $business,
                 reparto: [
                     'distance_km' => $km === null ? null : round($km, 2),
-                    'delivery_fee' => $this->distancias->paraDistancia($km),
+                    'delivery_fee' => $this->distancias->paraElPedido($km, $business->complex_id === null ? null : (int) $business->complex_id, $conjunto)['tarifa'],
                     'delivery_time_minutes' => $this->plazos->minutosPara($km),
                     'in_range' => $this->distancias->reparteHasta($km),
                 ],

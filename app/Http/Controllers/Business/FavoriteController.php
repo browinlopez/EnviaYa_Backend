@@ -73,6 +73,8 @@ class FavoriteController extends Controller
          */
         $lat = $request->filled('lat') ? (float) $request->input('lat') : null;
         $lon = $request->filled('lng') ? (float) $request->input('lng') : null;
+        // El conjunto de la dirección elegida: en las tiendas de ese conjunto, el domicilio del conjunto.
+        $conjunto = $request->filled('complex_id') ? (int) $request->input('complex_id') : null;
 
         /*
          * Favoritos de negocios ACTIVOS, y con sus productos activos.
@@ -122,7 +124,7 @@ class FavoriteController extends Controller
         $afiliadas = User::with('affiliatedBusinesses')->findOrFail($userId)
             ->affiliatedBusinesses->pluck('busines_id')->all();
 
-        $formatted = $favorites->map(function ($favorite) use ($lat, $lon, $ligero, $sinCatalogo, $afiliadas, $userId) {
+        $formatted = $favorites->map(function ($favorite) use ($lat, $lon, $conjunto, $ligero, $sinCatalogo, $afiliadas, $userId) {
             $business = $favorite->business;
 
             $km = $this->distancias->kilometros(
@@ -137,7 +139,7 @@ class FavoriteController extends Controller
                 favoritoId: (int) $favorite->id,
                 reparto: [
                     'distance_km' => $km === null ? null : round($km, 2),
-                    'delivery_fee' => $this->distancias->paraDistancia($km),
+                    'delivery_fee' => $this->distancias->paraElPedido($km, $business->complex_id === null ? null : (int) $business->complex_id, $conjunto)['tarifa'],
                     'in_range' => $this->distancias->reparteHasta($km),
                 ],
                 productos: $sinCatalogo

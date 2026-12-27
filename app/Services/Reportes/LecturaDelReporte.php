@@ -199,6 +199,8 @@ class LecturaDelReporte
                 .number_format((float) $lider['delivered'], 0, ',', '.').').'] : null,
             ['tono' => 'info', 'texto' => 'Los conjuntos generaron '.self::pesos($t['commission'] ?? 0)
                 .' de comisión y '.self::pesos($t['delivery_revenue'] ?? 0).' en domicilios.'],
+            ($t['between_neighbors'] ?? 0) > 0 ? ['tono' => 'info', 'texto' => number_format((float) $t['between_neighbors'], 0, ',', '.')
+                .' pedidos fueron entre vecinos del mismo conjunto, por '.self::pesos($t['between_neighbors_revenue'] ?? 0).' en domicilios.'] : null,
         ];
     }
 }
