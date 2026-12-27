@@ -90,11 +90,15 @@ class CierreDelDia
             ->map(fn (array $p) => round($p['cobrado'] - $p['pagado'], 2))->filter(fn (float $d) => $d > 0);
 
         $conteos = app(CuadreDeCaja::class)->conteos($negocio, $desde);
+        $cancelados = $this->cancelados($negocio, $desde);
 
         return [
             'fecha' => $desde->toDateString(),
             'pedidos_entregados' => $pedidos->count(),
             'pedidos' => $pedidos->values()->all(),
+            // Aparte y sin plata: un cancelado o rechazado no es venta del día.
+            'pedidos_cancelados' => count($cancelados),
+            'cancelados' => $cancelados,
             'mostrador' => $mostrador,
             'ventas' => $ventas,
             'valor_pedidos' => $valorPedidos,
@@ -141,6 +145,21 @@ class CierreDelDia
                 'texto' => "Domicilios gratis: los paga VeciPa'Ya, no tocan tu caja",
             ],
         ];
+    }
+
+    /** @return list<array{order_id: int, total: float, rechazado: bool, motivo: string|null}> */
+    private function cancelados(int $negocio, CarbonImmutable $desde): array
+    {
+        return VentasDelNegocio::canceladosDelDia($negocio, $desde, $desde->addDay())->toBase()
+            ->orderBy('sales.id')
+            ->get(['sales.id', 'sales.total', 'sales.accepted_at', 'sales.cancellation_reason'])
+            ->map(fn ($v) => [
+                'order_id' => (int) $v->id,
+                'total' => round((float) $v->total, 2),
+                // Sin aceptar: la tienda lo rechazó o el cliente se arrepintió antes.
+                'rechazado' => $v->accepted_at === null,
+                'motivo' => $v->cancellation_reason !== null ? (string) $v->cancellation_reason : null,
+            ])->values()->all();
     }
 
     private static function forma(int $metodo): string

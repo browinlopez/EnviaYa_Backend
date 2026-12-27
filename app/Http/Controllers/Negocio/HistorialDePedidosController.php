@@ -9,6 +9,7 @@ use App\Http\Requests\Negocio\HistorialDePedidosRequest;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Queries\PlataDelDia;
+use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
 use Illuminate\Support\Carbon;
 
@@ -122,6 +123,8 @@ class HistorialDePedidosController extends Controller
             ->when(($datos['estado'] ?? 'todos') === 'cancelados', fn ($f) => $f->take(0));
         $cifras = PlataDelDia::cifras($plata);
         $deLaApp = $plata->where('origen', 'app');
+        $cuenta = VentasDelNegocio::pedidosEntre($businessId, $desde, $hasta);
+        $cerrados = (int) (clone $base())->count();
 
         return response()->json([
             'periodo' => [
@@ -129,9 +132,17 @@ class HistorialDePedidosController extends Controller
                 'hasta' => $hasta->toDateString(),
             ],
             'totales' => [
-                'pedidos' => (int) (clone $base())->count(),
+                // Lo que trae la lista, entregados y cancelados: la app publicada lo enseña como «Pedidos».
+                'pedidos' => $cerrados,
+                'cerrados' => $cerrados,
                 'entregados' => (int) (clone $entregados)->count(),
                 'cancelados' => (int) (clone $base())->where('sales.status', 'cancelled')->count(),
+                // Regla del dueño (2026-12-26) para el tablero: los aceptados, app y mostrador, como el día.
+                'aceptados' => $cuenta['total'],
+                'aceptados_app' => $cuenta['app'],
+                'aceptados_mostrador' => $cuenta['mostrador'],
+                // Por el día en que se cancelaron, como «Pedidos hoy»; `cancelados` sigue a la lista.
+                'cancelados_aparte' => $cuenta['cancelados'],
                 /*
                  * LO VENDIDO, con la definición de `VentasDelNegocio`: los
                  * pedidos entregados (sin el domicilio, que es del

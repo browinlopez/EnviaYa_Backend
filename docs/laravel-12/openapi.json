@@ -28539,6 +28539,12 @@
                                         "totales": {
                                             "type": "object",
                                             "properties": {
+                                                "aceptados": {
+                                                    "type": "integer"
+                                                },
+                                                "cancelados": {
+                                                    "type": "integer"
+                                                },
                                                 "cobrado": {
                                                     "type": "integer"
                                                 },

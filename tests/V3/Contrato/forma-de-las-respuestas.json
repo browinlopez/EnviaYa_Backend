@@ -139,6 +139,8 @@
             "orders[].subtotal": "string",
             "orders[].total": "string",
             "orders[].weighing_state": "int",
+            "totales.aceptados": "int",
+            "totales.cancelados": "int",
             "totales.cobrado": "int",
             "totales.entregados": "int",
             "totales.vendido": "int"

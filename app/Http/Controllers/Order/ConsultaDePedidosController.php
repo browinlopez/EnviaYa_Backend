@@ -178,6 +178,9 @@ class ConsultaDePedidosController extends Controller
             'business' => $businessData,  // incluimos business una sola vez
             'orders' => $formattedOrders,
             'totales' => [
+                // Los aceptados del tablero y los cancelados aparte: los nuevos no suman a ninguno.
+                'aceptados' => $orders->filter(fn ($o) => in_array($o->state, VentasDelNegocio::ACEPTADOS, true))->count(),
+                'cancelados' => $orders->filter(fn ($o) => $o->state === OrdersSales::CANCELADO)->count(),
                 'entregados' => (int) $plata->sum('n'),
                 'vendido' => round((float) $plata->sum('vendido'), 2),
                 'cobrado' => round((float) $plata->sum('cobrado'), 2),
