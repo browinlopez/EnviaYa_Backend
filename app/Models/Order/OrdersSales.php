@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $cash_register_session_id
  * @property Carbon|null $created_at
  * @property Carbon|null $accepted_at
+ * @property int|null $accepted_by
  * @property Carbon|null $confirmed_at
  * @property Carbon|null $completed_at
  * @property Carbon|null $cancelled_at
@@ -114,7 +115,7 @@ class OrdersSales extends Audit
     protected $fillable = [
         'business_id', 'complex_id', 'buyer_id', 'created_by', 'channel', 'fulfillment_type', 'status', 'currency',
         'subtotal', 'delivery_fee', 'discount', 'tax_total', 'courier_fee', 'platform_fee', 'complex_fee',
-        'delivery_subsidy', 'same_complex_delivery', 'cash_register_session_id', 'accepted_at', 'confirmed_at', 'completed_at',
+        'delivery_subsidy', 'same_complex_delivery', 'cash_register_session_id', 'accepted_at', 'accepted_by', 'confirmed_at', 'completed_at',
         'cancelled_at', 'cancellation_reason', 'cancelled_by',
     ];
 

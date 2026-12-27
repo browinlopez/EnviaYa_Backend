@@ -2152,6 +2152,7 @@ return new class extends Migration
             $table->bigInteger('complex_id')->nullable();
             $table->decimal('complex_fee');
             $table->boolean('same_complex_delivery');
+            $table->bigInteger('accepted_by')->nullable();
             $table->integer('orderSales_id');
             $table->integer('busines_id');
             $table->decimal('domicilio');

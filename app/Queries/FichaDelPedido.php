@@ -38,8 +38,9 @@ class FichaDelPedido
     public function de(int $id): array
     {
         $venta = DB::table('sales as s')->leftJoin('users as cu', 'cu.id', '=', 's.cancelled_by')
+            ->leftJoin('users as au', 'au.id', '=', 's.accepted_by')
             ->where('s.id', $id)
-            ->first(['s.id', 's.business_id', 's.buyer_id', 's.created_at', 's.accepted_at', 's.cancelled_at',
+            ->first(['s.id', 's.business_id', 's.buyer_id', 's.created_at', 's.accepted_at', 'au.name as accepted_by_name', 's.cancelled_at',
                 's.cancellation_reason', 's.cancelled_by', 'cu.name as cancelled_by_name', 's.delivery_subsidy']);
 
         if ($venta === null) {
@@ -104,7 +105,7 @@ class FichaDelPedido
         $pasos = [$this->paso($venta->created_at, 'Pedido creado')];
 
         if ($venta->accepted_at) {
-            $pasos[] = $this->paso($venta->accepted_at, 'La tienda lo aceptó');
+            $pasos[] = $this->paso($venta->accepted_at, 'La tienda lo aceptó', $venta->accepted_by_name);
         }
 
         $lista = DB::table('sale_fulfillments')->where('sale_id', $venta->id)->value('ready_at');
