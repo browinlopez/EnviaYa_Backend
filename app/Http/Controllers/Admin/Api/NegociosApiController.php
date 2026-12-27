@@ -86,6 +86,14 @@ class NegociosApiController extends Controller
         ]);
     }
 
+    // La lista completa del fiado: la ficha muestra solo los diez que más deben.
+    public function fiado($id)
+    {
+        abort_if(! Business::query()->whereKey($id)->exists(), 404, 'El negocio no existe.');
+
+        return response()->json(FinanzasDelNegocio::deudores((int) $id));
+    }
+
     /** El catalogo para los selectores encadenados del formulario. */
     public function locations()
     {

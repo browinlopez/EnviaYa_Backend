@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\Api\AreasApiController;
 use App\Http\Controllers\Admin\Api\AuditoriaApiController;
 use App\Http\Controllers\Admin\Api\BannersApiController;
 use App\Http\Controllers\Admin\Api\BloqueoDeClienteController;
+use App\Http\Controllers\Admin\Api\CambiosDeFormaApiController;
 use App\Http\Controllers\Admin\Api\CampanasApiController;
 use App\Http\Controllers\Admin\Api\CamposDeTipoDeNegocioController;
 use App\Http\Controllers\Admin\Api\CategoriasApiController;
@@ -1483,6 +1484,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // Finanzas de SOLO LECTURA de la tienda: caja, fiado, gastos y margen.
         Route::get('businesses/{id}/finanzas', [NegociosApiController::class, 'finanzas'])
             ->whereNumber('id')->middleware('modulo:negocios.finanzas');
+        Route::get('businesses/{id}/fiado', [NegociosApiController::class, 'fiado'])
+            ->whereNumber('id')->middleware('modulo:negocios.finanzas');
         Route::put('businesses/{id}', [NegociosApiController::class, 'updateBusiness'])->middleware('modulo:negocios,gestionar');
         // Lo que llega de la app de aliados nace pendiente; publicarlo es decisión de la central.
         Route::post('businesses/aprobar-lote', [AprobacionDeNegociosController::class, 'aprobarVarios'])->middleware('modulo:negocios,gestionar');
@@ -1556,6 +1559,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
                 Route::get('{id}/cierre-del-dia', [TiendasApiController::class, 'cierre'])->whereNumber('id');
                 Route::get('{id}/cuadres-de-caja', [TiendasApiController::class, 'cuadres'])->whereNumber('id');
                 Route::get('{id}/cierres', [TiendasApiController::class, 'cierres'])->whereNumber('id');
+                Route::get('{id}/configuracion', [TiendasApiController::class, 'configuracion'])->whereNumber('id');
                 Route::get('{id}/cierres/excel', [TiendasApiController::class, 'cierresExcel'])->whereNumber('id');
                 Route::get('{id}/cierres/{cierre}', [TiendasApiController::class, 'cierreGuardado'])->whereNumber(['id', 'cierre']);
                 Route::get('{id}/cierres/{cierre}/pdf', [TiendasApiController::class, 'cierrePdf'])->whereNumber(['id', 'cierre']);
@@ -1677,6 +1681,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::put('celadores/{celador}', [OperacionDelConjuntoApiController::class, 'cambiarCelador'])
                 ->whereNumber('celador')->middleware('modulo:conjuntos,gestionar');
             Route::get('entradas', [OperacionDelConjuntoApiController::class, 'entradas'])->middleware('modulo:conjuntos');
+            Route::get('autorizaciones', [OperacionDelConjuntoApiController::class, 'autorizaciones'])->middleware('modulo:conjuntos');
             // Quién estuvo en la puerta y lo que hizo cada celador, como lo ve el administrador.
             Route::get('turnos', [OperacionDelConjuntoApiController::class, 'turnos'])->middleware('modulo:conjuntos');
             Route::get('celadores/{celador}/historial', [OperacionDelConjuntoApiController::class, 'historialDelCelador'])
@@ -1812,6 +1817,11 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('{id}/historial', [PqrsApiController::class, 'historialPqrs'])->whereNumber('id')->middleware('modulo:pqrs');
             Route::put('{id}', [PqrsApiController::class, 'updatePqrs'])->middleware('modulo:pqrs,gestionar');
             Route::post('{id}/notes', [PqrsApiController::class, 'addPqrsNote'])->middleware('modulo:pqrs,gestionar');
+            // Si el caso es un cambio de torres de un conjunto, se ve y se aplica desde el PQRS.
+            Route::get('{id}/cambio-de-forma', [CambiosDeFormaApiController::class, 'delPqrs'])
+                ->whereNumber('id')->middleware('modulo:pqrs');
+            Route::post('cambios-de-forma/{id}/aplicar', [CambiosDeFormaApiController::class, 'aplicar'])
+                ->whereNumber('id')->middleware(['modulo:pqrs,gestionar', 'modulo:conjuntos,gestionar']);
         });
 
         /*

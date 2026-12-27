@@ -12,6 +12,8 @@ use App\Http\Controllers\Conjunto\TurnosController;
 use App\Http\Controllers\Conjunto\ZonasController;
 use App\Http\Controllers\Controller;
 use App\Models\Conjunto\ComplexStaff;
+use App\Models\Conjunto\SolicitudDeEntrada;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -63,6 +65,42 @@ class OperacionDelConjuntoApiController extends Controller
     public function entradas(Request $request, int $id): Response
     {
         return $this->comoAdministrador($request, $id, [PorteriaController::class, 'entradas']);
+    }
+
+    // Quién pidió entrar, a qué apartamento y quién lo autorizó o rechazó; las más nuevas primero.
+    public function autorizaciones(Request $request, int $id): JsonResponse
+    {
+        abort_unless(DB::table('residential_complexes')->where('id', $id)->exists(), 404, 'Conjunto no encontrado.');
+        $estados = array_flip(SolicitudDeEntrada::ESTADOS);
+
+        $pagina = DB::table('complex_entry_requests as r')
+            ->leftJoin('complex_units as u', 'u.id', '=', 'r.complex_unit_id')
+            ->leftJoin('complex_towers as t', 't.id', '=', 'u.tower_id')
+            ->leftJoin('users as p', 'p.id', '=', 'r.requested_by')
+            ->leftJoin('users as a', 'a.id', '=', 'r.answered_by')
+            ->where('r.complex_id', $id)
+            ->orderByDesc('r.created_at')->orderByDesc('r.id')
+            ->paginate(30, [
+                'r.id', 'r.visitor_name', 'r.kind', 'r.status', 'r.residents_notified', 'r.created_at',
+                'r.answered_at', 't.code as tower', 'u.unit_code as apartment',
+                'p.name as requested_by_name', 'a.name as answered_by_name',
+            ]);
+
+        $pagina->getCollection()->transform(fn ($r) => [
+            'id' => (int) $r->id,
+            'visitor_name' => $r->visitor_name,
+            'kind' => $r->kind,
+            'state' => $estados[$r->status] ?? $r->status,
+            'tower' => $r->tower,
+            'apartment' => $r->apartment,
+            'residents_notified' => (int) $r->residents_notified,
+            'requested_by_name' => $r->requested_by_name,
+            'answered_by_name' => $r->answered_by_name,
+            'created_at' => $r->created_at,
+            'answered_at' => $r->answered_at,
+        ]);
+
+        return response()->json($pagina);
     }
 
     public function turnos(Request $request, int $id): Response
