@@ -401,6 +401,20 @@ return new class extends Migration
             $table->string('condicion')->nullable();
         });
 
+        Schema::create('cash_day_closings', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->date('day');
+            $table->bigInteger('cash_day_count_id');
+            $table->decimal('expected_amount');
+            $table->decimal('counted_amount');
+            $table->decimal('difference');
+            $table->string('notes')->nullable();
+            $table->json('snapshot');
+            $table->bigInteger('closed_by')->nullable();
+            $table->timestamp('closed_at');
+        });
+
         Schema::create('cash_day_counts', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('business_id');
