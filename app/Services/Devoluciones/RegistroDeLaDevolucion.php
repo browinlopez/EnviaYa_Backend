@@ -61,15 +61,16 @@ class RegistroDeLaDevolucion
         $piezas = $this->repartir($venta, $plan['monto']);
         $destinoReal = $this->destinoReal($destino, $piezas);
         $comprador = $this->comprador($venta);
+        $aSaldo = $destinoReal === self::SALDO
+            || collect($piezas)->contains(fn ($p) => self::destinoDeLaPieza($destinoReal, $p[0]) === self::SALDO);
 
-        if ($destinoReal === self::SALDO && $comprador === null) {
+        if ($aSaldo && $comprador === null) {
             throw new DevolucionNoPermitida('Esta venta no tiene cliente: el saldo a favor necesita a quién abonarlo.');
         }
 
         $laTransfiereLaTienda = self::laTransfiereLaTienda($venta, $destinoReal);
         [$comisionBold, $quienPaga] = $laTransfiereLaTienda ? [0.0, null] : $this->comisionDeBold($destinoReal, $piezas, $causa);
-        $ponLaTienda = $destinoReal === self::EFECTIVO || $laTransfiereLaTienda || $this->esFiado($destinoReal, $piezas)
-            ? $plan['monto'] : 0.0;
+        $ponLaTienda = $this->loQuePoneLaTienda($venta, $destinoReal, $piezas);
         $ajuste = $cifras->al_corte
             ? round($plan['tienda'] - $plan['comision_devuelta'] + ($quienPaga === 'store' ? $comisionBold : 0.0) - $ponLaTienda, 2)
             : 0.0;
@@ -87,7 +88,7 @@ class RegistroDeLaDevolucion
         $porBold = [];
 
         foreach ($piezas as [$pago, $monto]) {
-            $refund = $this->devolverPlata($id, $venta, $pago, $monto, $destinoReal, $comprador, $quien);
+            $refund = $this->devolverPlata($id, $venta, $pago, $monto, self::destinoDeLaPieza($destinoReal, $pago), $comprador, $quien);
             if ($refund->status === 'pending' && (int) $pago->payment_method_id === Payment::METODO_TARJETA) {
                 $porBold[] = (int) $refund->id;
             }
@@ -177,16 +178,36 @@ class RegistroDeLaDevolucion
     /** @param list<array{0: object, 1: float}> $piezas */
     private function destinoReal(string $destino, array $piezas): string
     {
-        // Lo cobrado en efectivo vuelve por la caja: es su «medio original».
+        // El efectivo vuelve por la caja y lo pagado con saldo, al saldo: es su «medio original».
         $metodo = (int) $piezas[0][0]->payment_method_id;
 
-        return $destino === self::MEDIO_ORIGINAL && $metodo === 1 ? self::EFECTIVO : $destino;
+        return match (true) {
+            $destino === self::MEDIO_ORIGINAL && $metodo === 1 => self::EFECTIVO,
+            $destino === self::MEDIO_ORIGINAL && $metodo === SaldoAFavor::METODO => self::SALDO,
+            default => $destino,
+        };
     }
 
-    /** @param list<array{0: object, 1: float}> $piezas */
-    private function esFiado(string $destino, array $piezas): bool
+    // Lo que se pagó con saldo a favor vuelve siempre al saldo, sea cual sea el destino del resto.
+    private static function destinoDeLaPieza(string $destino, object $pago): string
     {
-        return $destino === self::MEDIO_ORIGINAL && (int) $piezas[0][0]->payment_method_id === CreditoDeTienda::METODO;
+        return (int) $pago->payment_method_id === SaldoAFavor::METODO ? self::SALDO : $destino;
+    }
+
+    // Lo que sale de la plata de la tienda (caja, su transferencia o el fiado), pieza por pieza.
+    /** @param list<array{0: object, 1: float}> $piezas */
+    private function loQuePoneLaTienda(OrdersSales $venta, string $destino, array $piezas): float
+    {
+        $suma = 0.0;
+        foreach ($piezas as [$pago, $monto]) {
+            $suyo = self::destinoDeLaPieza($destino, $pago);
+            $fiado = $suyo === self::MEDIO_ORIGINAL && (int) $pago->payment_method_id === CreditoDeTienda::METODO;
+            if ($suyo === self::EFECTIVO || $fiado || self::laTransfiereLaTienda($venta, $suyo)) {
+                $suma += $monto;
+            }
+        }
+
+        return round($suma, 2);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Services\Devoluciones\SaldoAFavor;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -20,9 +21,11 @@ class PedidosDelCorte
             ->whereIn('s.id', array_map(fn ($i) => (int) $i['order_id'], $items))
             ->select('s.id', 's.channel', 's.fulfillment_type', 's.platform_fee')
             ->selectRaw('coalesce(s.completed_at, s.created_at) as fecha')
+            // Con saldo a favor el pedido tiene dos medios: «Saldo a favor + Efectivo».
             ->selectSub(fn ($q) => $q->from('payments as p')->join('payment_methods as m', 'm.id', '=', 'p.payment_method_id')
                 ->whereColumn('p.sale_id', 's.id')->where('p.status', 'succeeded')
-                ->orderByDesc('p.id')->limit(1)->select('m.name'), 'medio')
+                ->selectRaw("string_agg(m.name, ' + ' ORDER BY p.id)"), 'medio')
+            ->selectRaw(SaldoAFavor::pagadoSql('s.id').' as pagado_con_saldo')
             ->get()->keyBy('id');
         // La comisión que se devolvió con lo devuelto en este mismo corte; lo tardío va como ajuste.
         $devuelta = DB::table('returns')->whereIn('sale_id', $ventas->keys())->whereNotNull('settlement_id')
@@ -38,6 +41,7 @@ class PedidosDelCorte
                 'canal' => $v?->channel,
                 'entrega' => $v?->fulfillment_type,
                 'medio' => $v?->medio,
+                'pagado_con_saldo' => round((float) ($v->pagado_con_saldo ?? 0), 2),
                 'comision' => $v ? round((float) $v->platform_fee - $fee, 2) : null,
                 'devuelto' => round((float) ($i['returned'] ?? 0), 2),
             ];

@@ -21,6 +21,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\User\UserAddress;
+use App\Rules\SaldoAUsar;
 use App\Services\Ajustes;
 use App\Services\ArmadoDelPedido;
 use App\Services\AvisoDePedidoNuevo;
@@ -29,6 +30,7 @@ use App\Services\Avisos;
 use App\Services\CancelacionDelPedido;
 use App\Services\CobrosVencidos;
 use App\Services\CuentaDeLaPreorden;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\EconomiaDelPedido;
 use App\Services\FacturaService;
 use App\Services\IntentoAnteriorDelCobro;
@@ -118,6 +120,7 @@ class OrderController extends Controller
             'expected_total' => 'sometimes|nullable|numeric|min:0',
             'cash_tendered' => 'sometimes|nullable|numeric|min:0|max:1000000',
             'preorder_message_id' => 'sometimes|nullable|integer',
+            'usar_saldo_a_favor' => ['sometimes', 'nullable', new SaldoAUsar],
         ]);
 
         $metodo = (int) $request->methods_id;
@@ -335,6 +338,11 @@ class OrderController extends Controller
                 ], 409);
             }
 
+            // El saldo se valida aquí y se gasta con la cuenta bloqueada al armar: dos pedidos no lo pasan.
+            $conSaldo = app(SaldoAFavor::class)->paraElPedido((int) $business->id, (int) $request->user_id,
+                (float) $cifras['total'], $request->input('usar_saldo_a_favor'), $metodo);
+            $metodo = $conSaldo > 0 && $conSaldo >= (float) $cifras['total'] ? SaldoAFavor::METODO : $metodo;
+
             $order = $armado->guardar(
                 $buyer,
                 (int) $business->id,
@@ -351,6 +359,7 @@ class OrderController extends Controller
                 $request->filled('cash_tendered') ? (float) $request->input('cash_tendered') : null,
                 $surtido,
                 $preorden !== null ? 'chat' : 'app',
+                $conSaldo,
             );
 
             if ($preorden !== null) {
@@ -698,9 +707,9 @@ class OrderController extends Controller
 
             $pagaCon = $request->filled('paga_con') ? (float) $request->input('paga_con') : null;
 
-            if ($pagaCon !== null && $pagaCon < (float) $order->total) {
+            if ($pagaCon !== null && $pagaCon < $order->aCobrarEnLaPuerta()) {
                 return response()->json([
-                    'message' => 'Con eso no alcanza: el pedido es de $'.number_format((float) $order->total, 0, ',', '.').'.',
+                    'message' => 'Con eso no alcanza: hay que cobrar $'.number_format($order->aCobrarEnLaPuerta(), 0, ',', '.').'.',
                     'reason' => 'paga_con_insuficiente',
                 ], 422);
             }

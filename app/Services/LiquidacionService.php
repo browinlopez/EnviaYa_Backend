@@ -12,6 +12,7 @@ use App\Models\Operacion\SettlementItem;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Services\Devoluciones\DevolucionesEnElCorte;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Support\FiltroDeFechas;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -252,7 +253,8 @@ class LiquidacionService
             ->orderBy('s.id')
             ->select(['s.id', 's.business_id', 's.channel', 's.fulfillment_type', 's.subtotal', 's.delivery_fee', 's.courier_fee', 's.discount',
                 's.platform_fee', 's.total', 'cobro.payment_method_id as methods_id', 'cobro.gateway_fee',
-                DB::raw(DescuentoDeLaVenta::pagadoPorSql('business', 's.id').' as discount_business')])
+                DB::raw(DescuentoDeLaVenta::pagadoPorSql('business', 's.id').' as discount_business'),
+                DB::raw(SaldoAFavor::pagadoSql('s.id').' as pagado_con_saldo')])
             ->joinLateral(DB::table('payments as p')->whereColumn('p.sale_id', 's.id')->where('p.status', 'succeeded')
                 ->orderByDesc('p.id')->limit(1)->select(['p.payment_method_id', 'p.gateway_fee']), 'cobro');
 
@@ -299,9 +301,19 @@ class LiquidacionService
             return round((float) $v->total - (float) ($v->platform_fee ?? 0), 2);
         }
 
-        $credito = (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? (float) $v->total : 0.0;
+        return round((float) $v->subtotal - (float) $v->discount_business - (float) $v->platform_fee - self::fiado($v), 2);
+    }
 
-        return round((float) $v->subtotal - (float) $v->discount_business - (float) $v->platform_fee - $credito, 2);
+    // Lo que el cliente le quedó debiendo a la tienda: el total menos lo que pagó con saldo a favor.
+    public static function fiado(object $v): float
+    {
+        return (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? self::sinElSaldo($v) : 0.0;
+    }
+
+    // Lo pagado con saldo ya lo tiene VeciPa'Ya: como Bold, no se resta del neto de la tienda.
+    private static function sinElSaldo(object $v): float
+    {
+        return round((float) $v->total - (float) ($v->pagado_con_saldo ?? 0), 2);
     }
 
     // El efectivo del pedido recogido y pagado en la tienda: no llega como entrega del mostrador.
@@ -310,7 +322,7 @@ class LiquidacionService
         $enEfectivo = (int) ($v->methods_id ?? 0) === 1;
 
         return $v->channel !== 'pos' && $enEfectivo && ($v->fulfillment_type ?? null) === 'pickup'
-            ? round((float) $v->total, 2)
+            ? self::sinElSaldo($v)
             : 0.0;
     }
 
@@ -322,7 +334,7 @@ class LiquidacionService
         }
 
         if ($tipoV3 === 'business') {
-            $credito = (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? (float) $v->total : 0.0;
+            $credito = self::fiado($v);
             $subtotal = (float) $v->subtotal;
             // ADR-009 hecho 40: el de la plataforma o del anunciante no se le cobra a la tienda.
             $descuento = (float) $v->discount_business;

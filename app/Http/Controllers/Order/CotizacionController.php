@@ -7,7 +7,9 @@ namespace App\Http\Controllers\Order;
 use App\Exceptions\CuponQueNoAplica;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
+use App\Rules\SaldoAUsar;
 use App\Services\CuentaDeLaPreorden;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\EconomiaDelPedido;
 use App\Services\IntentoAnteriorDelCobro;
 use App\Services\PreordenDelChat;
@@ -92,6 +94,7 @@ class CotizacionController extends Controller
             'pickup' => 'sometimes|boolean',
             'coupon_code' => 'sometimes|nullable|string|max:40',
             'preorder_message_id' => 'sometimes|nullable|integer',
+            'usar_saldo_a_favor' => ['sometimes', 'nullable', new SaldoAUsar],
         ]);
 
         $business = Business::find($request->busines_id);
@@ -168,7 +171,7 @@ class CotizacionController extends Controller
                 return response()->json(['message' => $e->getMessage()], $e->estado);
             }
 
-            return $this->respuesta($cuenta['cifras'], $esRecogida, $cuenta['faltantes']);
+            return $this->respuesta($cuenta['cifras'], $esRecogida, $cuenta['faltantes'], $this->saldo($request, $business, $cuenta['cifras']));
         }
 
         /*
@@ -229,14 +232,30 @@ class CotizacionController extends Controller
             return response()->json(['message' => $e->getMessage()], $e->estado);
         }
 
-        return $this->respuesta($cifras, $esRecogida, $faltantes);
+        return $this->respuesta($cifras, $esRecogida, $faltantes, $this->saldo($request, $business, $cifras));
+    }
+
+    /**
+     * @param  array<string, mixed>  $cifras
+     * @return array{disponible: float, aplicado: float, puede_usar: bool}
+     */
+    private function saldo(Request $request, Business $business, array $cifras): array
+    {
+        $saldos = app(SaldoAFavor::class);
+        $userId = (int) $request->user()?->user_id;
+        $disponible = $saldos->saldo((int) $business->busines_id, $userId);
+        // Lo que se aplicaría al pedir con lo mismo; al pedir se vuelve a revisar con la cuenta bloqueada.
+        $aplicado = $saldos->aplicable((int) $business->busines_id, $userId, (float) $cifras['total'], $request->input('usar_saldo_a_favor'));
+
+        return ['disponible' => $disponible, 'aplicado' => $aplicado, 'puede_usar' => $disponible > 0];
     }
 
     /**
      * @param  array<string, mixed>  $cifras
      * @param  Collection<int, mixed>  $faltantes
+     * @param  array{disponible: float, aplicado: float, puede_usar: bool}  $saldo
      */
-    private function respuesta(array $cifras, bool $esRecogida, Collection $faltantes): JsonResponse
+    private function respuesta(array $cifras, bool $esRecogida, Collection $faltantes, array $saldo): JsonResponse
     {
         return response()->json([
             'subtotal' => round($cifras['subtotal'], 2),
@@ -251,6 +270,9 @@ class CotizacionController extends Controller
                 ->map(fn (float $ahorro, int $id) => ['product_id' => $id, 'ahorro' => $ahorro])->values(),
             'domicilio' => round($cifras['domicilio'], 2),
             'total' => round($cifras['total'], 2),
+            // El saldo a favor en esta tienda y lo que se paga con otro medio después de usarlo.
+            'saldo_a_favor' => $saldo,
+            'total_a_pagar' => round($cifras['total'] - $saldo['aplicado'], 2),
             'distancia_km' => $cifras['km'],
             // La tienda está en el conjunto de la dirección: el domicilio es el del mismo conjunto.
             'mismo_conjunto' => $cifras['mismoConjunto'] ?? false,

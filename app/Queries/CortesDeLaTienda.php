@@ -63,6 +63,7 @@ class CortesDeLaTienda
             'canal' => $i['canal'],
             'entrega' => $i['entrega'],
             'medio' => $i['medio'],
+            'pagado_con_saldo' => $i['pagado_con_saldo'],
             'vendido' => round((float) $i['gross'], 2),
             'descuento' => round((float) $i['discount'], 2),
             'fiado' => round((float) $i['credit'], 2),

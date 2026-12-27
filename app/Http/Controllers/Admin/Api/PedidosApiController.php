@@ -259,8 +259,8 @@ class PedidosApiController extends Controller
                 } elseif ($destino === OrdersSales::ENTREGADO && in_array($estado, [OrdersSales::PREPARANDO, OrdersSales::EN_CAMINO], true)) {
                     $pagaCon = isset($datos['paga_con']) ? (float) $datos['paga_con'] : null;
 
-                    if ($pagaCon !== null && $pagaCon < (float) $order->total) {
-                        throw new \RuntimeException('Con eso no alcanza: el pedido es de $'.number_format((float) $order->total, 0, ',', '.').'.');
+                    if ($pagaCon !== null && $pagaCon < $order->aCobrarEnLaPuerta()) {
+                        throw new \RuntimeException('Con eso no alcanza: hay que cobrar $'.number_format($order->aCobrarEnLaPuerta(), 0, ',', '.').'.');
                     }
 
                     $ciclo->entregar($order, $autor, $pagaCon, 'manual');

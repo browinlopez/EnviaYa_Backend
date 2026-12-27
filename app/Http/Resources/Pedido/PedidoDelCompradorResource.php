@@ -106,6 +106,9 @@ class PedidoDelCompradorResource extends JsonResource
             // pedido ya viene pagado en línea.
             'methods_id' => $order->methods_id,
             'payment_state' => $order->payment_state,
+            // Con saldo a favor: cuánto ya pagó con él y cuánto se cobra en la puerta.
+            'pagado_con_saldo' => $order->pagado_con_saldo,
+            'por_cobrar' => $order->por_cobrar,
             'sale_date' => $order->sale_date,
             'is_scheduled' => $order->is_scheduled,
             // Para recoger: cuándo la tienda dijo «ya está listo».

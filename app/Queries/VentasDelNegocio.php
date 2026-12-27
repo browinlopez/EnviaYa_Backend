@@ -8,6 +8,7 @@ use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Services\CreditoDeTienda;
+use App\Services\Devoluciones\SaldoAFavor;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
@@ -92,18 +93,21 @@ final class VentasDelNegocio
     public const OTROS_DE_VECIPAYA_SQL = "COALESCE((SELECT SUM(d.amount) FROM sale_discounts d WHERE d.sale_id = sales.id AND d.type <> 'welcome' AND d.funding_source IN ('platform', 'advertiser')), 0)";
 
     // Cuadra con `entre()`: ventas = pagado por clientes (sin domicilio) + bono + otros de VeciPa'Ya.
-    /** @return array{ventas: float, pagado_por_clientes: float, puso_vecipaya: float, bono_bienvenida: float, otros_de_vecipaya: float, promociones_tienda: float, pedidos_con_bono: int, formas_de_pago: array{efectivo: float, en_linea: float, fiado: float, mostrador_efectivo: float, mostrador_qr: float}} */
+    /** @return array{ventas: float, pagado_por_clientes: float, puso_vecipaya: float, bono_bienvenida: float, otros_de_vecipaya: float, promociones_tienda: float, pedidos_con_bono: int, formas_de_pago: array{efectivo: float, en_linea: float, fiado: float, saldo_a_favor: float, mostrador_efectivo: float, mostrador_qr: float}} */
     public static function desglose(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): array
     {
         // La forma con que de verdad se pagó: la misma fuente que el tablero y la app.
         $forma = 'CASE WHEN pv.payment_method_id = 1 THEN \'efectivo\' WHEN pv.payment_method_id = '
-            .CreditoDeTienda::METODO." THEN 'fiado' ELSE 'en_linea' END";
+            .CreditoDeTienda::METODO." THEN 'fiado' WHEN pv.payment_method_id = ".SaldoAFavor::METODO
+            ." THEN 'saldo_a_favor' ELSE 'en_linea' END";
         $clientes = 'sales.subtotal - '.DescuentoDeLaVenta::DE_LA_TIENDA_SQL.' - '.self::BONO_SQL.' - '.self::OTROS_DE_VECIPAYA_SQL;
 
         $app = self::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
             ->leftJoin('payments as pv', 'pv.id', '=', DB::raw(Payment::vigenteSql('sales.id')))
             ->selectRaw("{$forma} as forma")
             ->selectRaw("COALESCE(SUM({$clientes}), 0) as clientes")
+            // Lo que el saldo a favor pagó de los productos sale del medio con que se pagó el resto.
+            ->selectRaw('COALESCE(SUM(LEAST('.SaldoAFavor::pagadoSql('sales.id').", {$clientes})), 0) as con_saldo")
             ->selectRaw('COALESCE(SUM('.self::BONO_SQL.'), 0) as bono')
             ->selectRaw('COALESCE(SUM('.self::OTROS_DE_VECIPAYA_SQL.'), 0) as otros')
             ->selectRaw('COALESCE(SUM('.DescuentoDeLaVenta::DE_LA_TIENDA_SQL.'), 0) as promos')
@@ -123,11 +127,12 @@ final class VentasDelNegocio
         $promosMostrador = (float) self::delMostrador($negocio, $desde, $hasta)
             ->sum(DB::raw(DescuentoDeLaVenta::DE_LA_TIENDA_SQL));
 
-        $porForma = $app->pluck('clientes', 'forma');
+        $porForma = $app->mapWithKeys(fn ($f) => [$f->forma => (float) $f->clientes - (float) $f->con_saldo]);
         $formas = [
             'efectivo' => round((float) ($porForma['efectivo'] ?? 0), 2),
             'en_linea' => round((float) ($porForma['en_linea'] ?? 0), 2),
             'fiado' => round((float) ($porForma['fiado'] ?? 0), 2),
+            'saldo_a_favor' => round((float) $app->sum('con_saldo'), 2),
             'mostrador_efectivo' => round((float) ($mostrador['efectivo'] ?? 0), 2),
             'mostrador_qr' => round((float) ($mostrador['qr'] ?? 0), 2),
         ];

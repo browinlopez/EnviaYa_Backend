@@ -10,6 +10,7 @@ use App\Models\Payment\Payment;
 use App\Queries\DevolucionesDeLaTienda;
 use App\Queries\VentasDelNegocio;
 use App\Services\Devoluciones\DevolucionesDelPeriodo;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\Negocios\CierresDeLaTienda;
 use App\Services\Ventas\ArqueoDeCaja;
 use Carbon\CarbonImmutable;
@@ -36,6 +37,7 @@ class CierreDelDia
                 DB::raw(DescuentoDeLaVenta::DE_LA_TIENDA_SQL.' as discount_business'),
                 DB::raw(VentasDelNegocio::BONO_SQL.' as bono'),
                 DB::raw(VentasDelNegocio::OTROS_DE_VECIPAYA_SQL.' as otros'),
+                DB::raw(SaldoAFavor::pagadoSql('sales.id').' as pagado_con_saldo'),
             ]);
 
         $pedidos = $filas->map(function ($v) {
@@ -49,8 +51,9 @@ class CierreDelDia
                 'puso_vecipaya' => $puso,
                 'bono_bienvenida' => round((float) $v->bono, 2),
                 'pagado' => round($valor - $puso, 2),
-                // Lo que de verdad se cobró, con domicilio: la base del corte para efectivo y fiado.
-                'cobrado' => round((float) $v->total, 2),
+                // Lo cobrado con domicilio y sin el saldo a favor: la base del corte para efectivo y fiado.
+                'cobrado' => round((float) $v->total - (float) $v->pagado_con_saldo, 2),
+                'pagado_con_saldo' => round((float) $v->pagado_con_saldo, 2),
                 'forma' => self::forma((int) $v->methods_id),
                 'recogido' => $v->fulfillment_type === 'pickup',
             ];
@@ -66,6 +69,10 @@ class CierreDelDia
             $base = in_array($f, ['efectivo', 'fiado'], true) ? 'cobrado' : 'pagado';
             $porForma[$f] = ['total' => round((float) $de->sum($base), 2), 'pedidos' => $de->pluck('order_id')->values()->all()];
         }
+        // Un medio más y no es efectivo en caja: esa plata la tiene VeciPa'Ya y la paga en el corte.
+        $conSaldo = $pedidos->where('pagado_con_saldo', '>', 0);
+        $porForma['saldo_a_favor'] = ['total' => round((float) $conSaldo->sum('pagado_con_saldo'), 2),
+            'pedidos' => $conSaldo->pluck('order_id')->values()->all()];
 
         $valorPedidos = round((float) $pedidos->sum('valor'), 2);
         $vendido = round($valorPedidos + $mostrador['total'], 2);
@@ -138,7 +145,7 @@ class CierreDelDia
                 'pendiente_domiciliarios' => round((float) $this->pendiente($efectivo, $negocio), 2),
             ],
             'fuera_de_caja' => round($porForma['qr']['total'] + $porForma['en_linea']['total'] + $mostrador['qr']
-                + $mostrador['transferencia'], 2),
+                + $mostrador['transferencia'] + $porForma['saldo_a_favor']['total'], 2),
             'comision' => $comision,
             // El porcentaje congelado en los pedidos; sin pedidos, el del ajuste de hoy.
             'comision_porcentaje' => $valorPedidos > 0
@@ -190,6 +197,7 @@ class CierreDelDia
             $metodo === 1 => 'efectivo',
             in_array($metodo, PagoEnLinea::DE_BOLD, true) => 'qr',
             $metodo === CreditoDeTienda::METODO => 'fiado',
+            $metodo === SaldoAFavor::METODO => 'saldo_a_favor',
             default => 'en_linea',
         };
     }

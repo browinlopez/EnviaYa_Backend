@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 class LoDevolvible
 {
     private const FORMAS = [1 => 'efectivo', 2 => 'tarjeta', 3 => 'tarjeta', 4 => 'transferencia', 5 => 'qr', 6 => 'nequi',
-        CreditoDeTienda::METODO => 'fiado', 8 => 'datafono'];
+        CreditoDeTienda::METODO => 'fiado', 8 => 'datafono', SaldoAFavor::METODO => 'saldo_a_favor'];
 
     public function __construct(private readonly CuentaDeLaDevolucion $cuenta) {}
 

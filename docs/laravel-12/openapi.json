@@ -29951,6 +29951,9 @@
                                                     "order_id": {
                                                         "type": "integer"
                                                     },
+                                                    "pagado_con_saldo": {
+                                                        "type": "integer"
+                                                    },
                                                     "payment_state": {
                                                         "type": "string"
                                                     },
@@ -29970,6 +29973,9 @@
                                                     },
                                                     "pide_pin": {
                                                         "type": "boolean"
+                                                    },
+                                                    "por_cobrar": {
+                                                        "type": "integer"
                                                     },
                                                     "promised_minutes": {
                                                         "type": "string",
@@ -30420,9 +30426,15 @@
                                                 "order_id": {
                                                     "type": "integer"
                                                 },
+                                                "pagado_con_saldo": {
+                                                    "type": "integer"
+                                                },
                                                 "payments": {
                                                     "type": "string",
                                                     "nullable": true
+                                                },
+                                                "por_cobrar": {
+                                                    "type": "integer"
                                                 },
                                                 "promised_minutes": {
                                                     "type": "string",
@@ -30825,9 +30837,15 @@
                                                 "order_id": {
                                                     "type": "integer"
                                                 },
+                                                "pagado_con_saldo": {
+                                                    "type": "integer"
+                                                },
                                                 "payments": {
                                                     "type": "string",
                                                     "nullable": true
+                                                },
+                                                "por_cobrar": {
+                                                    "type": "integer"
                                                 },
                                                 "promised_minutes": {
                                                     "type": "string",

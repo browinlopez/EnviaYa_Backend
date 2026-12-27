@@ -12,8 +12,8 @@ use Illuminate\Http\Request;
 // El saldo a favor del comprador, siempre el de la sesión: nadie pregunta por el de otro.
 class MiSaldoAFavorController extends Controller
 {
-    // Mientras no se pueda gastar al pagar, la app lo enseña apagado y con el motivo.
-    public const AUN_NO = 'Pronto vas a poder usarlo al pagar en esta tienda.';
+    // Sin saldo, la app lo enseña apagado y con el motivo.
+    public const SIN_SALDO = 'No tienes saldo a favor en esta tienda.';
 
     public function __construct(private readonly SaldoAFavor $saldos) {}
 
@@ -30,8 +30,8 @@ class MiSaldoAFavorController extends Controller
         return response()->json([
             'busines_id' => $negocioId,
             'saldo' => $saldo,
-            'puede_usar' => false,
-            'motivo' => $saldo > 0 ? self::AUN_NO : 'No tienes saldo a favor en esta tienda.',
+            'puede_usar' => $saldo > 0,
+            'motivo' => $saldo > 0 ? null : self::SIN_SALDO,
             'movimientos' => $this->saldos->movimientos($negocioId, $userId),
         ]);
     }

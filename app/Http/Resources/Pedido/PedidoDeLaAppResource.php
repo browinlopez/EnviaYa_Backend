@@ -109,6 +109,7 @@ class PedidoDeLaAppResource extends JsonResource
             // Quién pagó cada descuento: el bono de VeciPa'Ya no es plata que pierda la tienda.
             'descuentos',
             'payments',
+            'pagoConSaldo',
             'domiciliary.user',
             /*
              * LAS CUATRO DE LA DIRECCIÓN SON HERMANAS, NO UNA CADENA.
@@ -241,6 +242,9 @@ class PedidoDeLaAppResource extends JsonResource
             // si el pedido ya viene pagado en línea.
             'methods_id' => $order->methods_id,
             'payment_state' => $order->payment_state,
+            // Con saldo a favor: cuánto ya pagó con él y cuánto se cobra en la puerta.
+            'pagado_con_saldo' => $order->pagado_con_saldo,
+            'por_cobrar' => $order->por_cobrar,
             'sale_date' => $order->sale_date,
             'is_scheduled' => $order->is_scheduled,
             'ready_at' => $order->ready_at,

@@ -668,7 +668,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
     // El crédito que las tiendas le dieron a quien pregunta.
     Route::get('creditos', [MiCreditoController::class, 'index']);
     Route::get('creditos/tienda/{negocioId}', [MiCreditoController::class, 'enTienda'])->whereNumber('negocioId');
-    // Su saldo a favor por devoluciones, tienda por tienda; usarlo al pagar llega después.
+    // Su saldo a favor por devoluciones, tienda por tienda; se usa al pagar en esa tienda.
     Route::get('saldo-a-favor', [MiSaldoAFavorController::class, 'index']);
     Route::get('saldo-a-favor/tienda/{negocioId}', [MiSaldoAFavorController::class, 'enTienda'])->whereNumber('negocioId');
 

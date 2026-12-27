@@ -52,7 +52,7 @@ it('devuelve una parte de un pedido entregado a saldo a favor, por defecto', fun
     $this->getJson('/v1/saldo-a-favor')->assertOk()->assertJsonPath('saldos.0.saldo', 3500)
         ->assertJsonPath('saldos.0.busines_id', $e->negocio->id);
     $this->getJson("/v1/saldo-a-favor/tienda/{$e->negocio->id}")->assertOk()->assertJsonPath('saldo', 3500)
-        ->assertJsonPath('puede_usar', false);
+        ->assertJsonPath('puede_usar', true)->assertJsonPath('motivo', null);
     expect(DB::table('notifications')->where('user_id', $e->vecino->getKey())->where('type', 'pedido_devolucion')->value('message'))
         ->toContain('saldo a favor');
 });

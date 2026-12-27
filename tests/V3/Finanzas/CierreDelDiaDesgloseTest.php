@@ -89,7 +89,7 @@ it('la cuenta del día explica lo que pagaron los clientes, lo que puso VeciPa\'
         ->and($c['pedidos_con_bono'])->toBe(1)
         ->and((float) $c['promociones_tienda'])->toBe(2100.0)
         ->and(array_map('floatval', $c['formas_de_pago']))->toBe([
-            'efectivo' => 5600.0, 'en_linea' => 5600.0, 'fiado' => 0.0,
+            'efectivo' => 5600.0, 'en_linea' => 5600.0, 'fiado' => 0.0, 'saldo_a_favor' => 0.0,
             'mostrador_efectivo' => 2800.0, 'mostrador_qr' => 0.0,
         ])
         // Lo que entra por el día: la venta menos la comisión, sin productos ni gastos.

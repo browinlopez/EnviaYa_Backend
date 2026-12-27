@@ -930,6 +930,7 @@ return new class extends Migration
             $table->string('event_key');
             $table->bigInteger('created_by')->nullable();
             $table->timestamp('created_at');
+            $table->bigInteger('payment_id')->nullable();
         });
 
         Schema::create('customer_balances', function (Blueprint $table) {
