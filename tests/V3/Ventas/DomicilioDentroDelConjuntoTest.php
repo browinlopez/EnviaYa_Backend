@@ -9,6 +9,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Conjuntos\Conjunto;
 use Tests\V3\Identidad\Personas;
+use Tests\V3\Logistica\Flota;
 use Tests\V3\Negocios\Tiendas;
 use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
@@ -69,7 +70,19 @@ it('dentro del mismo conjunto el domicilio cuesta la tarifa del conjunto, aunque
 
     $venta = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], ['expected_total' => $cotizado['total']])
         ->assertCreated()->json('order.order_id');
-    expect((float) DB::table('sales')->where('id', $venta)->value('delivery_fee'))->toBe(1000.0);
+    expect((float) DB::table('sales')->where('id', $venta)->value('delivery_fee'))->toBe(1000.0)
+        ->and(DB::table('sales')->where('id', $venta)->value('same_complex_delivery'))->toBeTrue();
+
+    // Entregado, el reporte por conjunto lo cuenta entre vecinos.
+    $e->mover($e->dueno, $venta, 2)->assertOk();
+    $e->mover($e->dueno, $venta, 3, ['user_id' => $e->domi->getKey()])->assertOk();
+    Flota::entregar($e, $venta, $e->domi);
+    Sanctum::actingAs(Personas::con(4));
+    $reporte = test()->getJson('/v1/admin/reports/complexes')->assertOk()->json();
+    $fila = collect($reporte['complexes'])->firstWhere('complex_id', $conjunto);
+    expect($fila['between_neighbors'])->toBe(1)
+        ->and((float) $fila['between_neighbors_revenue'])->toBe(1000.0)
+        ->and($reporte['totals']['between_neighbors'])->toBeGreaterThanOrEqual(1);
 });
 
 it('en otro conjunto o sin conjunto rige la tarifa por distancia', function () {

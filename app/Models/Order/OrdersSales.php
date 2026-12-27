@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\DB;
  * @property string $courier_fee
  * @property string $platform_fee
  * @property string $delivery_subsidy
+ * @property bool $same_complex_delivery
  * @property int|null $cash_register_session_id
  * @property Carbon|null $created_at
  * @property Carbon|null $accepted_at
@@ -113,7 +114,7 @@ class OrdersSales extends Audit
     protected $fillable = [
         'business_id', 'complex_id', 'buyer_id', 'created_by', 'channel', 'fulfillment_type', 'status', 'currency',
         'subtotal', 'delivery_fee', 'discount', 'tax_total', 'courier_fee', 'platform_fee', 'complex_fee',
-        'delivery_subsidy', 'cash_register_session_id', 'accepted_at', 'confirmed_at', 'completed_at',
+        'delivery_subsidy', 'same_complex_delivery', 'cash_register_session_id', 'accepted_at', 'confirmed_at', 'completed_at',
         'cancelled_at', 'cancellation_reason', 'cancelled_by',
     ];
 
@@ -126,6 +127,7 @@ class OrdersSales extends Audit
         'platform_fee' => 'decimal:2',
         'complex_fee' => 'decimal:2',
         'delivery_subsidy' => 'decimal:2',
+        'same_complex_delivery' => 'boolean',
         'tax_total' => 'decimal:2',
         'accepted_at' => 'datetime',
         'confirmed_at' => 'datetime',
