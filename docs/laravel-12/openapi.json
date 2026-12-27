@@ -16346,13 +16346,10 @@
                                         "type": "integer"
                                     },
                                     "state": {
-                                        "type": "boolean"
+                                        "type": "string"
                                     },
                                     "owner_ids": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string"
-                                        }
+                                        "type": "string"
                                     }
                                 },
                                 "required": [
