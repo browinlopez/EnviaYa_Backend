@@ -35,6 +35,7 @@ use App\Services\IntentoAnteriorDelCobro;
 use App\Services\Inventario\VentaConInventario;
 use App\Services\LiberacionDelCobroFallido;
 use App\Services\MediosDePago;
+use App\Services\Negocios\AdministradorDeLaTienda;
 use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\PagoEnLinea;
 use App\Services\PinDeEntrega;
@@ -667,7 +668,7 @@ class OrderController extends Controller
         $estado = $order->state;
 
         if ($estado === OrdersSales::NUEVO && $destino === OrdersSales::PREPARANDO) {
-            $ciclo->aceptar($order);
+            $ciclo->aceptar($order, AdministradorDeLaTienda::quien($request)?->getKey());
             Avisos::para($order->buyer->user_id, 'pedido_aceptado', "{$order->business->name} aceptó tu pedido y lo está preparando.", ['order_id' => $order->id]);
 
             return $order;

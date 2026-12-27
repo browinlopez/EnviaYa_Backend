@@ -30,9 +30,11 @@ class CicloDeLaVenta
     ) {}
 
     // 1 → 2. Si algo falta por pesar la venta sigue `pending`: sus líneas todavía cambian.
-    public function aceptar(OrdersSales $venta): void
+    public function aceptar(OrdersSales $venta, ?int $quien = null): void
     {
-        $venta->accepted_at ??= now();
+        if ($venta->accepted_at === null) {
+            $venta->forceFill(['accepted_at' => now(), 'accepted_by' => $quien]);
+        }
 
         if ($venta->weighing_state !== OrdersSales::POR_PESAR) {
             $this->confirmar($venta);

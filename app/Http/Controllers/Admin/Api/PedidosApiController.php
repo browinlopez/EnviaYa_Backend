@@ -251,7 +251,7 @@ class PedidosApiController extends Controller
                 $domi = $order->domiciliary?->user_id !== null ? (int) $order->domiciliary->user_id : null;
 
                 if ($estado === OrdersSales::NUEVO && $destino === OrdersSales::PREPARANDO) {
-                    $ciclo->aceptar($order);
+                    $ciclo->aceptar($order, $autor);
                     $paso = 'aceptado';
                 } elseif ($estado === OrdersSales::EN_CAMINO && $destino === OrdersSales::PREPARANDO) {
                     $ciclo->devolverALaTienda($order, $autor, trim((string) ($datos['motivo'] ?? '')) ?: 'Devuelto por la central');
