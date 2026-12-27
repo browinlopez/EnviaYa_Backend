@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models\Marketing;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Models\Audit\Audit;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 // Un corte de pago al impulsador: congela sus descargas y los datos de pago del día del corte.
-class PromoterPayout extends Model
+class PromoterPayout extends Audit
 {
     protected $table = 'promoter_payouts';
 

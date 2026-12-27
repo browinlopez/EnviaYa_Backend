@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models\Buyer;
 
+use App\Models\Audit\Audit;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property int $id
@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property Carbon|null $expires_at
  * @property int $status
  */
-class DeliveryCredit extends Model
+class DeliveryCredit extends Audit
 {
     protected $table = 'delivery_credits';
 

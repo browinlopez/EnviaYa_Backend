@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Models\Audit\Audit;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 // Un giro de un corte aprobado (ADR-009 §2); el tope acumulado lo cuida `guard_payout`.
@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $provider
  * @property string|null $provider_reference
  */
-class Payout extends Model
+class Payout extends Audit
 {
     protected $table = 'payouts';
 

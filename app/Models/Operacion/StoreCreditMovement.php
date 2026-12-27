@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Audit\Audit;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\OrdersSales;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 // Un apunte del fiado: el cargo suma a lo usado, el abono y el reverso restan; no se edita.
@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read int|null $order_id
  * @property-read int|null $comprobante_media_id
  */
-class StoreCreditMovement extends Model
+class StoreCreditMovement extends Audit
 {
     use NombresDeAntes;
 

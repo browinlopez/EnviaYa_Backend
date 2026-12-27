@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models\Operacion;
 
+use App\Models\Audit\Audit;
 use App\Models\Business;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $created_by
  * @property-read int $busines_id
  */
-class StoreCredit extends Model
+class StoreCredit extends Audit
 {
     use NombresDeAntes;
 
