@@ -88,6 +88,8 @@ class CierreDelDia
         $conDomicilio = $pedidos->whereIn('forma', ['efectivo', 'fiado'])
             ->map(fn (array $p) => round($p['cobrado'] - $p['pagado'], 2))->filter(fn (float $d) => $d > 0);
 
+        $conteos = app(CuadreDeCaja::class)->conteos($negocio, $desde);
+
         return [
             'fecha' => $desde->toDateString(),
             'pedidos_entregados' => $pedidos->count(),
@@ -126,6 +128,9 @@ class CierreDelDia
                 'total' => round((float) $conDomicilio->sum(), 2),
                 'texto' => "Domicilios cobrados en efectivo: son de VeciPa'Ya y se descuentan de tu corte",
             ],
+            // Si ya se contó, el último conteo; el panel esconde el efectivo mientras sea null.
+            'cuadre' => $conteos[0] ?? null,
+            'conteos' => $conteos,
             'domicilios_gratis' => [
                 'pedidos' => $conDomicilioGratis->count(),
                 'total' => round((float) $conDomicilioGratis->sum('delivery_subsidy'), 2),
