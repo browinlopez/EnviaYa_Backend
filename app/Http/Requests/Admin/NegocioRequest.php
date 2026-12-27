@@ -76,6 +76,8 @@ class NegocioRequest extends FormRequest
              * tienda no vende a crédito.
              */
             'credit_debt_cap' => 'sometimes|nullable|numeric|min:0|max:999999999',
+            // El conjunto donde queda la tienda: sus vecinos pagan el domicilio del mismo conjunto.
+            'complex_id' => 'sometimes|nullable|integer|exists:residential_complexes,id',
             // Se valida aquí pero no va en `businesses`: vive en `business_owners`; vacío = sin dueño.
             'owner_id' => 'sometimes|nullable|integer|exists:owners,id',
         ];

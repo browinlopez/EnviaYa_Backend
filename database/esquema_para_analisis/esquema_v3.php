@@ -353,6 +353,7 @@ return new class extends Migration
             $table->timestamp('approval_reviewed_at')->nullable();
             $table->string('approval_rejection_reason')->nullable();
             $table->boolean('sells_with_inventory');
+            $table->bigInteger('complex_id')->nullable();
             $table->integer('busines_id');
             $table->integer('type')->nullable();
             $table->boolean('state');

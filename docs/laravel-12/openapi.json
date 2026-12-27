@@ -937,6 +937,9 @@
                                     "credit_debt_cap": {
                                         "type": "number"
                                     },
+                                    "complex_id": {
+                                        "type": "integer"
+                                    },
                                     "owner_id": {
                                         "type": "integer"
                                     }
@@ -1007,6 +1010,39 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Admin\\LoteDeIdsRequest"
+            }
+        },
+        "/v1/admin/businesses/complex-options": {
+            "get": {
+                "operationId": "get_v1_admin_businesses_complex_options",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\NegociosApiController@complexOptions",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:negocios"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
             }
         },
         "/v1/admin/businesses/owner-options": {
@@ -20926,6 +20962,39 @@
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
+        "/v1/negocio/conjuntos": {
+            "get": {
+                "operationId": "get_v1_negocio_conjuntos",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\ConjuntosParaLaTiendaController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "negocio"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
         "/v1/negocio/costos": {
             "get": {
                 "operationId": "get_v1_negocio_costos",
@@ -24687,6 +24756,9 @@
                                     },
                                     "max_courier_cash": {
                                         "type": "number"
+                                    },
+                                    "complex_id": {
+                                        "type": "integer"
                                     }
                                 },
                                 "required": [

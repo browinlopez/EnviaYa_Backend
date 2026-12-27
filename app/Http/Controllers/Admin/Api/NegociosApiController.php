@@ -104,6 +104,14 @@ class NegociosApiController extends Controller
         );
     }
 
+    // Los conjuntos activos para escoger en cuál queda la tienda, sin pedir el módulo de conjuntos.
+    public function complexOptions()
+    {
+        return response()->json(
+            DB::table('residential_complexes')->where('status', 1)->orderBy('name')->get(['id', 'name'])
+        );
+    }
+
     /** Campos editables de un negocio, compartidos por crear y actualizar. */
     public function storeBusiness(NegocioRequest $request, DuenosDelNegocio $duenos)
     {
