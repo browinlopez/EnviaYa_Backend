@@ -71,12 +71,14 @@ it('la tienda corrige el teléfono de su domiciliario pero no el correo con que 
     expect($repartidor->fresh()->email)->toBe($antes)->and($repartidor->fresh()->phone)->toBe('3001234567');
 });
 
-it('la sesión del login web no abre la API, donde el equipo entra con segundo factor', function () {
+it('ya no hay login web: ni la página ni el envío existen, y el API responde 401 en JSON', function () {
     $admin = Personas::con(4);
-    $this->post('/login', ['email' => $admin->email, 'password' => Personas::CLAVE]);
-    expect(Auth::guard('web')->check())->toBeTrue();
+    $this->get('/login')->assertNotFound();
+    $this->post('/login', ['email' => $admin->email, 'password' => Personas::CLAVE])->assertNotFound();
+    expect(Auth::guard('web')->check())->toBeFalse();
 
-    $this->withHeader('Referer', (string) config('app.url'))->getJson('/v1/admin/marketing/push')->assertUnauthorized();
+    // Sin cabecera JSON también: antes redirigía a /login.
+    $this->get('/v1/admin/marketing/push')->assertUnauthorized()->assertJsonStructure(['message']);
 });
 
 it('detrás del proxy cada quien tiene su propia IP, y desde internet no se puede fingir', function () {

@@ -61,6 +61,12 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleCors::class, // 👈 Este es el middleware de CORS
         ]);
 
+        // El tope general del API (limitador `api` en AppServiceProvider); estaba definido y sin aplicar.
+        $middleware->throttleApi();
+
+        // Sin login web no hay a dónde redirigir: el API responde 401 y el resto va al sitio público.
+        $middleware->redirectGuestsTo(fn (Request $r) => $r->is('v1/*') ? null : config('services.sitio.url'));
+
         // php artisan serve responde sin Content-Length y el cuerpo llega cortado
         // a la app (ver comentario del middleware); en producción no hace nada.
         $middleware->append(SetContentLengthForDevServer::class);
@@ -165,6 +171,9 @@ return Application::configure(basePath: dirname(__DIR__))
          * sea poner una variable y no tocar código.
          */
         Integration::handles($exceptions);
+
+        // Ya no hay login web: sin sesión, el API responde 401 en JSON y no busca la ruta `login`.
+        $exceptions->shouldRenderJsonWhen(fn (Request $r) => $r->is('v1/*') || $r->expectsJson());
 
         /*
          * LOS ERRORES DE LARAVEL, EN ESPAÑOL.
