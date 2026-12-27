@@ -272,10 +272,11 @@ class MiNegocioController extends Controller
             // Los que siguen abiertos de días anteriores: no salen en el
             // tablero de hoy y se dicen aparte.
             'en_curso_de_antes' => $enCurso['de_antes'],
-            // Los pedidos de hoy: los de la app sin cancelados y los del
-            // mostrador.
+            // Los pedidos de hoy: los aceptados de la app y los del mostrador.
             'hoy' => $delDia['total'],
             'hoy_mostrador' => $delDia['mostrador'],
+            // Cancelados y rechazados: no suman a «hoy» y el panel los dice aparte.
+            'cancelados_hoy' => $delDia['cancelados'],
             // Lo vendido hoy: pedidos entregados y ventas del mostrador
             // cobradas, sin el domicilio (es del domiciliario).
             'venta_hoy' => $ventas['ventas'],

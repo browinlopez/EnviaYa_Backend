@@ -181,7 +181,10 @@ final class VentasDelNegocio
                 ->whereRaw(OrdersSales::FECHA_DE_ENTREGA_SQL.' < ?', [$hasta]));
     }
 
-    /** @return array{total: int, app: int, mostrador: int} */
+    // Regla del dueño (2026-12-26): el total del día son los aceptados; nuevo y cancelado van aparte.
+    public const ACEPTADOS = [OrdersSales::PREPARANDO, OrdersSales::EN_CAMINO, OrdersSales::ENTREGADO, OrdersSales::DEVOLVIENDO];
+
+    /** @return array{total: int, app: int, mostrador: int, cancelados: int} */
     public static function pedidosDelDia(int $negocio, CarbonInterface $dia): array
     {
         $desde = $dia->copy()->startOfDay();
@@ -190,12 +193,27 @@ final class VentasDelNegocio
         $app = OrdersSales::query()->withoutEagerLoads()
             ->where('sales.business_id', $negocio)
             ->confirmados()
-            ->where('sales.status', '!=', 'cancelled')
+            ->enEstado(self::ACEPTADOS)
             ->whereBetween('sales.created_at', [$desde, $hasta])
             ->count();
 
         $mostrador = self::delMostrador($negocio, $desde, $hasta)->count();
+        $cancelados = self::canceladosDelDia($negocio, $desde, $dia->copy()->addDay()->startOfDay())->count();
 
-        return ['total' => $app + $mostrador, 'app' => $app, 'mostrador' => $mostrador];
+        return ['total' => $app + $mostrador, 'app' => $app, 'mostrador' => $mostrador, 'cancelados' => $cancelados];
+    }
+
+    // Por el día en que se cancelaron, como el tablero; sin esa fecha (datos viejos), el de creación.
+    /** @return EloquentBuilder<OrdersSales> */
+    public static function canceladosDelDia(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): EloquentBuilder
+    {
+        return OrdersSales::query()->withoutEagerLoads()
+            ->where('sales.business_id', $negocio)
+            ->confirmados()
+            ->where('sales.status', 'cancelled')
+            ->where(fn ($q) => $q->where(fn ($r) => $r->where('sales.cancelled_at', '>=', $desde)
+                ->where('sales.cancelled_at', '<', $hasta))
+                ->orWhere(fn ($r) => $r->whereNull('sales.cancelled_at')
+                    ->where('sales.created_at', '>=', $desde)->where('sales.created_at', '<', $hasta)));
     }
 }
