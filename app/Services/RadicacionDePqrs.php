@@ -44,7 +44,7 @@ class RadicacionDePqrs
             'due_at' => now()->addDays(Pqrs::PLAZOS[$prioridad]),
         ]);
 
-        // Después del commit: si la transacción de quien radica se cae, no se avisa de un caso que no existe.
+        // Después del commit: si la transacción se cae, no se avisa de un caso que no existe.
         AvisarDeCasoDeSoporte::dispatch((int) $pqrs->getKey())->afterCommit();
 
         return $pqrs;

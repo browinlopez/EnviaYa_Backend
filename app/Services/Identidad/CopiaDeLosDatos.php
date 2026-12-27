@@ -8,12 +8,7 @@ use App\Models\Operacion\Pqrs;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Lo que VeciPa'Ya guarda de una persona, para entregárselo cuando lo pide (Ley 1581, derecho de acceso).
- *
- * Cada sección es una tabla: título, cabecera, filas y qué columnas son pesos.
- * No incluye la contraseña, el segundo factor ni los tokens: se guardan cifrados y nadie los lee.
- */
+// Lo que guardamos de una persona (Ley 1581), una tabla por sección; sin contraseña, 2FA ni tokens.
 class CopiaDeLosDatos
 {
     private const ESTADOS_DEL_PEDIDO = [

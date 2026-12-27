@@ -135,7 +135,7 @@ class UsuariosApiController extends Controller
         return response()->json(ResumenDelUsuario::de($id));
     }
 
-    // La copia de sus datos para entregársela a quien la pide (Ley 1581); queda en Auditoría quién la bajó.
+    // La copia de sus datos para entregársela (Ley 1581); queda en Auditoría quién la bajó.
     public function copiaDeLosDatos(int $id, CopiaDeLosDatos $copia)
     {
         $datos = $copia->de($id);
