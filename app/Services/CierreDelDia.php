@@ -8,6 +8,7 @@ use App\Models\Operacion\CashDeposit;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Payment\Payment;
 use App\Queries\VentasDelNegocio;
+use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use App\Services\Negocios\CierresDeLaTienda;
 use App\Services\Ventas\ArqueoDeCaja;
 use Carbon\CarbonImmutable;
@@ -55,6 +56,7 @@ class CierreDelDia
         });
 
         $mostrador = $this->mostrador($negocio, $desde, $hasta);
+        $dev = app(DevolucionesDelPeriodo::class)->de($negocio, $desde, $hasta);
 
         $porForma = [];
         foreach (['efectivo', 'qr', 'en_linea', 'fiado'] as $f) {
@@ -65,18 +67,21 @@ class CierreDelDia
         }
 
         $valorPedidos = round((float) $pedidos->sum('valor'), 2);
-        $ventas = round($valorPedidos + $mostrador['total'], 2);
+        $vendido = round($valorPedidos + $mostrador['total'], 2);
+        // Lo devuelto hoy resta el día en que se devolvió, aunque la venta fuera de otro día.
+        $ventas = round($vendido - $dev['resta_a_tus_ventas'], 2);
         $comisionApp = round((float) $filas->sum('platform_fee'), 2);
-        $comision = round($comisionApp + $mostrador['comision'], 2);
+        $comision = round($comisionApp + $mostrador['comision'] - $dev['comision_devuelta'], 2);
         $efectivoPedidos = $porForma['efectivo']['total'];
-        $enEfectivo = round($efectivoPedidos + $mostrador['efectivo'], 2);
-        $teCorresponde = round($ventas - $comision, 2);
+        $enEfectivo = round($efectivoPedidos + $mostrador['efectivo'] - $dev['por_donde']['caja'], 2);
+        $teCorresponde = round($ventas - $comision - $dev['comision_bold'], 2);
 
         // El mismo cálculo del corte: lo que le toca por cada venta menos el efectivo que ya es suyo.
         $neto = (float) $filas->sum(fn ($v) => LiquidacionService::netoParaLaTienda($v)) + $mostrador['neto_qr'];
-        $teLiquida = round($neto - $efectivoPedidos, 2);
+        $teLiquida = round($neto - $efectivoPedidos - $dev['resta_al_corte'], 2);
         // te_corresponde − ya_en_efectivo − fiado − transferencia = te_liquida (CierreYCorteCuadranTest).
-        $transferencia = $mostrador['transferencia'];
+        $transferencia = round($mostrador['transferencia'] - $dev['transferencia_de_la_tienda'], 2);
+        $fiado = round($porForma['fiado']['total'] - $dev['por_donde']['fiado'], 2);
 
         $efectivo = app(CustodiaDeEfectivo::class);
         $recibido = $this->recibidoDeDomiciliarios($negocio, $desde, $hasta);
@@ -101,6 +106,19 @@ class CierreDelDia
             'cancelados' => $cancelados,
             'mostrador' => $mostrador,
             'ventas' => $ventas,
+            'ventas_antes_de_devoluciones' => $vendido,
+            'devoluciones' => [
+                'cuantas' => $dev['cuantas'],
+                'total' => $dev['total'],
+                'por_destino' => $dev['por_donde'],
+                'resta_a_tus_ventas' => $dev['resta_a_tus_ventas'],
+                'comision_devuelta' => $dev['comision_devuelta'],
+                // La de Bold, solo cuando la causa fue de la tienda (dañado, equivocado o vencido).
+                'comision_bold' => $dev['comision_bold'],
+                'resta_al_corte' => $dev['resta_al_corte'],
+                'perdida_por_danados' => $dev['perdida_por_danados'],
+                'cambios_danados' => $dev['cambios_danados'],
+            ],
             'valor_pedidos' => $valorPedidos,
             'puso_vecipaya' => round((float) $pedidos->sum('puso_vecipaya'), 2),
             'bono_bienvenida' => round((float) $pedidos->sum('bono_bienvenida'), 2),
@@ -112,7 +130,8 @@ class CierreDelDia
                 'pedidos_recogidos' => $enTienda,
                 'recibido_de_domiciliarios' => $recibido,
                 'mostrador_efectivo' => $mostrador['efectivo'],
-                'debes_tener' => round($base + $enTienda + $recibido + $mostrador['efectivo'], 2),
+                'devoluciones_en_efectivo' => $dev['por_donde']['caja'],
+                'debes_tener' => round($base + $enTienda + $recibido + $mostrador['efectivo'] - $dev['por_donde']['caja'], 2),
                 'pendiente_domiciliarios' => round((float) $this->pendiente($efectivo, $negocio), 2),
             ],
             'fuera_de_caja' => round($porForma['qr']['total'] + $porForma['en_linea']['total'] + $mostrador['qr']
@@ -124,7 +143,7 @@ class CierreDelDia
                 : round((float) Ajustes::valor('operacion.comision_plataforma') * 100, 2),
             'te_corresponde' => $teCorresponde,
             'ya_en_efectivo' => $enEfectivo,
-            'fiado' => $porForma['fiado']['total'],
+            'fiado' => $fiado,
             // Transferencias viejas del mostrador: esa plata ya es de la tienda.
             'transferencia' => $transferencia,
             'te_liquida' => $teLiquida,

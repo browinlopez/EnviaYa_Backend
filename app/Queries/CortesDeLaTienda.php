@@ -67,6 +67,7 @@ class CortesDeLaTienda
             'descuento' => round((float) $i['discount'], 2),
             'fiado' => round((float) $i['credit'], 2),
             'comision_veci' => $i['comision'],
+            'devuelto' => $i['devuelto'],
             'neto' => round((float) $i['net'], 2),
         ], PedidosDelCorte::de($corte->items->toArray()));
 
@@ -105,6 +106,7 @@ class CortesDeLaTienda
             'comision_bold' => round($bold, 2),
             'comision_bold_la_paga_veci' => true,
             'ajustes' => round((float) $c['adjustments_total'], 2),
+            'devoluciones' => round((float) $c['returns_total'], 2),
             'en_mostrador' => round((float) $c['counter_cash'], 2),
             'cobrado_en_tienda' => round((float) $c['cobrado_en_tienda'], 2),
             'arrastre' => round((float) $c['carried_in'], 2),

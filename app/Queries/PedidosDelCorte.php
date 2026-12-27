@@ -7,7 +7,7 @@ namespace App\Queries;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
-// Cada renglón con fecha, canal, entrega, medio y comisión: el corte se lee sin abrir pedidos.
+// Cada renglón con fecha, canal, entrega, medio, comisión y lo devuelto: se lee sin abrir pedidos.
 class PedidosDelCorte
 {
     /**
@@ -24,16 +24,22 @@ class PedidosDelCorte
                 ->whereColumn('p.sale_id', 's.id')->where('p.status', 'succeeded')
                 ->orderByDesc('p.id')->limit(1)->select('m.name'), 'medio')
             ->get()->keyBy('id');
+        // La comisión que se devolvió con lo devuelto en este mismo corte; lo tardío va como ajuste.
+        $devuelta = DB::table('returns')->whereIn('sale_id', $ventas->keys())->whereNotNull('settlement_id')
+            ->groupBy('sale_id', 'settlement_id')->selectRaw('sale_id, settlement_id, sum(platform_fee_back) as fee')
+            ->get()->mapWithKeys(fn ($r) => [$r->sale_id.':'.$r->settlement_id => (float) $r->fee]);
 
-        return array_map(function (array $i) use ($ventas) {
+        return array_map(function (array $i) use ($ventas, $devuelta) {
             $v = $ventas->get((int) $i['order_id']);
+            $fee = $devuelta->get($i['order_id'].':'.($i['settlement_id'] ?? ''), 0.0);
 
             return [...$i,
                 'fecha' => $v?->fecha ? Carbon::parse($v->fecha)->toIso8601String() : null,
                 'canal' => $v?->channel,
                 'entrega' => $v?->fulfillment_type,
                 'medio' => $v?->medio,
-                'comision' => $v ? round((float) $v->platform_fee, 2) : null,
+                'comision' => $v ? round((float) $v->platform_fee - $fee, 2) : null,
+                'devuelto' => round((float) ($i['returned'] ?? 0), 2),
             ];
         }, $items);
     }
