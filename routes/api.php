@@ -1342,6 +1342,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('users', [UsuariosApiController::class, 'storeUser'])->middleware('modulo:usuarios,gestionar');
         Route::get('users/{id}', [UsuariosApiController::class, 'showUser'])->middleware('modulo:usuarios');
         Route::get('users/{id}/resumen', [UsuariosApiController::class, 'resumenUser'])->whereNumber('id')->middleware('modulo:usuarios');
+        Route::get('users/{id}/copia-de-datos', [UsuariosApiController::class, 'copiaDeLosDatos'])->whereNumber('id')->middleware('modulo:usuarios,gestionar');
         Route::put('users/{id}', [UsuariosApiController::class, 'updateUser'])->middleware('modulo:usuarios,gestionar');
         // Ayudar a entrar sin ver claves: enlace de recuperación, quitar el 2FA perdido y ver sus aparatos.
         Route::post('users/{id}/enlace-de-clave', [AccesoDeLaCuentaController::class, 'enlaceDeClave'])
