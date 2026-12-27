@@ -115,10 +115,13 @@ use App\Http\Controllers\Negocio\CajaDeLaTiendaController;
 use App\Http\Controllers\Negocio\CancelacionDelPedidoController;
 use App\Http\Controllers\Negocio\CargaDeCatalogoController;
 use App\Http\Controllers\Negocio\CatalogoController;
+use App\Http\Controllers\Negocio\CerrarElDiaController;
 use App\Http\Controllers\Negocio\CierreDelDiaController;
+use App\Http\Controllers\Negocio\CierresDelNegocioController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
 use App\Http\Controllers\Negocio\CobroConDatafonoDelNegocioController;
 use App\Http\Controllers\Negocio\ComprasDelNegocioController;
+use App\Http\Controllers\Negocio\ConjuntosParaLaTiendaController;
 use App\Http\Controllers\Negocio\ConteoDelNegocioController;
 use App\Http\Controllers\Negocio\CreditosDelNegocioController;
 use App\Http\Controllers\Negocio\CuadreDeCajaController;
@@ -837,6 +840,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('me', [MiNegocioController::class, 'mio']);
         Route::get('preordenes/pendientes', [PreordenesPendientesController::class, 'delNegocio']);
         Route::put('me', [MiNegocioController::class, 'actualizar'])->middleware('dueno');
+        // Para escoger en «Mi negocio» el conjunto donde queda la tienda.
+        Route::get('conjuntos', [ConjuntosParaLaTiendaController::class, 'index']);
 
         /*
          * «Recibiendo pedidos». Un interruptor, no un formulario: se pulsa
@@ -997,6 +1002,15 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('cierre-del-dia', CierreDelDiaController::class);
         // El cuadre a ciegas: cuenta la caja de hoy y guarda la diferencia con su nota.
         Route::post('cierre-del-dia/cuadre', CuadreDeCajaController::class)->middleware('idempotente');
+        // Cerrar el día: guarda la foto con el conteo, cuando ya terminó el horario; vale el último.
+        Route::post('cierre-del-dia/cerrar', CerrarElDiaController::class)->middleware('idempotente');
+        // Los cierres guardados: el dueño revisa cómo quedó cada día y los descarga.
+        Route::middleware('dueno')->prefix('cierres')->group(function () {
+            Route::get('/', [CierresDelNegocioController::class, 'index']);
+            Route::get('excel', [CierresDelNegocioController::class, 'excel']);
+            Route::get('{id}', [CierresDelNegocioController::class, 'show'])->whereNumber('id');
+            Route::get('{id}/pdf', [CierresDelNegocioController::class, 'pdf'])->whereNumber('id');
+        });
         // La plata día por día con la regla del Cierre: el panel no suma filas del historial.
         Route::get('resumen-por-dia', ResumenPorDiaController::class);
         /*
@@ -1452,6 +1466,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('businesses', [NegociosApiController::class, 'businesses'])->middleware('modulo:negocios');
         // Propietarios para el selector «Dueño» del formulario de negocio.
         Route::get('businesses/owner-options', [NegociosApiController::class, 'ownerOptions'])->middleware('modulo:negocios');
+        Route::get('businesses/complex-options', [NegociosApiController::class, 'complexOptions'])->middleware('modulo:negocios');
         Route::get('promociones', [PromocionesDelPanelController::class, 'index'])->middleware('modulo:negocios');
         Route::post('promociones/{id}/retirar', [PromocionesDelPanelController::class, 'retirar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');
@@ -1538,6 +1553,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
                 Route::get('{id}/movimientos', [TiendasApiController::class, 'movimientos'])->whereNumber('id');
                 Route::get('{id}/cierre-del-dia', [TiendasApiController::class, 'cierre'])->whereNumber('id');
                 Route::get('{id}/cuadres-de-caja', [TiendasApiController::class, 'cuadres'])->whereNumber('id');
+                Route::get('{id}/cierres', [TiendasApiController::class, 'cierres'])->whereNumber('id');
+                Route::get('{id}/cierres/excel', [TiendasApiController::class, 'cierresExcel'])->whereNumber('id');
+                Route::get('{id}/cierres/{cierre}', [TiendasApiController::class, 'cierreGuardado'])->whereNumber(['id', 'cierre']);
+                Route::get('{id}/cierres/{cierre}/pdf', [TiendasApiController::class, 'cierrePdf'])->whereNumber(['id', 'cierre']);
             });
             // Compras, proveedores, conteos y entregas al dueño: también son las cuentas del tendero.
             Route::middleware('modulo:negocios.finanzas')->prefix('{id}')->whereNumber('id')->group(function () {

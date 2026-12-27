@@ -18,7 +18,7 @@ class HojaConjuntos extends HojaDelPanel
 
     protected function columnas(): array
     {
-        return ['A' => 36, 'B' => 14, 'C' => 14, 'D' => 16, 'E' => 16];
+        return ['A' => 36, 'B' => 14, 'C' => 14, 'D' => 16, 'E' => 16, 'F' => 14];
     }
 
     protected function cuerpo(): void
@@ -28,9 +28,11 @@ class HojaConjuntos extends HojaDelPanel
 
         $this->seccion('Conjuntos');
         $this->tabla(
-            ['Conjunto', 'Entregas', 'Compradores', 'Comisión', 'Domicilios'],
-            array_map(fn ($c) => [$c['name'], $c['delivered'], $c['buyers'], $c['commission'], $c['delivery_revenue']], $r['complexes'] ?? []),
-            [1 => self::ENTERO, 2 => self::ENTERO, 3 => self::PESOS, 4 => self::PESOS],
+            ['Conjunto', 'Entregas', 'Compradores', 'Comisión', 'Domicilios', 'Entre vecinos'],
+            array_map(fn ($c) => [
+                $c['name'], $c['delivered'], $c['buyers'], $c['commission'], $c['delivery_revenue'], $c['between_neighbors'] ?? 0,
+            ], $r['complexes'] ?? []),
+            [1 => self::ENTERO, 2 => self::ENTERO, 3 => self::PESOS, 4 => self::PESOS, 5 => self::ENTERO],
         );
     }
 }

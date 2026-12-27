@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Comercial;
 
+use App\Models\Business;
 use App\Models\Comercial\Prospect;
 use App\Models\Comercial\ProspectEvent;
 use App\Models\Marketing\Promoter;
@@ -275,6 +276,33 @@ class Captacion
         if ($prospecto->converted_user_id !== null || ! in_array($nueva, $manuales, true)) {
             throw ValidationException::withMessages(['stage' => 'Esa etapa la pone el sistema cuando la persona se registra o compra.']);
         }
+    }
+
+    // Solo un prospecto de tienda sin convertir: si no, dos tiendas contarían por el mismo.
+    public function tiendaPorCrear(int $id): Prospect
+    {
+        $prospecto = Prospect::query()->findOrFail($id);
+        if ($prospecto->kind !== 'tienda' || $prospecto->converted_business_id !== null) {
+            throw ValidationException::withMessages(['prospect_id' => 'Ese prospecto no es una tienda por crear o ya tiene su tienda.']);
+        }
+
+        return $prospecto;
+    }
+
+    // La tienda ya existe: el prospecto se cierra como activo y queda enlazado a ella.
+    public function convertirEnTienda(Prospect $prospecto, Business $negocio, User $autor): void
+    {
+        // Bloqueado y revisado otra vez: dos altas a la vez del mismo prospecto dejaban dos tiendas.
+        $prospecto = Prospect::query()->lockForUpdate()->findOrFail($prospecto->getKey());
+        if ($prospecto->converted_business_id !== null) {
+            throw ValidationException::withMessages(['prospect_id' => 'Ese prospecto ya tiene su tienda.']);
+        }
+        $antes = $prospecto->stage;
+        $prospecto->forceFill([
+            'converted_business_id' => $negocio->getKey(), 'registered_at' => $prospecto->registered_at ?? now(),
+            'stage' => 'activo', 'next_contact_at' => null, 'next_contact_note' => null,
+        ])->save();
+        $this->evento($prospecto, 'conversion', "Se creó la tienda {$negocio->name}.", $autor->getKey(), $antes, 'activo');
     }
 
     public function vigencia(): int

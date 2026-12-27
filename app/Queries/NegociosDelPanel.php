@@ -68,6 +68,7 @@ class NegociosDelPanel
             ->leftJoin('municipalities as m', 'm.id', '=', 'b.municipality_id')
             ->leftJoin('departments as dp', 'dp.id', '=', 'm.department_id')
             ->leftJoin('business_categories as cb', 'cb.id', '=', 'b.business_category_id')
+            ->leftJoin('residential_complexes as rc', 'rc.id', '=', 'b.complex_id')
             ->select([
                 'b.id as busines_id', 'b.name', 'b.phone', 'b.address', 'b.qualification',
                 // La razón social y el NIT viven en la organización; sin razón propia lleva el nombre.
@@ -80,6 +81,7 @@ class NegociosDelPanel
                 'b.municipality_id', 'm.name as municipality_name',
                 'dp.id as department_id', 'dp.name as department_name',
                 'cb.name as type_name',
+                'b.complex_id', 'rc.name as complex_name',
                 // La revisión de la central: el panel cuenta y filtra las pendientes con esto.
                 'b.approval_status', 'b.approval_reviewed_at', 'b.approval_rejection_reason',
                 'b.created_at',
@@ -116,19 +118,21 @@ class NegociosDelPanel
 
     public function ficha(int|string $id): ?object
     {
-        $negocio = Business::with('municipality.department', 'category', 'owners')->find($id);
+        $negocio = Business::with('municipality.department', 'category', 'owners', 'conjunto')->find($id);
 
         if (! $negocio) {
             return null;
         }
 
         // La fila de antes (`b.*` de MySQL): el modelo ya publica los nombres de entonces.
-        return (object) array_merge($negocio->makeHidden(['municipality', 'category', 'owners'])->toArray(), [
+        return (object) array_merge($negocio->makeHidden(['municipality', 'category', 'owners', 'conjunto'])->toArray(), [
             'accepting_orders' => (int) $negocio->accepting_orders,
             'municipality_name' => $negocio->municipality?->name,
             'department_id' => $negocio->municipality?->department?->id,
             'department_name' => $negocio->municipality?->department?->name,
             'type_name' => $negocio->category?->name,
+            'complex_id' => $negocio->complex_id !== null ? (int) $negocio->complex_id : null,
+            'complex_name' => $negocio->conjunto?->name,
             // El editor maneja un solo dueño; con varios vínculos toma el primero, como el listado.
             'owner_id' => $negocio->owners->first()?->id,
             // El modelo las oculta para la app; la ficha del panel sí necesita saber quién revisó.

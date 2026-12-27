@@ -261,6 +261,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/businesses/complex-options",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/businesses/owner-options",
         "nombre": null,
         "middleware": [
@@ -3459,6 +3472,62 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/cierres",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/cierres/excel",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/cierres/{cierre}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/tiendas/{id}/cierres/{cierre}/pdf",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios",
+            "modulo:negocios.finanzas"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/tiendas/{id}/compras",
         "nombre": null,
         "middleware": [
@@ -5520,6 +5589,20 @@
     },
     {
         "verbo": "POST",
+        "uri": "v1/negocio/cierre-del-dia/cerrar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "POST",
         "uri": "v1/negocio/cierre-del-dia/cuadre",
         "nombre": null,
         "middleware": [
@@ -5529,6 +5612,62 @@
             "clave.propia",
             "cuenta.habilitada",
             "idempotente",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/cierres",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/cierres/excel",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/cierres/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/cierres/{id}/pdf",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
             "negocio"
         ]
     },
@@ -5561,6 +5700,19 @@
     {
         "verbo": "POST",
         "uri": "v1/negocio/clientes/{userId}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/conjuntos",
         "nombre": null,
         "middleware": [
             "api",

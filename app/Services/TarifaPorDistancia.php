@@ -111,23 +111,34 @@ class TarifaPorDistancia
         return (float) Pesos::alCien($base + ($escalones * $precioPaso));
     }
 
-    /**
-     * La tarifa entre una tienda y una dirección, de una vez.
-     *
-     * @return array{tarifa: float, km: ?float} La cifra y la distancia con la
-     *                                          que se calculó, para poder explicarla en pantalla y guardarla.
-     */
+    // Entre vecinos del mismo conjunto cuesta la tarifa del conjunto; si no, la de la distancia.
+    /** @return array{tarifa: float, mismo_conjunto: bool} */
+    public function paraElPedido(?float $km, ?int $conjuntoTienda, ?int $conjuntoEntrega): array
+    {
+        if ($conjuntoTienda !== null && $conjuntoTienda === $conjuntoEntrega) {
+            return ['tarifa' => (float) Pesos::alCien((float) Ajustes::valor('operacion.tarifa_mismo_conjunto')), 'mismo_conjunto' => true];
+        }
+
+        return ['tarifa' => $this->paraDistancia($km), 'mismo_conjunto' => false];
+    }
+
+    // La tarifa entre una tienda y una dirección, con la distancia para explicarla y guardarla.
+    /** @return array{tarifa: float, km: ?float, mismo_conjunto: bool} */
     public function entre(
         ?float $latNegocio,
         ?float $lonNegocio,
         ?float $latEntrega,
         ?float $lonEntrega,
+        ?int $conjuntoTienda = null,
+        ?int $conjuntoEntrega = null,
     ): array {
         $km = $this->kilometros($latNegocio, $lonNegocio, $latEntrega, $lonEntrega);
+        $tarifa = $this->paraElPedido($km, $conjuntoTienda, $conjuntoEntrega);
 
         return [
-            'tarifa' => $this->paraDistancia($km),
+            'tarifa' => $tarifa['tarifa'],
             'km' => $km === null ? null : round($km, 3),
+            'mismo_conjunto' => $tarifa['mismo_conjunto'],
         ];
     }
 
