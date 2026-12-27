@@ -7,23 +7,12 @@ namespace App\Services;
 use App\Models\Domiciliary;
 use App\Models\Operacion\DomiciliaryDocument;
 
-/**
- * LO QUE LE FALTA A UN DOMICILIARIO PARA PODER REPARTIR.
- *
- * Aplica a los que dio de alta una TIENDA (`registrado_por_negocio`): para
- * ellos el acuerdo de vinculación firmado y la cédula, la licencia y el SOAT
- * vigentes son condición para recibir pedidos. A los del equipo no se les
- * exige —ver la migración que agrega la columna—.
- *
- * Un papel cuenta si está vigente, por vencer o no tiene vencimiento; vencido
- * o ausente, no.
- */
+// Lo que le falta para repartir a quien dio de alta una tienda; a los del equipo no se les exige.
 class PapelesDelDomiciliario
 {
     public const REQUERIDOS = ['cedula', 'licencia', 'soat'];
 
     private const ROTULOS = [
-        'acuerdo' => 'el acuerdo firmado',
         'cedula' => 'la cédula',
         'licencia' => 'la licencia',
         'soat' => 'el SOAT',
@@ -47,14 +36,15 @@ class PapelesDelDomiciliario
         return $this->exige() ? $this->faltantes($d) : [];
     }
 
-    /** Las claves de lo que falta: 'acuerdo', 'cedula', 'licencia', 'soat'. */
+    /** Las claves de lo que falta: 'cedula', 'licencia', 'soat'. */
     public function faltantes(Domiciliary $d): array
     {
         if (! $this->leAplica($d)) {
             return [];
         }
 
-        $faltan = $d->contract_signed_at === null ? ['acuerdo'] : [];
+        // El acuerdo no cuenta: ya no se firma en la app (decisión del 2026-12-24).
+        $faltan = [];
 
         $vigentes = DomiciliaryDocument::where('courier_id', $d->id)
             ->where('status', 1)
@@ -73,7 +63,7 @@ class PapelesDelDomiciliario
         return $faltan;
     }
 
-    /** «el acuerdo firmado, la licencia y el SOAT». */
+    /** «la cédula, la licencia y el SOAT». */
     public function enPalabras(array $faltan): string
     {
         $t = array_map(fn ($k) => self::ROTULOS[$k] ?? $k, $faltan);
