@@ -913,6 +913,31 @@ return new class extends Migration
             $table->bigInteger('registrado_por_negocio')->nullable();
         });
 
+        Schema::create('daily_push_messages', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('slot_id');
+            $table->string('title');
+            $table->string('body');
+            $table->boolean('is_active');
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
+        Schema::create('daily_push_slots', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->string('code');
+            $table->string('name');
+            $table->time('send_time');
+            $table->smallInteger('position');
+            $table->boolean('is_active');
+            $table->date('last_programmed_on')->nullable();
+            $table->bigInteger('last_message_id')->nullable();
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
         Schema::create('delivery_assignments', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('sale_id');

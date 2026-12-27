@@ -1995,6 +1995,71 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/admin/marketing/push/diarios",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.notificaciones"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/marketing/push/diarios/mensajes/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.notificaciones,gestionar"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/marketing/push/diarios/mensajes/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.notificaciones,gestionar"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/admin/marketing/push/diarios/{id}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.notificaciones,gestionar"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/admin/marketing/push/diarios/{id}/mensajes",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:marketing.notificaciones,gestionar"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/admin/marketing/push/preview",
         "nombre": null,

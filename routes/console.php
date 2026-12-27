@@ -179,6 +179,11 @@ Schedule::command('pedidos:recordar-programados')
     ->withoutOverlapping()
     ->after(fn () => Latido::marcar('pedidos:recordar-programados'));
 
+// Antes que el envío: deja la campaña del mensaje del día y el envío la manda ese mismo minuto.
+Schedule::command('push:mensajes-del-dia')
+    ->everyMinute()
+    ->withoutOverlapping(5);
+
 // Candado de 10 min: si un despliegue corta la tarea, no queda parada un día entero.
 Schedule::command('push:enviar-programadas')
     ->everyMinute()
