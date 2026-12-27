@@ -760,7 +760,7 @@ class PreordenDelChat
         return $this->economia->lineasQueNoSePuedenPedirAsi([$linea], $surtido) === null ? $linea : 'agregado_otra_unidad';
     }
 
-    // Lo que pidió el cliente, con otro producto: misma cantidad o peso y el precio de la tienda.
+    // Lo que pidió el cliente, con otro producto: la tienda puede cambiar cantidad, peso o precio.
     /**
      * @param  array<string, mixed>  $i
      * @param  Collection<int, array<string, mixed>>  $pedidas
@@ -800,17 +800,57 @@ class PreordenDelChat
             return 'reemplazo_otra_unidad';
         }
 
-        // Precio de lista: la promoción y el redondeo al 100 los pone `CuentaDeLaPreorden`.
+        $lista = (float) $precios[$id];
+        // Sin precio viene el de lista; a mano, con el mismo mínimo que una línea ajustada.
+        $precio = isset($i['price']) ? (float) $i['price'] : $lista;
+
+        if ($precio <= 0 || (round($precio, 2) !== round($lista, 2) && $precio < 100)) {
+            return 'precio_invalido';
+        }
+
+        $cuanto = $this->cuantoLleva($original, $i);
+
+        if (is_string($cuanto)) {
+            return $cuanto;
+        }
+
+        // La promoción y el redondeo al 100 los pone `CuentaDeLaPreorden`.
         $linea = [
             ...$original,
+            ...$cuanto,
             'product_id' => $id,
             'name' => (string) ($nueva->product->name ?? 'Producto'),
             'image' => $nueva->product->image ?? null,
-            'price' => self::numero($precios[$id]),
+            'price' => self::numero($precio),
             'reemplaza' => $de,
         ];
 
         return $this->economia->lineasQueNoSePuedenPedirAsi([$linea], $surtido) === null ? $linea : 'reemplazo_otra_unidad';
+    }
+
+    // Del reemplazo: unidades enteras hasta el tope, o el peso o la plata si es al peso.
+    /**
+     * @param  array<string, mixed>  $original
+     * @param  array<string, mixed>  $i
+     * @return array<string, mixed>|string
+     */
+    private function cuantoLleva(array $original, array $i): array|string
+    {
+        if (isset($original['pedido_por'])) {
+            return $this->pesoPedido($original, $i);
+        }
+
+        if (! isset($i['quantity'])) {
+            return [];
+        }
+
+        $cantidad = (float) $i['quantity'];
+
+        if ($cantidad < 1 || $cantidad > self::MAXIMO_POR_LINEA || floor($cantidad) !== $cantidad) {
+            return 'cantidad_invalida';
+        }
+
+        return ['quantity' => (int) $cantidad];
     }
 
     /**
