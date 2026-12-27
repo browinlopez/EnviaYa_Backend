@@ -121,6 +121,7 @@ use App\Http\Controllers\Negocio\CobroConDatafonoDelNegocioController;
 use App\Http\Controllers\Negocio\ComprasDelNegocioController;
 use App\Http\Controllers\Negocio\ConteoDelNegocioController;
 use App\Http\Controllers\Negocio\CreditosDelNegocioController;
+use App\Http\Controllers\Negocio\CuadreDeCajaController;
 use App\Http\Controllers\Negocio\CuantoTeQuedaController;
 use App\Http\Controllers\Negocio\DatafonosDelNegocioController;
 use App\Http\Controllers\Negocio\DesempenoDeDomiciliariosController;
@@ -993,6 +994,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('cuanto-te-queda', [CuantoTeQuedaController::class, 'cuenta'])->middleware('dueno');
         // El Cierre del día: la caja de hoy pedido por pedido y la cuenta con VeciPa'Ya.
         Route::get('cierre-del-dia', CierreDelDiaController::class);
+        // El cuadre a ciegas: cuenta la caja de hoy y guarda la diferencia con su nota.
+        Route::post('cierre-del-dia/cuadre', CuadreDeCajaController::class)->middleware('idempotente');
         // La plata día por día con la regla del Cierre: el panel no suma filas del historial.
         Route::get('resumen-por-dia', ResumenPorDiaController::class);
         /*
@@ -1522,6 +1525,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
                 Route::get('{id}/existencias', [TiendasApiController::class, 'existencias'])->whereNumber('id');
                 Route::get('{id}/movimientos', [TiendasApiController::class, 'movimientos'])->whereNumber('id');
                 Route::get('{id}/cierre-del-dia', [TiendasApiController::class, 'cierre'])->whereNumber('id');
+                Route::get('{id}/cuadres-de-caja', [TiendasApiController::class, 'cuadres'])->whereNumber('id');
             });
             // Compras, proveedores, conteos y entregas al dueño: también son las cuentas del tendero.
             Route::middleware('modulo:negocios.finanzas')->prefix('{id}')->whereNumber('id')->group(function () {

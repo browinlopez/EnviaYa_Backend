@@ -400,6 +400,17 @@ return new class extends Migration
             $table->string('condicion')->nullable();
         });
 
+        Schema::create('cash_day_counts', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('business_id');
+            $table->date('day');
+            $table->decimal('expected_amount');
+            $table->decimal('counted_amount');
+            $table->string('notes')->nullable();
+            $table->bigInteger('counted_by')->nullable();
+            $table->timestamp('created_at');
+        });
+
         Schema::create('cash_deposits', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('courier_id');

@@ -9,8 +9,10 @@ use App\Http\Requests\Admin\ModulosDeLaTiendaRequest;
 use App\Http\Requests\Admin\SupervisionDeTiendasRequest;
 use App\Queries\Admin\SupervisionDeLasTiendas;
 use App\Services\CierreDelDia;
+use App\Services\CuadreDeCaja;
 use App\Services\Inventario\KardexDelInventario;
 use App\Services\Negocios\ModulosDeLaTienda;
+use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +68,17 @@ class TiendasApiController extends Controller
         $dia = Carbon::parse($request->input('fecha') ?? now('America/Bogota')->toDateString(), 'America/Bogota');
 
         return response()->json(['data' => $cierre->de($id, $dia)]);
+    }
+
+    // Los cuadres de caja de la tienda: por defecto los últimos 30 días.
+    public function cuadres(SupervisionDeTiendasRequest $request, int $id, CuadreDeCaja $cuadre): JsonResponse
+    {
+        $this->existe($id);
+        $rango = RangoDeFechas::delPanel($request);
+        $hasta = $rango[1] ?? now('America/Bogota')->endOfDay();
+        $desde = $rango[0] ?? $hasta->copy()->subDays(29)->startOfDay();
+
+        return response()->json(['data' => $cuadre->delPeriodo($id, $desde, $hasta)]);
     }
 
     // Lo que VeciPa'Ya le tiene prendido o apagado a esta tienda, y quiénes la administran.
