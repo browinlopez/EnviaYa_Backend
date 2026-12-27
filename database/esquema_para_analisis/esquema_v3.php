@@ -688,6 +688,8 @@ return new class extends Migration
             $table->bigInteger('support_request_id')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->timestamp('applied_at')->nullable();
+            $table->bigInteger('applied_by')->nullable();
         });
 
         Schema::create('complex_entries', function (Blueprint $table) {

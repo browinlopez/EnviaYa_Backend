@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Models\Order\OrdersSales;
 use App\Services\Ajustes;
 use Carbon\CarbonInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 // Solo lectura: la plata la opera el tendero; la central solo la mira para decidir.
@@ -64,6 +65,27 @@ class FinanzasDelNegocio
                 'available' => (float) $r->available,
             ])->values(),
         ];
+    }
+
+    /** Todos los deudores del fiado, de a 25 por página y el que más debe primero. */
+    public static function deudores(int $negocio): LengthAwarePaginator
+    {
+        $pagina = DB::table('v_store_credit_balances as b')
+            ->leftJoin('users as u', 'u.id', '=', 'b.user_id')
+            ->where('b.business_id', $negocio)
+            ->where('b.balance', '>', 0)
+            ->orderByDesc('b.balance')->orderBy('b.user_id')
+            ->paginate(25, ['u.name', 'u.phone', 'b.balance', 'b.credit_limit', 'b.available']);
+
+        $pagina->getCollection()->transform(fn ($r) => [
+            'name' => $r->name ?? 'Cliente',
+            'phone' => $r->phone,
+            'balance' => (float) $r->balance,
+            'credit_limit' => (float) $r->credit_limit,
+            'available' => (float) $r->available,
+        ]);
+
+        return $pagina;
     }
 
     /** Gastos: los fijos vigentes y el total mensual. */

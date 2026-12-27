@@ -8,9 +8,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Negocio\CierresDelNegocioController;
 use App\Http\Requests\Admin\ModulosDeLaTiendaRequest;
 use App\Http\Requests\Admin\SupervisionDeTiendasRequest;
+use App\Models\Product\CatalogUpload;
 use App\Queries\Admin\SupervisionDeLasTiendas;
+use App\Services\Chat\RespuestasRapidas;
 use App\Services\CierreDelDia;
 use App\Services\CuadreDeCaja;
+use App\Services\Inventario\AjustesDeInventario;
 use App\Services\Inventario\KardexDelInventario;
 use App\Services\Negocios\CierresDeLaTienda;
 use App\Services\Negocios\DocumentosDelCierre;
@@ -84,6 +87,43 @@ class TiendasApiController extends Controller
         $desde = $rango[0] ?? $hasta->copy()->subDays(29)->startOfDay();
 
         return response()->json(['data' => $cuadre->delPeriodo($id, $desde, $hasta)]);
+    }
+
+    // Lo que la tienda configuró en Aliados: avisos y mínimos, respuestas rápidas y cargas de catálogo.
+    public function configuracion(int $id, AjustesDeInventario $ajustes, RespuestasRapidas $respuestas): JsonResponse
+    {
+        $this->existe($id);
+
+        $minimos = DB::table('business_products as bp')
+            ->join('products as p', 'p.id', '=', 'bp.product_id')
+            ->where('bp.business_id', $id)->whereNotNull('bp.min_stock')
+            ->orderBy('p.name')->limit(200)
+            ->get(['p.id', 'p.name', 'bp.min_stock', 'bp.display_unit'])
+            ->map(fn ($r) => [
+                'product_id' => (int) $r->id,
+                'name' => $r->name,
+                'min_stock' => (float) $r->min_stock,
+                'display_unit' => $r->display_unit,
+            ]);
+
+        $cargas = CatalogUpload::where('business_id', $id)->orderByDesc('id')->limit(20)->get()
+            ->map(fn (CatalogUpload $c) => [
+                'id' => (int) $c->catalog_upload_id,
+                'nombre_original' => $c->nombre_original,
+                'estado' => $c->estado,
+                'filas' => (int) $c->filas,
+                'creados' => (int) $c->creados,
+                'actualizados' => (int) $c->actualizados,
+                'rechazados' => (int) $c->rechazados,
+                'created_at' => $c->created_at,
+            ]);
+
+        return response()->json([
+            'inventario' => $ajustes->de($id),
+            'minimos' => $minimos,
+            'respuestas_rapidas' => $respuestas->de($id)['data'],
+            'cargas' => $cargas,
+        ]);
     }
 
     // Los cierres guardados de la tienda, un renglón por día; por defecto los últimos 30.
