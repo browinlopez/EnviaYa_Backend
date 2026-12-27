@@ -33,9 +33,18 @@ class ActualizarNegocioRequest extends FormRequest
             'razonSocial_DCD' => 'nullable|string',
             'logo' => 'nullable|string',
             'type' => 'nullable|integer|in:1,2',
-            'state' => 'nullable|boolean',
-            'owner_ids' => 'nullable|array',
-            'owner_ids.*' => 'integer|exists:owners,id',
+            // Dar de baja una tienda o cambiar sus dueños lo decide VeciPa'Ya desde el panel.
+            'state' => 'prohibited',
+            'owner_ids' => 'prohibited',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'state.prohibited' => 'Activar o dar de baja la tienda lo hace VeciPa\'Ya.',
+            'owner_ids.prohibited' => 'Los dueños de la tienda los cambia VeciPa\'Ya.',
         ];
     }
 }
