@@ -6,8 +6,8 @@ namespace App\Http\Requests\Negocio;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-// Un datáfono de los que Bold tiene enlazados a la llave; el modelo y el nombre salen de Bold.
-class GuardarDatafonoRequest extends FormRequest
+// Solo el nombre con que la tienda reconoce el datáfono; vacío vuelve al de los últimos del serial.
+class RenombrarDatafonoRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -18,8 +18,7 @@ class GuardarDatafonoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'serial' => 'required|string|max:60',
-            'name' => 'nullable|string|max:120',
+            'name' => ['present', 'nullable', 'string', 'max:120'],
         ];
     }
 }

@@ -338,6 +338,32 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/admin/businesses/{id}/datafonos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
+        "verbo": "DELETE",
+        "uri": "v1/admin/businesses/{id}/datafonos/{datafonoId}",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios,gestionar"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/admin/businesses/{id}/finanzas",
         "nombre": null,
@@ -1174,6 +1200,19 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "modulo:conjuntos"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/admin/datafonos",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
         ]
     },
     {
@@ -5827,6 +5866,19 @@
     },
     {
         "verbo": "DELETE",
+        "uri": "v1/negocio/datafonos/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio"
+        ]
+    },
+    {
+        "verbo": "PUT",
         "uri": "v1/negocio/datafonos/{id}",
         "nombre": null,
         "middleware": [

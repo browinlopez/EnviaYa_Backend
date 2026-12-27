@@ -6,13 +6,13 @@ namespace App\Http\Controllers\Negocio;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\DatafonosDelDomiciliarioRequest;
-use App\Http\Requests\Negocio\GuardarDatafonoRequest;
+use App\Http\Requests\Negocio\RenombrarDatafonoRequest;
 use App\Services\DatafonosDeLaTienda;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
 
-// Los datáfonos Bold de la tienda y qué domiciliarios los llevan; uno puede ir en varios.
+// La tienda nombra y reparte lo que VeciPa'Ya le asignó; agregar o quitar datáfonos no es suyo.
 class DatafonosDelNegocioController extends Controller
 {
     public function __construct(private readonly DatafonosDeLaTienda $datafonos) {}
@@ -22,23 +22,20 @@ class DatafonosDelNegocioController extends Controller
         return response()->json($this->datafonos->listar($this->negocio($request)));
     }
 
-    public function guardar(GuardarDatafonoRequest $request): JsonResponse
+    // Se queda la ruta para que el panel de antes reciba un motivo y no un 404.
+    public function guardar(): JsonResponse
     {
-        try {
-            [$datafono, $nuevo] = $this->datafonos->guardar($this->negocio($request), (string) $request->validated('serial'),
-                $request->validated('name'));
-        } catch (RuntimeException $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
-        }
-
-        return response()->json($datafono, $nuevo ? 201 : 200);
+        return $this->noEsDeLaTienda();
     }
 
-    public function quitar(Request $request, int $id): JsonResponse
+    public function quitar(): JsonResponse
     {
-        $this->datafonos->quitar($this->negocio($request), $id);
+        return $this->noEsDeLaTienda();
+    }
 
-        return response()->json(['message' => 'Quitamos el datáfono de tu tienda.']);
+    public function renombrar(RenombrarDatafonoRequest $request, int $id): JsonResponse
+    {
+        return response()->json($this->datafonos->renombrar($this->negocio($request), $id, $request->validated('name')));
     }
 
     public function delDomiciliario(DatafonosDelDomiciliarioRequest $request, int $id): JsonResponse
@@ -53,6 +50,11 @@ class DatafonosDelNegocioController extends Controller
         return $lista === null
             ? response()->json(['message' => 'Ese domiciliario no es de tu tienda.'], 404)
             : response()->json(['courier_id' => $id, 'datafonos' => $lista]);
+    }
+
+    private function noEsDeLaTienda(): JsonResponse
+    {
+        return response()->json(['message' => 'Los datáfonos los asigna VeciPa\'Ya.'], 403);
     }
 
     private function negocio(Request $request): int

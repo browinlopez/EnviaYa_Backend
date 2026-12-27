@@ -916,6 +916,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('datafonos', [DatafonosDelNegocioController::class, 'index']);
         Route::post('datafonos', [DatafonosDelNegocioController::class, 'guardar'])->middleware('throttle:30,1');
         Route::delete('datafonos/{id}', [DatafonosDelNegocioController::class, 'quitar'])->whereNumber('id');
+        Route::put('datafonos/{id}', [DatafonosDelNegocioController::class, 'renombrar'])->whereNumber('id');
 
         /*
          * CANCELAR. La tienda no tenía cómo: el único camino al estado 5
@@ -1471,6 +1472,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');
         Route::get('businesses/{id}', [NegociosApiController::class, 'showBusiness'])->middleware('modulo:negocios');
         Route::get('businesses/{id}/datafonos', [DatafonosApiController::class, 'delNegocio'])->whereNumber('id')->middleware('modulo:negocios');
+        // La cuenta de Bold es una sola: VeciPa'Ya decide qué datáfono va a cada tienda.
+        Route::get('datafonos', [DatafonosApiController::class, 'deLaCuenta'])->middleware('modulo:negocios');
+        Route::post('businesses/{id}/datafonos', [DatafonosApiController::class, 'asignar'])
+            ->whereNumber('id')->middleware('modulo:negocios,gestionar');
+        Route::delete('businesses/{id}/datafonos/{datafonoId}', [DatafonosApiController::class, 'quitar'])
+            ->whereNumber(['id', 'datafonoId'])->middleware('modulo:negocios,gestionar');
         // Finanzas de SOLO LECTURA de la tienda: caja, fiado, gastos y margen.
         Route::get('businesses/{id}/finanzas', [NegociosApiController::class, 'finanzas'])
             ->whereNumber('id')->middleware('modulo:negocios.finanzas');
