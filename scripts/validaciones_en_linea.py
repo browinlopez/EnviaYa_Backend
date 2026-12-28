@@ -130,7 +130,7 @@ LLAMADA = '$request->validate('
 #
 # Subirlo es una decision, no un arreglo del CI. Si hace falta subirlo, el
 # motivo va en `docs/laravel-12/EXCEPCIONES.md` junto a los demas.
-TOPE = 38
+TOPE = 36
 
 BARRA = chr(92)
 PREFIJO = 'App' + BARRA + 'Http' + BARRA + 'Controllers' + BARRA

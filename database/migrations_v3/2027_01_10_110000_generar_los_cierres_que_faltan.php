@@ -7,15 +7,15 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-// Los días pasados que vendieron sin cierre (Búho, del 22 al 27 de diciembre): se generan sin conteo y marcados.
+// Días pasados con ventas y sin cierre (Búho, del 22 al 27 de diciembre): sin conteo y marcados.
 return new class extends Migration
 {
-    // Dentro de la transacción del migrador, la conexión de la app no ve la columna que deja el cambio anterior.
+    // En la transacción del migrador, la conexión de la app no vería la columna del cambio anterior.
     public $withinTransaction = false;
 
     public function up(): void
     {
-        // La foto sale de CierreDelDia, que lee con la conexión de la app; el migrador solo pone el esquema.
+        // La foto sale de CierreDelDia con la conexión de la app: el migrador solo pone el esquema.
         $antes = DB::getDefaultConnection();
         DB::setDefaultConnection('pgsql_v3');
         try {

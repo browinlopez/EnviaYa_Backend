@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
-// Los días que vendieron y nadie cerró: se generan sin conteo para que el historial no quede con huecos.
+// Los días que vendieron y nadie cerró: se generan sin conteo para no dejar huecos.
 class CierresQueFaltan
 {
     private const ZONA = 'America/Bogota';

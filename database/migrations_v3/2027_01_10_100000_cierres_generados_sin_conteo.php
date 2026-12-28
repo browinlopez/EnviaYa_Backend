@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-// Un cierre puede quedar generado después, sin conteo: la caja no se contó y no hay descuadre que mostrar.
+// Un cierre generado después no tiene conteo: la caja no se contó y no hay descuadre que mostrar.
 return new class extends Migration
 {
     public function up(): void

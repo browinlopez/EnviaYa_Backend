@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\User;
 use App\Services\Negocios\CierresDeLaTienda;
 use App\Services\Negocios\CierresQueFaltan;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -99,10 +100,10 @@ it('la base no deja un cierre generado con conteo ni uno contado sin conteo', fu
     expect(fn () => DB::transaction(fn () => DB::table('cash_day_closings')->insert([
         'business_id' => $negocio->id, 'day' => '2027-01-05', 'expected_amount' => 7000,
         'counted_amount' => 7000, 'difference' => 0, 'generated' => true, 'snapshot' => '{}',
-    ])))->toThrow(Illuminate\Database\QueryException::class);
+    ])))->toThrow(QueryException::class);
     expect(fn () => DB::transaction(fn () => DB::table('cash_day_closings')->insert([
         'business_id' => $negocio->id, 'day' => '2027-01-05', 'expected_amount' => 7000, 'snapshot' => '{}',
-    ])))->toThrow(Illuminate\Database\QueryException::class);
+    ])))->toThrow(QueryException::class);
 });
 
 it('la migración de datos genera los cierres que faltan', function () {

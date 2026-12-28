@@ -112,7 +112,7 @@ class CierresDeLaTienda
         });
     }
 
-    // Para un día pasado sin cierre: la misma foto de `cerrar`, sin conteo y marcado; null si ya tenía cierre.
+    // Un día pasado sin cierre: la foto de `cerrar`, sin conteo y marcado; null si ya tenía cierre.
     public function generarSinConteo(int $negocioId, CarbonInterface $dia, ?int $quien): ?int
     {
         $fecha = CarbonImmutable::instance($dia)->startOfDay();
