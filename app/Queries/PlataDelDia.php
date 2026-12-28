@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Models\Payment\Payment;
 use App\Services\CreditoDeTienda;
+use App\Services\Devoluciones\CuentaDeLaDevolucion;
 use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\PagoEnLinea;
 use Carbon\CarbonImmutable;
@@ -51,7 +52,15 @@ final class PlataDelDia
             ->selectRaw('COALESCE(SUM(sales.total), 0) as vendido, COALESCE(SUM(sales.total), 0) as cobrado')
             ->groupBy(DB::raw(self::DIA_SQL), DB::raw($formaPos));
 
-        return $app->get()->concat($pos->get())->map(fn ($f) => (object) [
+        // Lo devuelto resta el día en que se devolvió, como en Cuánto te queda: no reescribe días pasados.
+        $diaDevuelto = "(returns.created_at AT TIME ZONE 'America/Bogota')::date";
+        $devueltas = DB::table('returns')->where('business_id', $negocio)->whereIn('status', CuentaDeLaDevolucion::HECHAS)
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->selectRaw("{$diaDevuelto} as dia, 'devolucion' as origen, 'devolucion' as forma, 0 as n")
+            ->selectRaw('-COALESCE(SUM(store_amount), 0) as vendido, 0 as cobrado')
+            ->groupBy(DB::raw($diaDevuelto));
+
+        return $app->get()->concat($pos->get())->concat($devueltas->get())->map(fn ($f) => (object) [
             'dia' => (string) $f->dia, 'origen' => (string) $f->origen, 'forma' => (string) $f->forma,
             'n' => (int) $f->n, 'vendido' => round((float) $f->vendido, 2), 'cobrado' => round((float) $f->cobrado, 2),
         ]);
@@ -60,7 +69,7 @@ final class PlataDelDia
     // Las cifras de un grupo de filas: lo que el panel antes sumaba fila por fila.
     /**
      * @param  Collection<int, Fila>  $filas
-     * @return array{vendido: float, cobrado: float, pedidos: int, ventas_mostrador: int, por_forma: array<string, float>}
+     * @return array{vendido: float, vendido_antes_de_devoluciones: float, devoluciones: float, cobrado: float, pedidos: int, ventas_mostrador: int, por_forma: array<string, float>}
      */
     public static function cifras(Collection $filas): array
     {
@@ -69,8 +78,13 @@ final class PlataDelDia
             $porForma[$f] = round((float) $filas->where('forma', $f)->sum('cobrado'), 2);
         }
 
+        $devuelto = round(-(float) $filas->where('origen', 'devolucion')->sum('vendido'), 2);
+
         return [
+            // Ya sin lo devuelto: la misma cifra de ventas que Cuánto te queda y el Cierre.
             'vendido' => round((float) $filas->sum('vendido'), 2),
+            'vendido_antes_de_devoluciones' => round((float) $filas->sum('vendido') + $devuelto, 2),
+            'devoluciones' => $devuelto,
             'cobrado' => round((float) $filas->sum('cobrado'), 2),
             'pedidos' => (int) $filas->where('origen', 'app')->sum('n'),
             'ventas_mostrador' => (int) $filas->where('origen', 'pos')->sum('n'),

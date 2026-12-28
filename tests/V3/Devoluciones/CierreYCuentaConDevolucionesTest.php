@@ -75,3 +75,24 @@ it('Cuánto te queda resta lo devuelto y muestra la pérdida por dañados aparte
         ->and((float) $q['queda'])->toBe(round(14000 - 8000 - (float) $q['comision'] - (float) $q['gastos'] - 4000
             - (float) $q['comision_bold_devoluciones'], 2));
 });
+
+it('el Resumen general resta lo devuelto como Cuánto te queda: ventas, ventas por día y promedio', function () {
+    [$e] = diaConDevoluciones();
+    $hoy = now()->toDateString();
+
+    Sanctum::actingAs($e->dueno);
+    $q = $this->getJson("/v1/negocio/cuanto-te-queda?desde={$hoy}&hasta={$hoy}")->assertOk()->json();
+    $t = $this->getJson("/v1/negocio/pedidos/historial?desde={$hoy}&hasta={$hoy}")->assertOk()->json('totales');
+    $r = $this->getJson("/v1/negocio/resumen-por-dia?desde={$hoy}&hasta={$hoy}")->assertOk()->json();
+
+    // Las tarjetas de ventas y del promedio salen de `vendido`; la gráfica, del `vendido` de cada día.
+    expect((float) $t['vendido'])->toBe((float) $q['ventas'])->toBe(14000.0)
+        ->and((float) $t['vendido_antes_de_devoluciones'])->toBe(21000.0)
+        ->and((float) $t['devoluciones'])->toBe(7000.0)
+        ->and(round((float) $t['vendido_app'] + (float) $t['vendido_mostrador'], 2))->toBe(21000.0)
+        ->and((float) $r['totales']['vendido'])->toBe(14000.0)
+        ->and((float) $r['dias'][0]['vendido'])->toBe(14000.0)
+        ->and((float) $r['dias'][0]['devoluciones'])->toBe(7000.0)
+        // Lo devuelto no es una venta más: el promedio divide entre las mismas ventas de antes.
+        ->and($t['ventas'])->toBe($r['totales']['pedidos'] + $r['totales']['ventas_mostrador']);
+});
