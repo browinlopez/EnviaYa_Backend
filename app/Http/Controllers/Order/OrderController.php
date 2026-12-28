@@ -210,19 +210,24 @@ class OrderController extends Controller
             ], 422);
         }
 
-        if ($sinPeso = $economia->lineasSinPeso($request->products, $surtido)) {
+        // La preorden se cobra con sus líneas pactadas, no con las de la app: como en la cotización.
+        $deLaApp = ! $request->filled('preorder_message_id');
+
+        $sinPeso = $deLaApp ? $economia->lineasSinPeso($request->products, $surtido) : [];
+
+        if ($sinPeso !== []) {
             return response()->json([
                 'message' => 'Actualiza la app para comprar productos que se venden al peso.',
                 'product_ids' => $sinPeso,
             ], 422);
         }
 
-        if ($fuera = $economia->lineasQueNoSePuedenPedirAsi($request->products, $surtido)) {
+        if ($deLaApp && ($fuera = $economia->lineasQueNoSePuedenPedirAsi($request->products, $surtido)) !== null) {
             return response()->json($fuera, 422);
         }
 
         // La tienda que vende con inventario no recibe pedidos de lo agotado ni de más de lo que hay.
-        if (! $request->filled('preorder_message_id')
+        if ($deLaApp
             && $falta = app(VentaConInventario::class)->faltante((int) $business->id, $request->products, $surtido)) {
             return self::agotado($falta);
         }

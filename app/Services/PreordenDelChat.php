@@ -675,6 +675,46 @@ class PreordenDelChat
         }
     }
 
+    // «Armarle el pedido» mandaba el queso como 1 × $35.000: al peso sin cómo, la plata es lo pactado.
+    /**
+     * @param  array<string, mixed>  $t
+     * @return array<string, mixed>|string La tarjeta completa, o qué le falta para el tendero.
+     */
+    public function conComoSePidio(int $negocioId, array $t): array|string
+    {
+        $items = array_values($t['items'] ?? []);
+        $sinComo = array_values(array_filter($items, fn ($i) => is_array($i) && ! isset($i['pedido_por'])));
+
+        if ($sinComo === []) {
+            return $t;
+        }
+
+        [$precios, , $surtido] = $this->economia->preciosDelServidor(
+            array_map(fn ($i) => ['product_id' => (int) ($i['product_id'] ?? 0)], $sinComo), $negocioId);
+        $cambio = false;
+
+        foreach ($items as $n => $i) {
+            $id = (int) ($i['product_id'] ?? 0);
+
+            if (isset($i['pedido_por']) || ! $precios->has($id) || ! UnidadDeVenta::esPeso($surtido[$id]->sale_unit)) {
+                continue;
+            }
+
+            $plata = Pesos::linea((float) ($i['price'] ?? 0), (float) ($i['quantity'] ?? 0));
+
+            if ($plata <= 0) {
+                return 'Di cuánto lleva de '.($i['name'] ?? 'ese producto').': el peso o la plata.';
+            }
+
+            // El precio del catálogo y la plata: el peso a despachar es la plata entre ese precio.
+            $items[$n] = [...$i, 'quantity' => 1, 'price' => self::numero($precios[$id]),
+                'sale_unit' => $surtido[$id]->sale_unit, 'pedido_por' => 'valor', 'requested_value' => $plata];
+            $cambio = true;
+        }
+
+        return $cambio ? [...$t, 'items' => $items, 'total' => self::total($items)] : $t;
+    }
+
     // La tarjeta nueva del cliente (o de la tienda) tampoco puede llevar lo agotado.
     /** @param  array<string, mixed>  $t */
     public function agotadoAlMandar(int $negocioId, array $t): ?string
