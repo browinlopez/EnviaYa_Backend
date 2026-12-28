@@ -19,6 +19,7 @@ use App\Models\Promotion;
 use App\Models\User;
 use App\Services\Inventario\VentaConInventario;
 use App\Services\Negocios\HorarioDelNegocio;
+use App\Services\Negocios\ModulosDeLaTienda;
 use App\Services\PlazoPorDistancia;
 use App\Services\TarifaPorDistancia;
 use App\Support\ProductTypeSchema;
@@ -416,6 +417,11 @@ class ConsultaDeNegociosController extends Controller
             ->where('status', Promotion::ENVIADA)
             ->get()
             ->filter(fn (Promotion $p) => $p->vigente());
+
+        // Con las promociones apagadas por VeciPa'Ya la vitrina no anuncia ninguna.
+        if (ModulosDeLaTienda::apagado((int) $business->busines_id, 'promociones')) {
+            $promociones = collect();
+        }
 
         $categorias = $promociones->contains(fn (Promotion $p) => $p->category_id !== null)
             ? Promotion::categoriasDelSurtido((int) $business->id)

@@ -12,6 +12,7 @@ use App\Models\Operacion\StoreCreditMovement;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentRefund;
+use App\Services\Negocios\ModulosDeLaTienda;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -91,7 +92,8 @@ class CreditoDeTienda
             'por_asignar' => $tope === null ? 0.0 : max(0.0, round((float) $tope - $asignado, 2)),
             'usado' => $usado,
             'deuda_arrastrada' => $deuda,
-            'puede_vender' => $tope !== null && (float) $tope > 0 && $deuda < (float) $tope,
+            'puede_vender' => $tope !== null && (float) $tope > 0 && $deuda < (float) $tope
+                && ! ModulosDeLaTienda::apagado($negocioId, 'creditos'),
         ];
     }
 
@@ -157,7 +159,10 @@ class CreditoDeTienda
 
         $tope = Business::whereKey($negocioId)->value('credit_debt_cap');
 
-        if ($tope === null || (float) $tope <= 0 || $this->deudaDeLaTienda($negocioId) >= (float) $tope) {
+        // Con el fiado apagado por VeciPa'Ya no nace deuda nueva; la que hay sigue en pie.
+        $apagado = ModulosDeLaTienda::apagado($negocioId, 'creditos');
+
+        if ($apagado || $tope === null || (float) $tope <= 0 || $this->deudaDeLaTienda($negocioId) >= (float) $tope) {
             throw new RuntimeException('Por ahora este negocio no está vendiendo a crédito. Elige otro método de pago.');
         }
 
