@@ -12,6 +12,7 @@ use App\Services\EconomiaDelPedido;
 use App\Services\IntentoAnteriorDelCobro;
 use App\Services\PreordenDelChat;
 use App\Services\TarifaPorDistancia;
+use App\Support\TiendaCerrada;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -95,6 +96,12 @@ class CotizacionController extends Controller
         ]);
 
         $business = Business::find($request->busines_id);
+
+        // Sin esto el carrito mostraba un total listo para pagar en una tienda que no lo va a recibir.
+        if ($cerrada = TiendaCerrada::rechazo($business)) {
+            return $cerrada;
+        }
+
         $esRecogida = (bool) $request->boolean('pickup');
 
         [$precios, $faltantes, $surtido] = $this->economia->preciosDelServidor(

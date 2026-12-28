@@ -47,6 +47,7 @@ use App\Services\TarifaPorDistancia;
 use App\Services\Ventas\CicloDeLaVenta;
 use App\Support\CorreoParaBold;
 use App\Support\ErrorParaElCliente;
+use App\Support\TiendaCerrada;
 use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -155,15 +156,9 @@ class OrderController extends Controller
             return response()->json(['message' => 'Este negocio no está disponible.'], 422);
         }
 
-        if (! $business->recibiendo_ahora) {
-            // `reason` y `abre_de_nuevo` dejan a la app explicar cuándo puede volver a pedir.
-            return response()->json([
-                'message' => $business->interruptor_encendido
-                    ? 'La tienda está cerrada por ahora. Puedes pedir cuando abra o escoger otra.'
-                    : 'El negocio dejó de recibir pedidos por ahora. Intenta más tarde o escoge otra.',
-                'reason' => 'negocio_cerrado',
-                'abre_de_nuevo' => app(HorarioDelNegocio::class)->proximaApertura($business)?->toIso8601String(),
-            ], 422);
+        // También al pagar una preorden: confirmada en la tarde no se cobra con la tienda cerrada.
+        if ($cerrada = TiendaCerrada::rechazo($business)) {
+            return $cerrada;
         }
 
         $isPickup = (bool) ($request->pickup ?? false);
