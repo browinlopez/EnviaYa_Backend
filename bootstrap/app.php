@@ -20,6 +20,7 @@ use App\Http\Middleware\IdempotenciaDelDinero;
 use App\Http\Middleware\IdentidadDeLaSesion;
 use App\Http\Middleware\MedidaDeLaPeticion;
 use App\Http\Middleware\ModuloDeLaTienda;
+use App\Http\Middleware\PermisoDelAdministrador;
 use App\Http\Middleware\SetContentLengthForDevServer;
 use App\Http\Middleware\SinPrecioDelDueno;
 use App\Http\Middleware\SoloElDueno;
@@ -143,6 +144,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'modulo-tienda' => ModuloDeLaTienda::class,
             'sin-precio' => SinPrecioDelDueno::class,
             'como-la-tienda' => ComoLaTienda::class,
+            // Lo que el dueño le dio a cada administrador; sin clave, la saca del primer tramo de la ruta.
+            'permiso-tienda' => PermisoDelAdministrador::class,
             // Puerta del tablero del inversionista (rol 7): solo cifras
             // agregadas de la plataforma, sin entrar a negocio ni a conjunto.
             'inversionista' => EnsureInvestor::class,

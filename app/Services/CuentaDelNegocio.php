@@ -6,11 +6,12 @@ namespace App\Services;
 
 use App\Models\Negocio\GastoDelNegocio;
 use App\Queries\VentasDelNegocio;
+use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
-// «Cuánto te queda»: ventas − costo congelado − comisión − gastos; el bono no es pérdida.
+// «Cuánto te queda»: ventas netas − costo − comisión − gastos − dañados; el bono no es pérdida.
 class CuentaDelNegocio
 {
     /**
@@ -60,8 +61,13 @@ class CuentaDelNegocio
         [$costo, $sinCosto] = $this->costoDeLoVendido($negocio, $pedidos->pluck('orderSales_id')->all());
 
         [$ventasMostrador, $costoMostrador, $cuantasMostrador] = $this->mostrador($negocio, $desde, $hasta, $sinCosto);
-        $ventas = $ventasApp + $ventasMostrador;
-        $costo += $costoMostrador;
+        $dev = app(DevolucionesDelPeriodo::class)->de($negocio, $desde, $hasta);
+        $vendido = $ventasApp + $ventasMostrador;
+        $ventas = $vendido - $dev['resta_a_tus_ventas'];
+        // Lo devuelto deja de ser costo de lo vendido; lo que no volvió al estante va como pérdida.
+        $costo += $costoMostrador - $dev['costo_devuelto'];
+        $comision -= $dev['comision_devuelta'];
+        $perdidas = $dev['perdida_por_danados'] + $dev['comision_bold'];
         /*
          * LOS GASTOS FIJOS, HASTA HOY. Las ventas solo existen hasta hoy; si los
          * gastos se cobraban por el periodo entero, un jueves temprano la semana
@@ -75,7 +81,7 @@ class CuentaDelNegocio
             : $this->gastos($negocio, $desde, $hastaGastos);
 
         $margen = $ventas - $costo;
-        $queda = $margen - $comision - $gastos;
+        $queda = $margen - $comision - $gastos - $perdidas;
         $desglose = VentasDelNegocio::desglose($negocio, $desde, $hasta);
 
         return [
@@ -90,6 +96,12 @@ class CuentaDelNegocio
             'ventas_app' => round($ventasApp, 2),
             'ventas_mostrador' => round($ventasMostrador, 2),
             'ventas_en_mostrador' => $cuantasMostrador,
+            'ventas_antes_de_devoluciones' => round($vendido, 2),
+            'devoluciones' => $dev['resta_a_tus_ventas'],
+            'devoluciones_cuantas' => $dev['cuantas'],
+            // Aparte de los gastos: lo dañado que se botó y la comisión de Bold de una devolución suya.
+            'perdida_por_danados' => $dev['perdida_por_danados'],
+            'comision_bold_devoluciones' => $dev['comision_bold'],
             'costo_de_lo_vendido' => round($costo, 2),
             'margen' => round($margen, 2),
             'comision' => round($comision, 2),
@@ -98,7 +110,7 @@ class CuentaDelNegocio
             'queda' => round($queda, 2),
             'sin_costo' => $sinCosto,
             // Para el cierre de caja: lo vendido menos la comisión, sin productos ni gastos.
-            'te_entra' => round($ventas - $comision, 2),
+            'te_entra' => round($ventas - $comision - $dev['comision_bold'], 2),
             // Lo que pagaron los clientes y lo que puso VeciPa'Ya (el bono se le paga a la tienda).
             'pagado_por_clientes' => $desglose['pagado_por_clientes'],
             'puso_vecipaya' => $desglose['puso_vecipaya'],

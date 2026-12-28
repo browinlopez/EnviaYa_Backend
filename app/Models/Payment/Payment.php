@@ -7,6 +7,7 @@ namespace App\Models\Payment;
 use App\Models\Audit\Audit;
 use App\Models\Concerns\NombresDeAntes;
 use App\Models\Order\OrdersSales;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Support\CaducidadDelQr;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -77,7 +78,9 @@ class Payment extends Audit
      */
     public static function vigenteSql(string $venta): string
     {
+        // El saldo a favor va de último: con él, la forma de pago es lo que falta por cobrar.
         return "(SELECT pv.id FROM payments pv WHERE pv.sale_id = {$venta} ORDER BY "
+            .'(pv.payment_method_id = '.SaldoAFavor::METODO.') ASC, '
             ."(pv.status = 'succeeded') DESC, "
             // El COALESCE no es adorno: sin intento el IN da NULL, y NULL se ordena al final.
             ."COALESCE(pv.status <> 'succeeded' AND pv.payment_intent_id IN (SELECT pi.id FROM payment_intents pi "

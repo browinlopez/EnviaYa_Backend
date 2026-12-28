@@ -66,6 +66,7 @@ class PedidoResource extends JsonResource
             'domiciliary.user',
             'details.product.category',
             'payments',
+            'pagoConSaldo',
             'promotions',
         ];
     }
@@ -86,6 +87,9 @@ class PedidoResource extends JsonResource
             // Con cuánto paga y cuánto cambio llevarle. Solo en efectivo.
             'cash_tendered' => $pedido->cash_tendered,
             'change_due' => $pedido->change_due,
+            // Con saldo a favor: cuánto ya pagó con él y cuánto se cobra en la puerta.
+            'pagado_con_saldo' => $pedido->pagado_con_saldo,
+            'por_cobrar' => $pedido->por_cobrar,
             // 0 no aplica · 1 por pesar · 2 pesado. Es una dimension aparte
             // del estado del pedido, no un estado nuevo.
             'weighing_state' => (int) $pedido->weighing_state,

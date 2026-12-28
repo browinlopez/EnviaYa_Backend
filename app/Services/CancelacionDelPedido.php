@@ -6,7 +6,9 @@ namespace App\Services;
 
 use App\Events\OrderStatusUpdated;
 use App\Models\Order\OrdersSales;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\Ventas\CicloDeLaVenta;
+use App\Support\Pesos;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -73,6 +75,10 @@ class CancelacionDelPedido
         $order->refresh();
         $devolucion = $this->devoluciones->devolver($order, $motivo);
         $aviso = DevolucionDelPedido::queDecirle($devolucion, (float) $order->total);
+        $enSaldo = SaldoAFavor::devueltoAlCancelar((int) $order->id);
+        if ($enSaldo > 0) {
+            $aviso = trim(($aviso ?? '').' Te devolvimos '.Pesos::texto($enSaldo).' a tu saldo a favor en esta tienda.');
+        }
         $this->avisar($order, $origen, $motivo, $devolucion, $aviso);
 
         try {

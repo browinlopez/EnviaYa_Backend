@@ -13,6 +13,7 @@ use App\Models\Operacion\StoreCredit;
 use App\Models\Operacion\StoreCreditMovement;
 use App\Models\User;
 use App\Services\CreditoDeTienda;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\MediaService;
 use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
@@ -30,6 +31,7 @@ class CreditosDelNegocioController extends Controller
     public function __construct(
         private readonly CreditoDeTienda $creditos,
         private readonly MediaService $medios,
+        private readonly SaldoAFavor $saldos,
     ) {}
 
     /**
@@ -45,16 +47,19 @@ class CreditosDelNegocioController extends Controller
 
         $afiliados = BusinessUserAffiliation::where('business_id', $negocioId)->pluck('user_id');
         $conCupo = StoreCredit::where('business_id', $negocioId)->pluck('user_id');
+        $saldos = $this->saldos->deLaTienda($negocioId);
 
-        $usuarios = User::whereIn('id', $afiliados->merge($conCupo)->unique()->values())
+        // Quien tiene saldo a favor también es cliente de la tienda, aunque no esté afiliado.
+        $usuarios = User::whereIn('id', $afiliados->merge($conCupo)->merge(array_keys($saldos))->unique()->values())
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'phone']);
 
-        $clientes = $usuarios->map(function (User $u) use ($negocioId, $afiliados) {
+        $clientes = $usuarios->map(function (User $u) use ($negocioId, $afiliados, $saldos) {
             return (new ClienteConCreditoResource(
                 $u,
                 cupo: $this->creditos->cupo($negocioId, (int) $u->user_id),
                 afiliado: $afiliados->contains($u->user_id),
+                saldoAFavor: $saldos[(int) $u->user_id] ?? 0.0,
             ))->resolve();
         })->values();
 

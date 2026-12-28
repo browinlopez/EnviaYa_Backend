@@ -10,6 +10,7 @@ use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Support\CorreoParaBold;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -42,6 +43,10 @@ class CobroEnLaPuertaConQr
     {
         if ($venta->status !== 'confirmed') {
             throw new RuntimeException('Este pedido ya no se puede cobrar.');
+        }
+
+        if (SaldoAFavor::pagoEnParte((int) $venta->id)) {
+            throw new RuntimeException(SaldoAFavor::SOLO_EFECTIVO);
         }
 
         $vivo = $this->qrVivo($venta);

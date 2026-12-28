@@ -142,10 +142,11 @@ class CreditoDeTienda
     }
 
     // Dentro de la transacción del pedido: el pago nace cobrado y el cargo entra al fiado (ADR-006 §4).
-    public function cobrar(OrdersSales $venta, int $userId, ?int $porQuien = null): StoreCreditMovement
+    public function cobrar(OrdersSales $venta, int $userId, ?int $porQuien = null, ?float $monto = null): StoreCreditMovement
     {
         $negocioId = (int) $venta->business_id;
-        $total = round((float) $venta->total, 2);
+        // Con saldo a favor, el fiado cubre solo lo que falta.
+        $total = round($monto ?? (float) $venta->total, 2);
 
         if (! $this->estaAfiliado($negocioId, $userId)) {
             throw new RuntimeException('Para pagar con crédito tienes que estar afiliado a este negocio.');

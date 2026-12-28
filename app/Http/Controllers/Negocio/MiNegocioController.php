@@ -11,11 +11,13 @@ use App\Http\Requests\Negocio\SubirLogoRequest;
 use App\Http\Resources\Negocio\MiNegocioResource;
 use App\Models\Order\OrdersSales;
 use App\Queries\VentasDelNegocio;
+use App\Services\Ajustes;
 use App\Services\BusinessMediaService;
 use App\Services\NegocioDelUsuario;
 use App\Services\Negocios\AdministradorDeLaTienda;
 use App\Services\Negocios\ModulosDeLaTienda;
 use App\Services\Negocios\PausaDelNegocio;
+use App\Services\Negocios\PermisosDelAdministrador;
 use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -79,11 +81,18 @@ class MiNegocioController extends Controller
 
     /**
      * @param  list<string>  $apagados
+     * @param  list<string>  $opciones
      * @return array<string, array{view: bool, manage: bool}>
      */
-    private function permisos(string $rol, array $apagados): array
+    private function permisos(string $rol, array $apagados, array $opciones): array
     {
         $permisos = self::PERMISOS;
+
+        foreach (array_diff(PermisosDelAdministrador::CLAVES, $opciones) as $clave) {
+            foreach (PermisosDelAdministrador::SECCIONES[$clave] as $seccion) {
+                $permisos[$seccion] = ['view' => false, 'manage' => false];
+            }
+        }
 
         if ($rol === NegocioDelUsuario::ADMINISTRADOR) {
             foreach (self::SOLO_DEL_DUENO as $modulo) {
@@ -106,6 +115,7 @@ class MiNegocioController extends Controller
         $negocio = $request->attributes->get('negocio');
         $negocios = $request->attributes->get('negocios');
         $rol = AdministradorDeLaTienda::esAdministrador($request) ? NegocioDelUsuario::ADMINISTRADOR : NegocioDelUsuario::DUENO;
+        $opciones = PermisosDelAdministrador::deLaPeticion($request);
 
         return response()->json([
             'business' => $this->ficha($negocio),
@@ -127,9 +137,14 @@ class MiNegocioController extends Controller
             'business_role' => $rol,
             // Con quién habla la tienda en las conversaciones: el administrador escribe como el dueño.
             'store_user_id' => (int) $request->user()->user_id,
-            'permissions' => $this->permisos($rol, ModulosDeLaTienda::apagados((int) $negocio->busines_id)),
+            'permissions' => $this->permisos($rol, ModulosDeLaTienda::apagados((int) $negocio->busines_id), $opciones),
+            // Las opciones del menú que el dueño le dio; el dueño las tiene todas.
+            'permisos' => $opciones,
             'disabled_modules' => ModulosDeLaTienda::apagados((int) $negocio->busines_id),
             'stats' => $this->resumen((int) $negocio->busines_id),
+            // El panel avisa el pedido sin domiciliario con el mismo tope que el Administrador.
+            'ajustes' => ['minutos_sin_domiciliario' => (int) Ajustes::valor('operacion.minutos_sin_domiciliario')],
+            'soporte' => ['whatsapp' => (string) Ajustes::valor('soporte.whatsapp')],
         ]);
     }
 

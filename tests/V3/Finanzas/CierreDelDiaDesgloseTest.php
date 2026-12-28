@@ -89,7 +89,7 @@ it('la cuenta del día explica lo que pagaron los clientes, lo que puso VeciPa\'
         ->and($c['pedidos_con_bono'])->toBe(1)
         ->and((float) $c['promociones_tienda'])->toBe(2100.0)
         ->and(array_map('floatval', $c['formas_de_pago']))->toBe([
-            'efectivo' => 5600.0, 'en_linea' => 5600.0, 'fiado' => 0.0,
+            'efectivo' => 5600.0, 'en_linea' => 5600.0, 'fiado' => 0.0, 'saldo_a_favor' => 0.0,
             'mostrador_efectivo' => 2800.0, 'mostrador_qr' => 0.0,
         ])
         // Lo que entra por el día: la venta menos la comisión, sin productos ni gastos.
@@ -215,4 +215,28 @@ it('el corte de la tienda descuenta el efectivo del pedido recogido y pagado en 
     // Antes solo restaba los 3.500 del domiciliario y le giraba otra vez los 5.600 que ya cobró ella.
     expect((float) $corte->carried_in)->toBe(-9100.0)
         ->and((float) $corte->net_payable)->toBe($teLiquida);
+});
+
+it('el domicilio pagado con QR no suma en el QR de la tienda y el cierre dice que es de VeciPa\'Ya', function () {
+    // Como el pedido #80 de Mercadito Búho: el cliente pagó 1.500 de domicilio con el QR.
+    Ajustes::guardar(['operacion.bono_bienvenida_activo' => false, 'operacion.tarifa_domicilio' => 1500], null);
+    $e = Pedidos::armar();
+    $qr = cobradoConQrEnLaPuerta($e);
+    expect(DB::table('sales')->where('id', $qr)->first(['delivery_fee', 'total']))
+        ->toEqual((object) ['delivery_fee' => '1500.00', 'total' => '8500.00']);
+    Sanctum::actingAs($e->dueno);
+
+    $c = $this->getJson('/v1/negocio/cierre-del-dia')->assertOk()->json();
+
+    expect(collect($c['pedidos'])->firstWhere('order_id', $qr))->toMatchArray(['pagado' => 7000, 'cobrado' => 8500])
+        ->and((float) $c['por_forma']['qr']['total'])->toBe(7000.0)
+        ->and((float) $c['por_forma']['qr']['cobrado'])->toBe(8500.0)
+        ->and((float) $c['por_forma']['qr']['domicilios'])->toBe(1500.0)
+        ->and((float) $c['fuera_de_caja'])->toBe(7000.0)
+        ->and($c['domicilios_por_qr']['pedidos'])->toBe(1)
+        ->and((float) $c['domicilios_por_qr']['total'])->toBe(1500.0)
+        ->and($c['domicilios_por_qr']['texto'])
+        ->toBe("Domicilios pagados con QR o en línea: son de VeciPa'Ya, por eso no suman en tu QR")
+        // El domicilio del QR no es efectivo: no entra en los domicilios cobrados de la caja.
+        ->and((float) $c['domicilios_cobrados']['total'])->toBe(0.0);
 });
