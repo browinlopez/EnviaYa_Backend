@@ -6284,6 +6284,7 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
+            "modulo-tienda:domiciliarios",
             "negocio",
             "permiso-tienda"
         ]

@@ -1132,7 +1132,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('domiciliarios/{id}/documentos', [DocumentosDelDomiciliarioController::class, 'subir'])
             ->whereNumber('id')->middleware('modulo-tienda:domiciliarios');
         Route::get('domiciliarios/{id}/documentos/{tipo}/archivo', [DocumentosDelDomiciliarioController::class, 'ver'])
-            ->whereNumber('id')->whereAlpha('tipo');
+            ->whereNumber('id')->whereAlpha('tipo')->middleware('modulo-tienda:domiciliarios');
 
         /*
          * LA TORRE DE CONTROL de su flota: quien reparte, que lleva encima

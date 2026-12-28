@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Promotion;
+use App\Services\Negocios\ModulosDeLaTienda;
 use Illuminate\Support\Collection;
 
 /**
@@ -43,6 +44,11 @@ class DescuentoPorPromocion
      */
     public function paraElCarrito(int $negocioId, iterable $lineas, $precios): array
     {
+        // Con las promociones apagadas por VeciPa'Ya ninguna rebaja, aunque siga enviada.
+        if (ModulosDeLaTienda::apagado($negocioId, 'promociones')) {
+            return ['descuento' => 0.0, 'aplicadas' => [], 'cerca' => [], 'porProducto' => []];
+        }
+
         $promociones = Promotion::conUsos()->with('products')
             ->where('business_id', $negocioId)
             ->where('status', Promotion::ENVIADA)
