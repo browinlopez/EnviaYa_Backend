@@ -926,6 +926,11 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('datafonos', [DatafonosDelNegocioController::class, 'guardar'])->middleware('throttle:30,1');
         Route::delete('datafonos/{id}', [DatafonosDelNegocioController::class, 'quitar'])->whereNumber('id');
         Route::put('datafonos/{id}', [DatafonosDelNegocioController::class, 'renombrar'])->whereNumber('id');
+        // El que se queda en el Mostrador, uno por tienda; y dárselo a varios domiciliarios de una vez.
+        Route::put('datafonos/{id}/mostrador', [DatafonosDelNegocioController::class, 'mostrador'])->whereNumber('id')
+            ->middleware('throttle:30,1');
+        Route::put('datafonos/{id}/domiciliarios', [DatafonosDelNegocioController::class, 'domiciliarios'])->whereNumber('id')
+            ->middleware(['throttle:30,1', 'modulo-tienda:domiciliarios']);
 
         /*
          * CANCELAR. La tienda no tenía cómo: el único camino al estado 5

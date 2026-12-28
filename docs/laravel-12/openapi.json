@@ -23171,6 +23171,144 @@
                 "x-form-request": "App\\Http\\Requests\\Negocio\\RenombrarDatafonoRequest"
             }
         },
+        "/v1/negocio/datafonos/{id}/domiciliarios": {
+            "put": {
+                "operationId": "put_v1_negocio_datafonos_id_domiciliarios",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\DatafonosDelNegocioController@domiciliarios",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "modulo-tienda:domiciliarios",
+                    "negocio",
+                    "permiso-tienda",
+                    "throttle:30,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "todos": {
+                                        "type": "boolean"
+                                    },
+                                    "domiciliarios": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\DomiciliariosDelDatafonoRequest"
+            }
+        },
+        "/v1/negocio/datafonos/{id}/mostrador": {
+            "put": {
+                "operationId": "put_v1_negocio_datafonos_id_mostrador",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\DatafonosDelNegocioController@mostrador",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "negocio",
+                    "permiso-tienda",
+                    "throttle:30,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "en_mostrador": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "en_mostrador"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Negocio\\DatafonoDelMostradorRequest"
+            }
+        },
         "/v1/negocio/devoluciones": {
             "get": {
                 "operationId": "get_v1_negocio_devoluciones",

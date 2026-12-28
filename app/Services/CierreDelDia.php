@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Operacion\CashDeposit;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Payment\Payment;
+use App\Queries\CobradoConDatafono;
 use App\Queries\DevolucionesDeLaTienda;
 use App\Queries\VentasDelNegocio;
 use App\Services\Devoluciones\DevolucionesDelPeriodo;
@@ -154,6 +155,8 @@ class CierreDelDia
             ],
             'fuera_de_caja' => round($porForma['qr']['total'] + $porForma['en_linea']['total'] + $mostrador['qr']
                 + $mostrador['transferencia'] + $porForma['saldo_a_favor']['total'], 2),
+            // Ya va dentro de «Con QR o datáfono»: aquí se separa el del Mostrador del de los domiciliarios.
+            'con_datafono' => CobradoConDatafono::delDia($negocio, $desde, $hasta),
             'comision' => $comision,
             // El porcentaje congelado en los pedidos; sin pedidos, el del ajuste de hoy.
             'comision_porcentaje' => $valorPedidos > 0

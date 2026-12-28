@@ -6137,6 +6137,37 @@
         ]
     },
     {
+        "verbo": "PUT",
+        "uri": "v1/negocio/datafonos/{id}/domiciliarios",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:domiciliarios",
+            "negocio",
+            "permiso-tienda",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/negocio/datafonos/{id}/mostrador",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio",
+            "permiso-tienda",
+            "throttle:30,1"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/negocio/devoluciones",
         "nombre": null,

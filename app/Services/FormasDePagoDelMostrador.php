@@ -43,7 +43,12 @@ final class FormasDePagoDelMostrador
                     continue;
                 }
 
-                $fila['datafonos'] = $datafonos->map(fn (BoldTerminal $d) => ['id' => (int) $d->id, 'name' => $d->nombre()])->values()->all();
+                $fila['datafonos'] = $datafonos->map(fn (BoldTerminal $d) => ['id' => (int) $d->id, 'name' => $d->nombre(),
+                    'en_mostrador' => (bool) $d->en_mostrador])->values()->all();
+                $delMostrador = $datafonos->firstWhere('en_mostrador', true);
+                // Con este, el Mostrador cobra sin preguntar cuál; null es «como antes».
+                $fila['del_mostrador'] = $delMostrador === null ? null
+                    : ['id' => (int) $delMostrador->id, 'name' => $delMostrador->nombre()];
             }
 
             $formas[] = $fila;
