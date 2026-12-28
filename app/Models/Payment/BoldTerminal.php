@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $serial
  * @property string $model
  * @property string|null $name
+ * @property bool $en_mostrador
  * @property Carbon|null $created_at
  * @property Carbon|null $deleted_at
  */
@@ -28,6 +29,8 @@ class BoldTerminal extends Audit
     protected $table = 'bold_terminals';
 
     protected $fillable = ['business_id', 'serial', 'model', 'name'];
+
+    protected $casts = ['en_mostrador' => 'boolean'];
 
     /** @return BelongsToMany<Domiciliary, $this> */
     public function domiciliarios(): BelongsToMany

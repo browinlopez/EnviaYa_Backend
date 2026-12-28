@@ -52,6 +52,12 @@ class CobroDeMostradorConDatafono
             return $lista->firstWhere('id', $datafonoId) ?? throw new RuntimeException('Ese datáfono no es de tu tienda.');
         }
 
+        // El que se queda en el Mostrador cobra sin preguntar; sin él, como antes.
+        $delMostrador = $lista->firstWhere('en_mostrador', true);
+        if ($delMostrador !== null) {
+            return $delMostrador;
+        }
+
         return match ($lista->count()) {
             0 => throw new SinDatafono('Agrega tu datáfono en Domiciliarios → Datáfonos de la tienda.'),
             1 => $lista->first(),

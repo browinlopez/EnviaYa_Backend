@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Payment\BoldTerminal;
+use App\Queries\CobradoConDatafono;
 use App\Support\RastroEnAuditoria;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\ConnectionException;
@@ -106,7 +107,11 @@ class DatafonosDeLaTienda
 
         DB::transaction(function () use ($datafono, $antes) {
             DB::table('courier_bold_terminal')->where('bold_terminal_id', $datafono->id)->delete();
-            BoldTerminal::withoutAuditing(fn () => $datafono->delete());
+            // Un datáfono quitado no puede seguir siendo el del Mostrador de esa tienda.
+            BoldTerminal::withoutAuditing(function () use ($datafono) {
+                $datafono->forceFill(['en_mostrador' => false])->save();
+                $datafono->delete();
+            });
             RastroEnAuditoria::anotar(BoldTerminal::class, (int) $datafono->id, 'quitado_de_la_tienda', [
                 'business_id' => (int) $datafono->business_id, 'serial' => $datafono->serial, 'name' => $antes['name'],
                 'domiciliarios' => array_column($antes['domiciliarios'], 'id'),
@@ -172,9 +177,77 @@ class DatafonosDeLaTienda
     {
         $datafonos = BoldTerminal::where('business_id', $negocio)->orderBy('id')->get();
         $quienes = $this->quienesLlevan($datafonos->pluck('id')->all());
+        $hoy = CobradoConDatafono::delDia($negocio, now()->startOfDay(), now()->endOfDay());
+        $enMostrador = array_column($hoy['mostrador']['datafonos'], 'total', 'id');
+        $deDomis = array_column($hoy['domiciliarios']['datafonos'], 'total', 'id');
 
         return $datafonos->map(fn (BoldTerminal $d) => $d->forma() + ['domiciliarios' => $quienes[$d->id] ?? [],
+            'en_mostrador' => (bool) $d->en_mostrador,
+            // Todo lo que pasó hoy por él, para compararlo con la app de Bold; y lo del Mostrador aparte.
+            'cobrado_hoy' => round((float) ($enMostrador[$d->id] ?? 0) + (float) ($deDomis[$d->id] ?? 0), 2),
+            'cobrado_hoy_mostrador' => round((float) ($enMostrador[$d->id] ?? 0), 2),
             'created_at' => $d->created_at?->toIso8601String()])->values()->all();
+    }
+
+    // Uno solo por tienda: marcar otro desmarca el anterior, y sigue sirviendo a los domiciliarios.
+    /** @return array{antes: int|null, ahora: int|null} */
+    public function marcarMostrador(int $negocio, int $id, bool $enMostrador): array
+    {
+        return DB::transaction(function () use ($negocio, $id, $enMostrador) {
+            $datafono = BoldTerminal::where('business_id', $negocio)->lockForUpdate()->findOrFail($id);
+            $antes = BoldTerminal::where('business_id', $negocio)->where('en_mostrador', true)->lockForUpdate()->value('id');
+            $antes = $antes === null ? null : (int) $antes;
+
+            if (! $enMostrador && $antes !== (int) $datafono->id) {
+                return ['antes' => $antes, 'ahora' => $antes];
+            }
+
+            // Primero se desmarca: el índice único parcial no deja dos marcados ni por un instante.
+            BoldTerminal::withoutAuditing(function () use ($negocio, $datafono, $enMostrador) {
+                BoldTerminal::where('business_id', $negocio)->where('en_mostrador', true)->update(['en_mostrador' => false]);
+                if ($enMostrador) {
+                    $datafono->forceFill(['en_mostrador' => true])->save();
+                }
+            });
+            $ahora = $enMostrador ? (int) $datafono->id : null;
+
+            if ($antes !== $ahora) {
+                RastroEnAuditoria::anotar(BoldTerminal::class, (int) $datafono->id, 'datafono_del_mostrador',
+                    ['business_id' => $negocio, 'en_mostrador' => $antes], ['business_id' => $negocio, 'en_mostrador' => $ahora]);
+            }
+
+            return ['antes' => $antes, 'ahora' => $ahora];
+        });
+    }
+
+    // Quien llevará este datáfono: la lista exacta, o todos los activos de hoy; los de mañana no.
+    /**
+     * @param  list<int>|null  $domiciliarios  null es «todos»
+     * @return array<string, mixed>
+     */
+    public function repartir(int $negocio, int $id, ?array $domiciliarios): array
+    {
+        $datafono = BoldTerminal::where('business_id', $negocio)->findOrFail($id);
+        $activos = DB::table('business_couriers')->where('business_id', $negocio)->where('status', 1)
+            ->pluck('courier_id')->map(fn ($c) => (int) $c)->all();
+        $ids = array_values(array_unique($domiciliarios ?? $activos));
+
+        if (array_diff($ids, $activos) !== []) {
+            throw new RuntimeException('Uno de esos domiciliarios no es de tu tienda.');
+        }
+
+        $antes = array_column($this->quienesLlevan([$datafono->id])[$datafono->id] ?? [], 'id');
+
+        DB::transaction(function () use ($datafono, $ids, $antes) {
+            // Solo cambia este datáfono: los demás que lleve cada domiciliario se quedan.
+            DB::table('courier_bold_terminal')->where('bold_terminal_id', $datafono->id)->delete();
+            DB::table('courier_bold_terminal')->insert(array_map(
+                fn (int $c) => ['courier_id' => $c, 'bold_terminal_id' => $datafono->id], $ids));
+            RastroEnAuditoria::anotar(BoldTerminal::class, (int) $datafono->id, 'repartido_a_domiciliarios',
+                ['domiciliarios' => $antes], ['domiciliarios' => $ids]);
+        });
+
+        return $this->uno($datafono);
     }
 
     /** @return array{model: string, serial: string, name: string, status: string} */
@@ -211,7 +284,8 @@ class DatafonosDeLaTienda
     /** @return array<string, mixed> */
     private function uno(BoldTerminal $d): array
     {
-        return $d->forma() + ['domiciliarios' => $this->quienesLlevan([$d->id])[$d->id] ?? []];
+        return $d->forma() + ['domiciliarios' => $this->quienesLlevan([$d->id])[$d->id] ?? [],
+            'en_mostrador' => (bool) $d->en_mostrador];
     }
 
     /**

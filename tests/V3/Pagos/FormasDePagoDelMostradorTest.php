@@ -47,7 +47,8 @@ it('con todo encendido salen las tres formas en orden, con su medio y los datáf
     $this->getJson('/v1/negocio/ventas-mostrador/formas-de-pago')->assertOk()->assertExactJson(['data' => [
         ['forma' => 'efectivo', 'label' => 'Efectivo', 'metodo' => 1],
         ['forma' => 'qr', 'label' => 'QR', 'metodo' => 5],
-        ['forma' => 'datafono', 'label' => 'Datáfono', 'metodo' => 8, 'datafonos' => [['id' => $datafono, 'name' => 'Datáfono SERIAL-A']]],
+        ['forma' => 'datafono', 'label' => 'Datáfono', 'metodo' => 8,
+            'datafonos' => [['id' => $datafono, 'name' => 'Datáfono SERIAL-A', 'en_mostrador' => false]], 'del_mostrador' => null],
     ]]);
 });
 
