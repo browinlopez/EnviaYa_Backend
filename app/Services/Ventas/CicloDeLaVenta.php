@@ -11,6 +11,7 @@ use App\Models\Order\OrdersSales;
 use App\Services\BilleteraDeDomicilios;
 use App\Services\CobroContraEntrega;
 use App\Services\Comercial\Captacion;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\ExistenciasDelPedido;
 use App\Services\Logistica\PruebasDeEntrega;
 use App\Services\PinDeEntrega;
@@ -27,6 +28,7 @@ class CicloDeLaVenta
         private readonly PruebasDeEntrega $pruebas,
         private readonly ProgramaDeReferidos $referidos,
         private readonly BilleteraDeDomicilios $billetera,
+        private readonly SaldoAFavor $saldo,
     ) {}
 
     // 1 → 2. Si algo falta por pesar la venta sigue `pending`: sus líneas todavía cambian.
@@ -244,6 +246,8 @@ class CicloDeLaVenta
     // → 5. Los triggers piden soltar lo apartado, anular el pago pendiente y cerrar la entrega antes.
     public function cancelar(OrdersSales $venta, ?int $autor, ?string $motivo = null): void
     {
+        // Antes de cerrar la venta: la base no deja cancelarla con el saldo a favor aún gastado.
+        $this->saldo->reversarUso($venta, $autor, trim((string) $motivo) ?: 'Pedido cancelado');
         $this->existencias->devolver($venta);
         $this->billetera->devolverDe((int) $venta->id);
         $this->billetera->revocarOtorgadosPor((int) $venta->id);

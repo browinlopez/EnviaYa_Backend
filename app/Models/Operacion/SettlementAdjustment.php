@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $created_by
  * @property Carbon|null $voided_at
  * @property int|null $voided_by
+ * @property int|null $return_id
  */
 class SettlementAdjustment extends Audit
 {
@@ -25,7 +26,7 @@ class SettlementAdjustment extends Audit
 
     public $timestamps = false;
 
-    protected $fillable = ['settlement_id', 'amount', 'reason', 'created_by'];
+    protected $fillable = ['settlement_id', 'amount', 'reason', 'created_by', 'return_id'];
 
     protected $casts = [
         'settlement_id' => 'integer',

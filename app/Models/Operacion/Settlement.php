@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $carried_from_id
  * @property float|string|null $cash_balance
  * @property float|string|null $cash_charged
+ * @property float|string $returns_total
  * @property string|null $notes
  */
 class Settlement extends Audit
@@ -49,7 +50,7 @@ class Settlement extends Audit
     protected $fillable = [
         'type', 'business_id', 'courier_id', 'period_start', 'period_end', 'gross', 'delivery_fees', 'discounts',
         'platform_fee', 'credit_sales', 'carried_in', 'carried_from_id', 'net_payable', 'status', 'approved_at',
-        'notes', 'created_by', 'cash_balance', 'cash_charged',
+        'notes', 'created_by', 'cash_balance', 'cash_charged', 'returns_total',
     ];
 
     protected $casts = [
@@ -246,6 +247,8 @@ class Settlement extends Audit
             'paid' => number_format($this->pagado(), 2, '.', ''),
             'outstanding' => number_format($this->pendiente(), 2, '.', ''),
             'adjustments_total' => number_format($this->ajustes(), 2, '.', ''),
+            // Lo que el corte restó por devoluciones: en los renglones y como ajuste si llegaron tarde.
+            'returns_total' => number_format((float) ($this->attributes['returns_total'] ?? 0), 2, '.', ''),
             'welcome_bonus' => number_format((float) ($this->attributes['bono_bienvenida'] ?? 0), 2, '.', ''),
             'platform_discounts' => number_format((float) ($this->attributes['otros_de_la_plataforma'] ?? 0), 2, '.', ''),
         ];

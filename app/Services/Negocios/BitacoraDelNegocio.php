@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Negocios;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 // Lo que hizo cada administrador, en palabras del dueño y no como rutas.
@@ -12,6 +13,9 @@ class BitacoraDelNegocio
     // Del más específico al más general: gana la primera que coincide.
     private const ACCIONES = [
         ['POST', '#/ventas-mostrador/\{id\}/cancelar$#', 'venta_anulada'],
+        ['POST', '#/ventas-mostrador/\{id\}/devolucion$#', 'venta_devuelta'],
+        ['POST', '#/devoluciones/\{id\}/transferida$#', 'devolucion_transferida'],
+        ['POST', '#/(ventas-mostrador|pedidos)/\{id\}/cambio$#', 'cambio_danado'],
         ['POST', '#/ventas-mostrador$#', 'venta_mostrador'],
         ['POST', '#/caja/cerrar$#', 'caja_cerrada'],
         ['PUT', '#/pedidos/\{id\}/cancelar$#', 'pedido_cancelado'],
@@ -28,6 +32,7 @@ class BitacoraDelNegocio
         ['POST', '#/inventario/conteos/\{id\}/aprobar$#', 'conteo_aprobado'],
         ['POST', '#/inventario/traslados/\{id\}/recibir$#', 'traslado_recibido'],
         ['PUT', '#/me/recibiendo$#', 'tienda_pausa'],
+        ['PUT', '#/equipo/\{userId\}/permisos$#', 'permisos_administrador'],
         ['#', '#/horario#', 'horario'],
         ['#', '#/domiciliarios#', 'domiciliarios'],
         ['#', '#/clientes#', 'clientes'],
@@ -38,11 +43,14 @@ class BitacoraDelNegocio
     public const ETIQUETAS = [
         'venta_anulada' => 'Anuló una venta del Mostrador',
         'venta_mostrador' => 'Registró una venta en el Mostrador',
+        'venta_devuelta' => 'Devolvió productos de una venta del Mostrador',
+        'devolucion_transferida' => 'Marcó como transferida una devolución al cliente',
+        'cambio_danado' => 'Cambió un producto dañado',
         'caja_cerrada' => 'Cerró la caja',
         'pedido_cancelado' => 'Canceló un pedido',
         'pedido_estado' => 'Cambió el estado de un pedido',
         'pedido_pesaje' => 'Ajustó el pesaje de un pedido',
-        'pedido_devolucion' => 'Recibió una devolución',
+        'pedido_devolucion' => 'Registró o recibió una devolución de un pedido',
         'efectivo_recibido' => 'Recibió efectivo de un domiciliario',
         'entrega_al_dueno' => 'Registró una entrega de efectivo al dueño',
         'entrega_resuelta' => 'Intentó confirmar o rechazar una entrega',
@@ -58,6 +66,7 @@ class BitacoraDelNegocio
         'clientes' => 'Cambió algo de los clientes',
         'mensaje' => 'Respondió una conversación',
         'preorden' => 'Ajustó una preorden',
+        'permisos_administrador' => 'Cambió lo que puede ver un administrador',
         'otra' => 'Otro cambio',
     ];
 
@@ -72,6 +81,23 @@ class BitacoraDelNegocio
         }
 
         return 'otra';
+    }
+
+    // Lo que hace el dueño no pasa por `anotar`, que es del administrador; esto sí se deja escrito.
+    /** @param  array<string, mixed>  $detalle */
+    public static function anotarDelDueno(Request $request, int $negocioId, array $detalle): void
+    {
+        $plantilla = '/'.ltrim((string) $request->route()?->uri(), '/');
+
+        DB::table('business_staff_log')->insert([
+            'business_id' => $negocioId,
+            'user_id' => AdministradorDeLaTienda::quien($request)?->getKey(),
+            'action' => self::accion($request->method(), $plantilla),
+            'method' => $request->method(),
+            'path' => mb_substr($plantilla, 0, 200),
+            'status' => 200,
+            'detail' => json_encode($detalle, JSON_UNESCAPED_UNICODE),
+        ]);
     }
 
     /** @return array{data: list<array<string, mixed>>, total: int, pagina: int, por_pagina: int} */

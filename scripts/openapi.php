@@ -157,8 +157,21 @@ function respuestaCongelada(string $verbo, string $uri): ?array
     ];
 }
 
+/** Lo que significa cada campo de una respuesta congelada: la forma no dice qué suma con qué. */
+function notasDeLaRespuesta(string $clave): array
+{
+    static $todo = null;
+
+    if ($todo === null) {
+        $f = dirname(__DIR__).'/docs/laravel-12/notas-de-las-respuestas.json';
+        $todo = is_file($f) ? (array) json_decode((string) file_get_contents($f), true) : [];
+    }
+
+    return (array) ($todo[$clave] ?? []);
+}
+
 /** De `{"order.total": "string"}` a un esquema anidado de OpenAPI. */
-function esquemaDesdeLaForma(array $plano): array
+function esquemaDesdeLaForma(array $plano, array $notas = []): array
 {
     $arbol = [];
 
@@ -175,7 +188,7 @@ function esquemaDesdeLaForma(array $plano): array
             }
 
             if ($i === count($partes) - 1) {
-                $nodo[$parte] = ['__tipo' => $tipo, '__lista' => $lista];
+                $nodo[$parte] = ['__tipo' => $tipo, '__lista' => $lista, '__nota' => $notas[$camino] ?? null];
 
                 continue;
             }
@@ -212,6 +225,15 @@ function aObjeto(array $nodos): array
             // viajan siempre nulas y las apps publicadas las leen.
             if (($n['__tipo'] ?? '') === 'null') {
                 $dentro['nullable'] = true;
+            }
+
+            // La nota es un texto, o `{texto, anulable}` si el ejemplo congelado no alcanzó a verlo nulo.
+            $nota = $n['__nota'] ?? null;
+            if ($nota !== null) {
+                $dentro['description'] = (string) (is_array($nota) ? $nota['texto'] : $nota);
+                if (is_array($nota) && ($nota['anulable'] ?? false)) {
+                    $dentro['nullable'] = true;
+                }
             }
         }
 
@@ -351,7 +373,7 @@ foreach ($rutas as [$verbo, $uri, $r]) {
         $codigo = (string) $forma['estado'];
         $op['responses'][$codigo] = [
             'description' => 'Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json',
-            'content' => ['application/json' => ['schema' => esquemaDesdeLaForma($forma['forma'])]],
+            'content' => ['application/json' => ['schema' => esquemaDesdeLaForma($forma['forma'], notasDeLaRespuesta($verbo.' /'.$uri))]],
         ];
         $conRespuesta++;
     } else {

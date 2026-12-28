@@ -152,7 +152,10 @@ class HistorialDePedidosController extends Controller
                  */
                 'vendido' => $cifras['vendido'],
                 'vendido_app' => round((float) $deLaApp->sum('vendido'), 2),
-                'vendido_mostrador' => round($cifras['vendido'] - (float) $deLaApp->sum('vendido'), 2),
+                'vendido_mostrador' => round((float) $plata->where('origen', 'pos')->sum('vendido'), 2),
+                // `vendido` ya resta lo devuelto en el periodo, por el día de la devolución.
+                'vendido_antes_de_devoluciones' => $cifras['vendido_antes_de_devoluciones'],
+                'devoluciones' => $cifras['devoluciones'],
                 // Lo que de verdad pagaron, con domicilio; `por_forma` lo reparte y suma lo mismo.
                 'cobrado' => $cifras['cobrado'],
                 'por_forma' => $cifras['por_forma'],

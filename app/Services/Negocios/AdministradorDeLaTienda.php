@@ -60,6 +60,7 @@ class AdministradorDeLaTienda
         $request->attributes->set(self::ATRIBUTO_QUIEN, $administrador);
         $request->setUserResolver(fn () => $dueno);
         Auth::setUser($dueno);
+        PermisosDelAdministrador::marcarVisto((int) $administrador->getKey(), $negocioId);
 
         return true;
     }

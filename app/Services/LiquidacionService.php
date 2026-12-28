@@ -11,6 +11,8 @@ use App\Models\Operacion\SettlementAdjustment;
 use App\Models\Operacion\SettlementItem;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
+use App\Services\Devoluciones\DevolucionesEnElCorte;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Support\FiltroDeFechas;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -50,13 +52,21 @@ class LiquidacionService
 
             $t = ['gross' => 0.0, 'delivery' => 0.0, 'discounts' => 0.0, 'net' => 0.0, 'retenido' => 0.0, 'credito' => 0.0,
                 'en_tienda' => 0.0];
+            $devoluciones = $tipoV3 === 'business'
+                ? app(DevolucionesEnElCorte::class)->tomar($destinatarioId, (int) $liq->id, $ventas->pluck('id')->all())
+                : ['por_venta' => [], 'comision' => [], 'tarde' => 0.0, 'total' => 0.0];
 
             foreach ($ventas as $v) {
                 [$bruto, $domicilio, $descuento, $neto, $retenido, $credito] = $this->repartir($tipoV3, $v);
+                // Lo devuelto de este pedido sale de su renglón; la comisión ya va recalculada ahí.
+                $devuelto = (float) ($devoluciones['por_venta'][$v->id] ?? 0.0);
+                $neto = round($neto - $devuelto, 2);
+                $retenido -= (float) ($devoluciones['comision'][$v->id] ?? 0.0);
 
                 SettlementItem::create([
                     'settlement_id' => $liq->id, 'sale_id' => $v->id, 'settlement_type' => $tipoV3, 'gross' => $bruto,
                     'delivery_fee' => $domicilio, 'discount' => $descuento, 'credit' => $credito, 'net' => $neto,
+                    'returned' => $devuelto,
                 ]);
 
                 // Lo cobrado con QR no es pedido: el corte de antes lo sumaba aparte (`counter_qr`).
@@ -85,10 +95,12 @@ class LiquidacionService
                 ? $this->tomarEntregasDelMostrador($destinatarioId, (int) $liq->id, $hasta) + $t['en_tienda']
                 : 0.0;
 
-            // El tope de la V3 exige neto = ventas + arrastre: mostrador y efectivo entran restando ahí.
+            // El tope de la V3 exige neto = ventas + arrastre: mostrador, efectivo y lo devuelto tarde van ahí.
+            $tarde = $devoluciones['tarde'];
             $liq->update([
                 'credit_sales' => round($t['credito'], 2),
-                'carried_in' => round($arrastrado - $mostrador - $cobrado, 2),
+                'returns_total' => $devoluciones['total'],
+                'carried_in' => round($arrastrado - $mostrador - $cobrado - $tarde, 2),
                 'carried_from_id' => $arrastrado !== 0.0 ? $arrastre?->id : null,
                 'gross' => round($t['gross'], 2),
                 'delivery_fees' => round($t['delivery'], 2),
@@ -96,7 +108,7 @@ class LiquidacionService
                 'platform_fee' => round($t['retenido'], 2),
                 'cash_balance' => $saldo,
                 'cash_charged' => $tipoV3 === 'courier' ? $cobrado : null,
-                'net_payable' => round($t['net'] + $arrastrado - $mostrador - $cobrado, 2),
+                'net_payable' => round($t['net'] + $arrastrado - $mostrador - $cobrado - $tarde, 2),
             ]);
 
             return Settlement::conCuentas()->findOrFail($liq->id);
@@ -108,7 +120,7 @@ class LiquidacionService
         $liq->forceFill(['status' => 'approved', 'approved_at' => now()])->save();
     }
 
-    // Anular libera sus ventas y lo entregado en el mostrador para el próximo corte; no se borra nada.
+    // Anular libera sus ventas, lo del mostrador y las devoluciones para el próximo corte.
     public function anular(Settlement $liq): void
     {
         DB::transaction(function () use ($liq) {
@@ -118,6 +130,7 @@ class LiquidacionService
 
             SettlementItem::where('settlement_id', $liq->id)->delete();
             CashDeposit::where('settlement_id', $liq->id)->update(['settlement_id' => null]);
+            DB::table('returns')->where('settlement_id', $liq->id)->update(['settlement_id' => null]);
             $liq->forceFill(['status' => 'cancelled'])->save();
         });
     }
@@ -164,6 +177,11 @@ class LiquidacionService
 
             $ajuste->forceFill(['voided_at' => now(), 'voided_by' => $autor])->save();
             $this->moverNeto($corte, -(float) $ajuste->amount);
+            // Si era una devolución tardía, queda suelta para que la tome el próximo corte.
+            if ($ajuste->return_id !== null) {
+                DB::table('returns')->where('id', $ajuste->return_id)->update(['settlement_id' => null]);
+                $corte->forceFill(['returns_total' => round((float) $corte->returns_total + (float) $ajuste->amount, 2)])->save();
+            }
 
             return $ajuste;
         });
@@ -235,7 +253,8 @@ class LiquidacionService
             ->orderBy('s.id')
             ->select(['s.id', 's.business_id', 's.channel', 's.fulfillment_type', 's.subtotal', 's.delivery_fee', 's.courier_fee', 's.discount',
                 's.platform_fee', 's.total', 'cobro.payment_method_id as methods_id', 'cobro.gateway_fee',
-                DB::raw(DescuentoDeLaVenta::pagadoPorSql('business', 's.id').' as discount_business')])
+                DB::raw(DescuentoDeLaVenta::pagadoPorSql('business', 's.id').' as discount_business'),
+                DB::raw(SaldoAFavor::pagadoSql('s.id').' as pagado_con_saldo')])
             ->joinLateral(DB::table('payments as p')->whereColumn('p.sale_id', 's.id')->where('p.status', 'succeeded')
                 ->orderByDesc('p.id')->limit(1)->select(['p.payment_method_id', 'p.gateway_fee']), 'cobro');
 
@@ -282,9 +301,19 @@ class LiquidacionService
             return round((float) $v->total - (float) ($v->platform_fee ?? 0), 2);
         }
 
-        $credito = (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? (float) $v->total : 0.0;
+        return round((float) $v->subtotal - (float) $v->discount_business - (float) $v->platform_fee - self::fiado($v), 2);
+    }
 
-        return round((float) $v->subtotal - (float) $v->discount_business - (float) $v->platform_fee - $credito, 2);
+    // Lo que el cliente le quedó debiendo a la tienda: el total menos lo que pagó con saldo a favor.
+    public static function fiado(object $v): float
+    {
+        return (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? self::sinElSaldo($v) : 0.0;
+    }
+
+    // Lo pagado con saldo ya lo tiene VeciPa'Ya: como Bold, no se resta del neto de la tienda.
+    private static function sinElSaldo(object $v): float
+    {
+        return round((float) $v->total - (float) ($v->pagado_con_saldo ?? 0), 2);
     }
 
     // El efectivo del pedido recogido y pagado en la tienda: no llega como entrega del mostrador.
@@ -293,7 +322,7 @@ class LiquidacionService
         $enEfectivo = (int) ($v->methods_id ?? 0) === 1;
 
         return $v->channel !== 'pos' && $enEfectivo && ($v->fulfillment_type ?? null) === 'pickup'
-            ? round((float) $v->total, 2)
+            ? self::sinElSaldo($v)
             : 0.0;
     }
 
@@ -305,7 +334,7 @@ class LiquidacionService
         }
 
         if ($tipoV3 === 'business') {
-            $credito = (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? (float) $v->total : 0.0;
+            $credito = self::fiado($v);
             $subtotal = (float) $v->subtotal;
             // ADR-009 hecho 40: el de la plataforma o del anunciante no se le cobra a la tienda.
             $descuento = (float) $v->discount_business;
