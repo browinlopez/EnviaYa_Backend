@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Chat\LineaDePreorden;
 use App\Models\Chat\Preorden;
+use App\Support\Pesos;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,18 +40,30 @@ class CuentaDeLaPreorden
                 $id = (int) $l->product_id;
                 $cantidad = (float) $l->quantity;
                 $alPeso = UnidadDeVenta::esPeso($surtido[$id]->sale_unit ?? UnidadDeVenta::UNIDAD);
-                $como = $l->requested_by_unit ?? ($alPeso ? 'cantidad' : null);
+                $vieja = self::sinComoSePidio($l, $surtido);
+                // Sin cómo se pidió, 1 × $35.000 de queso era la plata pactada, no 1 libra: va por valor.
+                $como = $l->requested_by_unit ?? ($alPeso ? 'valor' : null);
 
                 return [
                     'product_id' => $id,
                     // `amount` cuenta toques: al peso es 1 por línea, como lo manda la app.
                     'amount' => max(1, (int) ceil($cantidad)),
-                    // Al peso sin `pedido_por` la cantidad es el peso: igual que `camposDePeso` en la app.
                     'pedido_por' => $alPeso ? $como : null,
                     'requested_qty' => $alPeso && $como === 'cantidad' ? $cantidad : null,
-                    'requested_value' => $alPeso && $como === 'valor' ? (float) $l->agreed_amount : null,
+                    'requested_value' => $alPeso && $como === 'valor'
+                        ? ($vieja ? (float) Pesos::linea((float) $l->unit_price, $cantidad) : (float) $l->agreed_amount)
+                        : null,
                 ];
             })->values()->all();
+    }
+
+    // La armaba «Armarle el pedido» del panel: al peso, con toques y precio a mano, sin peso ni plata.
+    /** @param  Collection<int, mixed>  $surtido */
+    public static function sinComoSePidio(LineaDePreorden $l, Collection $surtido): bool
+    {
+        $oferta = $surtido[(int) $l->product_id] ?? null;
+
+        return $l->requested_by_unit === null && UnidadDeVenta::esPeso($oferta->sale_unit ?? UnidadDeVenta::UNIDAD);
     }
 
     // Cotiza la preorden contra el surtido y las reglas de hoy; `$entrega` es null con recogida.
@@ -76,6 +89,12 @@ class CuentaDeLaPreorden
             $id = (int) $l->product_id;
             $precio = round((float) $l->unit_price, 2);
             if ($precio <= 0 || ! $deLista->has($id)) {
+                continue;
+            }
+            // El peso a despachar sale de la plata entre el precio del catálogo; la plata ya es lo pactado.
+            if (self::sinComoSePidio($l, $surtido)) {
+                $aMano[] = $id;
+
                 continue;
             }
             if ($precio !== round((float) $deLista[$id], 2)) {

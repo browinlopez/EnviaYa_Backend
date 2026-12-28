@@ -84,6 +84,19 @@ class ChatController extends Controller
                 return response()->json(['message' => 'No puedes mandar ese pedido en esta conversación.'], 403);
             }
 
+            $contenido = (string) $request->content;
+            if ($tarjeta !== null && $negocioId !== null) {
+                $completa = app(PreordenDelChat::class)->conComoSePidio((int) $negocioId, $tarjeta);
+                if (is_string($completa)) {
+                    return response()->json(['message' => $completa, 'reason' => 'peso_sin_cantidad'], 422);
+                }
+                // Solo se reescribe si cambió: la tarjeta de la app llega tal cual la mandó.
+                if ($completa !== $tarjeta) {
+                    $tarjeta = $completa;
+                    $contenido = (string) json_encode($completa);
+                }
+            }
+
             if ($tarjeta !== null && $negocioId !== null
                 && ($agotado = app(PreordenDelChat::class)->agotadoAlMandar((int) $negocioId, $tarjeta)) !== null) {
                 return response()->json(['message' => $agotado, 'reason' => 'agotado'], 422);
@@ -125,7 +138,7 @@ class ChatController extends Controller
                 'chat_id' => $chat->chat_id,
                 'user_id' => $sender->user_id,
                 'role_id' => $sender->rol,
-                'content' => $request->content,
+                'content' => $contenido,
                 'created_at' => now(),
             ]);
 
