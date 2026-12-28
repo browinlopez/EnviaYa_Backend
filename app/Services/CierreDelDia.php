@@ -62,6 +62,11 @@ class CierreDelDia
             // Efectivo y fiado con domicilio, como los resta el corte; QR y en línea, lo de la tienda.
             $base = in_array($f, ['efectivo', 'fiado'], true) ? 'cobrado' : 'pagado';
             $porForma[$f] = ['total' => round((float) $de->sum($base), 2), 'pedidos' => $de->pluck('order_id')->values()->all()];
+            if ($base === 'pagado') {
+                // Lo que entró a Bold con domicilio: el tendero lo compara con lo que ve en su QR.
+                $porForma[$f]['cobrado'] = round((float) $de->sum('cobrado'), 2);
+                $porForma[$f]['domicilios'] = round($porForma[$f]['cobrado'] - $porForma[$f]['total'], 2);
+            }
         }
 
         $valorPedidos = round((float) $pedidos->sum('valor'), 2);
@@ -87,6 +92,9 @@ class CierreDelDia
         $conDomicilioGratis = $filas->filter(fn ($v) => (float) $v->delivery_subsidy > 0);
         // El domicilio cobrado en efectivo o fiado es de VeciPa'Ya: está en la caja y el corte lo resta.
         $conDomicilio = $pedidos->whereIn('forma', ['efectivo', 'fiado'])
+            ->map(fn (array $p) => round($p['cobrado'] - $p['pagado'], 2))->filter(fn (float $d) => $d > 0);
+        // El domicilio pagado por QR o en línea también es de VeciPa'Ya: no suma en el QR de la tienda.
+        $domiciliosPorQr = $pedidos->whereIn('forma', ['qr', 'en_linea'])
             ->map(fn (array $p) => round($p['cobrado'] - $p['pagado'], 2))->filter(fn (float $d) => $d > 0);
 
         $conteos = app(CuadreDeCaja::class)->conteos($negocio, $desde);
@@ -132,6 +140,11 @@ class CierreDelDia
                 'pedidos' => $conDomicilio->count(),
                 'total' => round((float) $conDomicilio->sum(), 2),
                 'texto' => "Domicilios cobrados en efectivo: son de VeciPa'Ya y se descuentan de tu corte",
+            ],
+            'domicilios_por_qr' => [
+                'pedidos' => $domiciliosPorQr->count(),
+                'total' => round((float) $domiciliosPorQr->sum(), 2),
+                'texto' => "Domicilios pagados con QR o en línea: son de VeciPa'Ya, por eso no suman en tu QR",
             ],
             // Si ya se contó, el último conteo; el panel esconde el efectivo mientras sea null.
             'cuadre' => $conteos[0] ?? null,
