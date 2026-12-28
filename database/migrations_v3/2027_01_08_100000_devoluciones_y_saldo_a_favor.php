@@ -1,0 +1,255 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+// Devoluciones de lo ya pagado, cambios por dañado y el saldo a favor del cliente en cada tienda.
+return new class extends Migration
+{
+    public function up(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $db->unprepared(self::DEVOLUCIONES);
+        $db->unprepared(self::SALDO_A_FAVOR);
+        $db->unprepared(self::CAMBIOS);
+        $db->unprepared(self::CORTE);
+        $db->unprepared(self::GUARDIAS);
+        // Nada de esto se borra ni se reescribe: el historial de la plata se corrige con otro renglón.
+        $rol = $this->rol();
+        $db->unprepared(<<<SQL
+            REVOKE DELETE ON app.returns, app.return_items, app.customer_balances FROM {$rol};
+            REVOKE UPDATE, DELETE ON app.customer_balance_movements, app.sale_exchanges FROM {$rol};
+            SQL);
+    }
+
+    private const DEVOLUCIONES = <<<'SQL'
+        -- `reason_id` apuntaba a un catálogo que nunca existió: el motivo va en texto cerrado.
+        ALTER TABLE app.returns ALTER COLUMN reason_id DROP NOT NULL;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS business_id bigint;
+        UPDATE app.returns r SET business_id = s.business_id FROM app.sales s WHERE s.id = r.sale_id AND r.business_id IS NULL;
+        ALTER TABLE app.returns ALTER COLUMN business_id SET NOT NULL;
+        ALTER TABLE app.returns DROP CONSTRAINT IF EXISTS fk_returns_sale_business;
+        ALTER TABLE app.returns ADD CONSTRAINT fk_returns_sale_business
+            FOREIGN KEY (sale_id, business_id) REFERENCES app.sales(id, business_id) ON DELETE RESTRICT;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS reason varchar(20);
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS cause varchar(10) NOT NULL DEFAULT 'cliente';
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS notes varchar(300);
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS destination varchar(16);
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS amount numeric(14,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS store_amount numeric(14,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS platform_fee_back numeric(14,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS gateway_fee numeric(14,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS gateway_fee_payer varchar(10);
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS paid_by_store numeric(14,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS settlement_adjustment numeric(14,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS damaged_cost numeric(14,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.returns ADD COLUMN IF NOT EXISTS settlement_id bigint REFERENCES app.settlements(id) ON DELETE RESTRICT;
+        ALTER TABLE app.returns DROP CONSTRAINT IF EXISTS ck_returns_reason;
+        ALTER TABLE app.returns ADD CONSTRAINT ck_returns_reason
+            CHECK (reason IS NULL OR reason IN ('danado', 'equivocado', 'no_lo_quiere', 'vencido', 'otro'));
+        ALTER TABLE app.returns DROP CONSTRAINT IF EXISTS ck_returns_cause;
+        ALTER TABLE app.returns ADD CONSTRAINT ck_returns_cause CHECK (cause IN ('tienda', 'cliente'));
+        ALTER TABLE app.returns DROP CONSTRAINT IF EXISTS ck_returns_destination;
+        ALTER TABLE app.returns ADD CONSTRAINT ck_returns_destination
+            CHECK (destination IS NULL OR destination IN ('saldo', 'medio_original', 'efectivo', 'transferencia'));
+        ALTER TABLE app.returns DROP CONSTRAINT IF EXISTS ck_returns_money;
+        ALTER TABLE app.returns ADD CONSTRAINT ck_returns_money CHECK (
+            amount >= 0 AND store_amount >= 0 AND gateway_fee >= 0 AND paid_by_store >= 0 AND damaged_cost >= 0
+            AND paid_by_store <= amount AND amount <> 'NaN'::numeric AND store_amount <> 'NaN'::numeric
+            AND platform_fee_back <> 'NaN'::numeric AND settlement_adjustment <> 'NaN'::numeric);
+        ALTER TABLE app.returns DROP CONSTRAINT IF EXISTS ck_returns_gateway_payer;
+        ALTER TABLE app.returns ADD CONSTRAINT ck_returns_gateway_payer
+            CHECK ((gateway_fee = 0) OR gateway_fee_payer IN ('store', 'platform'));
+        CREATE INDEX IF NOT EXISTS ix_returns_business_created ON app.returns (business_id, created_at);
+        CREATE INDEX IF NOT EXISTS ix_returns_settlement ON app.returns (settlement_id);
+        CREATE INDEX IF NOT EXISTS ix_return_items_sale_item ON app.return_items (sale_item_id);
+        SQL;
+
+    private const SALDO_A_FAVOR = <<<'SQL'
+        -- Una cuenta por cliente y tienda; el saldo es la suma del libro, como el fiado.
+        CREATE TABLE IF NOT EXISTS app.customer_balances (
+            id          bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            business_id bigint NOT NULL REFERENCES app.businesses(id) ON DELETE RESTRICT,
+            user_id     bigint NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+            created_at  timestamptz NOT NULL DEFAULT now(),
+            CONSTRAINT uq_customer_balances_owner UNIQUE (business_id, user_id)
+        );
+        CREATE INDEX IF NOT EXISTS ix_customer_balances_user ON app.customer_balances (user_id);
+
+        CREATE TABLE IF NOT EXISTS app.customer_balance_movements (
+            id                  bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            customer_balance_id bigint NOT NULL REFERENCES app.customer_balances(id) ON DELETE RESTRICT,
+            type                varchar(10) NOT NULL,
+            amount              numeric(14,2) NOT NULL,
+            return_id           bigint REFERENCES app.returns(id) ON DELETE RESTRICT,
+            refund_id           bigint REFERENCES app.payment_refunds(id) ON DELETE RESTRICT,
+            sale_id             bigint REFERENCES app.sales(id) ON DELETE RESTRICT,
+            reverses_id         bigint REFERENCES app.customer_balance_movements(id) ON DELETE RESTRICT,
+            notes               varchar(300),
+            event_key           text NOT NULL,
+            created_by          bigint REFERENCES app.users(id) ON DELETE RESTRICT,
+            created_at          timestamptz NOT NULL DEFAULT now(),
+            CONSTRAINT uq_customer_balance_movements_event UNIQUE (customer_balance_id, event_key),
+            CONSTRAINT uq_customer_balance_movements_refund UNIQUE (refund_id),
+            CONSTRAINT uq_customer_balance_movements_reverses UNIQUE (reverses_id),
+            CONSTRAINT ck_customer_balance_movements_amount CHECK (amount <> 0 AND amount <> 'NaN'::numeric),
+            CONSTRAINT ck_customer_balance_movements_event CHECK (btrim(event_key) <> ''),
+            CONSTRAINT ck_customer_balance_movements_type CHECK (
+                (type = 'abono' AND amount > 0 AND return_id IS NOT NULL AND refund_id IS NOT NULL)
+                OR (type = 'uso' AND amount < 0 AND sale_id IS NOT NULL)
+                OR (type = 'reverso' AND reverses_id IS NOT NULL)
+                OR (type = 'ajuste' AND notes IS NOT NULL AND created_by IS NOT NULL))
+        );
+        CREATE INDEX IF NOT EXISTS ix_customer_balance_movements_balance ON app.customer_balance_movements (customer_balance_id, id);
+        CREATE INDEX IF NOT EXISTS ix_customer_balance_movements_return ON app.customer_balance_movements (return_id);
+        CREATE INDEX IF NOT EXISTS ix_customer_balance_movements_sale ON app.customer_balance_movements (sale_id);
+        CREATE INDEX IF NOT EXISTS ix_customer_balance_movements_created_by ON app.customer_balance_movements (created_by);
+
+        CREATE OR REPLACE VIEW app.v_customer_balances AS
+            SELECT b.id AS customer_balance_id, b.business_id, b.user_id, coalesce(sum(m.amount), 0) AS balance
+            FROM app.customer_balances b LEFT JOIN app.customer_balance_movements m ON m.customer_balance_id = b.id
+            GROUP BY b.id;
+        SQL;
+
+    private const CAMBIOS = <<<'SQL'
+        -- El cambio por dañado: lo mismo nuevo (merma, sin plata), devolver o cambiar por otro producto.
+        CREATE TABLE IF NOT EXISTS app.sale_exchanges (
+            id                    bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            business_id           bigint NOT NULL,
+            sale_id               bigint NOT NULL,
+            sale_item_id          bigint NOT NULL,
+            quantity              numeric(16,3) NOT NULL,
+            mode                  varchar(10) NOT NULL,
+            return_id             bigint REFERENCES app.returns(id) ON DELETE RESTRICT,
+            new_sale_id           bigint REFERENCES app.sales(id) ON DELETE RESTRICT,
+            inventory_movement_id bigint REFERENCES app.inventory_movements(id) ON DELETE RESTRICT,
+            difference            numeric(14,2) NOT NULL DEFAULT 0,
+            damaged_cost          numeric(14,2) NOT NULL DEFAULT 0,
+            notes                 varchar(300),
+            created_by            bigint REFERENCES app.users(id) ON DELETE RESTRICT,
+            created_at            timestamptz NOT NULL DEFAULT now(),
+            CONSTRAINT fk_sale_exchanges_sale FOREIGN KEY (sale_id, business_id) REFERENCES app.sales(id, business_id) ON DELETE RESTRICT,
+            CONSTRAINT fk_sale_exchanges_item FOREIGN KEY (sale_item_id, sale_id) REFERENCES app.sale_items(id, sale_id) ON DELETE RESTRICT,
+            CONSTRAINT ck_sale_exchanges_quantity CHECK (quantity > 0 AND quantity <> 'NaN'::numeric),
+            CONSTRAINT ck_sale_exchanges_cost CHECK (damaged_cost >= 0 AND difference <> 'NaN'::numeric),
+            CONSTRAINT ck_sale_exchanges_mode CHECK (
+                (mode = 'mismo' AND inventory_movement_id IS NOT NULL AND return_id IS NULL AND new_sale_id IS NULL AND difference = 0)
+                OR (mode = 'devolver' AND return_id IS NOT NULL AND new_sale_id IS NULL)
+                OR (mode = 'otro' AND return_id IS NOT NULL AND new_sale_id IS NOT NULL))
+        );
+        CREATE INDEX IF NOT EXISTS ix_sale_exchanges_business_created ON app.sale_exchanges (business_id, created_at);
+        CREATE INDEX IF NOT EXISTS ix_sale_exchanges_sale ON app.sale_exchanges (sale_id, business_id);
+        CREATE INDEX IF NOT EXISTS ix_sale_exchanges_item ON app.sale_exchanges (sale_item_id, sale_id);
+        CREATE INDEX IF NOT EXISTS ix_sale_exchanges_return ON app.sale_exchanges (return_id);
+        CREATE INDEX IF NOT EXISTS ix_sale_exchanges_new_sale ON app.sale_exchanges (new_sale_id);
+        CREATE INDEX IF NOT EXISTS ix_sale_exchanges_movement ON app.sale_exchanges (inventory_movement_id);
+        CREATE INDEX IF NOT EXISTS ix_sale_exchanges_created_by ON app.sale_exchanges (created_by);
+        DROP TRIGGER IF EXISTS trg_sale_exchanges_immutable ON app.sale_exchanges;
+        CREATE TRIGGER trg_sale_exchanges_immutable BEFORE UPDATE OR DELETE ON app.sale_exchanges
+            FOR EACH ROW EXECUTE FUNCTION app.prevent_mutation();
+        SQL;
+
+    private const CORTE = <<<'SQL'
+        -- Lo que el corte resta por devoluciones: en el renglón del pedido o, si llegó tarde, como ajuste.
+        ALTER TABLE app.settlement_items ADD COLUMN IF NOT EXISTS returned numeric(12,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.settlement_items DROP CONSTRAINT IF EXISTS ck_settlement_items_returned_finite;
+        ALTER TABLE app.settlement_items ADD CONSTRAINT ck_settlement_items_returned_finite CHECK (returned <> 'NaN'::numeric);
+        ALTER TABLE app.settlements ADD COLUMN IF NOT EXISTS returns_total numeric(12,2) NOT NULL DEFAULT 0;
+        ALTER TABLE app.settlements DROP CONSTRAINT IF EXISTS ck_settlements_returns_total_finite;
+        ALTER TABLE app.settlements ADD CONSTRAINT ck_settlements_returns_total_finite CHECK (returns_total <> 'NaN'::numeric);
+        ALTER TABLE app.settlement_adjustments ADD COLUMN IF NOT EXISTS return_id bigint REFERENCES app.returns(id) ON DELETE RESTRICT;
+        CREATE INDEX IF NOT EXISTS ix_settlement_adjustments_return ON app.settlement_adjustments (return_id);
+        SQL;
+
+    private const GUARDIAS = <<<'SQL'
+        -- El libro del saldo no se reescribe y nunca queda en negativo; cada abono calza con su devolución.
+        CREATE OR REPLACE FUNCTION app.guard_customer_balance_movement() RETURNS trigger LANGUAGE plpgsql
+        SET search_path = pg_catalog, app AS $$
+        DECLARE saldo numeric; negocio bigint;
+        BEGIN
+         IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'Customer balance history is immutable' USING ERRCODE = '23514'; END IF;
+         SELECT business_id INTO negocio FROM app.customer_balances WHERE id = NEW.customer_balance_id FOR UPDATE;
+         SELECT coalesce(sum(amount), 0) INTO saldo FROM app.customer_balance_movements WHERE customer_balance_id = NEW.customer_balance_id;
+         IF saldo + NEW.amount < 0 THEN RAISE EXCEPTION 'Customer balance cannot go negative' USING ERRCODE = '23514'; END IF;
+         IF NEW.type = 'abono' AND NOT EXISTS(SELECT 1 FROM app.payment_refunds r JOIN app.returns rt ON rt.id = r.return_id
+             WHERE r.id = NEW.refund_id AND r.return_id = NEW.return_id AND r.status = 'succeeded' AND r.amount = NEW.amount
+             AND rt.business_id = negocio) THEN
+           RAISE EXCEPTION 'Balance credit must match its refund' USING ERRCODE = '23514';
+         END IF;
+         IF NEW.type = 'reverso' AND NOT EXISTS(SELECT 1 FROM app.customer_balance_movements m WHERE m.id = NEW.reverses_id
+             AND m.customer_balance_id = NEW.customer_balance_id AND m.amount = -NEW.amount AND m.type <> 'reverso') THEN
+           RAISE EXCEPTION 'Balance reversal must mirror its movement' USING ERRCODE = '23514';
+         END IF;
+         IF NEW.type = 'uso' AND NOT EXISTS(SELECT 1 FROM app.sales s WHERE s.id = NEW.sale_id AND s.business_id = negocio) THEN
+           RAISE EXCEPTION 'Balance used outside its store' USING ERRCODE = '23514';
+         END IF;
+         RETURN NEW;
+        END;
+        $$;
+        DROP TRIGGER IF EXISTS trg_customer_balance_movements_guard ON app.customer_balance_movements;
+        CREATE TRIGGER trg_customer_balance_movements_guard BEFORE INSERT OR UPDATE OR DELETE ON app.customer_balance_movements
+            FOR EACH ROW EXECUTE FUNCTION app.guard_customer_balance_movement();
+
+        -- Cerrada, solo un corte la toma o la suelta; lo cobrado en efectivo también puede ir al saldo.
+        CREATE OR REPLACE FUNCTION app.guard_return() RETURNS trigger LANGUAGE plpgsql
+        SET search_path = pg_catalog, app AS $$
+        BEGIN
+         IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Return history cannot be deleted' USING ERRCODE='23514'; END IF;
+         PERFORM 1 FROM app.sales WHERE id=NEW.sale_id AND status='completed' FOR UPDATE;
+         IF NOT FOUND THEN RAISE EXCEPTION 'Return requires completed sale' USING ERRCODE='23514'; END IF;
+         IF TG_OP='INSERT' THEN IF NEW.status<>'requested' THEN RAISE EXCEPTION 'Start requested return' USING ERRCODE='23514'; END IF; RETURN NEW; END IF;
+         IF OLD.status='completed' AND NEW.status='completed' AND (to_jsonb(NEW)-'settlement_id') = (to_jsonb(OLD)-'settlement_id') THEN RETURN NEW; END IF;
+         IF NEW.sale_id<>OLD.sale_id OR OLD.status IN ('completed','rejected','cancelled') OR NOT ((OLD.status='requested' AND NEW.status IN ('requested','approved','rejected','cancelled')) OR (OLD.status='approved' AND NEW.status IN ('approved','completed','cancelled'))) THEN RAISE EXCEPTION 'Invalid return transition' USING ERRCODE='23514'; END IF;
+         IF NEW.status='approved' AND NOT EXISTS(SELECT 1 FROM app.return_items WHERE return_id=NEW.id) THEN RAISE EXCEPTION 'Return has no items' USING ERRCODE='23514'; END IF;
+         IF NEW.status='completed' AND EXISTS(SELECT 1 FROM app.payment_refunds r JOIN app.payments p ON p.id=r.payment_id JOIN app.payment_methods pm ON pm.id=p.payment_method_id WHERE r.return_id=NEW.id AND (r.status='pending' OR (r.status='succeeded' AND ((pm.code='cash' AND NOT EXISTS(SELECT 1 FROM app.cash_register_movements cm WHERE cm.refund_id=r.id) AND NOT EXISTS(SELECT 1 FROM app.customer_balance_movements bm WHERE bm.refund_id=r.id)) OR (pm.code='store_credit' AND NOT EXISTS(SELECT 1 FROM app.store_credit_movements cm WHERE cm.refund_id=r.id)))))) THEN RAISE EXCEPTION 'Return refund posting pending' USING ERRCODE='23514'; END IF;
+         IF NEW.status='completed' AND EXISTS(SELECT 1 FROM app.return_items ri WHERE ri.return_id=NEW.id AND ri.restock_quantity>0 AND (SELECT coalesce(sum(m.quantity_delta),0) FROM app.inventory_movements m WHERE m.return_item_id=ri.id)<>ri.restock_quantity) THEN RAISE EXCEPTION 'Return restock pending' USING ERRCODE='23514'; END IF;
+         IF NEW.status='cancelled' AND (EXISTS(SELECT 1 FROM app.payment_refunds WHERE return_id=NEW.id AND status IN ('pending','succeeded')) OR EXISTS(SELECT 1 FROM app.inventory_movements m JOIN app.return_items ri ON ri.id=m.return_item_id WHERE ri.return_id=NEW.id)) THEN RAISE EXCEPTION 'Return already has financial or stock effects' USING ERRCODE='23514'; END IF;
+         RETURN NEW;
+        END;
+        $$;
+
+        -- La caja también devuelve un pedido pagado con tarjeta o QR: el efectivo sale de la tienda.
+        CREATE OR REPLACE FUNCTION app.guard_cash_register_movement() RETURNS trigger LANGUAGE plpgsql
+        SET search_path = pg_catalog, app AS $$
+        DECLARE end_time timestamptz; start_time timestamptz; sid bigint; amt numeric;
+        BEGIN
+         IF NEW.payment_id IS NOT NULL THEN
+           SELECT s.id,p.amount INTO sid,amt FROM app.payments p JOIN app.sales s ON s.id=p.sale_id JOIN app.payment_methods pm ON pm.id=p.payment_method_id WHERE p.id=NEW.payment_id AND p.business_id=NEW.business_id AND p.status='succeeded' AND pm.code='cash' AND s.cash_register_session_id=NEW.cash_register_session_id;
+           IF NOT FOUND OR amt<>NEW.amount_delta THEN RAISE EXCEPTION 'Cash posting does not match payment' USING ERRCODE='23514'; END IF;
+           PERFORM 1 FROM app.sales WHERE id=sid FOR UPDATE;
+         ELSIF NEW.refund_id IS NOT NULL THEN
+           SELECT p.sale_id,r.amount INTO sid,amt FROM app.payment_refunds r JOIN app.payments p ON p.id=r.payment_id WHERE r.id=NEW.refund_id AND r.status='succeeded' AND p.business_id=NEW.business_id;
+           IF NOT FOUND OR amt<>-NEW.amount_delta THEN RAISE EXCEPTION 'Cash refund posting mismatch' USING ERRCODE='23514'; END IF;
+           PERFORM 1 FROM app.sales WHERE id=sid FOR UPDATE;
+         END IF;
+         SELECT closed_at,opened_at INTO end_time,start_time FROM app.cash_register_sessions WHERE id=NEW.cash_register_session_id FOR UPDATE;
+         IF NOT FOUND OR end_time IS NOT NULL OR NEW.created_at<start_time OR EXISTS(SELECT 1 FROM app.cash_register_closures WHERE cash_register_session_id=NEW.cash_register_session_id) THEN RAISE EXCEPTION 'Cash session not open for movement' USING ERRCODE='23514'; END IF;
+         RETURN NEW;
+        END;
+        $$;
+        SQL;
+
+    private function rol(): string
+    {
+        $nombre = (string) config('database.connections.pgsql_v3.username');
+
+        return '"'.str_replace('"', '""', $nombre).'"';
+    }
+
+    public function down(): void
+    {
+        DB::connection($this->getConnection())->unprepared(<<<'SQL'
+            DROP TRIGGER IF EXISTS trg_customer_balance_movements_guard ON app.customer_balance_movements;
+            DROP FUNCTION IF EXISTS app.guard_customer_balance_movement();
+            DROP VIEW IF EXISTS app.v_customer_balances;
+            DROP TABLE IF EXISTS app.customer_balance_movements;
+            DROP TABLE IF EXISTS app.customer_balances;
+            DROP TABLE IF EXISTS app.sale_exchanges;
+            ALTER TABLE app.settlement_adjustments DROP COLUMN IF EXISTS return_id;
+            ALTER TABLE app.settlements DROP COLUMN IF EXISTS returns_total;
+            ALTER TABLE app.settlement_items DROP COLUMN IF EXISTS returned;
+            SQL);
+    }
+};

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\FalloDeLaPasarela;
 use App\Models\Payment\PaymentRefund;
+use App\Services\Devoluciones\RegistroDeLaDevolucion;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -115,6 +116,7 @@ class CuadreConBold
             ->where('p.provider', self::PROVEEDOR)
             ->whereNotNull('d.provider_refund_id')
             ->where('d.provider_refund_id', 'not like', DevolucionDelPedido::PREFIJO_MANUAL.'%')
+            ->where('d.provider_refund_id', 'not like', RegistroDeLaDevolucion::POR_LA_TIENDA.'%')
             ->whereRaw('(COALESCE(d.confirmed_at, d.created_at) AT TIME ZONE ?)::date = ?', [self::ZONA, $fecha])
             ->orderBy('d.id')
             ->get(['d.id', 'd.amount', 'd.status', 'd.provider_refund_id', 'p.provider_payment_id', 'i.provider_reference'])

@@ -15,6 +15,7 @@ use App\Http\Requests\Chat\MensajesDelChatRequest;
 use App\Http\Resources\Chat\ChatDeLaListaResource;
 use App\Http\Resources\Chat\ChatResource;
 use App\Http\Resources\Chat\MensajeResource;
+use App\Models\Business;
 use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\Message;
@@ -23,6 +24,7 @@ use App\Services\AnuncioDeMensaje;
 use App\Services\Avisos;
 use App\Services\NegocioDelUsuario;
 use App\Services\PreordenDelChat;
+use App\Support\TiendaCerrada;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -85,6 +87,13 @@ class ChatController extends Controller
             if ($tarjeta !== null && $negocioId !== null
                 && ($agotado = app(PreordenDelChat::class)->agotadoAlMandar((int) $negocioId, $tarjeta)) !== null) {
                 return response()->json(['message' => $agotado, 'reason' => 'agotado'], 422);
+            }
+
+            // La del cliente es su pedido al tendero; la del tendero sí puede ir cerrada y se paga al abrir.
+            $tienda = $tarjeta !== null && $negocioId !== null && PreordenDelChat::deQuien($tarjeta) === 'cliente'
+                ? Business::find($negocioId) : null;
+            if ($tienda !== null && ($cerrada = TiendaCerrada::rechazo($tienda))) {
+                return $cerrada;
             }
 
             $chat = Chat::where('type', 'private')

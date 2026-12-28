@@ -12,6 +12,7 @@ use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
 use App\Models\User\UserAddress;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Support\Pesos;
 use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
@@ -29,6 +30,7 @@ class ArmadoDelPedido
         private readonly DescuentosDeLaVenta $descuentos,
         private readonly BonoDeBienvenida $bienvenida,
         private readonly ComisionDelConjunto $conjunto,
+        private readonly SaldoAFavor $saldo,
     ) {}
 
     /**
@@ -53,6 +55,7 @@ class ArmadoDelPedido
         ?float $conCuantoPaga,
         Collection $surtido,
         string $canal = 'app',
+        float $conSaldo = 0.0,
     ): OrdersSales {
         // Congela la comisión del conjunto si está activa; el conjunto se guarda siempre, para reportes.
         $comision = $this->conjunto->para($direccion?->complex_id, (float) $cifras['tarifaBase']);
@@ -103,7 +106,8 @@ class ArmadoDelPedido
         }
 
         $venta->refresh();
-        $this->dejarPagoPendiente($venta, $metodoId, $conCuantoPaga, $compradorUserId);
+        $usado = $conSaldo > 0 ? $this->saldo->usar($venta, $compradorUserId, $conSaldo) : 0.0;
+        $this->dejarPagoPendiente($venta, $metodoId, $conCuantoPaga, $compradorUserId, $usado);
         $this->existencias->descontar($venta, $programada ? Carbon::parse($programada) : null);
 
         // Otorga los domicilios gratis de la primera compra o gasta uno de la billetera.
@@ -175,16 +179,17 @@ class ArmadoDelPedido
     }
 
     // ADR-005: el medio vive en `payments`. La pasarela abre su pago aparte; el fiado nace cobrado.
-    private function dejarPagoPendiente(OrdersSales $venta, int $metodoId, ?float $conCuantoPaga, int $compradorUserId): void
+    private function dejarPagoPendiente(OrdersSales $venta, int $metodoId, ?float $conCuantoPaga, int $compradorUserId, float $conSaldo): void
     {
-        $total = (float) $venta->total;
+        // Lo que el saldo a favor ya pagó no se vuelve a cobrar: el otro medio cubre solo lo que falta.
+        $total = round((float) $venta->total - $conSaldo, 2);
 
         if ($total <= 0 || in_array($metodoId, PagoEnLinea::CON_PASARELA, true)) {
             return;
         }
 
         if ($metodoId === CreditoDeTienda::METODO) {
-            $this->credito->cobrar($venta, $compradorUserId);
+            $this->credito->cobrar($venta, $compradorUserId, null, $conSaldo > 0 ? $total : null);
 
             return;
         }

@@ -14,6 +14,7 @@ use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\User\UserAddress;
 use App\Services\CreditoDeTienda;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\PagoEnLinea;
 use App\Services\PinDeEntrega;
 use Carbon\Carbon;
@@ -78,6 +79,8 @@ use Illuminate\Support\Facades\DB;
  * @property-read int|null $methods_id
  * @property-read string $payment_state
  * @property-read string|null $cash_tendered
+ * @property-read float $pagado_con_saldo
+ * @property-read float $por_cobrar
  * @property-read int $weighing_state
  * @property-read int|null $domiciliary_id
  * @property-read int|null $address_id
@@ -508,7 +511,8 @@ class OrdersSales extends Audit
             return null;
         }
 
-        $cambio = round((float) $this->cash_tendered - (float) $this->total, 2);
+        // Con saldo a favor el cambio sale de lo que falta por cobrar, no del total.
+        $cambio = round((float) $this->cash_tendered - (float) ($this->pago->amount ?? $this->total), 2);
 
         return $cambio > 0 ? $cambio : null;
     }
@@ -532,11 +536,41 @@ class OrdersSales extends Audit
         return $this->hasOne(Payment::class, 'sale_id')->whereRaw('payments.id = '.Payment::vigenteSql('payments.sale_id'));
     }
 
-    // La clave `payments` era el pago ya cobrado: hasta entregar salía nula, y así sigue.
+    // Lo que el cliente pagó con su saldo a favor al pedir; sin precargar, se consulta.
+    public function getPagadoConSaldoAttribute(): float
+    {
+        $pago = $this->relationLoaded('pagoConSaldo') ? $this->pagoConSaldo : $this->pagoConSaldo()->first();
+
+        return round((float) ($pago->amount ?? 0), 2);
+    }
+
+    // Lo que el domiciliario o la tienda cobran en la puerta: el efectivo pendiente, ya sin el saldo.
+    public function getPorCobrarAttribute(): float
+    {
+        $pago = $this->pago;
+
+        return $pago !== null && $pago->status === 'pending' && in_array((int) $pago->payment_method_id, PagoEnLinea::CONTRA_ENTREGA, true)
+            ? round((float) $pago->amount, 2) : 0.0;
+    }
+
+    // Contra qué se compara el «paga con»: lo que falta en efectivo o, sin eso, el total de siempre.
+    public function aCobrarEnLaPuerta(): float
+    {
+        return $this->por_cobrar > 0 ? $this->por_cobrar : round((float) $this->total, 2);
+    }
+
+    /** @return HasOne<Payment, $this> */
+    public function pagoConSaldo(): HasOne
+    {
+        return $this->hasOne(Payment::class, 'sale_id')->where('payment_method_id', SaldoAFavor::METODO)->where('status', 'succeeded');
+    }
+
+    // El pago vigente ya cobrado: con saldo y efectivo, el saldo no hace ver pagado lo que falta.
     /** @return HasOne<Payment, $this> */
     public function payments(): HasOne
     {
-        return $this->hasOne(Payment::class, 'sale_id')->where('status', 'succeeded');
+        return $this->hasOne(Payment::class, 'sale_id')->where('status', 'succeeded')
+            ->whereRaw('payments.id = '.Payment::vigenteSql('payments.sale_id'));
     }
 
     /** @return HasOne<CashMovement, $this> */

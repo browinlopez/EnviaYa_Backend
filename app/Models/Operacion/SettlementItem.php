@@ -25,7 +25,7 @@ class SettlementItem extends Model
     /** @var array<string, array{0: string, 1: ?string}> */
     protected array $nombresDeAntes = ['order_id' => ['sale_id', 'int']];
 
-    protected $fillable = ['settlement_id', 'sale_id', 'settlement_type', 'gross', 'delivery_fee', 'discount', 'credit', 'net'];
+    protected $fillable = ['settlement_id', 'sale_id', 'settlement_type', 'gross', 'delivery_fee', 'discount', 'credit', 'net', 'returned'];
 
     protected $hidden = ['settlement_type'];
 
@@ -37,6 +37,7 @@ class SettlementItem extends Model
         'discount' => 'decimal:2',
         'credit' => 'decimal:2',
         'net' => 'decimal:2',
+        'returned' => 'decimal:2',
     ];
 
     /** @return BelongsTo<Settlement, $this> */

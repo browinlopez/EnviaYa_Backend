@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Devoluciones;
+
+use App\Models\Order\OrdersSales;
+use App\Models\Payment\PaymentRefund;
+use App\Services\CreditoDeTienda;
+use App\Support\Pesos;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+// Lo que el panel ve de una venta para devolverla y lo que contesta cuando ya se devolvió.
+class LoDevolvible
+{
+    private const FORMAS = [1 => 'efectivo', 2 => 'tarjeta', 3 => 'tarjeta', 4 => 'transferencia', 5 => 'qr', 6 => 'nequi',
+        CreditoDeTienda::METODO => 'fiado', 8 => 'datafono', SaldoAFavor::METODO => 'saldo_a_favor'];
+
+    public function __construct(private readonly CuentaDeLaDevolucion $cuenta) {}
+
+    /**
+     * @param  list<string>  $destinos
+     * @return array<string, mixed>
+     */
+    public function de(OrdersSales $venta, array $destinos, string $porDefecto): array
+    {
+        $cifras = $this->cuenta->venta($venta);
+
+        return [
+            'venta_id' => (int) $venta->id,
+            'canal' => $venta->channel === 'pos' ? 'mostrador' : 'pedido',
+            'total' => round($cifras->total, 2),
+            'cobrado' => $cifras->cobrado,
+            'devuelto' => $cifras->devuelto,
+            'por_devolver' => round(max(0.0, $cifras->cobrado - $cifras->devuelto), 2),
+            'forma_de_pago' => self::FORMAS[$cifras->metodo] ?? 'otra',
+            'destinos' => $destinos,
+            'destino_por_defecto' => $porDefecto,
+            'lineas' => $this->cuenta->lineas((int) $venta->id)->map(fn ($l) => [
+                'linea_id' => (int) $l->id,
+                'products_id' => (int) $l->product_id,
+                'nombre' => (string) $l->product_name,
+                'sale_unit' => (string) $l->sale_unit,
+                'vendida' => round((float) $l->quantity, 3),
+                'devuelta' => round((float) $l->devuelta, 3),
+                'devolvible' => $l->devolvible,
+                'valor_linea' => round((float) $l->line_total, 2),
+            ])->values()->all(),
+            'devoluciones' => $this->historial((int) $venta->id),
+        ];
+    }
+
+    /**
+     * @param  array{id: int, venta_id: int, monto: float, destino: string, estado: string, plan: array<string, mixed>}  $hecho
+     * @return array<string, mixed>
+     */
+    public function respuesta(array $hecho, ?float $saldo, ?string $comoVa = null): array
+    {
+        $comoVa ??= $this->comoVa($hecho['id'], $hecho['destino']);
+
+        return [
+            'devolucion_id' => $hecho['id'],
+            'venta_id' => $hecho['venta_id'],
+            'monto' => $hecho['monto'],
+            'destino' => $hecho['destino'],
+            'estado' => $hecho['estado'] === 'completed' ? 'hecha' : 'plata_en_camino',
+            'como_va' => $comoVa,
+            'texto' => self::texto($comoVa, $hecho['monto']),
+            'comision_devuelta' => $hecho['plan']['comision_devuelta'],
+            'lineas' => array_map(fn (array $l) => [
+                'linea_id' => (int) $l['linea']->id,
+                'nombre' => (string) $l['linea']->product_name,
+                'cantidad' => $l['cantidad'],
+                'al_estante' => $l['al_estante'],
+                'valor' => $l['valor'],
+            ], $hecho['plan']['lineas']),
+            'saldo_a_favor' => $saldo,
+        ];
+    }
+
+    // Por dónde va la plata de una devolución, con las palabras del panel.
+    public function comoVa(int $devolucionId, string $destino): string
+    {
+        $refunds = DB::table('payment_refunds')->where('return_id', $devolucionId)->get(['status', 'provider_refund_id']);
+        $marca = (string) ($refunds->first()->provider_refund_id ?? '');
+
+        return match (true) {
+            $destino === RegistroDeLaDevolucion::SALDO => 'en_saldo',
+            $destino === RegistroDeLaDevolucion::EFECTIVO => 'devuelta_en_caja',
+            str_starts_with($marca, RegistroDeLaDevolucion::POR_FIADO) => 'rebajada_del_fiado',
+            str_starts_with($marca, RegistroDeLaDevolucion::POR_LA_TIENDA) => $refunds->contains('status', 'pending')
+                ? 'por_transferir_tienda' : 'devuelta',
+            $refunds->contains('status', 'failed') => 'rechazada',
+            $refunds->contains(fn ($r) => $r->status === 'pending' && $r->provider_refund_id === null) => 'por_hacer_a_mano',
+            $refunds->contains('status', 'pending') => 'solicitada',
+            str_starts_with($marca, PaymentRefund::PREFIJO_ANULACION) => 'anulada',
+            default => 'devuelta',
+        };
+    }
+
+    public static function texto(string $comoVa, float $monto): string
+    {
+        $plata = Pesos::texto($monto);
+
+        return match ($comoVa) {
+            'en_saldo' => "Quedaron {$plata} de saldo a favor del cliente en tu tienda.",
+            'devuelta_en_caja' => "Entrégale {$plata} en efectivo: ya salieron de la caja.",
+            'rebajada_del_fiado' => "Le bajamos {$plata} a lo que el cliente te debe.",
+            'por_transferir_tienda' => "Transfiérele {$plata} al cliente.",
+            'por_hacer_a_mano' => "Quedan {$plata} por devolver por transferencia. VeciPa'Ya la hace y la marca hecha.",
+            'solicitada' => "Le pedimos a Bold devolver {$plata} a la tarjeta del cliente.",
+            'anulada' => "Bold anuló el cobro de {$plata}.",
+            'rechazada' => "Bold no aceptó devolver {$plata}. VeciPa'Ya la va a revisar.",
+            default => "Se le devolvieron {$plata} al cliente.",
+        };
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function historial(int $ventaId): array
+    {
+        return DB::table('returns')->where('sale_id', $ventaId)->whereIn('status', CuentaDeLaDevolucion::HECHAS)->orderBy('id')
+            ->get(['id', 'amount', 'destination', 'reason', 'status', 'created_at'])
+            ->map(fn ($r) => [
+                'devolucion_id' => (int) $r->id,
+                'monto' => round((float) $r->amount, 2),
+                'destino' => $r->destination,
+                'motivo' => $r->reason,
+                'estado' => $r->status === 'completed' ? 'hecha' : 'plata_en_camino',
+                'como_va' => $this->comoVa((int) $r->id, (string) $r->destination),
+                'fecha' => Carbon::parse($r->created_at)->toIso8601String(),
+            ])->values()->all();
+    }
+}

@@ -7,11 +7,8 @@ namespace App\Http\Controllers\Order;
 use App\Http\Controllers\Controller;
 use App\Models\Buyer\Buyer;
 use App\Models\Order\OrdersSales;
-use App\Services\NovedadesDeEntrega;
 use App\Services\PinDeEntrega;
-use App\Support\ErrorParaElCliente;
 use Illuminate\Http\Request;
-use RuntimeException;
 
 /**
  * QUIÉN VE EL PIN, Y LA DEVOLUCIÓN.
@@ -46,24 +43,6 @@ class PinDeEntregaController extends Controller
         }
 
         return response()->json(['data' => $this->datos($pedido)]);
-    }
-
-    /** El negocio confirma que le devolvieron el producto y la plata. */
-    public function recibirDevolucion(Request $request, int $id, NovedadesDeEntrega $novedades)
-    {
-        $pedido = $this->delMio($request, $id);
-
-        if (! $pedido) {
-            return response()->json(['message' => 'Ese pedido no es de tu negocio.'], 404);
-        }
-
-        try {
-            $novedades->recibirDevolucion($pedido, (int) $request->user()->user_id);
-        } catch (RuntimeException $e) {
-            return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
-        }
-
-        return response()->json(['message' => 'Listo. El pedido quedó cancelado y los productos volvieron al inventario.']);
     }
 
     private function delMio(Request $request, int $id): ?OrdersSales

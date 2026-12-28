@@ -21,6 +21,7 @@ class FichaDelPedido
         6 => 'Nequi o Daviplata',
         7 => 'Fiado (crédito de la tienda)',
         8 => 'Datáfono',
+        9 => 'Saldo a favor',
     ];
 
     private const EVENTOS = [

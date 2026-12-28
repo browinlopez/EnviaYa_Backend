@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Models\Payment;
 
 use App\Models\Audit\Audit;
+use App\Services\Devoluciones\RegistroDeLaDevolucion;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-// La devolución de un pago (ADR-006 §3): solo totales; el tope lo pone `guard_payment_refund`.
+// La devolución de un pago (ADR-006 §3), total o parcial; el tope lo pone `guard_payment_refund`.
 /**
  * @property int $id
  * @property int $payment_id
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $requested_by
  * @property Carbon|null $created_at
  * @property Carbon|null $confirmed_at
+ * @property int|null $return_id
  */
 class PaymentRefund extends Audit
 {
@@ -32,7 +34,7 @@ class PaymentRefund extends Audit
 
     protected $fillable = [
         'payment_id', 'amount', 'status', 'provider_refund_id', 'idempotency_key', 'reason', 'requested_by',
-        'created_at', 'confirmed_at',
+        'created_at', 'confirmed_at', 'return_id',
     ];
 
     protected $casts = [
@@ -50,6 +52,7 @@ class PaymentRefund extends Audit
             $this->status === 'succeeded' && str_starts_with($referencia, self::PREFIJO_ANULACION) => 'anulada',
             $this->status === 'succeeded' => 'devuelta',
             in_array($this->status, ['failed', 'cancelled'], true) => 'rechazada',
+            str_starts_with($referencia, RegistroDeLaDevolucion::POR_LA_TIENDA) => 'de_la_tienda',
             $referencia !== '' => 'solicitada',
             $metodoId === Payment::METODO_TARJETA => 'pendiente',
             default => 'manual',

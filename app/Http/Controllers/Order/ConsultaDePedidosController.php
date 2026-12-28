@@ -50,7 +50,7 @@ class ConsultaDePedidosController extends Controller
         $orders = OrdersSales::where('sales.buyer_id', $buyer->id)
             ->confirmados()
             ->orderBy('sales.id')
-            ->with('details.product.category', 'business.municipality', 'promotions', 'payments', 'address.municipality.department.country', 'address.department', 'address.alias', 'domiciliary.user')
+            ->with('details.product.category', 'business.municipality', 'promotions', 'payments', 'pagoConSaldo', 'address.municipality.department.country', 'address.department', 'address.alias', 'domiciliary.user')
             ->get();
         OrdersSales::precargarResenas($orders);
 

@@ -7,6 +7,7 @@ use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
+use Tests\V3\Devoluciones\Devoluciones;
 use Tests\V3\Identidad\Personas;
 use Tests\V3\Logistica\Flota;
 use Tests\V3\Negocios\Tiendas;
@@ -240,6 +241,29 @@ it('crear una resena devuelve la forma congelada', function () {
     expect($viva)->toHaveKey('review.qualification');
 
     expect($viva)->toBe(formaCongelada('POST /v1/reviews/store', $viva, 201));
+});
+
+// Los cortes de la tienda, con una devolución en el corte para que la comisión devuelta valga algo.
+it('los cortes de la tienda devuelven la forma congelada', function () {
+    Bold::falso();
+    $e = Pedidos::armar();
+    $pedido = Devoluciones::pedidoEntregado($e, 3);
+    Devoluciones::devolver($e, 'pedidos', $pedido, [
+        'lineas' => [['linea_id' => Devoluciones::linea($pedido), 'cantidad' => 1]], 'motivo' => 'no_lo_quiere',
+    ])->assertCreated();
+
+    Sanctum::actingAs(Personas::con(4));
+    $hoy = now()->toDateString();
+    $corte = (int) test()->postJson('/v1/admin/settlements', [
+        'type' => 'business', 'target_id' => $e->negocio->id, 'period_start' => $hoy, 'period_end' => $hoy,
+    ])->assertCreated()->json('id');
+    test()->putJson("/v1/admin/settlements/{$corte}", ['state' => 1])->assertOk();
+
+    Sanctum::actingAs($e->dueno);
+    $lista = formaDe(test()->getJson('/v1/negocio/cortes')->assertOk()->json());
+    expect($lista)->toBe(formaCongelada('GET /v1/negocio/cortes', $lista, 200));
+    $uno = formaDe(test()->getJson("/v1/negocio/cortes/{$corte}")->assertOk()->json());
+    expect($uno)->toBe(formaCongelada('GET /v1/negocio/cortes/{id}', $uno, 200));
 });
 
 it('la forma congelada cubre los campos que mas duelen', function () {

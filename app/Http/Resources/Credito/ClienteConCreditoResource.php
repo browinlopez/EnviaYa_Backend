@@ -37,6 +37,7 @@ class ClienteConCreditoResource extends JsonResource
         object $usuario,
         private readonly array $cupo,
         private readonly bool $afiliado,
+        private readonly float $saldoAFavor = 0.0,
     ) {
         parent::__construct($usuario);
     }
@@ -55,6 +56,7 @@ class ClienteConCreditoResource extends JsonResource
             'limite' => $this->cupo['limite'],
             'usado' => $this->cupo['usado'],
             'disponible' => $this->cupo['disponible'],
+            'saldo_a_favor' => $this->saldoAFavor,
         ];
     }
 }

@@ -11,6 +11,7 @@ use App\Models\Payment\BoldTerminal;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentIntent;
 use App\Models\Payment\PaymentTransaction;
+use App\Services\Devoluciones\SaldoAFavor;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -253,6 +254,10 @@ class CobroConDatafono
 
         if ($venta->status !== 'confirmed') {
             throw new RuntimeException('Este pedido ya no se puede cobrar.');
+        }
+
+        if (SaldoAFavor::pagoEnParte((int) $venta->id)) {
+            throw new RuntimeException(SaldoAFavor::SOLO_EFECTIVO);
         }
 
         if (Payment::where('sale_id', $venta->id)->where('status', 'succeeded')->exists()) {
