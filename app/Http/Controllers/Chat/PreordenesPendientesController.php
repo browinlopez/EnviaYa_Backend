@@ -35,10 +35,11 @@ class PreordenesPendientesController extends Controller
 
         $nombres = DB::table('businesses')->whereIn('id', $filas->pluck('business_id')->filter())->pluck('name', 'id');
 
-        $lista = $filas->map(function (Preorden $f) use ($yo, $nombres) {
+        $lista = $filas->map(function (Preorden $f) use ($nombres) {
             $que = match (true) {
                 $f->estado() === PreordenDelChat::CONFIRMADA, $f->sale_id !== null => 'por_pagar',
-                (int) $f->created_by !== $yo => 'por_confirmar',
+                // Por quién la armó la última vez: la que cambió el cliente espera a la tienda.
+                $f->origin === 'negocio' => 'por_confirmar',
                 default => 'esperando_al_negocio',
             };
 
