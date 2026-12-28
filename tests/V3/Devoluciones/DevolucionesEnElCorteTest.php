@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\Ajustes;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Devoluciones\Devoluciones;
@@ -64,6 +65,33 @@ it('el corte resta lo devuelto del pedido y recalcula la comisión sobre lo que 
     $tienda = $this->getJson("/v1/negocio/cortes/{$c['id']}")->assertOk();
     expect((float) $tienda->json('devoluciones'))->toBe((float) $d->settlement_adjustment)
         ->and((float) $tienda->json('pedidos.0.devuelto'))->toBe((float) $d->settlement_adjustment);
+
+    // La comisión neta más la devuelta es la de los pedidos; el porcentaje es el que congelaron.
+    $pct = round((float) $venta->platform_fee / (float) $venta->subtotal * 100, 1);
+    foreach ([$tienda->json(), collect($this->getJson('/v1/negocio/cortes')->assertOk()->json('data'))->firstWhere('id', $c['id'])] as $f) {
+        expect((float) $f['comision_devuelta'])->toBe((float) $d->platform_fee_back)
+            ->and(round((float) $f['comision_veci'] + (float) $f['comision_devuelta'], 2))->toBe((float) $venta->platform_fee)
+            ->and((float) $f['comision_porcentaje'])->toBe($pct)
+            ->and((float) $f['devoluciones_tardias'])->toBe(0.0);
+    }
+});
+
+it('si los pedidos de un corte congelaron porcentajes distintos, el corte no inventa uno', function () {
+    $e = Pedidos::armar();
+    // La comisión cambió entre los dos pedidos: cada uno congeló la suya.
+    Ajustes::guardar(['operacion.comision_plataforma' => 0.015], null);
+    $uno = Devoluciones::pedidoEntregado($e, 1);
+    Ajustes::guardar(['operacion.comision_plataforma' => 0.05], null);
+    $otro = Devoluciones::pedidoEntregado($e, 1);
+    expect(DB::table('sales')->whereIn('id', [$uno, $otro])->pluck('platform_fee')->unique())->toHaveCount(2);
+
+    $c = corteDeHoyConDevoluciones($e);
+    $this->putJson("/v1/admin/settlements/{$c['id']}", ['state' => 1])->assertOk();
+
+    Sanctum::actingAs($e->dueno);
+    $f = $this->getJson("/v1/negocio/cortes/{$c['id']}")->assertOk()->json();
+    expect($f['comision_porcentaje'])->toBeNull()->and((float) $f['comision_devuelta'])->toBe(0.0)
+        ->and(collect($f['pedidos'])->pluck('pedido_id')->sort()->values()->all())->toBe([$uno, $otro]);
 });
 
 it('lo devuelto después de un corte aprobado se descuenta en el siguiente como ajuste', function () {

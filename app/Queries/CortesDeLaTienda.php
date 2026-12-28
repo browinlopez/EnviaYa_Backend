@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Models\Operacion\Payout;
 use App\Models\Operacion\Settlement;
 use App\Models\Operacion\SettlementAdjustment;
+use App\Models\Order\DescuentoDeLaVenta;
 use App\Support\RangoDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -34,9 +35,11 @@ class CortesDeLaTienda
             ->forPage($pagina, $porPagina)->get();
         $bold = self::comisionBold($cortes->pluck('id')->all());
         $tardias = self::devolucionesTardias($cortes->pluck('id')->all());
+        $comisiones = self::comisiones($cortes->pluck('id')->all());
 
         return [
-            'data' => $cortes->map(fn (Settlement $c) => self::fila($c, $bold[$c->id] ?? 0.0, $tardias[$c->id] ?? 0.0))->values()->all(),
+            'data' => $cortes->map(fn (Settlement $c) => self::fila($c, $bold[$c->id] ?? 0.0, $tardias[$c->id] ?? 0.0,
+                $comisiones[$c->id] ?? self::SIN_COMISION))->values()->all(),
             'total' => (clone $base)->count(),
             'pagina' => $pagina,
             'por_pagina' => $porPagina,
@@ -53,7 +56,7 @@ class CortesDeLaTienda
         }
 
         $fila = self::fila($corte, self::comisionBold([$corte->id])[$corte->id] ?? 0.0,
-            self::devolucionesTardias([$corte->id])[$corte->id] ?? 0.0);
+            self::devolucionesTardias([$corte->id])[$corte->id] ?? 0.0, self::comisiones([$corte->id])[$corte->id] ?? self::SIN_COMISION);
         $fila['ajustes_detalle'] = $corte->adjustments->whereNull('voided_at')->map(fn (SettlementAdjustment $a) => [
             'monto' => round((float) $a->amount, 2),
             'motivo' => $a->reason,
@@ -86,7 +89,8 @@ class CortesDeLaTienda
     }
 
     /** @return array<string, mixed> */
-    private static function fila(Settlement $corte, float $bold, float $tardias): array
+    /** @param array{devuelta: float, porcentaje: float|null} $comision */
+    private static function fila(Settlement $corte, float $bold, float $tardias, array $comision): array
     {
         $c = $corte->toArray();
         $estado = match (true) {
@@ -104,7 +108,10 @@ class CortesDeLaTienda
             'vendido' => round((float) $c['gross'], 2),
             'descuentos' => round((float) $c['discounts'], 2),
             'fiado' => round((float) $c['credit_sales'], 2),
+            // Neta: lo cobrado menos `comision_devuelta`; las dos suman la comisión de los pedidos del corte.
             'comision_veci' => round((float) $c['platform_fee'], 2),
+            'comision_devuelta' => $comision['devuelta'],
+            'comision_porcentaje' => $comision['porcentaje'],
             // Decisión del dueño (2026-12-23): Bold lo paga VeciPa'Ya; se muestra para que se entienda.
             'comision_bold' => round($bold, 2),
             'comision_bold_la_paga_veci' => true,
@@ -128,6 +135,43 @@ class CortesDeLaTienda
             // Hoy no se guarda una factura por la comisión: el campo queda para cuando exista.
             'factura' => null,
         ];
+    }
+
+    public const SIN_COMISION = ['devuelta' => 0.0, 'porcentaje' => null];
+
+    // Lo devuelto de comisión con sus pedidos en el mismo corte y el porcentaje que congelaron.
+    /**
+     * @param  list<int>  $cortes
+     * @return array<int, array{devuelta: float, porcentaje: float|null}>
+     */
+    private static function comisiones(array $cortes): array
+    {
+        if ($cortes === []) {
+            return [];
+        }
+
+        // Lo tardío no entra: su comisión ya va dentro del ajuste de `devoluciones_tardias`.
+        $devuelta = DB::table('returns as r')->join('settlement_items as si', fn ($j) => $j->on('si.sale_id', '=', 'r.sale_id')
+            ->on('si.settlement_id', '=', 'r.settlement_id'))
+            ->whereIn('r.settlement_id', $cortes)->groupBy('r.settlement_id')
+            ->selectRaw('r.settlement_id, SUM(r.platform_fee_back) as total')->pluck('total', 'settlement_id');
+        // Como el Cierre: comisión sobre lo vendido sin el descuento de la tienda, a un decimal.
+        $porcentajes = DB::table('settlement_items as si')->join('sales', 'sales.id', '=', 'si.sale_id')
+            ->whereIn('si.settlement_id', $cortes)->where('si.settlement_type', 'business')
+            ->whereRaw('sales.subtotal - '.DescuentoDeLaVenta::DE_LA_TIENDA_SQL.' > 0')
+            ->selectRaw('si.settlement_id, ROUND(sales.platform_fee / (sales.subtotal - '.DescuentoDeLaVenta::DE_LA_TIENDA_SQL.') * 100, 1) as pct')
+            ->get()->groupBy('settlement_id');
+
+        $todo = [];
+        foreach ($cortes as $id) {
+            $distintos = ($porcentajes[$id] ?? collect())->pluck('pct')->map(fn ($p) => (float) $p)->unique()->values();
+            $todo[$id] = [
+                'devuelta' => round((float) ($devuelta[$id] ?? 0), 2),
+                'porcentaje' => $distintos->count() === 1 ? (float) $distintos[0] : null,
+            ];
+        }
+
+        return $todo;
     }
 
     // Lo descontado por devoluciones que llegaron después del corte de su pedido, en positivo.

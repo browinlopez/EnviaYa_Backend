@@ -22189,7 +22189,124 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "ajustes": {
+                                                        "type": "integer",
+                                                        "description": "Suma de los ajustes vigentes del corte, con signo. Incluye -devoluciones_tardias."
+                                                    },
+                                                    "aprobado_en": {
+                                                        "type": "string"
+                                                    },
+                                                    "arrastre": {
+                                                        "type": "integer"
+                                                    },
+                                                    "cobrado_en_tienda": {
+                                                        "type": "integer"
+                                                    },
+                                                    "comision_bold": {
+                                                        "type": "integer"
+                                                    },
+                                                    "comision_bold_la_paga_veci": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "comision_devuelta": {
+                                                        "type": "integer",
+                                                        "description": "Comisión devuelta por lo devuelto de pedidos de este mismo corte (suma de returns.platform_fee_back). Ya está restada de comision_veci; la de devoluciones tardías va dentro de devoluciones_tardias."
+                                                    },
+                                                    "comision_porcentaje": {
+                                                        "type": "integer",
+                                                        "description": "Porcentaje de comisión que congelaron los pedidos del corte (platform_fee / (subtotal - descuento de la tienda) * 100, a un decimal). null si los pedidos tienen porcentajes distintos o el corte no tiene pedidos.",
+                                                        "nullable": true
+                                                    },
+                                                    "comision_veci": {
+                                                        "type": "integer",
+                                                        "description": "Comisión de VeciPa'Ya neta, en pesos: la de los pedidos del corte menos comision_devuelta. comision_veci + comision_devuelta = la comisión que congelaron los pedidos."
+                                                    },
+                                                    "consignaciones": {
+                                                        "type": "object"
+                                                    },
+                                                    "descuentos": {
+                                                        "type": "integer"
+                                                    },
+                                                    "devoluciones": {
+                                                        "type": "integer",
+                                                        "description": "Lo descontado a la tienda por devoluciones en este corte (suma de returns.settlement_adjustment): lo de la tienda menos la comisión devuelta y lo que ella ya puso. Incluye devoluciones_tardias."
+                                                    },
+                                                    "devoluciones_tardias": {
+                                                        "type": "integer",
+                                                        "description": "Lo descontado como ajuste por devoluciones que llegaron después del corte de su pedido, en positivo. Ya va dentro de ajustes (en negativo) y de devoluciones: restarlo de uno para no contarlo dos veces."
+                                                    },
+                                                    "en_mostrador": {
+                                                        "type": "integer"
+                                                    },
+                                                    "estado": {
+                                                        "type": "string"
+                                                    },
+                                                    "estado_texto": {
+                                                        "type": "string"
+                                                    },
+                                                    "factura": {
+                                                        "type": "string",
+                                                        "nullable": true
+                                                    },
+                                                    "fiado": {
+                                                        "type": "integer"
+                                                    },
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "neto": {
+                                                        "type": "integer"
+                                                    },
+                                                    "pagado": {
+                                                        "type": "integer"
+                                                    },
+                                                    "pedidos_count": {
+                                                        "type": "integer"
+                                                    },
+                                                    "pendiente": {
+                                                        "type": "integer"
+                                                    },
+                                                    "periodo": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "desde": {
+                                                                "type": "string"
+                                                            },
+                                                            "hasta": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    },
+                                                    "vendido": {
+                                                        "type": "integer"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "pagina": {
+                                            "type": "integer"
+                                        },
+                                        "por_pagina": {
+                                            "type": "integer"
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Sin token, o token invalido."
@@ -22223,7 +22340,154 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                        "description": "Forma congelada en tests/V3/Contrato/forma-de-las-respuestas.json",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ajustes": {
+                                            "type": "integer",
+                                            "description": "Suma de los ajustes vigentes del corte, con signo. Incluye -devoluciones_tardias."
+                                        },
+                                        "ajustes_detalle": {
+                                            "type": "object"
+                                        },
+                                        "aprobado_en": {
+                                            "type": "string"
+                                        },
+                                        "arrastre": {
+                                            "type": "integer"
+                                        },
+                                        "cobrado_en_tienda": {
+                                            "type": "integer"
+                                        },
+                                        "comision_bold": {
+                                            "type": "integer"
+                                        },
+                                        "comision_bold_la_paga_veci": {
+                                            "type": "boolean"
+                                        },
+                                        "comision_devuelta": {
+                                            "type": "integer",
+                                            "description": "Comisión devuelta por lo devuelto de pedidos de este mismo corte (suma de returns.platform_fee_back). Ya está restada de comision_veci; la de devoluciones tardías va dentro de devoluciones_tardias."
+                                        },
+                                        "comision_porcentaje": {
+                                            "type": "integer",
+                                            "description": "Porcentaje de comisión que congelaron los pedidos del corte (platform_fee / (subtotal - descuento de la tienda) * 100, a un decimal). null si los pedidos tienen porcentajes distintos o el corte no tiene pedidos.",
+                                            "nullable": true
+                                        },
+                                        "comision_veci": {
+                                            "type": "integer",
+                                            "description": "Comisión de VeciPa'Ya neta, en pesos: la de los pedidos del corte menos comision_devuelta. comision_veci + comision_devuelta = la comisión que congelaron los pedidos."
+                                        },
+                                        "consignaciones": {
+                                            "type": "object"
+                                        },
+                                        "descuentos": {
+                                            "type": "integer"
+                                        },
+                                        "devoluciones": {
+                                            "type": "integer",
+                                            "description": "Lo descontado a la tienda por devoluciones en este corte (suma de returns.settlement_adjustment): lo de la tienda menos la comisión devuelta y lo que ella ya puso. Incluye devoluciones_tardias."
+                                        },
+                                        "devoluciones_tardias": {
+                                            "type": "integer",
+                                            "description": "Lo descontado como ajuste por devoluciones que llegaron después del corte de su pedido, en positivo. Ya va dentro de ajustes (en negativo) y de devoluciones: restarlo de uno para no contarlo dos veces."
+                                        },
+                                        "en_mostrador": {
+                                            "type": "integer"
+                                        },
+                                        "estado": {
+                                            "type": "string"
+                                        },
+                                        "estado_texto": {
+                                            "type": "string"
+                                        },
+                                        "factura": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "fiado": {
+                                            "type": "integer"
+                                        },
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "neto": {
+                                            "type": "integer"
+                                        },
+                                        "pagado": {
+                                            "type": "integer"
+                                        },
+                                        "pedidos": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "canal": {
+                                                        "type": "string"
+                                                    },
+                                                    "comision_veci": {
+                                                        "type": "integer"
+                                                    },
+                                                    "descuento": {
+                                                        "type": "integer"
+                                                    },
+                                                    "devuelto": {
+                                                        "type": "integer"
+                                                    },
+                                                    "entrega": {
+                                                        "type": "string"
+                                                    },
+                                                    "fecha": {
+                                                        "type": "string"
+                                                    },
+                                                    "fiado": {
+                                                        "type": "integer"
+                                                    },
+                                                    "medio": {
+                                                        "type": "string"
+                                                    },
+                                                    "neto": {
+                                                        "type": "integer"
+                                                    },
+                                                    "pagado_con_saldo": {
+                                                        "type": "integer"
+                                                    },
+                                                    "pedido_id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "vendido": {
+                                                        "type": "integer"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "pedidos_count": {
+                                            "type": "integer"
+                                        },
+                                        "pendiente": {
+                                            "type": "integer"
+                                        },
+                                        "periodo": {
+                                            "type": "object",
+                                            "properties": {
+                                                "desde": {
+                                                    "type": "string"
+                                                },
+                                                "hasta": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
+                                        "vendido": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Sin token, o token invalido."

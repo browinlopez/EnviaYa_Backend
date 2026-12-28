@@ -1,0 +1,24 @@
+{
+    "GET /v1/negocio/cortes": {
+        "data[].comision_veci": "Comisión de VeciPa'Ya neta, en pesos: la de los pedidos del corte menos comision_devuelta. comision_veci + comision_devuelta = la comisión que congelaron los pedidos.",
+        "data[].comision_devuelta": "Comisión devuelta por lo devuelto de pedidos de este mismo corte (suma de returns.platform_fee_back). Ya está restada de comision_veci; la de devoluciones tardías va dentro de devoluciones_tardias.",
+        "data[].comision_porcentaje": {
+            "texto": "Porcentaje de comisión que congelaron los pedidos del corte (platform_fee / (subtotal - descuento de la tienda) * 100, a un decimal). null si los pedidos tienen porcentajes distintos o el corte no tiene pedidos.",
+            "anulable": true
+        },
+        "data[].devoluciones": "Lo descontado a la tienda por devoluciones en este corte (suma de returns.settlement_adjustment): lo de la tienda menos la comisión devuelta y lo que ella ya puso. Incluye devoluciones_tardias.",
+        "data[].devoluciones_tardias": "Lo descontado como ajuste por devoluciones que llegaron después del corte de su pedido, en positivo. Ya va dentro de ajustes (en negativo) y de devoluciones: restarlo de uno para no contarlo dos veces.",
+        "data[].ajustes": "Suma de los ajustes vigentes del corte, con signo. Incluye -devoluciones_tardias."
+    },
+    "GET /v1/negocio/cortes/{id}": {
+        "comision_veci": "Comisión de VeciPa'Ya neta, en pesos: la de los pedidos del corte menos comision_devuelta. comision_veci + comision_devuelta = la comisión que congelaron los pedidos.",
+        "comision_devuelta": "Comisión devuelta por lo devuelto de pedidos de este mismo corte (suma de returns.platform_fee_back). Ya está restada de comision_veci; la de devoluciones tardías va dentro de devoluciones_tardias.",
+        "comision_porcentaje": {
+            "texto": "Porcentaje de comisión que congelaron los pedidos del corte (platform_fee / (subtotal - descuento de la tienda) * 100, a un decimal). null si los pedidos tienen porcentajes distintos o el corte no tiene pedidos.",
+            "anulable": true
+        },
+        "devoluciones": "Lo descontado a la tienda por devoluciones en este corte (suma de returns.settlement_adjustment): lo de la tienda menos la comisión devuelta y lo que ella ya puso. Incluye devoluciones_tardias.",
+        "devoluciones_tardias": "Lo descontado como ajuste por devoluciones que llegaron después del corte de su pedido, en positivo. Ya va dentro de ajustes (en negativo) y de devoluciones: restarlo de uno para no contarlo dos veces.",
+        "ajustes": "Suma de los ajustes vigentes del corte, con signo. Incluye -devoluciones_tardias."
+    }
+}
