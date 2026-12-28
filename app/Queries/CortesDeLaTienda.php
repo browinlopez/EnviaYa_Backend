@@ -33,9 +33,10 @@ class CortesDeLaTienda
             ->orderByDesc('settlements.period_end')->orderByDesc('settlements.id')
             ->forPage($pagina, $porPagina)->get();
         $bold = self::comisionBold($cortes->pluck('id')->all());
+        $tardias = self::devolucionesTardias($cortes->pluck('id')->all());
 
         return [
-            'data' => $cortes->map(fn (Settlement $c) => self::fila($c, $bold[$c->id] ?? 0.0))->values()->all(),
+            'data' => $cortes->map(fn (Settlement $c) => self::fila($c, $bold[$c->id] ?? 0.0, $tardias[$c->id] ?? 0.0))->values()->all(),
             'total' => (clone $base)->count(),
             'pagina' => $pagina,
             'por_pagina' => $porPagina,
@@ -51,7 +52,8 @@ class CortesDeLaTienda
             return null;
         }
 
-        $fila = self::fila($corte, self::comisionBold([$corte->id])[$corte->id] ?? 0.0);
+        $fila = self::fila($corte, self::comisionBold([$corte->id])[$corte->id] ?? 0.0,
+            self::devolucionesTardias([$corte->id])[$corte->id] ?? 0.0);
         $fila['ajustes_detalle'] = $corte->adjustments->whereNull('voided_at')->map(fn (SettlementAdjustment $a) => [
             'monto' => round((float) $a->amount, 2),
             'motivo' => $a->reason,
@@ -84,7 +86,7 @@ class CortesDeLaTienda
     }
 
     /** @return array<string, mixed> */
-    private static function fila(Settlement $corte, float $bold): array
+    private static function fila(Settlement $corte, float $bold, float $tardias): array
     {
         $c = $corte->toArray();
         $estado = match (true) {
@@ -108,6 +110,8 @@ class CortesDeLaTienda
             'comision_bold_la_paga_veci' => true,
             'ajustes' => round((float) $c['adjustments_total'], 2),
             'devoluciones' => round((float) $c['returns_total'], 2),
+            // Ya va en `ajustes` y en `devoluciones`: el panel la resta de uno para no contarla dos veces.
+            'devoluciones_tardias' => round($tardias, 2),
             'en_mostrador' => round((float) $c['counter_cash'], 2),
             'cobrado_en_tienda' => round((float) $c['cobrado_en_tienda'], 2),
             'arrastre' => round((float) $c['carried_in'], 2),
@@ -124,6 +128,23 @@ class CortesDeLaTienda
             // Hoy no se guarda una factura por la comisión: el campo queda para cuando exista.
             'factura' => null,
         ];
+    }
+
+    // Lo descontado por devoluciones que llegaron después del corte de su pedido, en positivo.
+    /**
+     * @param  list<int>  $cortes
+     * @return array<int, float>
+     */
+    private static function devolucionesTardias(array $cortes): array
+    {
+        if ($cortes === []) {
+            return [];
+        }
+
+        return DB::table('settlement_adjustments')->whereIn('settlement_id', $cortes)->whereNotNull('return_id')
+            ->whereNull('voided_at')->groupBy('settlement_id')
+            ->selectRaw('settlement_id, -SUM(amount) as total')->pluck('total', 'settlement_id')
+            ->map(fn ($t) => round((float) $t, 2))->all();
     }
 
     /**

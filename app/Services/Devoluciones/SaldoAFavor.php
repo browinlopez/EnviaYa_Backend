@@ -21,6 +21,8 @@ class SaldoAFavor
     // Con el saldo se completa efectivo contra entrega o fiado; la pasarela cobra el total del pedido.
     public const SE_COMBINA_CON = [1, 7];
 
+    public const SIN_MEDIO = 'Tu saldo a favor no alcanza para todo el pedido: escoge cómo pagar lo que falta.';
+
     // Lo que pide el cuerpo: true es todo lo que alcance; un número, hasta ese monto; lo demás, nada.
     public static function tope(mixed $pedido): float
     {
@@ -50,6 +52,11 @@ class SaldoAFavor
         }
 
         $monto = $this->aplicable($negocioId, $userId, $total, $pedido);
+
+        // Sin medio de pago, el saldo tiene que cubrir el pedido entero.
+        if ($metodo === self::METODO && $monto < $total) {
+            throw new RuntimeException(self::SIN_MEDIO);
+        }
 
         if ($monto > 0 && $monto < $total && ! in_array($metodo, self::SE_COMBINA_CON, true)) {
             throw new RuntimeException('Tu saldo a favor no alcanza para todo el pedido: paga lo que falta en efectivo o con fiado.');
@@ -136,6 +143,14 @@ class SaldoAFavor
     {
         return "COALESCE((SELECT SUM(ps.amount) FROM payments ps WHERE ps.sale_id = {$venta} AND ps.status = 'succeeded'"
             .' AND ps.payment_method_id = '.self::METODO.'), 0)';
+    }
+
+    // El saldo de cada cliente de la tienda en una sola consulta: la lista no pregunta uno por uno.
+    /** @return array<int, float> */
+    public function deLaTienda(int $negocioId): array
+    {
+        return DB::table('v_customer_balances')->where('business_id', $negocioId)->where('balance', '>', 0)
+            ->pluck('balance', 'user_id')->map(fn ($b) => round((float) $b, 2))->all();
     }
 
     public function saldo(int $negocioId, int $userId): float

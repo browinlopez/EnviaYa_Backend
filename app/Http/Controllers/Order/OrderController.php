@@ -56,6 +56,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -104,7 +105,8 @@ class OrderController extends Controller
             'products.*.pedido_por' => 'sometimes|nullable|in:valor,cantidad',
             'products.*.requested_qty' => 'sometimes|nullable|numeric|min:0.001|max:5000',
             'products.*.requested_value' => 'sometimes|nullable|numeric|min:100|max:1000000',
-            'methods_id' => 'required|integer|exists:payment_methods,id',
+            // Sin medio solo si pide usar el saldo: si al final no cubre todo, se pide abajo.
+            'methods_id' => 'required_without:usar_saldo_a_favor|nullable|integer|exists:payment_methods,id',
             'payer' => 'nullable|array',
             // PSE va con la cédula real de quien paga; Nequi, con el celular donde se aprueba.
             'payer.document_type' => 'required_if:methods_id,4|nullable|in:'.implode(',', PagoEnLinea::DOCUMENTOS),
@@ -123,9 +125,16 @@ class OrderController extends Controller
             'usar_saldo_a_favor' => ['sometimes', 'nullable', new SaldoAUsar],
         ]);
 
-        $metodo = (int) $request->methods_id;
+        $conSaldoPedido = SaldoAFavor::tope($request->input('usar_saldo_a_favor')) > 0;
 
-        if (! $this->medioDisponible($metodo)) {
+        if (! $request->filled('methods_id') && ! $conSaldoPedido) {
+            throw ValidationException::withMessages(['methods_id' => 'Escoge cómo vas a pagar.']);
+        }
+
+        // Sin medio, el saldo tiene que cubrir todo: con el 9 el chequeo del saldo lo exige.
+        $metodo = $request->filled('methods_id') ? (int) $request->methods_id : SaldoAFavor::METODO;
+
+        if ($request->filled('methods_id') && ! $this->medioDisponible($metodo)) {
             return response()->json([
                 'message' => 'Este método de pago no está disponible por el momento. Intenta con otro método.',
             ], 422);
@@ -133,7 +142,7 @@ class OrderController extends Controller
 
         // Se avisa antes de armar nada: con ese correo Bold rechazaría el cobro.
         $correo = $request->user()?->email;
-        if (in_array($metodo, PagoEnLinea::CON_PASARELA, true) && ! CorreoParaBold::valido($correo)) {
+        if (! $conSaldoPedido && in_array($metodo, PagoEnLinea::CON_PASARELA, true) && ! CorreoParaBold::valido($correo)) {
             return response()->json(['message' => CorreoParaBold::mensaje($correo), 'reason' => 'correo_invalido'], 422);
         }
 
@@ -342,6 +351,13 @@ class OrderController extends Controller
             $conSaldo = app(SaldoAFavor::class)->paraElPedido((int) $business->id, (int) $request->user_id,
                 (float) $cifras['total'], $request->input('usar_saldo_a_favor'), $metodo);
             $metodo = $conSaldo > 0 && $conSaldo >= (float) $cifras['total'] ? SaldoAFavor::METODO : $metodo;
+
+            // Con saldo el correo se mira aquí: si el saldo cubre todo, Bold no cobra nada.
+            if (in_array($metodo, PagoEnLinea::CON_PASARELA, true) && ! CorreoParaBold::valido($correo)) {
+                DB::rollBack();
+
+                return response()->json(['message' => CorreoParaBold::mensaje($correo), 'reason' => 'correo_invalido'], 422);
+            }
 
             $order = $armado->guardar(
                 $buyer,

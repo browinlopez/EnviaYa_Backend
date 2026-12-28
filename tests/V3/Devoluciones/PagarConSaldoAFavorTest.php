@@ -93,7 +93,21 @@ it('paga una parte con saldo y el resto en efectivo: el domiciliario cobra solo 
     Sanctum::actingAs($e->domi);
     $suyo = collect($this->getJson('/v1/domiciliaries/pedidos')->assertOk()->json('orders'))->firstWhere('order_id', $id);
     expect($suyo['por_cobrar'])->toEqual($falta)->and($suyo['pagado_con_saldo'])->toEqual(3500)
-        ->and($suyo['methods_id'])->toBe(1)->and($suyo['payment_state'])->toBe('pending_cash');
+        ->and($suyo['methods_id'])->toBe(1)->and($suyo['payment_state'])->toBe('pending_cash')
+        // El pago con saldo ya capturado no cuenta como el cobro: `payments` sigue nulo hasta el efectivo.
+        ->and($suyo['payments'])->toBeNull();
+
+    $vistas = [
+        'tienda' => fn () => collect($this->actingAs($e->dueno, 'sanctum')->getJson('/v1/negocio/pedidos')->json('orders')),
+        'comprador' => fn () => collect($this->actingAs($e->vecino, 'sanctum')
+            ->postJson('/v1/orders/user', ['user_id' => $e->vecino->getKey()])->json('orders')),
+    ];
+    foreach ($vistas as $quien => $lista) {
+        $fila = $lista()->firstWhere('order_id', $id);
+        expect($fila['payments'])->toBeNull("{$quien} lo ve pagado")
+            ->and($fila['payment_state'])->toBe('pending_cash')->and($fila['por_cobrar'])->toEqual($falta);
+    }
+    Sanctum::actingAs($e->domi);
 
     // El QR en la puerta cobraría el total: con saldo, lo que falta va en efectivo.
     $this->postJson("/v1/domiciliaries/pedidos/{$id}/cobro-qr")->assertStatus(409)
@@ -102,6 +116,12 @@ it('paga una parte con saldo y el resto en efectivo: el domiciliario cobra solo 
     Flota::entregar($e, $id, $e->domi);
     expect((float) DB::table('cash_movements')->where('sale_id', $id)->where('type', 'collection')->value('amount'))->toBe($falta)
         ->and(DB::table('sales')->where('id', $id)->value('status'))->toBe('completed');
+
+    // Ya cobrado el efectivo, `payments` es ese cobro y no el del saldo.
+    Sanctum::actingAs($e->dueno);
+    $fila = collect($this->getJson('/v1/negocio/pedidos')->json('orders'))->firstWhere('order_id', $id);
+    expect((int) $fila['payments']['methods_id'])->toBe(1)->and($fila['payment_state'])->toBe('paid')
+        ->and($fila['por_cobrar'])->toEqual(0);
 });
 
 it('no deja usar más del saldo ni el saldo de otra tienda', function () {
@@ -270,4 +290,67 @@ it('la cotización del carrito dice cuánto saldo se aplica y lo que queda por p
     $this->postJson('/v1/orders/cotizar', $cuerpo + ['usar_saldo_a_favor' => true])->assertOk()
         ->assertJsonPath('saldo_a_favor.aplicado', 3500)->assertJsonPath('saldo_a_favor.puede_usar', true)
         ->assertJsonPath('total', 7000)->assertJsonPath('total_a_pagar', 3500);
+});
+
+it('si el saldo cubre todo, el pedido no pide medio de pago ni el correo de Bold', function () {
+    $e = Pedidos::armar();
+    conSaldoDe($e, 1);
+    DB::table('users')->where('id', $e->vecino->getKey())->update(['email' => 'juana@correo.test']);
+    $e->vecino->refresh();
+    $recoger = ['pickup' => true, 'address_id' => null];
+
+    // Sin medio y sin saldo que usar, sigue pidiendo cómo pagar.
+    pedirConSaldo($e, 1, null, $recoger + ['methods_id' => null])->assertStatus(422)->assertJsonValidationErrors('methods_id');
+    // Sin medio, el saldo tiene que alcanzar para todo.
+    pedirConSaldo($e, 2, true, $recoger + ['methods_id' => null])->assertStatus(422)->assertJsonPath('message', SaldoAFavor::SIN_MEDIO);
+    // Con tarjeta y saldo que no alcanza, el correo sí importa.
+    pedirConSaldo($e, 2, 2000, $recoger + ['methods_id' => 5])->assertStatus(422);
+
+    $sinMedio = (int) pedirConSaldo($e, 1, true, $recoger + ['methods_id' => null])->assertCreated()->json('order.order_id');
+    expect(pagos($sinMedio)->pluck('payment_method_id')->map(fn ($m) => (int) $m)->all())->toBe([SaldoAFavor::METODO])
+        ->and(saldoDelVecino($e))->toBe(0.0);
+});
+
+it('con tarjeta y un correo que Bold no acepta, el saldo que cubre todo deja pedir', function () {
+    $e = Pedidos::armar();
+    conSaldoDe($e, 1);
+    DB::table('users')->where('id', $e->vecino->getKey())->update(['email' => 'juana@correo.test']);
+    $e->vecino->refresh();
+
+    $id = (int) pedirConSaldo($e, 1, true, ['pickup' => true, 'address_id' => null, 'methods_id' => 5])->assertCreated()->json('order.order_id');
+    expect(pagos($id)->pluck('payment_method_id')->map(fn ($m) => (int) $m)->all())->toBe([SaldoAFavor::METODO]);
+});
+
+it('la plata del día cuenta como cobrado solo lo que no se pagó con saldo', function () {
+    $e = Pedidos::armar();
+    conSaldoDe($e, 1);
+    $id = (int) pedirConSaldo($e, 2, true, ['pickup' => true, 'address_id' => null])->assertCreated()->json('order.order_id');
+    $e->mover($e->dueno, $id, 2)->assertOk();
+    $e->mover($e->dueno, $id, 4, ['pin' => PinDeEntrega::de($id)])->assertOk();
+
+    $hoy = now()->toDateString();
+    Sanctum::actingAs($e->dueno);
+    $r = $this->getJson("/v1/negocio/resumen-por-dia?desde={$hoy}&hasta={$hoy}")->assertOk()->json('totales');
+    $vendidoHoy = (float) DB::table('sales')->where('business_id', $e->negocio->id)->where('channel', '<>', 'pos')
+        ->where('status', 'completed')->sum('total');
+
+    // Del pedido mixto solo entraron $3.500 en efectivo; los otros $3.500 eran saldo.
+    expect((float) $r['cobrado'])->toBe(round($vendidoHoy - 3500, 2))
+        ->and((float) $r['por_forma']['efectivo'])->toBe(round($vendidoHoy - 3500, 2));
+});
+
+it('la lista de clientes de la tienda trae el saldo a favor de cada uno en una sola consulta', function () {
+    $e = Pedidos::armar();
+    conSaldoDe($e, 1);
+
+    Sanctum::actingAs($e->dueno);
+    DB::enableQueryLog();
+    $clientes = collect($this->getJson('/v1/negocio/creditos')->assertOk()->json('clientes'))->keyBy('user_id');
+    $consultas = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'v_customer_balances'))->count();
+    DB::disableQueryLog();
+
+    // Sin afiliarse ni tener cupo, quien tiene saldo sale en la lista para que la tienda lo vea.
+    expect((float) $clientes[$e->vecino->getKey()]['saldo_a_favor'])->toBe(3500.0)
+        ->and($clientes[$e->vecino->getKey()]['afiliado'])->toBeFalse()
+        ->and($consultas)->toBe(1);
 });

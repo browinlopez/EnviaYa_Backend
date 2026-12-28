@@ -92,6 +92,17 @@ it('lo devuelto después de un corte aprobado se descuenta en el siguiente como 
         - (float) $c['counter_cash'] - (float) $c['cobrado_en_tienda'] - (float) $d->settlement_adjustment, 2));
     $this->putJson("/v1/admin/settlements/{$c['id']}", ['state' => 1])->assertOk();
 
+    // La tienda la ve en `ajustes` y en `devoluciones`; `devoluciones_tardias` dice cuánto se repite.
+    Sanctum::actingAs($e->dueno);
+    $suyos = collect($this->getJson('/v1/negocio/cortes')->assertOk()->json('data'))->keyBy('id');
+    expect((float) $suyos[$c['id']]['devoluciones_tardias'])->toBe((float) $d->settlement_adjustment)
+        ->and((float) $suyos[$c['id']]['ajustes'])->toBe(-(float) $d->settlement_adjustment)
+        ->and((float) $suyos[$c['id']]['devoluciones'])->toBe((float) $d->settlement_adjustment)
+        ->and((float) $suyos[$primero['id']]['devoluciones_tardias'])->toBe(0.0);
+    expect($this->getJson("/v1/negocio/cortes/{$c['id']}")->assertOk()->json('devoluciones_tardias'))
+        ->toEqual((float) $d->settlement_adjustment);
+    Sanctum::actingAs(Personas::con(4));
+
     // Un tercer corte ya no la vuelve a cobrar.
     Devoluciones::pedidoEntregado($e, 1);
     $tercero = corteDeHoyConDevoluciones($e);

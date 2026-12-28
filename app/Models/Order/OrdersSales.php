@@ -565,11 +565,12 @@ class OrdersSales extends Audit
         return $this->hasOne(Payment::class, 'sale_id')->where('payment_method_id', SaldoAFavor::METODO)->where('status', 'succeeded');
     }
 
-    // La clave `payments` era el pago ya cobrado: hasta entregar salía nula, y así sigue.
+    // El pago vigente ya cobrado: con saldo y efectivo, el saldo no hace ver pagado lo que falta.
     /** @return HasOne<Payment, $this> */
     public function payments(): HasOne
     {
-        return $this->hasOne(Payment::class, 'sale_id')->where('status', 'succeeded');
+        return $this->hasOne(Payment::class, 'sale_id')->where('status', 'succeeded')
+            ->whereRaw('payments.id = '.Payment::vigenteSql('payments.sale_id'));
     }
 
     /** @return HasOne<CashMovement, $this> */

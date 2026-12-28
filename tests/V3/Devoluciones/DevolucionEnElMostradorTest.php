@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Catalogo\Surtido;
 use Tests\V3\Devoluciones\Devoluciones;
+use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
 
 it('devuelve una parte de una venta en efectivo: sale de la caja y vuelve al estante', function () {
@@ -55,9 +56,15 @@ it('no deja devolver más de lo vendido, ni sumando devoluciones', function () {
 });
 
 it('lo dañado no vuelve al estante y la devolución con QR queda por transferencia', function () {
+    Bold::falso();
     $e = Pedidos::armar();
-    $venta = Devoluciones::delMostrador($e, 2);
+    $venta = Devoluciones::delMostrador($e, 2, 'qr');
+    Bold::avisar(Bold::referencia($venta))->assertOk();
     $linea = Devoluciones::linea($venta);
+
+    Sanctum::actingAs($e->dueno);
+    $this->getJson("/v1/negocio/ventas-mostrador/{$venta}/devolvible")->assertOk()
+        ->assertJsonPath('data.destinos', ['efectivo', 'transferencia'])->assertJsonPath('data.destino_por_defecto', 'transferencia');
 
     Devoluciones::devolver($e, 'ventas-mostrador', $venta, [
         'lineas' => [['linea_id' => $linea, 'cantidad' => 1]], 'motivo' => 'danado', 'destino' => 'transferencia',
@@ -65,7 +72,26 @@ it('lo dañado no vuelve al estante y la devolución con QR queda por transferen
 
     // La caja no se toca: la transferencia la hace el tendero y la marca hecha en su panel.
     expect((float) Surtido::saldo($e->arroz)->on_hand)->toBe(8.0)
-        ->and(Devoluciones::caja($venta))->toBe(7000.0)
+        ->and(Devoluciones::caja($venta))->toBe(0.0)
         ->and(DB::table('payment_refunds')->where('return_id', DB::table('returns')->where('sale_id', $venta)->value('id'))->value('status'))
         ->toBe('pending');
+});
+
+it('una venta en efectivo del Mostrador no se devuelve por transferencia: sale de la caja', function () {
+    $e = Pedidos::armar();
+    $venta = Devoluciones::delMostrador($e, 2);
+    $linea = Devoluciones::linea($venta);
+
+    Sanctum::actingAs($e->dueno);
+    $this->getJson("/v1/negocio/ventas-mostrador/{$venta}/devolvible")->assertOk()
+        ->assertJsonPath('data.destinos', ['efectivo'])->assertJsonPath('data.destino_por_defecto', 'efectivo');
+
+    Devoluciones::devolver($e, 'ventas-mostrador', $venta, [
+        'lineas' => [['linea_id' => $linea, 'cantidad' => 1]], 'motivo' => 'no_lo_quiere', 'destino' => 'transferencia',
+    ])->assertStatus(422)->assertJsonPath('message', 'Pagó en efectivo: lo devuelto sale de la caja.');
+    // El cambio por dañado tampoco la ofrece.
+    Devoluciones::cambiar($e, 'ventas-mostrador', $venta, ['linea_id' => $linea, 'cantidad' => 1, 'modo' => 'devolver', 'destino' => 'transferencia'])
+        ->assertStatus(422);
+
+    expect(DB::table('returns')->where('sale_id', $venta)->count())->toBe(0)->and(Devoluciones::caja($venta))->toBe(7000.0);
 });

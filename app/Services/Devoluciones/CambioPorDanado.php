@@ -78,7 +78,7 @@ class CambioPorDanado
     private function devolver(OrdersSales $venta, int $lineaId, float $cantidad, ?string $destino, ?string $nota, int $quien, bool $esPedido): array
     {
         $destino ??= $esPedido ? $this->pedidos->porDefecto($venta) : $this->mostrador->porDefecto($venta);
-        $permitidos = $esPedido ? $this->pedidos->destinos($venta) : DevolucionDelMostrador::DESTINOS;
+        $permitidos = $esPedido ? $this->pedidos->destinos($venta) : $this->mostrador->destinos($venta);
 
         if (! in_array($destino, $permitidos, true)) {
             throw new DevolucionNoPermitida('Ese destino de la plata no aplica para esta venta.');
