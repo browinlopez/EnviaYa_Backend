@@ -272,22 +272,24 @@ final class CambioDelCliente
         };
     }
 
-    // «Mirian cambió su pedido: agregó Queso 2 libras, Pan de 1 a 2, quitó Azúcar. Revisa…».
+    // «Mirian cambió su pedido: agregó Queso 2 libras; Pan de 1 a 2; quitó Azúcar. Revisa…».
     /** @param  array{agregados: list<array<string, mixed>>, quitados: list<array<string, mixed>>, cambiados: list<array<string, mixed>>, notas: list<array<string, mixed>>}  $c */
     public static function aviso(string $nombre, array $c): string
     {
         $veces = fn (array $l) => $l['cuanto'] === '1' ? $l['name'] : $l['name'].' '.(ctype_digit($l['cuanto']) ? '×'.$l['cuanto'] : $l['cuanto']);
+        // Por grupos con punto y coma: «Gaseosa, Pan de 1 a 2» se leía como si el pan fuera agregado.
         $partes = array_filter([
             $c['agregados'] !== [] ? 'agregó '.implode(', ', array_map($veces, $c['agregados'])) : null,
-            ...array_map(fn ($l) => "{$l['name']} de {$l['antes']} a {$l['ahora']}", $c['cambiados']),
+            implode(', ', array_map(fn ($l) => "{$l['name']} de {$l['antes']} a {$l['ahora']}", $c['cambiados'])),
             $c['quitados'] !== [] ? 'quitó '.implode(', ', array_map(fn ($l) => $l['name'], $c['quitados'])) : null,
-            ...array_map(fn ($l) => $l['nota'] === null ? "{$l['name']} sin nota" : "{$l['name']}: «{$l['nota']}»", $c['notas']),
+            $c['notas'] !== [] ? 'notas: '.implode(', ', array_map(
+                fn ($l) => $l['nota'] === null ? "{$l['name']} sin nota" : "{$l['name']} «{$l['nota']}»", $c['notas'])) : null,
         ]);
         $cierre = $c['agregados'] !== [] ? 'Revisa si tienes lo que agregó y confirma.' : 'Revísalo y confirma.';
 
         return $partes === []
             ? "{$nombre} cambió su pedido. {$cierre}"
-            : "{$nombre} cambió su pedido: ".implode(', ', $partes).". {$cierre}";
+            : "{$nombre} cambió su pedido: ".implode('; ', $partes).". {$cierre}";
     }
 
     private static function numero(mixed $valor): int|float

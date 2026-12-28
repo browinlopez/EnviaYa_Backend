@@ -82,7 +82,7 @@ it('el cliente cambia la tarjeta pendiente de la tienda: vuelve a ella, le avisa
             'quitados' => [['product_id' => $azucar->product_id, 'name' => 'Azúcar', 'cuanto' => '1']],
         ])
         ->and(ultimoMensajeDe($mensaje))
-        ->toBe('Mirian cambió su pedido: Arroz de 1 a 2, quitó Azúcar, Arroz: «el de bolsa roja». Revísalo y confirma.');
+        ->toBe('Mirian cambió su pedido: Arroz de 1 a 2; quitó Azúcar; notas: Arroz «el de bolsa roja». Revísalo y confirma.');
 
     $fila = DB::table('preorders')->where('message_id', $mensaje)->first();
     expect($fila)->origin->toBe('cliente')->confirmed_at->toBeNull()
@@ -165,7 +165,7 @@ it('agrega del catálogo por unidades, al peso y por valor, con el precio de la 
 
     $aviso = ultimoMensajeDe($mensaje);
     expect($aviso)->toContain('agregó Queso costeño 2 libras, Carne $10.000, Pan ×4')
-        ->toContain('Queso costeño: «blandito»')->toEndWith('Revisa si tienes lo que agregó y confirma.');
+        ->toContain('; notas: Queso costeño «blandito»')->toEndWith('Revisa si tienes lo que agregó y confirma.');
 
     $lineas = DB::table('preorder_items')->where('preorder_id', DB::table('preorders')->where('message_id', $mensaje)->value('id'))
         ->orderBy('id')->get(['unit_price', 'requested_by_unit', 'agreed_amount'])->map(fn ($l) => (array) $l)->all();
