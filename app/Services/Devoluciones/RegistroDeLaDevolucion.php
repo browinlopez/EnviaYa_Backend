@@ -188,10 +188,14 @@ class RegistroDeLaDevolucion
         };
     }
 
-    // Lo que se pagó con saldo a favor vuelve siempre al saldo, sea cual sea el destino del resto.
+    // Lo pagado con saldo vuelve al saldo y lo fiado rebaja la deuda, vaya a donde vaya el resto.
     private static function destinoDeLaPieza(string $destino, object $pago): string
     {
-        return (int) $pago->payment_method_id === SaldoAFavor::METODO ? self::SALDO : $destino;
+        return match ((int) $pago->payment_method_id) {
+            SaldoAFavor::METODO => self::SALDO,
+            CreditoDeTienda::METODO => self::MEDIO_ORIGINAL,
+            default => $destino,
+        };
     }
 
     // Lo que sale de la plata de la tienda (caja, su transferencia o el fiado), pieza por pieza.
@@ -281,7 +285,9 @@ class RegistroDeLaDevolucion
     // Pagado con fiado: no sale plata, baja lo que el cliente le debe a la tienda.
     private function rebajarFiado(OrdersSales $venta, int $pagoId, int $refundId, float $monto, int $quien): void
     {
-        $cargo = StoreCreditMovement::where('payment_id', $pagoId)->where('type', StoreCreditMovement::CONSUMO)->firstOrFail();
+        $cargo = StoreCreditMovement::where('payment_id', $pagoId)->where('type', StoreCreditMovement::CONSUMO)->first()
+            // Sin el cargo en el libro no hay deuda que rebajar: mejor decirlo que dejarla a medias.
+            ?? throw new DevolucionNoPermitida('No encontramos el fiado de esta venta, así que no se puede rebajar. Escríbenos para revisarla.');
         StoreCreditMovement::create([
             'store_credit_id' => $cargo->store_credit_id, 'type' => StoreCreditMovement::REVERSO, 'amount' => -$monto,
             'sale_id' => $venta->id, 'refund_id' => $refundId, 'created_by' => $quien,

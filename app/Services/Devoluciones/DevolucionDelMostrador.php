@@ -7,6 +7,7 @@ namespace App\Services\Devoluciones;
 use App\Exceptions\DevolucionNoPermitida;
 use App\Models\Order\OrdersSales;
 use App\Queries\VentasDelNegocio;
+use App\Services\CreditoDeTienda;
 use App\Services\PagoEnLinea;
 use Illuminate\Support\Facades\DB;
 
@@ -39,9 +40,11 @@ class DevolucionDelMostrador
         $destino ??= $this->porDefecto($venta);
 
         if (! in_array($destino, $this->destinos($venta), true)) {
-            throw new DevolucionNoPermitida($this->sePuedeTransferir($venta)
-                ? 'En el Mostrador se devuelve en efectivo de la caja o por transferencia.'
-                : 'Pagó en efectivo: lo devuelto sale de la caja.');
+            throw new DevolucionNoPermitida(match (true) {
+                $this->esFiado($venta) => 'Pagó con fiado: lo devuelto se le baja de lo que debe.',
+                $this->sePuedeTransferir($venta) => 'En el Mostrador se devuelve en efectivo de la caja o por transferencia.',
+                default => 'Pagó en efectivo: lo devuelto sale de la caja.',
+            });
         }
 
         $hecho = DB::transaction(fn () => $this->registro->registrar($venta, $lineas, $destino, $motivo, $nota, $quien));
@@ -52,13 +55,27 @@ class DevolucionDelMostrador
     // Pagó en efectivo: sale de la caja. Con QR o datáfono la plata no está en la caja: transferencia.
     public function porDefecto(OrdersSales $venta): string
     {
-        return $this->sePuedeTransferir($venta) ? RegistroDeLaDevolucion::TRANSFERENCIA : RegistroDeLaDevolucion::EFECTIVO;
+        return match (true) {
+            $this->esFiado($venta) => RegistroDeLaDevolucion::MEDIO_ORIGINAL,
+            $this->sePuedeTransferir($venta) => RegistroDeLaDevolucion::TRANSFERENCIA,
+            default => RegistroDeLaDevolucion::EFECTIVO,
+        };
     }
 
     /** @return list<string> */
     public function destinos(OrdersSales $venta): array
     {
-        return $this->sePuedeTransferir($venta) ? self::DESTINOS : [RegistroDeLaDevolucion::EFECTIVO];
+        return match (true) {
+            $this->esFiado($venta) => [RegistroDeLaDevolucion::MEDIO_ORIGINAL],
+            $this->sePuedeTransferir($venta) => self::DESTINOS,
+            default => [RegistroDeLaDevolucion::EFECTIVO],
+        };
+    }
+
+    // El Mostrador no fía, pero si una venta quedó a fiado, lo devuelto rebaja la deuda.
+    private function esFiado(OrdersSales $venta): bool
+    {
+        return $this->cuenta->venta($venta)->metodo === CreditoDeTienda::METODO;
     }
 
     // Lo que no entró a la caja vuelve por transferencia: QR, datáfono o la transferencia vieja.
