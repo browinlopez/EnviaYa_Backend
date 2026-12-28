@@ -17,6 +17,11 @@ use Illuminate\Validation\ValidationException;
 // El cierre guardado: la foto del día con su conteo; se puede volver a cerrar y vale el último.
 class CierresDeLaTienda
 {
+    // El cierre de un día que nadie cerró: lleva la foto y lo esperado, pero la caja no se contó.
+    public const NOTA_GENERADO = 'Cierre generado después: la caja no se contó';
+
+    public const ROTULO_GENERADO = 'Sin contar · generado después';
+
     // Si el horario llega a medianoche, el día se cierra antes: pasada la medianoche ya es otro día.
     private const ANTES_DE_MEDIANOCHE = 30;
 
@@ -107,6 +112,40 @@ class CierresDeLaTienda
         });
     }
 
+    // Para un día pasado sin cierre: la misma foto de `cerrar`, sin conteo y marcado; null si ya tenía cierre.
+    public function generarSinConteo(int $negocioId, CarbonInterface $dia, ?int $quien): ?int
+    {
+        $fecha = CarbonImmutable::instance($dia)->startOfDay();
+        if ($fecha >= now()->startOfDay()) {
+            throw new \InvalidArgumentException('Solo se genera el cierre de un día que ya pasó.');
+        }
+
+        return DB::transaction(function () use ($negocioId, $fecha, $quien) {
+            // Dos generaciones a la vez no duplican: el candado es por tienda y día.
+            DB::select('SELECT pg_advisory_xact_lock(?, ?)', [$negocioId, (int) $fecha->format('Ymd')]);
+            if (DB::table('cash_day_closings')->where('business_id', $negocioId)->where('day', $fecha->toDateString())->exists()) {
+                return null;
+            }
+
+            $foto = $this->cierre->de($negocioId, $fecha);
+            unset($foto['cierre'], $foto['puede_cerrar']);
+
+            return (int) DB::table('cash_day_closings')->insertGetId([
+                'business_id' => $negocioId,
+                'day' => $fecha->toDateString(),
+                'cash_day_count_id' => null,
+                'expected_amount' => round((float) $foto['caja']['debes_tener'], 2),
+                'counted_amount' => null,
+                'difference' => null,
+                'generated' => true,
+                'notes' => self::NOTA_GENERADO,
+                'snapshot' => json_encode($foto, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                'closed_by' => $quien,
+                'closed_at' => now(),
+            ]);
+        });
+    }
+
     /** @return array<string, mixed>|null */
     public function ultimoDelDia(int $negocioId, CarbonInterface $dia): ?array
     {
@@ -178,7 +217,7 @@ class CierresDeLaTienda
         return DB::table('cash_day_closings as c')
             ->leftJoin('users as u', 'u.id', '=', 'c.closed_by')
             ->where('c.business_id', $negocioId)
-            ->select(['c.id', 'c.day', 'c.expected_amount', 'c.counted_amount', 'c.difference', 'c.notes',
+            ->select(['c.id', 'c.day', 'c.expected_amount', 'c.counted_amount', 'c.difference', 'c.notes', 'c.generated',
                 'c.closed_at', 'u.name as closed_by_name', DB::raw("(c.snapshot->>'ventas')::numeric as ventas")]);
     }
 
@@ -190,14 +229,23 @@ class CierresDeLaTienda
     /** @return array<string, mixed> */
     private function renglon(object $f): array
     {
-        $diferencia = round((float) $f->difference, 2);
+        $generado = (bool) $f->generated;
+        $diferencia = $generado ? null : round((float) $f->difference, 2);
 
         return [
             'id' => (int) $f->id,
             'fecha' => (string) $f->day,
-            'estado' => $diferencia === 0.0 ? 'cuadro' : ($diferencia < 0 ? 'falto' : 'sobro'),
+            // Sin conteo no hay cuadre: ni cuadró ni faltó.
+            'estado' => match (true) {
+                $generado => 'sin_contar',
+                $diferencia === 0.0 => 'cuadro',
+                $diferencia < 0 => 'falto',
+                default => 'sobro',
+            },
+            'generado' => $generado,
+            'rotulo' => $generado ? self::ROTULO_GENERADO : null,
             'esperado' => round((float) $f->expected_amount, 2),
-            'contado' => round((float) $f->counted_amount, 2),
+            'contado' => $generado ? null : round((float) $f->counted_amount, 2),
             'diferencia' => $diferencia,
             'nota' => $f->notes,
             'ventas' => round((float) $f->ventas, 2),

@@ -408,14 +408,15 @@ return new class extends Migration
             $table->bigInteger('id');
             $table->bigInteger('business_id');
             $table->date('day');
-            $table->bigInteger('cash_day_count_id');
+            $table->bigInteger('cash_day_count_id')->nullable();
             $table->decimal('expected_amount');
-            $table->decimal('counted_amount');
-            $table->decimal('difference');
+            $table->decimal('counted_amount')->nullable();
+            $table->decimal('difference')->nullable();
             $table->string('notes')->nullable();
             $table->json('snapshot');
             $table->bigInteger('closed_by')->nullable();
             $table->timestamp('closed_at');
+            $table->boolean('generated');
         });
 
         Schema::create('cash_day_counts', function (Blueprint $table) {

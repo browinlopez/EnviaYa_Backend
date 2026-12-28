@@ -11,7 +11,8 @@ use Carbon\CarbonInterface;
 // Los cierres guardados de una tienda, un día por fila: lo que el dueño revisa para cuadrar.
 class CierresDelDiaExport extends HojaDelInforme
 {
-    private const ESTADOS = ['cuadro' => 'Cuadró', 'falto' => 'Faltó', 'sobro' => 'Sobró', 'sin_cerrar' => 'Sin cerrar'];
+    private const ESTADOS = ['cuadro' => 'Cuadró', 'falto' => 'Faltó', 'sobro' => 'Sobró', 'sin_cerrar' => 'Sin cerrar',
+        'sin_contar' => 'Sin contar · generado después'];
 
     /** @param  list<array<string, mixed>>  $dias */
     public function __construct(

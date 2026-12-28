@@ -1,9 +1,12 @@
 {{-- El cierre de un día tal como quedó al cerrarlo: todo sale de la foto, nada de consultas vivas. --}}
 @php
     $pesos = fn ($v) => '$ ' . number_format((float) $v, 0, ',', '.');
+    // Sin conteo (cierre generado después) no hay contado ni diferencia: se ve una raya, no un cero.
+    $talVez = fn ($v) => $v === null ? '—' : $pesos($v);
+    $generado = (bool) ($cierre['generado'] ?? false);
     $hora = fn ($t) => $t ? \Carbon\Carbon::parse($t)->setTimezone('America/Bogota')->locale('es')->isoFormat('h:mm a') : '—';
     $fecha = \Carbon\Carbon::parse($cierre['fecha'])->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY');
-    $estado = ['cuadro' => 'Cuadró', 'falto' => 'Faltó', 'sobro' => 'Sobró'][$cierre['estado']] ?? $cierre['estado'];
+    $estado = ['cuadro' => 'Cuadró', 'falto' => 'Faltó', 'sobro' => 'Sobró', 'sin_contar' => 'Sin contar · generado después'][$cierre['estado']] ?? $cierre['estado'];
     $formas = ['efectivo' => 'Efectivo', 'qr' => 'QR o datáfono', 'en_linea' => 'En la app', 'fiado' => 'Fiado'];
     $caja = $foto['caja'] ?? [];
     $mostrador = $foto['mostrador'] ?? [];
@@ -22,6 +25,7 @@
         .cuadro { background: #e7f6ee; color: #0f7a43; }
         .falto { background: #feecec; color: #b42318; }
         .sobro { background: #fff4e0; color: #9a5b00; }
+        .sin_contar { background: #eef0f4; color: #575e6b; }
     </style>
 </head>
 <body>
@@ -30,18 +34,22 @@
 
 <h1>{{ ucfirst($fecha) }}</h1>
 <p class="bajada">
-    Cerró {{ $cierre['quien'] ?? '—' }} a las {{ $hora($cierre['at']) }}
+    @if ($generado)
+        Generado después, a nombre de {{ $cierre['quien'] ?? '—' }}
+    @else
+        Cerró {{ $cierre['quien'] ?? '—' }} a las {{ $hora($cierre['at']) }}
+    @endif
     · <span class="chip {{ $cierre['estado'] }}">{{ $estado }}</span>
 </p>
 
 <table class="kpis"><tr>
     <td><div class="kpi"><small>Ventas del día</small><b>{{ $pesos($foto['ventas'] ?? 0) }}</b><span class="gris">{{ (int) ($foto['pedidos_entregados'] ?? 0) }} pedidos entregados</span></div></td>
     <td><div class="kpi"><small>Debía haber en caja</small><b>{{ $pesos($cierre['esperado']) }}</b><span class="gris">efectivo</span></div></td>
-    <td><div class="kpi"><small>Contó</small><b>{{ $pesos($cierre['contado']) }}</b><span class="gris">diferencia {{ $pesos($cierre['diferencia']) }}</span></div></td>
+    <td><div class="kpi"><small>Contó</small><b>{{ $talVez($cierre['contado']) }}</b><span class="gris">{{ $generado ? 'la caja no se contó' : 'diferencia ' . $pesos($cierre['diferencia']) }}</span></div></td>
 </tr></table>
 
 @if ($cierre['nota'])
-    <x-pdf.aviso tono="{{ $cierre['diferencia'] == 0 ? 'saber' : 'ojo' }}" titulo="Nota de quien cerró">{{ $cierre['nota'] }}</x-pdf.aviso>
+    <x-pdf.aviso tono="{{ $generado || $cierre['diferencia'] == 0 ? 'saber' : 'ojo' }}" titulo="{{ $generado ? 'Cierre generado' : 'Nota de quien cerró' }}">{{ $cierre['nota'] }}</x-pdf.aviso>
 @endif
 
 <h2>La caja</h2>
@@ -102,8 +110,8 @@
                 <tr>
                     <td>{{ $hora($c['at']) }}</td>
                     <td>{{ $c['quien'] ?? '—' }}</td>
-                    <td class="der">{{ $pesos($c['contado']) }}</td>
-                    <td class="der">{{ $pesos($c['diferencia']) }}</td>
+                    <td class="der">{{ $talVez($c['contado']) }}</td>
+                    <td class="der">{{ $talVez($c['diferencia']) }}</td>
                     <td>{{ $c['nota'] ?? '' }}</td>
                 </tr>
             @endforeach
