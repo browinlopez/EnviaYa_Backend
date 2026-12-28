@@ -24,6 +24,7 @@ use App\Http\Controllers\Admin\Api\CuponesApiController;
 use App\Http\Controllers\Admin\Api\DatafonosApiController;
 use App\Http\Controllers\Admin\Api\DenunciasDeChatApiController;
 use App\Http\Controllers\Admin\Api\DestacadosApiController;
+use App\Http\Controllers\Admin\Api\DevolucionesApiController;
 use App\Http\Controllers\Admin\Api\DocumentosApiController;
 use App\Http\Controllers\Admin\Api\DocumentosDomiciliarioApiController;
 use App\Http\Controllers\Admin\Api\DomiciliariosApiController;
@@ -1573,6 +1574,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('payments/aviso-bold', [PagosApiController::class, 'avisoDeBold'])->middleware('modulo:pagos');
         // Lo que VeciPa'Ya pone por los domicilios gratis: es costo suyo y Contabilidad lo cuadra por mes.
         Route::get('payments/domicilios-gratis', DomiciliosGratisApiController::class)->middleware('modulo:pagos');
+        // Devoluciones y saldo a favor que registran las tiendas: plata que sale y que se debe al cliente.
+        Route::get('payments/devoluciones', [DevolucionesApiController::class, 'devoluciones'])->middleware('modulo:pagos');
+        Route::get('payments/saldos-a-favor', [DevolucionesApiController::class, 'saldos'])->middleware('modulo:pagos');
 
         // Inventario y caja de las tiendas: el panel supervisa, no opera.
         Route::middleware('modulo:negocios')->prefix('tiendas')->group(function () {

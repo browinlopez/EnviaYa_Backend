@@ -9719,6 +9719,39 @@
                 ]
             }
         },
+        "/v1/admin/payments/devoluciones": {
+            "get": {
+                "operationId": "get_v1_admin_payments_devoluciones",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\DevolucionesApiController@devoluciones",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:pagos"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
         "/v1/admin/payments/domicilios-gratis": {
             "get": {
                 "operationId": "get_v1_admin_payments_domicilios_gratis",
@@ -9901,6 +9934,39 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Admin\\ReintentarDevolucionRequest"
+            }
+        },
+        "/v1/admin/payments/saldos-a-favor": {
+            "get": {
+                "operationId": "get_v1_admin_payments_saldos_a_favor",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\DevolucionesApiController@saldos",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:pagos"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
             }
         },
         "/v1/admin/payments/{id}/consultar-bold": {

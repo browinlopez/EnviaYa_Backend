@@ -18,6 +18,7 @@ use App\Services\Inventario\KardexDelInventario;
 use App\Services\Negocios\CierresDeLaTienda;
 use App\Services\Negocios\DocumentosDelCierre;
 use App\Services\Negocios\ModulosDeLaTienda;
+use App\Services\Negocios\PermisosDelAdministrador;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
@@ -170,9 +171,11 @@ class TiendasApiController extends Controller
                 ->join('users as u', 'u.id', '=', 'm.user_id')
                 ->where('m.business_id', $id)->where('m.is_active', true)->where('r.scope', 'business')
                 ->orderBy('r.name')->orderBy('u.name')
-                ->get(['u.id', 'u.name', 'u.email', 'r.name as rol'])
+                ->get(['u.id', 'u.name', 'u.email', 'r.name as rol', 'm.permissions'])
+                // Al dueño no le aplica: lo ve todo. Al administrador, lo que su dueño le dejó.
                 ->map(fn ($f) => ['user_id' => (int) $f->id, 'name' => $f->name, 'email' => $f->email,
-                    'rol' => $f->rol === 'owner' ? 'dueno' : 'administrador'])->values(),
+                    'rol' => $f->rol === 'owner' ? 'dueno' : 'administrador',
+                    'permisos' => $f->rol === 'owner' ? null : PermisosDelAdministrador::leer($f->permissions)])->values(),
         ]);
     }
 
