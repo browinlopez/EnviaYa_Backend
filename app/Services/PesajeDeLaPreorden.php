@@ -18,8 +18,8 @@ final class PesajeDeLaPreorden
 
     public const PESO_INVALIDO = 'peso_invalido';
 
-    // Lo que convierte la báscula; el litro suelto se mide y se confirma como antes, sin pesar.
-    public const SE_PESAN = [UnidadDeVenta::KILO, UnidadDeVenta::LIBRA, UnidadDeVenta::GRAMO];
+    // Lo que no tiene precio fijo se pesa o se mide antes de pagar; el litro llega en litros.
+    public const SE_PESAN = UnidadDeVenta::AL_PESO;
 
     // Mil kilos no caben en una gramera de tienda: una cifra así es un dedo que se resbaló.
     private const MAXIMO_KG = 1000;
@@ -192,7 +192,7 @@ final class PesajeDeLaPreorden
         };
     }
 
-    // La libra son 500 g (`UnidadDeVenta::GRAMOS_POR_LIBRA`).
+    // La libra son 500 g (`UnidadDeVenta::GRAMOS_POR_LIBRA`); kilo y litro pasan tal cual.
     public static function enLaUnidad(float $kg, string $unidad): float
     {
         return match ($unidad) {

@@ -293,17 +293,24 @@ it('al volver a ajustar, la línea pesada que no cambió conserva su peso con o 
         ->and(pesadaRenglon($mensaje, $e->queso->product_id)->weighed_at)->toBe($cuando);
 });
 
-it('lo que se vende por litro no se pesa: se confirma como antes', function () {
+it('lo suelto por litro se mide en la preorden: se cobra lo medido y el pedido nace medido', function () {
     $e = Pedidos::armar();
     $granel = Surtido::oferta($e->negocio, 8800, 10, ['sale_unit' => 'litro']);
     $aceite = ['product_id' => $granel->product_id, 'name' => 'Aceite a granel', 'image' => null, 'quantity' => 1, 'price' => 8800,
         'sale_unit' => 'litro', 'pedido_por' => 'cantidad', 'requested_qty' => 1];
     $mensaje = (int) pesadaMandar($e, [$aceite])->assertCreated()->json('data.message_id');
 
-    pesadaContesta($e->dueno, $mensaje, 'confirmed', [0 => 2])->assertOk();
+    pesadaContesta($e->dueno, $mensaje, 'confirmed')->assertStatus(422)->assertJsonPath('reason', 'falta_pesar');
+    // 1,1 litros a $8.800 son $9.680: al 100, $9.700.
+    pesadaContesta($e->dueno, $mensaje, 'confirmed', [0 => 1.1])->assertOk();
 
-    expect(pesadaTarjeta($mensaje))->toMatchArray(['status' => 'confirmed', 'ajustada' => false])
-        ->and(pesadaTarjeta($mensaje)['items'][0])->toMatchArray(['requested_qty' => 1])
-        ->not->toHaveKeys(['pesado', 'peso_kg'])
-        ->and(pesadaRenglon($mensaje, $granel->product_id)->weighed_qty)->toBeNull();
+    $carta = pesadaTarjeta($mensaje);
+    expect($carta)->toMatchArray(['status' => 'confirmed', 'ajustada' => true, 'total' => 9700])
+        ->and($carta['items'][0])->toMatchArray(['requested_qty' => 1.1,
+            'pesado' => ['kg' => 1.1, 'cantidad' => 1.1, 'unidad' => 'litro', 'pedido' => 8800]])
+        ->and(pesadaRenglon($mensaje, $granel->product_id)->weighed_qty)->toBe('1.100');
+
+    $r = $e->pedir([['product_id' => $granel->product_id, 'amount' => 1, 'pedido_por' => 'cantidad', 'requested_qty' => 1.1]],
+        ['preorder_message_id' => $mensaje])->assertCreated();
+    expect($r->json('order.weighing_state'))->toBe(OrdersSales::PESADO);
 });
