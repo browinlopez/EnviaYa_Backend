@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Chat;
 
 use App\Events\MessageSent;
+use App\Exceptions\PesoDeLaPreorden;
 use App\Exceptions\ProductoAgotado;
 use App\Http\Controllers\Concerns\ComprobarPertenencia;
 use App\Http\Controllers\Controller;
@@ -23,6 +24,7 @@ use App\Models\User;
 use App\Services\AnuncioDeMensaje;
 use App\Services\Avisos;
 use App\Services\NegocioDelUsuario;
+use App\Services\PesajeDeLaPreorden;
 use App\Services\PreordenDelChat;
 use App\Support\TiendaCerrada;
 use Illuminate\Http\Request;
@@ -89,6 +91,12 @@ class ChatController extends Controller
                 $completa = app(PreordenDelChat::class)->conComoSePidio((int) $negocioId, $tarjeta);
                 if (is_string($completa)) {
                     return response()->json(['message' => $completa, 'reason' => 'peso_sin_cantidad'], 422);
+                }
+                try {
+                    $completa = app(PesajeDeLaPreorden::class)->tarjetaNueva((int) $negocioId, $completa,
+                        PreordenDelChat::deQuien($completa) === 'negocio');
+                } catch (PesoDeLaPreorden $e) {
+                    return response()->json(['message' => $e->getMessage(), 'reason' => $e->motivo], 422);
                 }
                 // Solo se reescribe si cambió: la tarjeta de la app llega tal cual la mandó.
                 if ($completa !== $tarjeta) {
@@ -279,6 +287,8 @@ class ChatController extends Controller
             $resultado = $this->contestarPreorden($message, $yo, $request);
         } catch (ProductoAgotado $e) {
             return response()->json(['message' => $e->getMessage(), 'reason' => 'agotado'], 422);
+        } catch (PesoDeLaPreorden $e) {
+            return response()->json(['message' => $e->getMessage(), 'reason' => $e->motivo], 422);
         }
 
         [$message, $nueva, $resumen] = $resultado;

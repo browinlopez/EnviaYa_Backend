@@ -48,8 +48,11 @@ it('el Cierre del día separa lo devuelto en caja y en saldo, y «te liquida» e
         ->and((float) $c['caja']['devoluciones_en_efectivo'])->toBe(3500.0)
         ->and((float) $c['ya_en_efectivo'])->toBe(round((float) $c['mostrador']['efectivo'] + (float) $c['por_forma']['efectivo']['total'] - 3500, 2))
         ->and((float) $c['devoluciones']['resta_al_corte'])->toBe((float) $alSaldo->settlement_adjustment)
+        // No salió plata: la tienda guarda el saldo para la próxima compra del cliente.
+        ->and((float) $c['devoluciones']['saldo_generado'])->toBe(3500.0)
         ->and(round((float) $c['te_corresponde'] - (float) $c['ya_en_efectivo'] - (float) $c['fiado']
-            - (float) $c['transferencia'], 2))->toBe((float) $c['te_liquida']);
+            - (float) $c['transferencia'] - (float) $c['con_saldo'] + (float) $c['devoluciones']['saldo_generado'], 2))
+        ->toBe((float) $c['te_liquida']);
 
     Sanctum::actingAs(Personas::con(4));
     $hoy = now()->toDateString();

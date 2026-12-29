@@ -167,6 +167,11 @@ final class CambioDelCliente
         $linea = [...$original, 'quantity' => 1, 'pedido_por' => $como, $campo => self::numero($valor)];
         unset($linea[$como === 'valor' ? 'requested_qty' : 'requested_value']);
 
+        // Lo que el cliente cambió vuelve a pesarse; lo que dejó igual conserva su peso.
+        if (! PesajeDeLaPreorden::mismoPedido($original, $linea)) {
+            unset($linea['pesado']);
+        }
+
         return $linea;
     }
 

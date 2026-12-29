@@ -150,7 +150,8 @@ class PreordenesDelPanel
         }
 
         $nombres = DB::table('users')
-            ->whereIn('id', collect([$f->buyer_user_id, $f->created_by])->merge($f->eventos->pluck('user_id'))->filter()->unique())
+            ->whereIn('id', collect([$f->buyer_user_id, $f->created_by])->merge($f->eventos->pluck('user_id'))
+                ->merge($f->lineas->pluck('weighed_by'))->filter()->unique())
             ->pluck('name', 'id');
         $descuento = $f->sale_id ? (float) DB::table('sales')->where('id', $f->sale_id)->value('discount') : 0.0;
 
@@ -178,6 +179,12 @@ class PreordenesDelPanel
                 'precio' => (float) $l->unit_price,
                 'por_plata' => $l->agreed_amount !== null,
                 'importe' => $l->importe(),
+                // Pesado en la preorden, en la unidad de venta; null si falta pesar o no va al peso.
+                'pesado' => $l->weighed_qty === null ? null : [
+                    'cantidad' => (float) $l->weighed_qty,
+                    'at' => $l->weighed_at?->toIso8601String(),
+                    'por' => $l->weighed_by !== null ? ($nombres[$l->weighed_by] ?? null) : null,
+                ],
             ])->values()->all(),
             'eventos' => $f->eventos->sortBy('id')->map(fn (PreordenEvento $e) => [
                 'accion' => $e->action,

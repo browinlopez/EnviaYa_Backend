@@ -47,6 +47,8 @@ class CambioPorDanado
             throw new DevolucionNoPermitida($esPedido ? 'Solo se cambia lo de un pedido ya entregado.' : 'Solo se cambia lo de una venta ya cobrada.');
         }
 
+        app(MismoDia::class)->exigir($venta);
+
         $nota = $extra['nota'] ?? null;
 
         return match ($modo) {
