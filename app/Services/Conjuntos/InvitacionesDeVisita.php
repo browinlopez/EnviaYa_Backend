@@ -55,7 +55,7 @@ final class InvitacionesDeVisita
         return DB::transaction(function () use ($userId, $unidadId, $dia, $titulo, $apartamento) {
             // Bloquea a la persona: dos toques seguidos no pueden saltarse el tope del día.
             DB::table('users')->where('id', $userId)->lockForUpdate()->first(['id']);
-            $hay = InvitacionDeVisita::where('user_id', $userId)->whereDate('visit_date', $dia)->whereNull('cancelled_at')->count();
+            $hay = InvitacionDeVisita::where('user_id', $userId)->where('visit_date', $dia->toDateString())->whereNull('cancelled_at')->count();
             if ($hay >= self::TOPE_POR_DIA) {
                 throw new RuntimeException('Ya tienes '.self::TOPE_POR_DIA.' enlaces para ese día. Comparte uno de esos.');
             }
@@ -125,7 +125,7 @@ final class InvitacionesDeVisita
         return RegistroDeVisita::with('invitacion.unit.tower')
             ->where('document', RegistroDeVisita::documento($documento))
             ->whereHas('invitacion', fn ($q) => $q->where('complex_id', $complexId)
-                ->whereDate('visit_date', now()->toDateString())->whereNull('cancelled_at'))
+                ->where('visit_date', now()->toDateString())->whereNull('cancelled_at'))
             ->orderBy('id')->get()
             ->filter(fn (RegistroDeVisita $r) => $r->invitacion !== null && $this->sigueSiendoResidente($r->invitacion))
             ->values()->toBase();
