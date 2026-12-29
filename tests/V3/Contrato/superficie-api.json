@@ -4727,6 +4727,49 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/conjunto/invitaciones",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/invitaciones/excel",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/invitaciones/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/conjunto/me",
         "nombre": null,
         "middleware": [
@@ -4917,6 +4960,21 @@
             "conjunto",
             "cuenta.habilitada",
             "en.turno"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/porteria/invitados",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "cuenta.habilitada",
+            "en.turno",
+            "throttle:40,1"
         ]
     },
     {
@@ -8117,6 +8175,40 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/porteria/invitaciones",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/porteria/invitaciones",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/porteria/invitaciones/{id}/anular",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/porteria/visitas",
         "nombre": null,
         "middleware": [
@@ -8476,6 +8568,24 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/visitas-free/consultar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "throttle:visitas-free"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/visitas-free/registrar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "throttle:visitas-free"
         ]
     },
     {

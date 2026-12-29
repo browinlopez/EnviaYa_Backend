@@ -145,6 +145,11 @@ Schedule::command('ubicaciones:podar')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// El vehículo de una visita que ya debe salir: suena en la portería y llega a la campana.
+Schedule::command('porteria:vehiculos-sin-salir')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10);
+
 // Los visitantes de portería pierden nombre, documento y contacto al año (ADR-008 §2, Ley 1581).
 Schedule::command('visitantes:anonimizar')
     ->dailyAt('04:10')

@@ -66,6 +66,8 @@ class Avisos
         'recordatorio_programado_15' => 'Tu pedido es en 15 minutos',
         'promocion' => 'Promoción nueva',
         'visita_por_autorizar' => '¿Dejas entrar a alguien?',
+        'visita_llego' => 'Tu visita llegó',
+        'vehiculo_sin_salir' => 'Un vehículo debe salir',
         'visita_respondida' => 'Ya contestaron en tu apartamento',
         'domiciliario_en_porteria' => 'Tu pedido ya entró al conjunto',
         'residencia_confirmada' => 'Ya puedes autorizar visitas',

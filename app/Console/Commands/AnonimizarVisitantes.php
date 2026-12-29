@@ -20,6 +20,7 @@ class AnonimizarVisitantes extends Command
 
     protected $signature = 'visitantes:anonimizar
         {--dias=365 : Cuánto se conserva}
+        {--dias-sin-entrar=30 : Cuánto se conserva el registro de quien nunca llegó}
         {--seco : Dice cuántas anonimizaría, sin tocar nada}';
 
     protected $description = 'Borra los datos personales de los visitantes de portería de más de un año';
@@ -37,6 +38,15 @@ class AnonimizarVisitantes extends Command
         $solicitudes = DB::table('complex_entry_requests')->where('created_at', '<', $corte)
             ->where('visitor_name', '<>', self::SIN_NOMBRE);
 
+        // Quien se registró y nunca entró no dejó nada que demostrar: se olvida mucho antes.
+        $registros = DB::table('complex_visit_registrations as r')->whereNull('r.anonymized_at')
+            ->whereExists(fn ($q) => $q->from('complex_visit_invitations as i')->whereColumn('i.id', 'r.invitation_id')
+                ->where(fn ($d) => $d->where('i.visit_date', '<', $corte->toDateString())
+                    ->orWhere(fn ($n) => $n
+                        ->where('i.visit_date', '<', now()->subDays(max(1, (int) $this->option('dias-sin-entrar')))->toDateString())
+                        ->whereNotExists(fn ($e) => $e->from('complex_entries as x')->whereColumn('x.visit_registration_id', 'r.id')))));
+
+        $this->line('  Registros por anonimizar    '.(clone $registros)->count());
         $this->line('  Entradas por anonimizar     '.(clone $entradas)->count());
         $this->line('  Solicitudes por anonimizar  '.(clone $solicitudes)->count());
 
@@ -55,7 +65,11 @@ class AnonimizarVisitantes extends Command
         $n = $entradas->update(array_fill_keys(self::DATOS_DE_LA_ENTRADA, null));
         $m = $solicitudes->update(['visitor_name' => self::SIN_NOMBRE]);
 
-        $this->info("  Anonimizadas {$n} entradas y {$m} solicitudes.");
+        $r = $registros->update([
+            'name' => null, 'document' => null, 'phone' => null, 'plate' => null, 'anonymized_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->info("  Anonimizadas {$n} entradas, {$m} solicitudes y {$r} registros de visita.");
 
         return self::SUCCESS;
     }

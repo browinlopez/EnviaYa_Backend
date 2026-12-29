@@ -91,6 +91,7 @@ use App\Http\Controllers\CoberturaController;
 use App\Http\Controllers\Conjunto\AutorizacionesController;
 use App\Http\Controllers\Conjunto\CarteleraController;
 use App\Http\Controllers\Conjunto\CeladoresController;
+use App\Http\Controllers\Conjunto\InvitacionesController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
 use App\Http\Controllers\Conjunto\PaquetesController;
 use App\Http\Controllers\Conjunto\PorteriaController;
@@ -172,6 +173,7 @@ use App\Http\Controllers\Product\DestacadosDeProductoController;
 use App\Http\Controllers\Product\EsquemaDeProductoController;
 use App\Http\Controllers\Product\ProductController;
 use App\Http\Controllers\Referidos\ReferidosController;
+use App\Http\Controllers\RegistroDeVisitaController;
 use App\Http\Controllers\Review\ResenasDeDomiciliarioController;
 use App\Http\Controllers\Review\ResenasDeNegocioController;
 use App\Http\Controllers\Review\ReviewController;
@@ -179,6 +181,7 @@ use App\Http\Controllers\Seguridad\ReporteDeChatController;
 use App\Http\Controllers\Seguridad\SosController;
 use App\Http\Controllers\Soporte\AyudaDesdeLaAppController;
 use App\Http\Controllers\User\DireccionesController;
+use App\Http\Controllers\User\InvitacionesDeVisitaController;
 use App\Http\Controllers\User\NotificacionesController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\VisitasPorAutorizarController;
@@ -285,6 +288,12 @@ Route::middleware('throttle:300,1')->group(function () {
  */
 Route::middleware('throttle:6,1')->group(function () {
     Route::post('solicitudes-free', [LandingRequestController::class, 'store']);
+});
+
+// El formulario del visitante en la web: por IP y, para que nadie adivine códigos, por código.
+Route::middleware('throttle:visitas-free')->prefix('visitas-free')->group(function () {
+    Route::post('consultar', [RegistroDeVisitaController::class, 'consultar']);
+    Route::post('registrar', [RegistroDeVisitaController::class, 'registrar']);
 });
 
 /*
@@ -666,6 +675,11 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         ->whereNumber('id')
         ->middleware('throttle:30,1');
 
+    // El residente invita con un enlace que él mismo comparte.
+    Route::get('porteria/invitaciones', [InvitacionesDeVisitaController::class, 'index']);
+    Route::post('porteria/invitaciones', [InvitacionesDeVisitaController::class, 'store'])->middleware('throttle:20,1');
+    Route::post('porteria/invitaciones/{id}/anular', [InvitacionesDeVisitaController::class, 'anular'])->whereNumber('id');
+
     // El crédito que las tiendas le dieron a quien pregunta.
     Route::get('creditos', [MiCreditoController::class, 'index']);
     Route::get('creditos/tienda/{negocioId}', [MiCreditoController::class, 'enTienda'])->whereNumber('negocioId');
@@ -755,6 +769,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('porteria/visitantes', [VisitantesController::class, 'registrar'])->middleware('en.turno');
         Route::put('porteria/entradas/{id}/salida', [VisitantesController::class, 'salida'])->middleware('en.turno');
         Route::get('porteria/adentro', [VisitantesController::class, 'adentro']);
+        Route::post('porteria/invitados', [InvitacionesController::class, 'buscar'])->middleware(['throttle:40,1', 'en.turno']);
+        Route::get('invitaciones', [InvitacionesController::class, 'index'])->middleware('conjunto:dueno');
+        Route::get('invitaciones/excel', [InvitacionesController::class, 'excel'])->middleware(['conjunto:dueno', 'throttle:20,1']);
+        Route::get('invitaciones/{id}', [InvitacionesController::class, 'show'])->middleware('conjunto:dueno')->whereNumber('id');
 
         // Opcional para el celador en turno: ahorra el citófono cuando el residente tiene la app.
         Route::post('porteria/autorizaciones', [AutorizacionesController::class, 'pedir'])

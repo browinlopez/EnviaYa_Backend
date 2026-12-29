@@ -51,8 +51,9 @@ class RegistrarVisitanteRequest extends FormRequest
         return [
             // Las clases las declara el controlador: es su vocabulario, y
             // tenerlas dos veces es tenerlas mal en una de las dos.
+            'registration_id' => 'nullable|integer|min:1',
             'kind' => 'required|string|in:'.implode(',', VisitantesController::CLASES),
-            'visitor_name' => 'required|string|max:120',
+            'visitor_name' => 'required_without:registration_id|nullable|string|max:120',
             'visitor_document' => 'nullable|string|max:40',
             'visitor_phone' => 'nullable|string|max:40',
             'visitor_company' => 'nullable|string|max:120',

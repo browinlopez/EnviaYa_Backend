@@ -64,6 +64,11 @@ return [
     |
     */
 
+    // Los enlaces que comparte la app: fijo, porque SITIO_URL puede seguir en el dominio anterior.
+    'landing' => [
+        'url' => env('LANDING_URL', 'https://vecipaya.com'),
+    ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],

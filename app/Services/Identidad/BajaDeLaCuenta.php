@@ -52,6 +52,10 @@ final class BajaDeLaCuenta
             UserAddress::where('user_id', $id)->where('status', 1)->get()
                 ->each(fn (UserAddress $d) => $d->update(['state' => 0]));
 
+            // Un enlace suyo ya compartido no puede seguir abriendo la portería.
+            DB::table('complex_visit_invitations')->where('user_id', $id)->whereNull('cancelled_at')
+                ->where('visit_date', '>=', now()->toDateString())->update(['cancelled_at' => now(), 'updated_at' => now()]);
+
             DB::table('buyers')->where('user_id', $id)->update(['status' => 0]);
             DB::table('couriers')->where('user_id', $id)->update(['status' => 0, 'is_available' => false]);
             DB::table('owners')->where('user_id', $id)->update(['status' => 0]);
