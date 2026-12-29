@@ -44,6 +44,7 @@ final class PesajeDeLaPreorden
             $mandada = $mandadas[$n] ?? [];
             $peso = is_array($mandada) ? ($mandada['peso_kg'] ?? null) : null;
             $sigue = self::pesadoQueSigue($i, $antes);
+            $original = self::pedidoOriginal($i, $antes);
             // Solo vale el pesado que calcula el servidor: el que llega escrito se ignora.
             unset($i['peso_kg'], $i['pesado']);
             $id = (int) ($i['product_id'] ?? 0);
@@ -56,7 +57,7 @@ final class PesajeDeLaPreorden
             }
 
             $i = match (true) {
-                $peso !== null => $this->conPeso($i, $peso, $unidad, $tope),
+                $peso !== null => $this->conPeso($i, $peso, $unidad, $tope, $original),
                 $sigue !== null => [...$i, 'pesado' => $sigue],
                 default => $i,
             };
@@ -113,6 +114,20 @@ final class PesajeDeLaPreorden
         return $era['pesado'];
     }
 
+    // Lo que pidió el cliente antes de la primera pesada: al volver a pesar no se pierde.
+    /**
+     * @param  array<string, mixed>  $i
+     * @param  array<int, array<string, mixed>>  $antes
+     */
+    private static function pedidoOriginal(array $i, array $antes): ?float
+    {
+        $id = (int) ($i['product_id'] ?? 0);
+        $era = collect($antes)->first(fn ($a) => is_array($a) && (int) ($a['product_id'] ?? 0) === $id);
+        $pedido = is_array($era) && is_array($era['pesado'] ?? null) ? ($era['pesado']['pedido'] ?? null) : null;
+
+        return is_numeric($pedido) ? (float) $pedido : null;
+    }
+
     /**
      * @param  array<string, mixed>  $a
      * @param  array<string, mixed>  $b
@@ -132,7 +147,7 @@ final class PesajeDeLaPreorden
      * @param  array<string, mixed>  $i
      * @return array<string, mixed>
      */
-    private function conPeso(array $i, mixed $peso, string $unidad, float $tope): array
+    private function conPeso(array $i, mixed $peso, string $unidad, float $tope, ?float $original = null): array
     {
         $nombre = (string) ($i['name'] ?? 'ese producto');
         $kg = is_numeric($peso) ? round((float) $peso, 3) : 0.0;
@@ -150,9 +165,12 @@ final class PesajeDeLaPreorden
             throw new PesoDeLaPreorden(self::FUERA_DE_TOPE, "Ese peso de {$nombre} se aleja mucho de lo pedido.");
         }
 
-        $pesado = ['kg' => self::numero($kg), 'cantidad' => self::numero($cantidad), 'unidad' => $unidad];
+        $pedido = Pesos::alCien(PreordenDelChat::importe($i));
+        // `pedido`: lo que pidió el cliente, para que la tarjeta diga «(pediste $6.000)».
+        $pesado = ['kg' => self::numero($kg), 'cantidad' => self::numero($cantidad), 'unidad' => $unidad,
+            'pedido' => self::numero((float) ($original ?? $pedido))];
 
-        if (Pesos::alCien($precio * $cantidad) === Pesos::alCien(PreordenDelChat::importe($i))) {
+        if (Pesos::alCien($precio * $cantidad) === $pedido) {
             return [...$i, 'pesado' => $pesado];
         }
 

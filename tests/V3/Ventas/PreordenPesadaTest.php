@@ -87,7 +87,7 @@ it('pesa igual a lo pedido: se confirma sin ajuste, se paga y el pedido nace pes
     $carta = pesadaTarjeta($mensaje);
     expect($carta)->toMatchArray(['status' => 'confirmed', 'ajustada' => false, 'total' => 20500])
         ->and($carta['items'][0])->toMatchArray(['pedido_por' => 'cantidad', 'requested_qty' => 1.5,
-            'pesado' => ['kg' => 0.752, 'cantidad' => 1.504, 'unidad' => 'libra']])
+            'pesado' => ['kg' => 0.752, 'cantidad' => 1.504, 'unidad' => 'libra', 'pedido' => 13500]])
         ->and($carta['items'][0])->not->toHaveKey('peso_kg')
         // Lo que va por unidades no se pesa aunque llegue con peso.
         ->and($carta['items'][1])->not->toHaveKeys(['peso_kg', 'pesado'])
@@ -132,7 +132,7 @@ it('pesa distinto: queda ajustada, el cliente lee lo pesado y paga el valor nuev
     $carta = pesadaTarjeta($mensaje);
     expect($carta)->toMatchArray(['status' => 'confirmed', 'ajustada' => true, 'total' => 22300])
         ->and($carta['items'][0])->toMatchArray(['quantity' => 1, 'pedido_por' => 'cantidad', 'requested_qty' => 1.7,
-            'pesado' => ['kg' => 0.85, 'cantidad' => 1.7, 'unidad' => 'libra']])
+            'pesado' => ['kg' => 0.85, 'cantidad' => 1.7, 'unidad' => 'libra', 'pedido' => 13500]])
         ->and(pesadaUltimoMensaje($mensaje))->toContain('Pesamos tu pedido:')
         ->toContain('Queso 1,7 libras · $15.300 (pediste $13.500)')
         ->toContain('«Ir a pagar»')
@@ -189,7 +189,7 @@ it('la tarjeta nueva de la tienda va pesada: sin peso no sale y con peso guarda 
 
     // 0,7 kg son 1,4 libras: $12.600; la tarjeta nueva ya dice lo pesado.
     expect(pesadaTarjeta($mensaje)['items'][0])->toMatchArray(['requested_qty' => 1.4,
-        'pesado' => ['kg' => 0.7, 'cantidad' => 1.4, 'unidad' => 'libra']])
+        'pesado' => ['kg' => 0.7, 'cantidad' => 1.4, 'unidad' => 'libra', 'pedido' => 13500]])
         ->and(pesadaTarjeta($mensaje)['items'][0])->not->toHaveKey('peso_kg')
         ->and(pesadaTarjeta($mensaje)['total'])->toEqual(19600)
         ->and(pesadaRenglon($mensaje, $e->queso->product_id)->weighed_qty)->toBe('1.400');
@@ -212,7 +212,7 @@ it('lo pedido por valor se pesa: si da igual sigue por valor y un reajuste de so
     pesadaContesta($e->dueno, $mensaje, 'confirmed', [0 => 0.251])->assertOk();
     expect(pesadaTarjeta($mensaje))->toMatchArray(['ajustada' => false, 'total' => 6000])
         ->and(pesadaTarjeta($mensaje)['items'][0])->toMatchArray(['pedido_por' => 'valor', 'requested_value' => 6000,
-            'pesado' => ['kg' => 0.251, 'cantidad' => 0.502, 'unidad' => 'libra']]);
+            'pesado' => ['kg' => 0.251, 'cantidad' => 0.502, 'unidad' => 'libra', 'pedido' => 6000]]);
 
     // La misma tarjeta otra vez sigue siendo «ya contestada»; cambiar solo el peso es un reajuste.
     pesadaContesta($e->dueno, $mensaje, 'confirmed')->assertStatus(409)->assertJsonPath('reason', 'cerrada');
@@ -221,7 +221,7 @@ it('lo pedido por valor se pesa: si da igual sigue por valor y un reajuste de so
     $carta = pesadaTarjeta($mensaje);
     expect($carta)->toMatchArray(['ajustada' => true, 'total' => 7200])
         ->and($carta['items'][0])->toMatchArray(['pedido_por' => 'cantidad', 'requested_qty' => 0.6,
-            'pesado' => ['kg' => 0.3, 'cantidad' => 0.6, 'unidad' => 'libra']])
+            'pesado' => ['kg' => 0.3, 'cantidad' => 0.6, 'unidad' => 'libra', 'pedido' => 6000]])
         ->and($carta['items'][0])->not->toHaveKey('requested_value')
         ->and(pesadaUltimoMensaje($mensaje))->toContain('Pechuga 0,6 libras · $7.200 (pediste $6.000)');
 
@@ -257,7 +257,7 @@ it('el cliente cambia una línea pesada: esa vuelve a pesarse y la otra conserva
 
     $carta = pesadaTarjeta($mensaje);
     expect($carta)->toMatchArray(['status' => 'confirmed', 'ajustada' => false])
-        ->and($carta['items'][0]['pesado'])->toBe(['kg' => 1, 'cantidad' => 2, 'unidad' => 'libra'])
+        ->and($carta['items'][0]['pesado'])->toBe(['kg' => 1, 'cantidad' => 2, 'unidad' => 'libra', 'pedido' => 18000])
         ->and($carta['items'][1]['pesado'])->toBe($antes[1]['pesado']);
 });
 

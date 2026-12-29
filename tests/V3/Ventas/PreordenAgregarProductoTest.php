@@ -134,5 +134,5 @@ it('al peso se agrega por cantidad o por valor', function () {
 
     // Lo agregado al peso también va pesado: 0,25 kg es la media libra que se agrega.
     expect(cartaDe($mensaje)['items'][1])->toMatchArray(['product_id' => $e->queso->product_id, 'pedido_por' => 'cantidad',
-        'requested_qty' => 0.5, 'price' => 9000, 'agrega' => true, 'pesado' => ['kg' => 0.25, 'cantidad' => 0.5, 'unidad' => 'libra']]);
+        'requested_qty' => 0.5, 'price' => 9000, 'agrega' => true, 'pesado' => ['kg' => 0.25, 'cantidad' => 0.5, 'unidad' => 'libra', 'pedido' => 4500]]);
 });

@@ -47,8 +47,8 @@ it('la preorden al peso y por valor guarda lo pactado y se paga por eso, con la 
     // La tienda pesa lo pedido: 0,75 kg son 1,5 libras y 0,613 kg dan $15.202, al 100 lo mismo.
     $pesos = [1 => 0.75, 2 => 0.613];
     $pesados = $items;
-    $pesados[1]['pesado'] = ['kg' => 0.75, 'cantidad' => 1.5, 'unidad' => 'libra'];
-    $pesados[2]['pesado'] = ['kg' => 0.613, 'cantidad' => 1.226, 'unidad' => 'libra'];
+    $pesados[1]['pesado'] = ['kg' => 0.75, 'cantidad' => 1.5, 'unidad' => 'libra', 'pedido' => 13500];
+    $pesados[2]['pesado'] = ['kg' => 0.613, 'cantidad' => 1.226, 'unidad' => 'libra', 'pedido' => 15200];
     Sanctum::actingAs($e->dueno);
     $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed',
         'items' => array_map(fn ($i, $n) => isset($pesos[$n]) ? [...$i, 'peso_kg' => $pesos[$n]] : $i, $items, array_keys($items))]])
