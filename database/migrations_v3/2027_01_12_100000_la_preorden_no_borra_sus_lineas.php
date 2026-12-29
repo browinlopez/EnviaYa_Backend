@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\DB;
 // Borrado suave en la preorden: lo que se quita queda marcado con fecha y quién, y no suma.
 return new class extends Migration
 {
+    // Le quita el borrado que le dio 000018: la prueba de permisos lo descuenta.
+    public const SIN_BORRADO = ['preorder_items'];
+
     public function up(): void
     {
         $rol = $this->rol();
