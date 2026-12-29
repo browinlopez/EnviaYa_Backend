@@ -200,6 +200,12 @@ Schedule::command('pagos:vencer-cobros')
     ->withoutOverlapping()
     ->after(fn () => Latido::marcar('pagos:vencer-cobros'));
 
+// La preorden confirmada sin pagar en una hora se anula y el cliente recibe el aviso.
+Schedule::command('preordenes:vencer')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->after(fn () => Latido::marcar('preordenes:vencer'));
+
 // ADR-006 hecho 6: el reembolso que Bold está revisando se cierra cuando Bold lo aprueba o rechaza.
 Schedule::command('pagos:consultar-devoluciones')
     ->everyThirtyMinutes()

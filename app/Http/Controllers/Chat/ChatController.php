@@ -20,6 +20,7 @@ use App\Models\Business;
 use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\Message;
+use App\Models\Chat\Preorden;
 use App\Models\User;
 use App\Services\AnuncioDeMensaje;
 use App\Services\Avisos;
@@ -485,12 +486,40 @@ class ChatController extends Controller
             ->selectRaw('m.chat_id, COUNT(*) as cuantos')
             ->pluck('cuantos', 'chat_id');
 
+        // La preorden viva de cada chat, para resaltarla en la lista: la más nueva, en una consulta.
+        $abiertas = $chats->isEmpty() ? collect() : Preorden::whereIn('chat_id', $chats->pluck('chat_id'))
+            ->where('status', 'pending')
+            ->orderByDesc('id')
+            ->get(['id', 'chat_id', 'message_id', 'origin', 'confirmed_at'])
+            ->unique('chat_id')
+            ->keyBy('chat_id');
+
         $formattedChats = $chats->map(
             fn ($chat) => (new ChatDeLaListaResource($chat))->resolve()
-                + ['unread_count' => (int) ($sinLeer[$chat->chat_id] ?? 0)],
+                + ['unread_count' => (int) ($sinLeer[$chat->chat_id] ?? 0)]
+                + ['preorden_abierta' => self::preordenAbierta($abiertas->get($chat->chat_id))],
         );
 
         return response()->json($formattedChats);
+    }
+
+    // Confirmada espera el pago; pendiente del cliente la confirma la tienda; de la tienda, el cliente.
+    /** @return array{message_id: int|null, estado: string, confirmada_at: string|null}|null */
+    private static function preordenAbierta(?Preorden $p): ?array
+    {
+        if ($p === null) {
+            return null;
+        }
+
+        return [
+            'message_id' => $p->message_id === null ? null : (int) $p->message_id,
+            'estado' => match (true) {
+                $p->confirmed_at !== null => 'espera_el_pago',
+                $p->origin === 'cliente' => 'por_confirmar',
+                default => 'espera_al_cliente',
+            },
+            'confirmada_at' => $p->confirmed_at?->toIso8601String(),
+        ];
     }
 
     /**
