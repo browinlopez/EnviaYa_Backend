@@ -97,3 +97,19 @@ it('todo aviso válido queda guardado, aunque no cambie nada', function () {
         ->toBe(['SALE_APPROVED', 'VOID_APPROVED', 'VOID_REJECTED'])
         ->and(DB::table('payment_events')->where('reference_id', $ref)->whereNull('processed_at')->count())->toBe(0);
 });
+
+it('el aviso del QR vale firmado con la llave del Botón de pagos, como firma Bold la API de pagos en línea', function () {
+    config(['services.bold.boton_secret_key' => 'llave-del-boton']);
+    $e = Pedidos::armar();
+    $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 2)], ['methods_id' => 5])
+        ->assertCreated()->json('order.order_id');
+    $cuerpo = (string) json_encode(['id' => "evt-boton-{$id}", 'type' => 'SALE_APPROVED', 'subject' => 'TX-'.Bold::referencia($id),
+        'data' => ['metadata' => ['reference' => Bold::referencia($id)]]]);
+    $avisar = fn (string $llave) => $this->call('POST', '/v1/webhooks/bold', [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+        'HTTP_X_BOLD_SIGNATURE' => hash_hmac('sha256', base64_encode($cuerpo), $llave),
+    ], $cuerpo);
+
+    $avisar('otra-llave')->assertStatus(400);
+    $avisar('llave-del-boton')->assertOk()->assertJsonPath('resultado', 'cobrado');
+});

@@ -45,6 +45,11 @@ $boldDatafono = $boldDatafonoEntorno === 'produccion'
     ? env('BOLD_DATAFONO_KEY_PRODUCCION', '')
     : env('BOLD_DATAFONO_KEY_PRUEBA', '');
 
+// Bold firma los avisos de la API de pagos en línea con la llave secreta del Botón de pagos.
+$boldBoton = $boldEntorno === 'produccion'
+    ? env('BOLD_BOTON_SECRET_KEY_PRODUCCION', '')
+    : env('BOLD_BOTON_SECRET_KEY_PRUEBA', '');
+
 return [
 
     /*
@@ -171,6 +176,7 @@ return [
            valor, nombre heredado. */
         'api_key' => $boldIdentidad,
         'webhook_secret' => $boldSecreta,
+        'boton_secret_key' => (string) $boldBoton,
 
         /* 'prueba' o 'produccion'. Ya no es solo una etiqueta: de aqui sale
            la pareja de llaves que se usa, arriba del archivo. */
