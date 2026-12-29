@@ -59,10 +59,18 @@ class Preorden extends Model
         return round((float) $this->lineas->sum(fn (LineaDePreorden $l) => $l->importe()), 2);
     }
 
+    // Solo lo vigente y en el orden de la tarjeta: lo quitado queda guardado pero no se cobra.
     /** @return HasMany<LineaDePreorden, $this> */
     public function lineas(): HasMany
     {
-        return $this->hasMany(LineaDePreorden::class, 'preorder_id')->orderBy('id');
+        return $this->todasLasLineas()->whereNull('removed_at');
+    }
+
+    // Con lo quitado: para ver qué tuvo la preorden y quién lo quitó.
+    /** @return HasMany<LineaDePreorden, $this> */
+    public function todasLasLineas(): HasMany
+    {
+        return $this->hasMany(LineaDePreorden::class, 'preorder_id')->orderBy('position')->orderBy('id');
     }
 
     /** @return HasMany<PreordenEvento, $this> */

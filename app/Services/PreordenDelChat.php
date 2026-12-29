@@ -167,21 +167,36 @@ class PreordenDelChat
         return $fila;
     }
 
+    // Nada se borra: lo que sigue se actualiza, lo nuevo se agrega y lo que falta queda quitado.
     /** @param  list<array<string, mixed>>  $items */
-    private function guardarLineas(Preorden $fila, array $items): void
+    private function guardarLineas(Preorden $fila, array $items, ?int $autor = null): void
     {
-        LineaDePreorden::where('preorder_id', $fila->id)->delete();
         $existen = DB::table('products')->whereIn('id', array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $items))
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $libres = $fila->lineas()->get()->keyBy('id');
 
-        foreach ($items as $i) {
+        foreach (array_values($items) as $n => $i) {
             $id = (int) ($i['product_id'] ?? 0);
-            LineaDePreorden::create([
-                'preorder_id' => $fila->id,
-                'product_id' => in_array($id, $existen, true) ? $id : null,
-                'product_name' => (string) ($i['name'] ?? 'Producto'),
-                ...self::lineaPactada($i),
-            ]);
+            $productoId = in_array($id, $existen, true) ? $id : null;
+            $nombre = (string) ($i['name'] ?? 'Producto');
+            $datos = ['product_id' => $productoId, 'product_name' => $nombre, 'position' => $n, ...self::lineaPactada($i)];
+            // El mismo producto que ya estaba conserva su renglón; sin producto, se reconoce por el nombre.
+            $suya = $libres->first(fn (LineaDePreorden $l) => $productoId !== null
+                ? (int) $l->product_id === $productoId
+                : $l->product_id === null && $l->product_name === $nombre);
+
+            if ($suya instanceof LineaDePreorden) {
+                $suya->fill($datos)->save();
+                $libres->forget($suya->id);
+
+                continue;
+            }
+
+            LineaDePreorden::create(['preorder_id' => $fila->id, ...$datos]);
+        }
+
+        if ($libres->isNotEmpty()) {
+            LineaDePreorden::whereKey($libres->keys()->all())->update(['removed_at' => now(), 'removed_by' => $autor]);
         }
 
         $fila->unsetRelation('lineas');
@@ -289,7 +304,7 @@ class PreordenDelChat
         $totalAntes = $sigue && ($nueva['ajustada'] ?? false) ? (float) $this->cuentaDe($fila)['total_productos'] : 0.0;
 
         if (isset($nueva['items'])) {
-            $this->guardarLineas($fila, array_values($nueva['items']));
+            $this->guardarLineas($fila, array_values($nueva['items']), $yo);
         }
 
         // Reajustada tras un cobro fallido: esa venta escondida se anula y el cliente paga la nueva.
@@ -322,7 +337,7 @@ class PreordenDelChat
      */
     private function aplicarElCambio(Message $m, Preorden $fila, array $nueva, int $yo, array $antes): Message
     {
-        $this->guardarLineas($fila, array_values($nueva['items']));
+        $this->guardarLineas($fila, array_values($nueva['items']), $yo);
 
         // El cobro que falló se anula: el cliente pagará lo que la tienda confirme ahora.
         if ($fila->sale_id !== null) {
