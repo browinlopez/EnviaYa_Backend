@@ -6,6 +6,7 @@ namespace App\Models\Chat;
 
 use App\Support\Pesos;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 // Lo pactado en la preorden, en la unidad de la tarjeta: de aquí sale lo que se paga.
 /**
@@ -17,6 +18,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $unit_price
  * @property string|null $requested_by_unit
  * @property string|null $agreed_amount
+ * @property int|null $position
+ * @property Carbon|null $removed_at
+ * @property int|null $removed_by
  */
 class LineaDePreorden extends Model
 {
@@ -24,7 +28,12 @@ class LineaDePreorden extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['preorder_id', 'product_id', 'product_name', 'quantity', 'unit_price', 'requested_by_unit', 'agreed_amount'];
+    protected $fillable = [
+        'preorder_id', 'product_id', 'product_name', 'quantity', 'unit_price', 'requested_by_unit', 'agreed_amount',
+        'position', 'removed_at', 'removed_by',
+    ];
+
+    protected $casts = ['removed_at' => 'datetime'];
 
     // Al peso manda el importe pactado; al 100 como lo cobra el pedido (`EconomiaDelPedido`).
     public function importe(): float

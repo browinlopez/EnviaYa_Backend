@@ -1640,6 +1640,9 @@ return new class extends Migration
             $table->decimal('unit_price');
             $table->string('requested_by_unit')->nullable();
             $table->decimal('agreed_amount')->nullable();
+            $table->integer('position')->nullable();
+            $table->timestamp('removed_at')->nullable();
+            $table->bigInteger('removed_by')->nullable();
         });
 
         Schema::create('preorders', function (Blueprint $table) {
