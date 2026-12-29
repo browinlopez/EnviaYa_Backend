@@ -131,11 +131,14 @@ class ArmadoDelPedido
         $oferta = $surtido[(int) $p['product_id']];
         $factor = $oferta->factorDeLaUnidad();
         $alPeso = UnidadDeVenta::esPeso($oferta->sale_unit);
+        // Pesado en la preorden: va el peso real y se cobra lo pactado con el cliente.
+        $pesado = $alPeso && isset($p['weighed_qty']) ? round((float) $p['weighed_qty'] * $factor, 3) : null;
+        $pedida = round((float) $this->cantidadPedida($p, $precios) * $factor, 3);
 
         if ($alPeso) {
             [$unitario, $cantidad] = PrecioDeLaLinea::pactado(
                 $this->economia->importeDeLinea($p, $precios, $surtido),
-                round((float) $this->cantidadPedida($p, $precios) * $factor, 3),
+                $pesado ?? $pedida,
             );
         } else {
             $cantidad = (float) $p['amount'];
@@ -151,10 +154,12 @@ class ArmadoDelPedido
             'product_sku' => $oferta->sku,
             'sale_unit' => $oferta->unidadEnLaV3(),
             'quantity' => $cantidad,
-            'requested_quantity' => $alPeso ? $cantidad : null,
+            'requested_quantity' => $alPeso ? ($pesado !== null && $pedida > 0 ? $pedida : $cantidad) : null,
             'requested_by_unit' => $alPeso ? (($p['pedido_por'] ?? null) === 'valor' ? 'valor' : 'cantidad') : null,
             'unit_price' => $unitario,
             'unit_cost' => $oferta->costoDeLaVenta(),
+            'weighed_at' => $pesado !== null ? ($p['weighed_at'] ?? now()) : null,
+            'weighed_by' => $pesado !== null ? ($p['weighed_by'] ?? null) : null,
         ]);
     }
 

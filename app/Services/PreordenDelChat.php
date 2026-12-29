@@ -43,6 +43,7 @@ class PreordenDelChat
         private readonly CuentaDeLaPreorden $cuenta,
         private readonly EconomiaDelPedido $economia,
         private readonly VentaConInventario $inventario,
+        private readonly PesajeDeLaPreorden $pesaje,
     ) {}
 
     /** @return array<string, mixed>|null */
@@ -161,7 +162,7 @@ class PreordenDelChat
             'confirmed_at' => ($t['status'] ?? null) === self::CONFIRMADA ? now() : null,
             'cancelled_at' => ($t['status'] ?? null) === self::CANCELADA ? now() : null,
         ]);
-        $this->guardarLineas($fila, array_values($t['items'] ?? []));
+        $this->guardarLineas($fila, array_values($t['items'] ?? []), $accion === 'creada' ? $autor : null);
         $this->anotar($fila, $autor, $accion, null, ['status' => $fila->estado(), 'total' => $fila->total()]);
 
         return $fila;
@@ -184,6 +185,7 @@ class PreordenDelChat
             $suya = $libres->first(fn (LineaDePreorden $l) => $productoId !== null
                 ? (int) $l->product_id === $productoId
                 : $l->product_id === null && $l->product_name === $nombre);
+            $datos += self::pesaje($i, $suya instanceof LineaDePreorden ? $suya : null, $autor);
 
             if ($suya instanceof LineaDePreorden) {
                 $suya->fill($datos)->save();
@@ -200,6 +202,27 @@ class PreordenDelChat
         }
 
         $fila->unsetRelation('lineas');
+    }
+
+    // El `pesado` de la tarjeta lo escribe solo el servidor; sin él, la línea queda por pesar.
+    /**
+     * @param  array<string, mixed>  $i
+     * @return array{weighed_qty: float|null, weighed_at: mixed, weighed_by: int|null}
+     */
+    private static function pesaje(array $i, ?LineaDePreorden $suya, ?int $autor): array
+    {
+        $pesado = is_array($i['pesado'] ?? null) ? round((float) ($i['pesado']['cantidad'] ?? 0), 3) : 0.0;
+
+        if ($pesado <= 0) {
+            return ['weighed_qty' => null, 'weighed_at' => null, 'weighed_by' => null];
+        }
+
+        // El mismo peso de antes conserva cuándo y quién lo pesó.
+        if ($suya?->weighed_qty !== null && round((float) $suya->weighed_qty, 3) === $pesado) {
+            return ['weighed_qty' => $pesado, 'weighed_at' => $suya->weighed_at, 'weighed_by' => $suya->weighed_by];
+        }
+
+        return ['weighed_qty' => $pesado, 'weighed_at' => now(), 'weighed_by' => $autor];
     }
 
     // La tarjeta (nombre, foto, cómo se pidió) con el precio de la tabla; al peso conserva sus toques.
@@ -404,6 +427,7 @@ class PreordenDelChat
         $quedan = collect($despues)->keyBy(fn ($i) => (int) ($i['product_id'] ?? 0));
         $reemplazos = collect($despues)->filter(fn ($i) => isset($i['reemplaza']))->keyBy(fn ($i) => (int) $i['reemplaza']);
         $lineas = [];
+        $pesadas = [];
 
         foreach ($antes as $i) {
             $id = (int) ($i['product_id'] ?? 0);
@@ -416,10 +440,16 @@ class PreordenDelChat
             } elseif ($sigue === null) {
                 $lineas[] = Texto::tachado($nombre).' — no lo tenemos';
             } else {
+                // Lo pesado ahora se dice aparte, con el peso real y lo que había pedido.
+                $pesoNuevo = is_array($sigue['pesado'] ?? null) && ($sigue['pesado'] ?? null) != ($i['pesado'] ?? null);
+                $deMas = $pesoNuevo ? self::pesadaDistinta($i, $sigue) : null;
+                if ($deMas !== null) {
+                    $pesadas[] = $deMas;
+                }
                 $cambios = array_filter([
-                    (float) $sigue['quantity'] !== (float) $i['quantity'] ? self::numero($i['quantity']).' → '.self::numero($sigue['quantity']) : null,
+                    ! $pesoNuevo && (float) $sigue['quantity'] !== (float) $i['quantity'] ? self::numero($i['quantity']).' → '.self::numero($sigue['quantity']) : null,
                     // Al peso cambia lo pedido (peso o plata): se dice con lo que se cobra.
-                    isset($i['pedido_por']) && round(self::importe($sigue), 2) !== round(self::importe($i), 2)
+                    ! $pesoNuevo && isset($i['pedido_por']) && round(self::importe($sigue), 2) !== round(self::importe($i), 2)
                         ? Pesos::texto(Pesos::alCien(self::importe($i))).' → '.Pesos::texto(Pesos::alCien(self::importe($sigue))) : null,
                     // Al 100, como se cobra: «$1.150 c/u» se cobraba $1.200.
                     Pesos::alCien((float) $sigue['price']) !== Pesos::alCien((float) $i['price'])
@@ -437,17 +467,36 @@ class PreordenDelChat
             }
         }
 
-        if ($lineas === []) {
+        if ($lineas === [] && $pesadas === []) {
             return null;
         }
 
         return implode("\n", [
-            'Cambiamos tu pedido:',
-            ...$lineas,
+            ...($lineas !== [] ? ['Cambiamos tu pedido:', ...$lineas] : []),
+            ...($pesadas !== [] ? ['Pesamos tu pedido:', ...$pesadas] : []),
             'Antes '.Pesos::texto($totalAntes).' · Ahora '.Pesos::texto($totalAhora),
             'Si estás de acuerdo, toca «Ir a pagar». Si no, «Ya no lo quiero».',
             'Si prefieres otra cosa, escríbenos aquí y lo cambiamos.',
         ]);
+    }
+
+    // «Pechuga 0,6 libras · $7.200 (pediste $6.000)»; si al 100 da lo mismo, no hay nada que avisar.
+    /**
+     * @param  array<string, mixed>  $antes
+     * @param  array<string, mixed>  $ahora
+     */
+    private static function pesadaDistinta(array $antes, array $ahora): ?string
+    {
+        $pedido = Pesos::alCien(self::importe($antes));
+        $cobra = Pesos::alCien(self::importe($ahora));
+
+        if ($pedido === $cobra) {
+            return null;
+        }
+
+        $peso = UnidadDeVenta::enPalabras((float) $ahora['pesado']['cantidad'], (string) ($ahora['pesado']['unidad'] ?? ''));
+
+        return ($ahora['name'] ?? 'Producto').' '.$peso.' · '.Pesos::texto($cobra).' (pediste '.Pesos::texto($pedido).')';
     }
 
     // El importe de la línea al 100, como `LineaDePreorden::importe`; la cantidad solo si pasa de uno.
@@ -540,10 +589,16 @@ class PreordenDelChat
             return 'no_permitido';
         }
 
-        $items = $this->ajustar($antes['items'] ?? [], $despues['items'] ?? $antes['items'] ?? [], (int) $negocioId);
+        $mandadas = $despues['items'] ?? $antes['items'] ?? [];
+        $items = $this->ajustar($antes['items'] ?? [], $mandadas, (int) $negocioId);
 
         if (is_string($items)) {
             return $items;
+        }
+
+        // Al cancelar no se pesa nada; al confirmar, lo al peso va pesado.
+        if ($estado === self::CONFIRMADA) {
+            $items = $this->pesaje->pesar($items, array_values($mandadas), $antes['items'] ?? [], (int) $negocioId, true);
         }
 
         return [
@@ -551,7 +606,8 @@ class PreordenDelChat
             'status' => $estado,
             'items' => $items,
             'total' => self::total($items),
-            'ajustada' => $items != ($antes['items'] ?? []),
+            // Pesar y que dé lo mismo no es un ajuste: el cliente paga lo que pidió.
+            'ajustada' => self::sinPesado($items) != self::sinPesado($antes['items'] ?? []),
         ];
     }
 
@@ -562,11 +618,14 @@ class PreordenDelChat
      */
     private function cambiarLaPropia(array $antes, array $despues, int $negocioId): array|string
     {
-        $items = $this->ajustar($antes['items'] ?? [], $despues['items'] ?? $antes['items'] ?? [], $negocioId);
+        $mandadas = $despues['items'] ?? $antes['items'] ?? [];
+        $items = $this->ajustar($antes['items'] ?? [], $mandadas, $negocioId);
 
         if (is_string($items)) {
             return $items;
         }
+
+        $items = $this->pesaje->pesar($items, array_values($mandadas), $antes['items'] ?? [], $negocioId, false);
 
         if (! $this->cambiaLaTarjeta($antes['items'] ?? [], $items)) {
             return 'cerrada';
@@ -602,11 +661,14 @@ class PreordenDelChat
             return 'cobro_en_curso';
         }
 
-        $items = $this->ajustar($antes['items'] ?? [], $despues['items'] ?? $antes['items'] ?? [], $negocioId);
+        $mandadas = $despues['items'] ?? $antes['items'] ?? [];
+        $items = $this->ajustar($antes['items'] ?? [], $mandadas, $negocioId);
 
         if (is_string($items)) {
             return $items;
         }
+
+        $items = $this->pesaje->pesar($items, array_values($mandadas), $antes['items'] ?? [], $negocioId, true);
 
         // La misma tarjeta otra vez no es un reajuste: no cambia nada ni le llega otro mensaje.
         if (! $this->cambiaLaTarjeta($antes['items'] ?? [], $items)) {
@@ -622,7 +684,7 @@ class PreordenDelChat
      */
     private function cambiaLaTarjeta(array $antes, array $despues): bool
     {
-        return ! $this->igualSinEstado(['items' => $antes], ['items' => $despues]);
+        return ! $this->igualSinEstado(['items' => $antes], ['items' => $despues], true);
     }
 
     // Confirmada y sin pagar se quedaba para siempre si el pago fallaba: el comprador la puede retirar.
@@ -960,13 +1022,33 @@ class PreordenDelChat
      * @param  array<string, mixed>  $a
      * @param  array<string, mixed>  $b
      */
-    private function igualSinEstado(array $a, array $b): bool
+    private function igualSinEstado(array $a, array $b, bool $conLoPedido = false): bool
     {
+        // Para la tienda cuenta lo pedido y lo pesado; el cliente que contesta tal cual sigue como antes.
         $lineas = fn (array $c) => collect($c['items'] ?? [])
-            ->map(fn ($i) => [(int) ($i['product_id'] ?? 0), (float) ($i['quantity'] ?? 0), (float) ($i['price'] ?? 0)])
+            ->map(fn ($i) => [
+                (int) ($i['product_id'] ?? 0), (float) ($i['quantity'] ?? 0), (float) ($i['price'] ?? 0),
+                ...($conLoPedido ? [
+                    round((float) ($i['requested_qty'] ?? 0), 3), round((float) ($i['requested_value'] ?? 0), 2),
+                    is_array($i['pesado'] ?? null) ? [(float) ($i['pesado']['kg'] ?? 0), (float) ($i['pesado']['cantidad'] ?? 0)] : [],
+                ] : []),
+            ])
             ->sort()->values()->all();
 
         return $lineas($a) === $lineas($b);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    private static function sinPesado(array $items): array
+    {
+        return array_values(array_map(function ($i) {
+            unset($i['pesado']);
+
+            return $i;
+        }, $items));
     }
 
     /**

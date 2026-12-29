@@ -8,8 +8,11 @@ use Tests\V3\Ventas\Pedidos;
 
 // Lo que se paga de una preorden es lo pactado: ni más unidades ni más peso al mismo precio.
 
-/** @param list<array<string, mixed>> $items */
-function preordenConfirmada(Pedidos $e, array $items): int
+/**
+ * @param  list<array<string, mixed>>  $items
+ * @param  array<int, float>  $pesos  Lo que la tienda pesa al confirmar, en kilos, por línea.
+ */
+function preordenConfirmada(Pedidos $e, array $items, array $pesos = []): int
 {
     $tarjeta = [
         'type' => 'preorder', 'preorder_id' => 1733100000001, 'de' => 'cliente', 'status' => 'pending',
@@ -22,7 +25,8 @@ function preordenConfirmada(Pedidos $e, array $items): int
         'busines_id' => $e->negocio->id, 'content' => json_encode($tarjeta),
     ])->assertCreated()->json('data.message_id');
     Sanctum::actingAs($e->dueno);
-    test()->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed']])
+    $pesadas = array_map(fn ($i, $n) => isset($pesos[$n]) ? [...$i, 'peso_kg' => $pesos[$n]] : $i, $items, array_keys($items));
+    test()->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed', 'items' => $pesadas]])
         ->assertOk();
 
     return $mensaje;
@@ -47,7 +51,7 @@ it('en lo que va al peso no se pide más peso que lo pactado', function (array $
     $mensaje = preordenConfirmada($e, [[
         'product_id' => $e->queso->product_id, 'name' => 'Queso', 'image' => null, 'quantity' => 1, 'price' => 9000,
         'pedido_por' => 'cantidad', 'requested_qty' => 0.5,
-    ]]);
+    ]], [0 => 0.25]);
 
     $e->pedir([['product_id' => $e->queso->product_id, 'amount' => 1] + $pide], [
         'preorder_message_id' => $mensaje, 'pickup' => true, 'address_id' => null,
