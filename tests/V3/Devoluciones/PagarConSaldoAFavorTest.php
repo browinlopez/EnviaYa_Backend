@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\PinDeEntrega;
 use Illuminate\Database\QueryException;
@@ -252,6 +253,12 @@ it('el corte no le paga a la tienda lo pagado con saldo, que ya tenía, y en la 
         // En la tienda solo entró el efectivo que faltaba, no el total.
         ->and((float) $c['cobrado_en_tienda'])->toBe($antes + 3500.0)
         ->and(cuadraElCorte($c))->toBe((float) $c['net_payable']);
+
+    // En Mis pagos, la tienda ve aparte lo pagado con saldo, en la lista y en el detalle.
+    test()->putJson("/v1/admin/settlements/{$c['id']}", ['state' => 1])->assertOk();
+    Sanctum::actingAs(User::findOrFail($e->dueno->id));
+    expect((float) $this->getJson('/v1/negocio/cortes')->assertOk()->json('data.0.con_saldo'))->toBe(7000.0)
+        ->and((float) $this->getJson("/v1/negocio/cortes/{$c['id']}")->assertOk()->json('con_saldo'))->toBe(7000.0);
 });
 
 it('el Cierre del día y Cuánto te queda muestran el saldo a favor como un medio aparte', function () {
