@@ -35,7 +35,7 @@ function pasarPorLaPorteria(Conjunto $c, Pedidos $e): TestResponse
     return test()->postJson('/v1/conjunto/porteria/verificar', ['code' => $codigo]);
 }
 
-function libroDe(Conjunto $c, string $desde = '2026-12-28', string $hasta = '2026-12-28'): array
+function libroDelPeriodo(Conjunto $c, string $desde = '2026-12-28', string $hasta = '2026-12-28'): array
 {
     Sanctum::actingAs($c->dueno);
 
@@ -68,7 +68,7 @@ it('el día, la torre y el domiciliario cuentan los mismos pedidos, cada uno una
     // Vuelve a entrar con los mismos dos: son dos entradas, pero siguen siendo dos pedidos.
     pasarPorLaPorteria($c, $e)->assertOk();
 
-    $libro = libroDe($c);
+    $libro = libroDelPeriodo($c);
     expect($libro['entradas'])->toBe(2)
         ->and($libro['pedidos_recibidos'])->toBe(2)
         ->and($libro['por_dia'][0]['pedidos'])->toBe(2)
@@ -84,7 +84,7 @@ it('recupera el pedido entregado mientras el domiciliario estaba adentro, y una 
     $perdido = Flota::despachado($e);
     Carbon::setTestNow(now()->addMinutes(20));
     Flota::entregar($e, $perdido, $e->domi);
-    expect(libroDe($c)['pedidos_sin_registro'])->toBe(1);
+    expect(libroDelPeriodo($c)['pedidos_sin_registro'])->toBe(1);
 
     app(PedidosSinEntrada::class)->recuperar();
     $fila = DB::table('complex_entry_sales')->where('sale_id', $perdido)->get();
@@ -92,7 +92,7 @@ it('recupera el pedido entregado mientras el domiciliario estaba adentro, y una 
         ->and((int) $fila[0]->complex_entry_id)->toBe($entrada)
         ->and($fila[0]->recovered_at)->not->toBeNull()
         ->and(app(PedidosSinEntrada::class)->recuperar())->toBe(0);
-    expect(libroDe($c))->toMatchArray(['pedidos_recibidos' => 2, 'pedidos_sin_registro' => 0, 'entradas' => 1]);
+    expect(libroDelPeriodo($c))->toMatchArray(['pedidos_recibidos' => 2, 'pedidos_sin_registro' => 0, 'entradas' => 1]);
 });
 
 it('no une pedidos a otro conjunto, a otro domiciliario, a otro día ni a una entrada ya cerrada', function (string $caso) {

@@ -737,6 +737,7 @@ return new class extends Migration
             $table->bigInteger('id');
             $table->bigInteger('complex_entry_id');
             $table->bigInteger('sale_id');
+            $table->timestamp('recovered_at')->nullable();
         });
 
         Schema::create('complex_packages', function (Blueprint $table) {
