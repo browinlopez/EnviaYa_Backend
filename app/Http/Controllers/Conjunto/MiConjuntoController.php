@@ -25,6 +25,7 @@ class MiConjuntoController extends Controller
             'resumen' => ['view' => true, 'manage' => false],
             'porteria' => ['view' => true, 'manage' => true],
             'entradas' => ['view' => true, 'manage' => false],
+            'visitas' => ['view' => true, 'manage' => false],
             'residentes' => ['view' => true, 'manage' => false],
             'celadores' => ['view' => true, 'manage' => true],
             // El histórico del edificio es suyo: cuánto pide cada torre, qué

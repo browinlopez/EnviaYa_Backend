@@ -6,17 +6,23 @@ namespace App\Http\Controllers\Conjunto;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Conjunto\RegistrarVisitanteRequest;
+use App\Jobs\AvisarAlConjunto;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexEntry;
 use App\Models\Conjunto\ComplexStaff;
+use App\Models\Conjunto\RegistroDeVisita;
 use App\Queries\LibroDeLaPorteria;
+use App\Services\Conjuntos\AlarmaDeVehiculos;
+use App\Services\Conjuntos\InvitacionesDeVisita;
 use App\Services\Conjuntos\UnidadDelConjunto;
 use App\Services\PulsoDelConjunto;
 use App\Support\Enmascarar;
 use App\Support\FechaIso;
 use App\Support\FiltroDeFechas;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Control de acceso de quien NO es usuario de la plataforma.
@@ -56,6 +62,11 @@ class VisitantesController extends Controller
          * el texto de los dos mensajes. Esta explicado en esa clase.
          */
         $datos = $request->validated();
+
+        if (! empty($datos['registration_id'])) {
+            return $this->registrarInvitado($request, $complexId, (int) $datos['registration_id'], $datos['vehicle_plate'] ?? null, $datos['notes'] ?? null);
+        }
+        unset($datos['registration_id']);
 
         /*
          * El conjunto puede exigir que quede CONSTANCIA de quién dio permiso.
@@ -99,6 +110,37 @@ class VisitantesController extends Controller
             'message' => 'Entrada registrada.',
             'entry_id' => $id,
         ], 201);
+    }
+
+    // Apartamento, nombre y quién autorizó salen de la invitación, no de lo que mande el panel.
+    private function registrarInvitado(Request $request, int $complexId, int $registroId, ?string $placa, ?string $notas): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $complexId, $registroId, $placa, $notas) {
+            $registro = RegistroDeVisita::with('invitacion')->lockForUpdate()->find($registroId);
+            $i = $registro?->invitacion;
+            $vale = $registro && $i && $i->complex_id === $complexId && $i->cancelled_at === null && $registro->anonymized_at === null
+                && $i->visit_date->isToday() && app(InvitacionesDeVisita::class)->sigueSiendoResidente($i);
+            if (! $vale) {
+                return response()->json(['message' => 'Esa invitación no vale hoy en este conjunto. Llama al apartamento.'], 404);
+            }
+            if (DB::table('complex_entries')->where('visit_registration_id', $registro->id)->whereNull('exited_at')->exists()) {
+                return response()->json(['message' => "{$registro->name} ya está adentro. Si ya salió, márcale la salida.", 'reason' => 'ya_adentro'], 409);
+            }
+
+            $residente = (string) DB::table('users')->where('id', $i->user_id)->value('name');
+            $id = DB::table('complex_entries')->insertGetId([
+                'complex_id' => $complexId, 'complex_unit_id' => $i->complex_unit_id, 'visit_registration_id' => $registro->id,
+                'kind' => LibroDeLaPorteria::clase('visitante'), 'method' => LibroDeLaPorteria::metodo('manual'),
+                'visitor_name' => $registro->name, 'visitor_document' => $registro->document, 'visitor_phone' => $registro->phone,
+                'vehicle_plate' => $placa ?: $registro->plate, 'notes' => $notas,
+                'authorized_by' => Str::limit($residente, 100, '').' (enlace de la app)',
+                'registered_by' => $request->user()->user_id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            AvisarAlConjunto::dispatch([$i->user_id], 'visita_llego', "{$registro->name} ya entró al conjunto y va para tu apartamento.",
+                ['complex_id' => $complexId, 'invitation_id' => $i->id])->afterCommit();
+
+            return response()->json(['message' => 'Entrada registrada. Ya le avisamos al residente.', 'entry_id' => $id], 201);
+        });
     }
 
     /**
@@ -166,7 +208,9 @@ class VisitantesController extends Controller
              */
             // Como rango y no `whereDate`: ver `FiltroDeFechas`. Medido
             // sobre esta misma tabla, 1388 filas abiertas contra 1.
-            ->tap(fn ($q) => FiltroDeFechas::unDia($q, 'e.created_at', now()))
+            ->where(fn ($q) => $q
+                ->where(fn ($hoy) => FiltroDeFechas::unDia($hoy, 'e.created_at', now()))
+                ->orWhere(fn ($carros) => AlarmaDeVehiculos::siguenAdentro($carros)))
             ->leftJoin('couriers as d', 'd.id', '=', 'e.domiciliary_id')
             ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
             ->orderByDesc('e.created_at')
@@ -182,6 +226,9 @@ class VisitantesController extends Controller
 
                 $e->minutos_adentro = max(0, (int) floor(($ahora->getTimestamp() - strtotime((string) $e->created_at)) / 60));
                 $e->demorado = $e->minutos_adentro >= ResidentialComplex::minutosDeAlerta($umbrales, $e->kind);
+                $alarma = AlarmaDeVehiculos::de($e);
+                $e->alarma_vehiculo = $alarma['alarma_vehiculo'];
+                $e->alarma_desde = $alarma['alarma_desde'];
                 $e->created_at = FechaIso::de($e->created_at);
 
                 // Lo mismo que en el libro de entradas: el celador ve los
@@ -199,6 +246,7 @@ class VisitantesController extends Controller
             'horas_alerta' => intdiv($umbrales['visita'], 60),
             'minutos_alerta_domiciliario' => $umbrales['domiciliario'],
             'demorados' => $filas->where('demorado', true)->count(),
+            'alarmas_vehiculo' => $filas->where('alarma_vehiculo', true)->count(),
         ]);
     }
 }

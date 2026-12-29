@@ -715,6 +715,8 @@ return new class extends Migration
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
             $table->bigInteger('complex_unit_id')->nullable();
+            $table->bigInteger('visit_registration_id')->nullable();
+            $table->timestamp('vehicle_alerted_at')->nullable();
         });
 
         Schema::create('complex_entry_requests', function (Blueprint $table) {
@@ -737,6 +739,7 @@ return new class extends Migration
             $table->bigInteger('id');
             $table->bigInteger('complex_entry_id');
             $table->bigInteger('sale_id');
+            $table->timestamp('recovered_at')->nullable();
         });
 
         Schema::create('complex_packages', function (Blueprint $table) {
@@ -814,6 +817,35 @@ return new class extends Migration
             $table->bigInteger('tower_id');
             $table->string('unit_code');
             $table->boolean('is_active');
+        });
+
+        Schema::create('complex_visit_invitations', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('user_id');
+            $table->string('title')->nullable();
+            $table->date('visit_date');
+            $table->string('code_hash');
+            $table->string('code_encrypted');
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_visit_registrations', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('invitation_id');
+            $table->string('name')->nullable();
+            $table->string('document')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('vehicle')->nullable();
+            $table->string('plate')->nullable();
+            $table->string('policy_version');
+            $table->timestamp('accepted_at');
+            $table->timestamp('anonymized_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('countries', function (Blueprint $table) {

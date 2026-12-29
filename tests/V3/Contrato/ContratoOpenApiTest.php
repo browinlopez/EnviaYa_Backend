@@ -97,8 +97,8 @@ it('el generador sigue extrayendo esquemas, y no solo URLs', function () {
     // Escritura sin esquema ni aviso afirmaría que no acepta cuerpo, y varios DELETE sí lo llevan.
     expect($conCuerpo + $cuerpoSinDocumentar)->toBe($escrituras);
 
-    // Exacta a propósito: una ruta pública nueva se mira dos veces (22.ª: la espera tras el registro).
-    expect($publicas)->toBe(22);
+    // Exacta a propósito: lo público nuevo se mira dos veces (23.ª y 24.ª: el formulario de la visita).
+    expect($publicas)->toBe(24);
 });
 
 it('lo que el contrato promete de una ruta concreta es lo que el router tiene', function () {

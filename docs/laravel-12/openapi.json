@@ -17996,6 +17996,119 @@
                 ]
             }
         },
+        "/v1/conjunto/invitaciones": {
+            "get": {
+                "operationId": "get_v1_conjunto_invitaciones",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\InvitacionesController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
+        "/v1/conjunto/invitaciones/excel": {
+            "get": {
+                "operationId": "get_v1_conjunto_invitaciones_excel",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\InvitacionesController@excel",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada",
+                    "throttle:20,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
+        "/v1/conjunto/invitaciones/{id}": {
+            "get": {
+                "operationId": "get_v1_conjunto_invitaciones_id_",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\InvitacionesController@show",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/v1/conjunto/me": {
             "get": {
                 "operationId": "get_v1_conjunto_me",
@@ -18712,6 +18825,63 @@
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
+        "/v1/conjunto/porteria/invitados": {
+            "post": {
+                "operationId": "post_v1_conjunto_porteria_invitados",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\InvitacionesController@buscar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "cuenta.habilitada",
+                    "en.turno",
+                    "throttle:40,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "document": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "document"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\BuscarInvitadoRequest"
+            }
+        },
         "/v1/conjunto/porteria/verificar": {
             "post": {
                 "operationId": "post_v1_conjunto_porteria_verificar",
@@ -18812,6 +18982,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
+                                    "registration_id": {
+                                        "type": "integer"
+                                    },
                                     "kind": {
                                         "type": "string",
                                         "enum": [
@@ -18849,8 +19022,7 @@
                                     }
                                 },
                                 "required": [
-                                    "kind",
-                                    "visitor_name"
+                                    "kind"
                                 ]
                             }
                         }
@@ -31579,6 +31751,133 @@
                 }
             }
         },
+        "/v1/porteria/invitaciones": {
+            "get": {
+                "operationId": "get_v1_porteria_invitaciones",
+                "tags": [
+                    "porteria"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\InvitacionesDeVisitaController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_porteria_invitaciones",
+                "tags": [
+                    "porteria"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\InvitacionesDeVisitaController@store",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "throttle:20,1"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "unit_id": {
+                                        "type": "integer"
+                                    },
+                                    "visit_date": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "title": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "unit_id",
+                                    "visit_date"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\User\\CrearInvitacionDeVisitaRequest"
+            }
+        },
+        "/v1/porteria/invitaciones/{id}/anular": {
+            "post": {
+                "operationId": "post_v1_porteria_invitaciones_id_anular",
+                "tags": [
+                    "porteria"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\InvitacionesDeVisitaController@anular",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/porteria/visitas": {
             "get": {
                 "operationId": "get_v1_porteria_visitas",
@@ -33254,6 +33553,117 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\User\\ActualizarPerfilRequest"
+            }
+        },
+        "/v1/visitas-free/consultar": {
+            "post": {
+                "operationId": "post_v1_visitas_free_consultar",
+                "tags": [
+                    "visitas-free"
+                ],
+                "summary": "App\\Http\\Controllers\\RegistroDeVisitaController@consultar",
+                "x-middleware": [
+                    "api",
+                    "throttle:visitas-free"
+                ],
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "codigo": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "codigo"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Landing\\ConsultarVisitaRequest"
+            }
+        },
+        "/v1/visitas-free/registrar": {
+            "post": {
+                "operationId": "post_v1_visitas_free_registrar",
+                "tags": [
+                    "visitas-free"
+                ],
+                "summary": "App\\Http\\Controllers\\RegistroDeVisitaController@registrar",
+                "x-middleware": [
+                    "api",
+                    "throttle:visitas-free"
+                ],
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "codigo": {
+                                        "type": "string"
+                                    },
+                                    "nombre": {
+                                        "type": "string"
+                                    },
+                                    "documento": {
+                                        "type": "string"
+                                    },
+                                    "telefono": {
+                                        "type": "string"
+                                    },
+                                    "vehiculo": {
+                                        "type": "string",
+                                        "enum": [
+                                            "carro",
+                                            "moto"
+                                        ]
+                                    },
+                                    "placa": {
+                                        "type": "string"
+                                    },
+                                    "consentimiento": {
+                                        "type": "string"
+                                    },
+                                    "politica_version": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "codigo",
+                                    "nombre",
+                                    "documento",
+                                    "telefono",
+                                    "politica_version"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Landing\\RegistrarVisitaRequest"
             }
         },
         "/v1/webhooks/bold": {

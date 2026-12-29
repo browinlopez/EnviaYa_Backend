@@ -23,6 +23,7 @@ use App\Support\FiltroDeFechas;
 use App\Support\Like;
 use App\Support\PedidosDeLaEntrada;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -116,7 +117,9 @@ class PorteriaController extends Controller
             DB::table('couriers')->where('id', $domiciliario->domiciliary_id)->lockForUpdate()->first(['id']);
 
             $abierta = $this->entradaAbierta($complexId, (int) $domiciliario->domiciliary_id);
-            if ($abierta) {
+            // Volvió con más pedidos y nadie le marcó la salida: sin esto, esos pedidos se perdían.
+            $nuevos = $abierta ? $this->sinAnotar((int) $abierta->id, $pedidos) : $pedidos;
+            if ($abierta && $nuevos->isEmpty()) {
                 return ['ya_adentro' => $abierta];
             }
 
@@ -126,7 +129,7 @@ class PorteriaController extends Controller
             }
 
             // Los pedidos se unen por complex_entry_sales, sin JSON ni contador (ADR-008 §4).
-            $id = DB::table('complex_entries')->insertGetId([
+            $id = $abierta ? (int) $abierta->id : (int) DB::table('complex_entries')->insertGetId([
                 'complex_id' => $complexId,
                 'kind' => LibroDeLaPorteria::clase('domiciliario'),
                 'courier_id' => $domiciliario->domiciliary_id,
@@ -136,11 +139,11 @@ class PorteriaController extends Controller
                 'updated_at' => now(),
             ]);
 
-            DB::table('complex_entry_sales')->insert($pedidos->map(fn ($p) => [
+            DB::table('complex_entry_sales')->insert($nuevos->map(fn ($p) => [
                 'complex_entry_id' => $id, 'sale_id' => $p['orderSales_id'],
-            ])->all());
+            ])->values()->all());
 
-            return ['entrada' => $id];
+            return ['entrada' => $id, 'nuevos' => $nuevos, 'se_sumaron' => (bool) $abierta];
         });
 
         if (isset($resultado['ya_adentro'])) {
@@ -165,6 +168,7 @@ class PorteriaController extends Controller
         }
 
         $entrada = $resultado['entrada'];
+        $sumados = $resultado['se_sumaron'] ? $resultado['nuevos']->count() : 0;
 
         /*
          * Se le avisa a SU app, y sólo cuando entró por código.
@@ -190,7 +194,8 @@ class PorteriaController extends Controller
             }
         }
 
-        $this->avisarAlResidente($pedidos, (string) ($conjunto->name ?? 'tu conjunto'));
+        // Solo a los que llegan ahora: a los demás vecinos ya se les avisó.
+        $this->avisarAlResidente($resultado['nuevos'], (string) ($conjunto->name ?? 'tu conjunto'));
 
         return response()->json([
             'message' => 'Puede entrar.',
@@ -198,7 +203,21 @@ class PorteriaController extends Controller
             'entry_id' => $entrada,
             'domiciliary' => $this->ficha($domiciliario, $complexId),
             'orders' => $pedidos,
+            // Mayor que cero: ya estaba adentro y estos pedidos se sumaron a esa entrada.
+            'orders_added' => $sumados,
         ]);
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $pedidos
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function sinAnotar(int $entradaId, Collection $pedidos): Collection
+    {
+        $anotados = DB::table('complex_entry_sales')->where('complex_entry_id', $entradaId)
+            ->pluck('sale_id')->map(fn ($id) => (int) $id)->all();
+
+        return $pedidos->reject(fn ($p) => in_array((int) $p['orderSales_id'], $anotados, true))->values();
     }
 
     /** Las entradas registradas en este conjunto. */

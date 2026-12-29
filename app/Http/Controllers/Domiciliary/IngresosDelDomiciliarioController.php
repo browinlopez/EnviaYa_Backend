@@ -145,8 +145,12 @@ class IngresosDelDomiciliarioController extends Controller
             return response()->json(['message' => 'Esta cuenta no es de un domiciliario.'], 403);
         }
 
-        return response()->json(
-            app(AccesoAlConjunto::class)->generar($domiciliario)
-        );
+        $acceso = app(AccesoAlConjunto::class);
+        $lleva = $acceso->pedidosQueLleva($domiciliario);
+
+        return response()->json($acceso->generar($domiciliario) + [
+            'orders_count' => array_sum(array_map(fn ($c) => count($c['orders']), $lleva)),
+            'complexes' => $lleva,
+        ]);
     }
 }

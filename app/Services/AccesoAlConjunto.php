@@ -108,6 +108,36 @@ class AccesoAlConjunto
         return Domiciliary::where('document', trim($cedula))->first();
     }
 
+    // Lo ve debajo de su QR: con varios pedidos, así sabe a qué puertas va antes de llegar.
+    /**
+     * @return list<array{complex_id: ?int, complex_name: ?string, orders: list<array<string, mixed>>}>
+     */
+    public function pedidosQueLleva(Domiciliary $domiciliario): array
+    {
+        return OrdersSales::query()
+            ->queLleva((int) $domiciliario->domiciliary_id)
+            ->enEstado(OrdersSales::EN_CAMINO)
+            ->with(['direccion', 'business:id,name,logo', 'address.complex', 'pago'])
+            ->orderBy('sales.id')
+            ->get()
+            ->toBase()
+            ->groupBy(fn (OrdersSales $o) => (int) $o->address?->complex_id)
+            // Los conjuntos primero: el código sirve en la portería, no en una casa.
+            ->sortKeysDesc()
+            ->map(fn ($pedidos, $complexId) => [
+                'complex_id' => $complexId ?: null,
+                'complex_name' => $pedidos->first()->address?->complex?->name,
+                'orders' => $pedidos->map(fn (OrdersSales $o) => [
+                    'orderSales_id' => (int) $o->id,
+                    'methods_id' => $o->methods_id,
+                    'tower' => $o->direccion?->tower,
+                    'apartment' => $o->direccion?->apartment,
+                    'business_name' => $o->business?->name,
+                    'business_logo' => $o->business?->logo,
+                ])->values()->all(),
+            ])->values()->all();
+    }
+
     /**
      * Los pedidos que este domiciliario lleva HACIA ESE CONJUNTO ahora mismo.
      *

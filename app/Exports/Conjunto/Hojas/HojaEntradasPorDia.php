@@ -95,7 +95,7 @@ class HojaEntradasPorDia extends HojaDelReporte
         }
 
         $this->fila();
-        $this->nota('Cuenta todas las entradas que registró la portería: domiciliarios de VeciPa\'Ya, visitas, servicio y domicilios de otras apps. «Pedidos» son los de la app con entrega en el conjunto ese día. «Frente al promedio» es cuántas entradas más (o menos) que un día normal del periodo.');
+        $this->nota('Cuenta todas las entradas que registró la portería: domiciliarios de VeciPa\'Ya, visitas, servicio y domicilios de otras apps. «Pedidos» son los que traían los domiciliarios al entrar ese día, cada uno contado una vez. «Frente al promedio» es cuántas entradas más (o menos) que un día normal del periodo.');
     }
 
     protected function alTerminar(Worksheet $hoja): void

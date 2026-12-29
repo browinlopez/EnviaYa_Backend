@@ -218,6 +218,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('anuncios-eventos', fn (Request $request) => Limit::perMinute(120)
             ->by('anuncio:'.($request->user('sanctum')->user_id ?? $request->ip())));
 
+        RateLimiter::for('visitas-free', fn (Request $request) => [
+            Limit::perMinute(30)->by('visita-ip:'.$request->ip()),
+            Limit::perMinute(60)->by('visita-codigo:'.hash('sha256', (string) $request->input('codigo'))),
+        ]);
+
         RateLimiter::for('porteria-conjunto', function (Request $request) {
             $conjunto = $request->attributes->get('complex_id')
                 ?? ComplexStaff::de($request->user()?->user_id)?->complex_id;
