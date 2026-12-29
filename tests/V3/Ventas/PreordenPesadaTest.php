@@ -154,14 +154,10 @@ it('pesa distinto: queda ajustada, el cliente lee lo pesado y paga el valor nuev
         ->and(pesadaTarjeta($mensaje))->toMatchArray(['status' => 'paid', 'order_id' => $id]);
 });
 
-it('no confirma un peso que se aleja mucho de lo pedido ni lo al peso sin pesar', function () {
+it('no confirma lo al peso sin pesar ni con un peso imposible', function () {
     $e = Pedidos::armar();
     $mensaje = (int) pesadaMandar($e, [pesadaQueso($e), pesadaArroz($e)])->assertCreated()->json('data.message_id');
 
-    // 1 kg son 2 libras: un 33 % más que la libra y media pedida, por encima del 25 %.
-    pesadaContesta($e->dueno, $mensaje, 'confirmed', [0 => 1])->assertStatus(422)
-        ->assertJsonPath('reason', 'peso_fuera_de_tope')
-        ->assertJsonPath('message', 'Ese peso de Queso se aleja mucho de lo pedido.');
     pesadaContesta($e->dueno, $mensaje, 'confirmed')->assertStatus(422)
         ->assertJsonPath('reason', 'falta_pesar')
         ->assertJsonPath('message', 'Pesa los productos al peso antes de confirmar.');
@@ -177,6 +173,18 @@ it('no confirma un peso que se aleja mucho de lo pedido ni lo al peso sin pesar'
 
     // Cancelar no pide pesar nada.
     pesadaContesta($e->dueno, $mensaje, 'cancelled')->assertOk();
+});
+
+it('un peso muy distinto de lo pedido sí se confirma: el cliente ve el valor nuevo antes de pagar', function () {
+    $e = Pedidos::armar();
+    $mensaje = (int) pesadaMandar($e, [pesadaQueso($e), pesadaArroz($e)])->assertCreated()->json('data.message_id');
+
+    // 1 kg son 2 libras: un 33 % más que la libra y media pedida; antes el tope del 25 % lo frenaba.
+    pesadaContesta($e->dueno, $mensaje, 'confirmed', [0 => 1])->assertOk();
+
+    $t = pesadaTarjeta($mensaje);
+    expect($t['status'])->toBe('confirmed')->and($t['ajustada'])->toBeTrue()
+        ->and((float) $t['items'][0]['pesado']['cantidad'])->toBe(2.0);
 });
 
 it('la tarjeta nueva de la tienda va pesada: sin peso no sale y con peso guarda lo pesado', function () {
