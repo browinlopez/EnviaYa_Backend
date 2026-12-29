@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Conjunto;
 
 use App\Exports\Conjunto\InvitacionesExport;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Conjunto\BuscarInvitadoRequest;
 use App\Http\Requests\Conjunto\InvitacionesDelConjuntoRequest;
 use App\Models\Conjunto\InvitacionDeVisita;
 use App\Models\Conjunto\RegistroDeVisita;
@@ -70,9 +71,9 @@ class InvitacionesController extends Controller
     }
 
     // Cédula exacta, de este conjunto y de hoy: no sirve para averiguar quién visita a quién.
-    public function buscar(Request $request, InvitacionesDeVisita $invitaciones): JsonResponse
+    public function buscar(BuscarInvitadoRequest $request, InvitacionesDeVisita $invitaciones): JsonResponse
     {
-        $documento = (string) $request->validate(['document' => 'required|string|min:4|max:40'])['document'];
+        $documento = (string) $request->validated('document');
         $registros = $invitaciones->paraHoy((int) $request->attributes->get('complex_id'), $documento);
         $entradas = InvitacionesDeVisita::entradasDe($registros->pluck('id'));
         $nombres = DB::table('users')->whereIn('id', $registros->pluck('invitacion.user_id'))->pluck('name', 'id');

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\User\CrearInvitacionDeVisitaRequest;
+use App\Http\Requests\User\MisInvitacionesRequest;
 use App\Models\Conjunto\InvitacionDeVisita;
 use App\Models\Conjunto\RegistroDeVisita;
 use App\Services\Conjuntos\InvitacionesDeVisita;
@@ -23,9 +24,8 @@ class InvitacionesDeVisitaController extends Controller
     public function __construct(private readonly InvitacionesDeVisita $invitaciones) {}
 
     /** El mes completo: los días que se pintan en el calendario y la lista de cada día. */
-    public function index(Request $request): JsonResponse
+    public function index(MisInvitacionesRequest $request): JsonResponse
     {
-        $request->validate(['mes' => 'nullable|date_format:Y-m']);
         $mes = CarbonImmutable::createFromFormat('!Y-m', (string) ($request->query('mes') ?: now()->format('Y-m')))
             ?: CarbonImmutable::now()->startOfMonth();
         $userId = (int) $request->user()->user_id;

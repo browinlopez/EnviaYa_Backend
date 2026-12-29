@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Exceptions\EnlaceDeVisitaCerrado;
+use App\Http\Requests\Landing\ConsultarVisitaRequest;
 use App\Http\Requests\Landing\RegistrarVisitaRequest;
 use App\Services\Conjuntos\InvitacionesDeVisita;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 // Lo llama el formulario de la web, sin sesión. No dice quién invitó ni quién más va.
@@ -17,9 +17,9 @@ class RegistroDeVisitaController extends Controller
     public function __construct(private readonly InvitacionesDeVisita $invitaciones) {}
 
     // POST aunque solo consulte: en la dirección, el código quedaría en los registros del servidor.
-    public function consultar(Request $request): JsonResponse
+    public function consultar(ConsultarVisitaRequest $request): JsonResponse
     {
-        $codigo = (string) $request->validate(['codigo' => 'required|string|max:64'])['codigo'];
+        $codigo = (string) $request->validated('codigo');
 
         try {
             $i = $this->invitaciones->abierta($codigo);
