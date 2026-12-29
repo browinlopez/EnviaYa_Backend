@@ -301,7 +301,14 @@ class LiquidacionService
             return round((float) $v->total - (float) ($v->platform_fee ?? 0), 2);
         }
 
-        return round((float) $v->subtotal - (float) $v->discount_business - (float) $v->platform_fee - self::fiado($v), 2);
+        return round((float) $v->subtotal - (float) $v->discount_business - (float) $v->platform_fee - self::fiado($v)
+            - self::conSaldo($v), 2);
+    }
+
+    // El saldo a favor lo guarda la tienda (dueño, 2026-12-28): lo pagado con él ya es suyo.
+    public static function conSaldo(object $v): float
+    {
+        return round((float) ($v->pagado_con_saldo ?? 0), 2);
     }
 
     // Lo que el cliente le quedó debiendo a la tienda: el total menos lo que pagó con saldo a favor.
@@ -310,7 +317,7 @@ class LiquidacionService
         return (int) ($v->methods_id ?? 0) === CreditoDeTienda::METODO ? self::sinElSaldo($v) : 0.0;
     }
 
-    // Lo pagado con saldo ya lo tiene VeciPa'Ya: como Bold, no se resta del neto de la tienda.
+    // Lo pagado con saldo no se cobró hoy: no es fiado ni efectivo recibido, va en `conSaldo`.
     private static function sinElSaldo(object $v): float
     {
         return round((float) $v->total - (float) ($v->pagado_con_saldo ?? 0), 2);

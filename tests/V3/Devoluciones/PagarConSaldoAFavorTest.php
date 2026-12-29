@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
 use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\PinDeEntrega;
 use Illuminate\Database\QueryException;
@@ -219,14 +220,14 @@ it('con saldo y efectivo, lo devuelto en efectivo sale de la caja solo por la pa
     ])->assertCreated();
     $d = DB::table('returns')->where('id', $r->json('data.devolucion_id'))->first();
 
-    // De $7.000, la tienda pone los $3.500 en efectivo; los otros $3.500 vuelven al saldo del cliente.
-    expect((float) $d->amount)->toBe(7000.0)->and((float) $d->paid_by_store)->toBe(3500.0)
+    // $3.500 salen de la caja y $3.500 vuelven al saldo, que guarda la tienda: el corte no descuenta.
+    expect((float) $d->amount)->toBe(7000.0)->and((float) $d->paid_by_store)->toBe(7000.0)
         ->and(saldoDelVecino($e))->toBe(3500.0)
         ->and((float) DB::table('customer_balance_movements')->where('return_id', $d->id)->value('amount'))->toBe(3500.0)
         ->and($d->status)->toBe('completed');
 });
 
-it('el corte le paga a la tienda lo pagado con saldo y en la tienda solo resta el efectivo', function () {
+it('el corte no le paga a la tienda lo pagado con saldo, que ya tenía, y en la tienda solo resta el efectivo', function () {
     $e = Pedidos::armar();
     conSaldoDe($e, 2);
     $todo = (int) pedirConSaldo($e, 1, true, ['pickup' => true, 'address_id' => null])->assertCreated()->json('order.order_id');
@@ -243,15 +244,21 @@ it('el corte le paga a la tienda lo pagado con saldo y en la tienda solo resta e
     $neto = fn (int $id) => round((float) DB::table('sales')->where('id', $id)->value('subtotal')
         - (float) DB::table('sales')->where('id', $id)->value('platform_fee'), 2);
 
-    // Como un pago por Bold: lo de la tienda entero, menos solo el 1,5 %.
-    expect((float) $items[$todo]['net'])->toBe($neto($todo))
+    // La tienda ya tenía lo pagado con saldo: VeciPa'Ya le cobra la comisión y no le paga esos $3.500.
+    expect((float) $items[$todo]['net'])->toBe(round($neto($todo) - 3500, 2))
         ->and($items[$todo]['medio'])->toBe('Saldo a favor')
         ->and((float) $items[$todo]['pagado_con_saldo'])->toBe(3500.0)
         ->and($items[$mixto]['medio'])->toBe('Saldo a favor + Efectivo')
-        ->and((float) $items[$mixto]['net'])->toBe($neto($mixto))
+        ->and((float) $items[$mixto]['net'])->toBe(round($neto($mixto) - 3500, 2))
         // En la tienda solo entró el efectivo que faltaba, no el total.
         ->and((float) $c['cobrado_en_tienda'])->toBe($antes + 3500.0)
         ->and(cuadraElCorte($c))->toBe((float) $c['net_payable']);
+
+    // En Mis pagos, la tienda ve aparte lo pagado con saldo, en la lista y en el detalle.
+    test()->putJson("/v1/admin/settlements/{$c['id']}", ['state' => 1])->assertOk();
+    Sanctum::actingAs(User::findOrFail($e->dueno->id));
+    expect((float) $this->getJson('/v1/negocio/cortes')->assertOk()->json('data.0.con_saldo'))->toBe(7000.0)
+        ->and((float) $this->getJson("/v1/negocio/cortes/{$c['id']}")->assertOk()->json('con_saldo'))->toBe(7000.0);
 });
 
 it('el Cierre del día y Cuánto te queda muestran el saldo a favor como un medio aparte', function () {
@@ -271,7 +278,9 @@ it('el Cierre del día y Cuánto te queda muestran el saldo a favor como un medi
         // El saldo no es efectivo en caja: va con lo que está por fuera de ella.
         ->and((float) $c['fuera_de_caja'])->toBeGreaterThanOrEqual(3500.0)
         ->and((float) $c['caja']['pedidos_recogidos'])->toBe(7000.0)
-        ->and(round((float) $c['te_corresponde'] - (float) $c['ya_en_efectivo'] - (float) $c['fiado'] - (float) $c['transferencia'], 2))
+        ->and((float) $c['con_saldo'])->toBe(3500.0)
+        ->and(round((float) $c['te_corresponde'] - (float) $c['ya_en_efectivo'] - (float) $c['fiado'] - (float) $c['transferencia']
+            - (float) $c['con_saldo'] + (float) $c['devoluciones']['saldo_generado'], 2))
         ->toBe((float) $c['te_liquida']);
 
     $hoy = now()->toDateString();

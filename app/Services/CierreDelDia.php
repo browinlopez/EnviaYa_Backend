@@ -9,6 +9,7 @@ use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Payment\Payment;
 use App\Queries\CobradoConDatafono;
 use App\Queries\DevolucionesDeLaTienda;
+use App\Queries\DevueltoPorVenta;
 use App\Queries\VentasDelNegocio;
 use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use App\Services\Devoluciones\SaldoAFavor;
@@ -41,7 +42,8 @@ class CierreDelDia
                 DB::raw(SaldoAFavor::pagadoSql('sales.id').' as pagado_con_saldo'),
             ]);
 
-        $pedidos = $filas->map(function ($v) {
+        $devueltos = DevueltoPorVenta::de($filas->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $pedidos = $filas->map(function ($v) use ($devueltos) {
             $valor = round((float) $v->subtotal - (float) $v->discount_business, 2);
             $puso = round((float) $v->bono + (float) $v->otros, 2);
 
@@ -57,6 +59,9 @@ class CierreDelDia
                 'pagado_con_saldo' => round((float) $v->pagado_con_saldo, 2),
                 'forma' => self::forma((int) $v->methods_id),
                 'recogido' => $v->fulfillment_type === 'pickup',
+                // Lo devuelto de este pedido: la plata cambia su valor; el saldo a favor no.
+                'devuelto_plata' => $devueltos[(int) $v->id]['plata'] ?? 0.0,
+                'devuelto_saldo' => $devueltos[(int) $v->id]['saldo'] ?? 0.0,
             ];
         });
 
@@ -75,7 +80,7 @@ class CierreDelDia
                 $porForma[$f]['domicilios'] = round($porForma[$f]['cobrado'] - $porForma[$f]['total'], 2);
             }
         }
-        // Un medio más y no es efectivo en caja: esa plata la tiene VeciPa'Ya y la paga en el corte.
+        // Un medio más y no es efectivo en caja: la tienda ya tenía esa plata desde la devolución.
         $conSaldo = $pedidos->where('pagado_con_saldo', '>', 0);
         $porForma['saldo_a_favor'] = ['total' => round((float) $conSaldo->sum('pagado_con_saldo'), 2),
             'pedidos' => $conSaldo->pluck('order_id')->values()->all()];
@@ -93,7 +98,9 @@ class CierreDelDia
         // El mismo cálculo del corte: lo que le toca por cada venta menos el efectivo que ya es suyo.
         $neto = (float) $filas->sum(fn ($v) => LiquidacionService::netoParaLaTienda($v)) + $mostrador['neto_qr'];
         $teLiquida = round($neto - $efectivoPedidos - $dev['resta_al_corte'], 2);
-        // te_corresponde − ya_en_efectivo − fiado − transferencia = te_liquida (CierreYCorteCuadranTest).
+        // Lo pagado con saldo a favor ya lo tenía la tienda: VeciPa'Ya no se lo paga.
+        $yaConSaldo = $porForma['saldo_a_favor']['total'];
+        // corresponde − efectivo − fiado − transferencia − con_saldo + saldo_generado = te_liquida (test).
         $transferencia = round($mostrador['transferencia'] - $dev['transferencia_de_la_tienda'], 2);
         $fiado = round($porForma['fiado']['total'] - $dev['por_donde']['fiado'], 2);
 
@@ -129,6 +136,8 @@ class CierreDelDia
                 'total' => $dev['total'],
                 'por_destino' => $dev['por_donde'],
                 'resta_a_tus_ventas' => $dev['resta_a_tus_ventas'],
+                // No salió plata: la tienda la guarda para la próxima compra del cliente.
+                'saldo_generado' => $dev['saldo_generado'],
                 'comision_devuelta' => $dev['comision_devuelta'],
                 // La de Bold, solo cuando la causa fue de la tienda (dañado, equivocado o vencido).
                 'comision_bold' => $dev['comision_bold'],
@@ -167,6 +176,7 @@ class CierreDelDia
             'fiado' => $fiado,
             // Transferencias viejas del mostrador: esa plata ya es de la tienda.
             'transferencia' => $transferencia,
+            'con_saldo' => $yaConSaldo,
             'te_liquida' => $teLiquida,
             'domicilios_cobrados' => [
                 'pedidos' => $conDomicilio->count(),

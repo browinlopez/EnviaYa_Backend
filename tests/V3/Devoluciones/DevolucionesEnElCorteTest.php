@@ -41,9 +41,9 @@ it('el corte resta lo devuelto del pedido y recalcula la comisión sobre lo que 
     $venta = DB::table('sales')->where('id', $pedido)->first();
     $d = devolverUnoASaldo($e, $pedido);
 
-    // La comisión baja en la misma proporción: 1 de 3 arroces.
+    // 1 de 3 arroces a saldo: el corte no descuenta los $3.500, solo devuelve esa parte de la comisión.
     expect((float) $d->platform_fee_back)->toBe(round((float) $venta->platform_fee / 3, 2))
-        ->and((float) $d->settlement_adjustment)->toBe(round(3500 - (float) $d->platform_fee_back, 2));
+        ->and((float) $d->settlement_adjustment)->toBe(round(-(float) $d->platform_fee_back, 2));
 
     $c = corteDeHoyConDevoluciones($e);
     $item = collect($c['items'])->firstWhere('order_id', $pedido);

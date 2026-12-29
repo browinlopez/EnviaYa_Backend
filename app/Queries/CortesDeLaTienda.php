@@ -8,6 +8,7 @@ use App\Models\Operacion\Payout;
 use App\Models\Operacion\Settlement;
 use App\Models\Operacion\SettlementAdjustment;
 use App\Models\Order\DescuentoDeLaVenta;
+use App\Services\Devoluciones\SaldoAFavor;
 use App\Support\RangoDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -36,10 +37,11 @@ class CortesDeLaTienda
         $bold = self::comisionBold($cortes->pluck('id')->all());
         $tardias = self::devolucionesTardias($cortes->pluck('id')->all());
         $comisiones = self::comisiones($cortes->pluck('id')->all());
+        $conSaldo = self::conSaldo($cortes->pluck('id')->all());
 
         return [
-            'data' => $cortes->map(fn (Settlement $c) => self::fila($c, $bold[$c->id] ?? 0.0, $tardias[$c->id] ?? 0.0,
-                $comisiones[$c->id] ?? self::SIN_COMISION))->values()->all(),
+            'data' => $cortes->map(fn (Settlement $c) => [...self::fila($c, $bold[$c->id] ?? 0.0, $tardias[$c->id] ?? 0.0,
+                $comisiones[$c->id] ?? self::SIN_COMISION), 'con_saldo' => $conSaldo[$c->id] ?? 0.0])->values()->all(),
             'total' => (clone $base)->count(),
             'pagina' => $pagina,
             'por_pagina' => $porPagina,
@@ -57,6 +59,7 @@ class CortesDeLaTienda
 
         $fila = self::fila($corte, self::comisionBold([$corte->id])[$corte->id] ?? 0.0,
             self::devolucionesTardias([$corte->id])[$corte->id] ?? 0.0, self::comisiones([$corte->id])[$corte->id] ?? self::SIN_COMISION);
+        $fila['con_saldo'] = self::conSaldo([$corte->id])[$corte->id] ?? 0.0;
         $fila['ajustes_detalle'] = $corte->adjustments->whereNull('voided_at')->map(fn (SettlementAdjustment $a) => [
             'monto' => round((float) $a->amount, 2),
             'motivo' => $a->reason,
@@ -172,6 +175,23 @@ class CortesDeLaTienda
         }
 
         return $todo;
+    }
+
+    // Lo pagado con saldo a favor en los pedidos del corte: la tienda ya lo tenía y no se le paga.
+    /**
+     * @param  list<int>  $cortes
+     * @return array<int, float>
+     */
+    private static function conSaldo(array $cortes): array
+    {
+        if ($cortes === []) {
+            return [];
+        }
+
+        return DB::table('settlement_items as si')->whereIn('si.settlement_id', $cortes)->where('si.settlement_type', 'business')
+            ->groupBy('si.settlement_id')
+            ->selectRaw('si.settlement_id, COALESCE(SUM('.SaldoAFavor::pagadoSql('si.sale_id').'), 0) as total')
+            ->pluck('total', 'settlement_id')->map(fn ($t) => round((float) $t, 2))->all();
     }
 
     // Lo descontado por devoluciones que llegaron después del corte de su pedido, en positivo.

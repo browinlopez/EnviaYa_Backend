@@ -162,7 +162,8 @@ it('la transferencia vieja del mostrador va aparte del QR y se resta como plata 
         ->and((float) $c['mostrador']['efectivo'])->toBe(3500.0)
         ->and((float) $c['transferencia'])->toBe(7000.0)
         ->and(round((float) $c['te_corresponde'] - (float) $c['ya_en_efectivo'] - (float) $c['fiado']
-            - (float) $c['transferencia'], 2))->toBe((float) $c['te_liquida']);
+            - (float) $c['transferencia'] - (float) $c['con_saldo'] + (float) $c['devoluciones']['saldo_generado'], 2))
+        ->toBe((float) $c['te_liquida']);
 });
 
 it('Ingresos por medio de pago cuenta una sola vez la venta con dos pagos aprobados', function () {
