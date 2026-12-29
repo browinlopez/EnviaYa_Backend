@@ -198,8 +198,12 @@ class BoldWebhookController extends Controller
         $secreto = (string) config('services.bold.webhook_secret', '');
         $modoPruebas = (bool) config('services.bold.modo_pruebas', false)
             && config('services.bold.entorno') !== 'produccion';
-        // Bold firma lo del datáfono con la llave «API datáfono» y lo demás con la del botón de pagos.
-        $llaves = array_values(array_filter([$secreto, (string) config('services.bold.datafono_key', '')], fn ($l) => $l !== ''));
+        // developers.bold.co/webhook: el datáfono firma con su llave; lo demás, con la del Botón.
+        $llaves = array_values(array_filter([
+            (string) config('services.bold.boton_secret_key', ''),
+            $secreto,
+            (string) config('services.bold.datafono_key', ''),
+        ], fn ($l) => $l !== ''));
 
         // Un HMAC con llave vacía lo calcula cualquiera: sin llave solo pasa el sandbox declarado.
         if ($llaves === [] && ! $modoPruebas) {
