@@ -44,10 +44,16 @@ it('la preorden al peso y por valor guarda lo pactado y se paga por eso, con la 
         ])
         ->and((float) DB::table('v_preorder_totals')->where('preorder_id', $fila->id)->value('quoted_total'))->toBe(35700.0);
 
+    // La tienda pesa lo pedido: 0,75 kg son 1,5 libras y 0,613 kg dan $15.202, al 100 lo mismo.
+    $pesos = [1 => 0.75, 2 => 0.613];
+    $pesados = $items;
+    $pesados[1]['pesado'] = ['kg' => 0.75, 'cantidad' => 1.5, 'unidad' => 'libra'];
+    $pesados[2]['pesado'] = ['kg' => 0.613, 'cantidad' => 1.226, 'unidad' => 'libra'];
     Sanctum::actingAs($e->dueno);
-    $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed']])
+    $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed',
+        'items' => array_map(fn ($i, $n) => isset($pesos[$n]) ? [...$i, 'peso_kg' => $pesos[$n]] : $i, $items, array_keys($items))]])
         ->assertOk()->assertJsonPath('success', true);
-    expect($carta()['items'])->toBe($items)->and($carta()['ajustada'])->toBeFalse();
+    expect($carta()['items'])->toBe($pesados)->and($carta()['ajustada'])->toBeFalse();
 
     $pagar = fn (int $valor, float $peso) => $e->pedir([
         Pedidos::unidades($e->arroz->product_id, 2),
@@ -59,7 +65,7 @@ it('la preorden al peso y por valor guarda lo pactado y se paga por eso, con la 
 
     $venta = (int) $pagar(15200, 1.5)->assertCreated()->json('order.order_id');
     expect((float) DB::table('sales')->where('id', $venta)->value('subtotal'))->toBe(35700.0)
-        ->and($carta())->toMatchArray(['status' => 'paid', 'order_id' => $venta, 'total' => 35700, 'items' => $items])
+        ->and($carta())->toMatchArray(['status' => 'paid', 'order_id' => $venta, 'total' => 35700, 'items' => $pesados])
         ->and(json_decode((string) DB::table('preorder_events')->where('preorder_id', $fila->id)
             ->where('action', 'creada')->value('after_data'), true)['total'])->toEqual(35700)
         ->and(app(PreordenesDelPanel::class)->resumen(1)['monto_pagado'])->toEqual(35700);

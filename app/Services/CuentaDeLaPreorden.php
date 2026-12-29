@@ -27,11 +27,10 @@ class CuentaDeLaPreorden
 {
     public function __construct(private readonly EconomiaDelPedido $economia) {}
 
+    // Las líneas de la preorden tal como las cobra el pedido.
     /**
-     * Las líneas de la preorden tal como las cobra el pedido.
-     *
      * @param  Collection<int, mixed>  $surtido  producto => fila de business_products
-     * @return list<array{product_id:int,amount:int,pedido_por:?string,requested_qty:?float,requested_value:?float}>
+     * @return list<array{product_id:int,amount:int,pedido_por:?string,requested_qty:?float,requested_value:?float,weighed_qty:?float,weighed_at:mixed,weighed_by:?int}>
      */
     public function lineas(Preorden $fila, Collection $surtido): array
     {
@@ -53,6 +52,10 @@ class CuentaDeLaPreorden
                     'requested_value' => $alPeso && $como === 'valor'
                         ? ($vieja ? (float) Pesos::linea((float) $l->unit_price, $cantidad) : (float) $l->agreed_amount)
                         : null,
+                    // Lo que la tienda pesó en la preorden: el pedido nace pesado y no se vuelve a pesar.
+                    'weighed_qty' => $alPeso && $l->weighed_qty !== null ? (float) $l->weighed_qty : null,
+                    'weighed_at' => $alPeso && $l->weighed_qty !== null ? $l->weighed_at : null,
+                    'weighed_by' => $alPeso && $l->weighed_qty !== null ? $l->weighed_by : null,
                 ];
             })->values()->all();
     }

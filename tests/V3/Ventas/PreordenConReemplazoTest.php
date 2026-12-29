@@ -161,7 +161,8 @@ it('al peso, el reemplazo lleva el mismo peso en la misma medida', function () {
     ajustarConReemplazo($e, $mensaje, $tarjeta, [['product_id' => $e->arroz->product_id, 'reemplaza' => $e->queso->product_id]])
         ->assertStatus(422)->assertJsonPath('reason', 'reemplazo_otra_unidad');
 
-    ajustarConReemplazo($e, $mensaje, $tarjeta, [['product_id' => $quesillo->product_id, 'reemplaza' => $e->queso->product_id]])
+    // Lo al peso se confirma pesado: 0,75 kg es la libra y media pedida.
+    ajustarConReemplazo($e, $mensaje, $tarjeta, [['product_id' => $quesillo->product_id, 'reemplaza' => $e->queso->product_id, 'peso_kg' => 0.75]])
         ->assertOk();
 
     $carta = tarjetaDelReemplazo($mensaje);
@@ -223,7 +224,7 @@ it('al peso, la tienda puede cambiar el peso y el precio del reemplazo', functio
     [$mensaje, $tarjeta] = tarjetaParaReemplazar($e, [$queso]);
 
     ajustarConReemplazo($e, $mensaje, $tarjeta, [['product_id' => $quesillo->product_id, 'reemplaza' => $e->queso->product_id,
-        'requested_qty' => 2, 'price' => 9500]])->assertOk();
+        'requested_qty' => 2, 'price' => 9500, 'peso_kg' => 1]])->assertOk();
 
     $carta = tarjetaDelReemplazo($mensaje);
     expect($carta['items'][0])->toMatchArray(['product_id' => $quesillo->product_id, 'price' => 9500,
