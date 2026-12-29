@@ -6,6 +6,7 @@ namespace App\Services\Devoluciones;
 
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\PaymentRefund;
+use App\Queries\DevueltoPorVenta;
 use App\Services\CreditoDeTienda;
 use App\Support\Pesos;
 use Illuminate\Support\Carbon;
@@ -17,7 +18,7 @@ class LoDevolvible
     private const FORMAS = [1 => 'efectivo', 2 => 'tarjeta', 3 => 'tarjeta', 4 => 'transferencia', 5 => 'qr', 6 => 'nequi',
         CreditoDeTienda::METODO => 'fiado', 8 => 'datafono', SaldoAFavor::METODO => 'saldo_a_favor'];
 
-    public function __construct(private readonly CuentaDeLaDevolucion $cuenta) {}
+    public function __construct(private readonly CuentaDeLaDevolucion $cuenta, private readonly MismoDia $mismoDia) {}
 
     /**
      * @param  list<string>  $destinos
@@ -26,9 +27,18 @@ class LoDevolvible
     public function de(OrdersSales $venta, array $destinos, string $porDefecto): array
     {
         $cifras = $this->cuenta->venta($venta);
+        $devuelto = DevueltoPorVenta::de([(int) $venta->id])[(int) $venta->id] ?? ['plata' => 0.0, 'saldo' => 0.0];
+        $porLinea = DevueltoPorVenta::porLinea((int) $venta->id);
+        $porQueNo = $this->mismoDia->porQueNo($venta);
 
         return [
             'venta_id' => (int) $venta->id,
+            'se_puede' => $porQueNo === null,
+            'por_que' => $porQueNo,
+            // Decisión del dueño: el valor de la venta solo cambia si salió plata, no con saldo a favor.
+            'devuelto_plata' => $devuelto['plata'],
+            'devuelto_saldo' => $devuelto['saldo'],
+            'total_despues' => round(max(0.0, $cifras->total - $devuelto['plata']), 2),
             'canal' => $venta->channel === 'pos' ? 'mostrador' : 'pedido',
             'total' => round($cifras->total, 2),
             'cobrado' => $cifras->cobrado,
@@ -46,6 +56,9 @@ class LoDevolvible
                 'devuelta' => round((float) $l->devuelta, 3),
                 'devolvible' => $l->devolvible,
                 'valor_linea' => round((float) $l->line_total, 2),
+                'devuelta_plata' => $porLinea[(int) $l->id]['plata'] ?? 0.0,
+                'devuelta_saldo' => $porLinea[(int) $l->id]['saldo'] ?? 0.0,
+                'cambiada' => $porLinea[(int) $l->id]['cambiada'] ?? 0.0,
             ])->values()->all(),
             'devoluciones' => $this->historial((int) $venta->id),
         ];

@@ -77,12 +77,13 @@ it('con tarjeta y su plata de vuelta: lo de todo el cobro va a Bold y lo parcial
     Bold::falso();
     Ajustes::olvidar();
     Ajustes::guardar(['pasarela.bold_tarjeta_porcentaje' => 0.0299, 'pasarela.bold_tarjeta_fijo' => 300, 'pasarela.bold_iva' => 0.19], null);
-    Carbon::setTestNow(Carbon::parse('tomorrow 10:00', 'America/Bogota'));
+    // Hoy: la base pone la fecha de la venta con su reloj, y solo se devuelve el mismo día.
+    Carbon::setTestNow(Carbon::parse('today 10:00', 'America/Bogota'));
     $e = Pedidos::armar();
     $entero = Devoluciones::pedidoEntregado($e, 1, conTarjeta: true);
     $parcial = Devoluciones::pedidoEntregado($e, 2, conTarjeta: true);
-    // Otro día: Bold ya no anula, toca el reembolso.
-    Carbon::setTestNow(Carbon::parse('tomorrow 10:00', 'America/Bogota')->addDay());
+    // Mismo día pero pasadas las 9 p. m.: Bold ya no anula, toca el reembolso.
+    Carbon::setTestNow(Carbon::parse('today 21:30', 'America/Bogota'));
 
     $r = Devoluciones::devolver($e, 'pedidos', $entero, [
         'lineas' => [['linea_id' => Devoluciones::linea($entero), 'cantidad' => 1]], 'motivo' => 'danado', 'destino' => 'medio_original',

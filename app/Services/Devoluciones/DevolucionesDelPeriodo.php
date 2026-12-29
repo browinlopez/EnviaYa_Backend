@@ -25,20 +25,23 @@ class DevolucionesDelPeriodo
             ->whereBetween('created_at', [$desde, $hasta])->get(['quantity', 'damaged_cost']);
 
         $boldDeLaTienda = round((float) $devoluciones->where('gateway_fee_payer', 'store')->sum('gateway_fee'), 2);
-        // Lo que salió de la plata de la tienda y no pasa por el corte (identidad del Cierre).
+        // Lo que la tienda puso o guarda (caja, fiado, saldo, su transferencia): no pasa por el corte.
         $deLaTienda = round((float) $devoluciones->sum(fn ($d) => (float) $d->store_amount - (float) $d->platform_fee_back
             + ($d->gateway_fee_payer === 'store' ? (float) $d->gateway_fee : 0.0) - (float) $d->settlement_adjustment), 2);
 
         return [
             'cuantas' => $devoluciones->count(),
             'total' => round((float) $devoluciones->sum('amount'), 2),
+            // Lo devuelto a saldo sí resta de lo vendido: si no, al usarlo se contaría dos veces.
             'resta_a_tus_ventas' => round((float) $devoluciones->sum('store_amount'), 2),
+            // No es plata que salió: la tienda la guarda para la próxima compra del cliente.
+            'saldo_generado' => $salidas['saldo'],
             'comision_devuelta' => round((float) $devoluciones->sum('platform_fee_back'), 2),
             'comision_bold' => $boldDeLaTienda,
             'resta_al_corte' => round((float) $devoluciones->sum('settlement_adjustment'), 2),
             'por_donde' => $salidas,
             // Lo de la tienda que volvió por transferencia: sale de lo que ya tenía en su cuenta.
-            'transferencia_de_la_tienda' => round($deLaTienda - $salidas['caja'] - $salidas['fiado'], 2),
+            'transferencia_de_la_tienda' => round($deLaTienda - $salidas['caja'] - $salidas['fiado'] - $salidas['saldo'], 2),
             'costo_devuelto' => $this->costoDevuelto($ids),
             'perdida_por_danados' => round((float) $devoluciones->sum('damaged_cost') + (float) $cambios->sum('damaged_cost'), 2),
             'cambios_danados' => [
