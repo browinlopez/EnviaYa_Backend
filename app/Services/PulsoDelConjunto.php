@@ -47,6 +47,28 @@ class PulsoDelConjunto
         return PedidosComoAntes::tabla('o')->where('o.complex_id', $complexId);
     }
 
+    // Cada pedido una vez, aunque su domiciliario haya salido y vuelto a entrar con él.
+    /**
+     * @return Collection<int, \stdClass>
+     */
+    private function pedidosQuePasaron(int $complexId, CarbonImmutable $desde, CarbonImmutable $hasta): Collection
+    {
+        return DB::table('complex_entry_sales as ces')
+            ->join('complex_entries as x', 'x.id', '=', 'ces.complex_entry_id')
+            ->leftJoin('sale_addresses as sa', 'sa.sale_id', '=', 'ces.sale_id')
+            ->where('x.complex_id', $complexId)
+            ->whereBetween('x.created_at', [$desde->startOfDay(), $hasta->endOfDay()])
+            ->orderBy('x.created_at')->orderBy('ces.id')
+            ->get(['ces.sale_id', 'x.courier_id', 'sa.tower', 'x.created_at'])
+            ->unique('sale_id')->values();
+    }
+
+    /** @param  Collection<int, \stdClass>  $pedidos */
+    private static function porFecha(Collection $pedidos): Collection
+    {
+        return $pedidos->countBy(fn ($p) => substr((string) $p->created_at, 0, 10));
+    }
+
     private function entradas(int $complexId)
     {
         return LibroDeLaPorteria::entradas('e')->where('e.complex_id', $complexId);
@@ -157,6 +179,7 @@ class PulsoDelConjunto
             'pedidos' => (int) $this->eseDia(
                 clone $this->pedidos($complexId), 'o.sale_date', $hoy
             )->count(),
+            'pedidos_porteria' => $this->pedidosQuePasaron($complexId, $hoy, $hoy)->count(),
             'entradas' => (int) (clone $entradasHoy)->count(),
             // Cuántas personas distintas, no cuántas veces. Un domiciliario que
             // entra tres veces es una sola persona en la portería.
@@ -212,13 +235,12 @@ class PulsoDelConjunto
         $cuenta = fn ($q, $col, $d, $h) => (int) (clone $q)
             ->whereBetween($col, [$d->startOfDay(), $h->endOfDay()])->count();
 
-        $pedidos = $this->pedidos($complexId);
         $entradas = $this->entradas($complexId);
 
         return [
             'pedidos' => [
-                'actual' => $cuenta($pedidos, 'o.sale_date', $inicio, $hoy),
-                'anterior' => $cuenta($pedidos, 'o.sale_date', $anterior, $inicio->subDay()),
+                'actual' => $this->pedidosQuePasaron($complexId, $inicio, $hoy)->count(),
+                'anterior' => $this->pedidosQuePasaron($complexId, $anterior, $inicio->subDay())->count(),
             ],
             'entradas' => [
                 'actual' => $cuenta($entradas, 'e.created_at', $inicio, $hoy),
@@ -242,7 +264,7 @@ class PulsoDelConjunto
             ->groupBy('dia')
             ->pluck('total', 'dia');
 
-        $pedidos = $porDia($this->pedidos($complexId), 'o.sale_date');
+        $pedidos = self::porFecha($this->pedidosQuePasaron($complexId, $desde, $hasta));
         $entradas = $porDia($this->entradas($complexId), 'e.created_at');
 
         $filas = [];
@@ -524,7 +546,7 @@ class PulsoDelConjunto
             ->whereBetween('e.created_at', [$desde->startOfDay(), $hasta->endOfDay()])
             ->leftJoin('couriers as d', 'd.id', '=', 'e.domiciliary_id')
             ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
-            ->get(['e.kind', 'e.method', 'e.orders', 'e.orders_count', 'e.created_at', 'e.exited_at',
+            ->get(['e.kind', 'e.method', 'e.created_at', 'e.exited_at',
                 'e.domiciliary_id', 'u.name']);
 
         // Igual de largo, justo antes: «+12 % frente al periodo anterior».
@@ -536,17 +558,10 @@ class PulsoDelConjunto
 
         $porDia = $filas->groupBy(fn ($e) => substr((string) $e->created_at, 0, 10));
 
-        /*
-         * Los pedidos de cada día, junto a sus entradas: la pregunta del
-         * administrador es si la portería sube cuando sube lo que se pide.
-         * Los mismos pedidos que cuenta el resto del reporte (por dirección
-         * de entrega y con el pago confirmado).
-         */
-        $pedidosPorDia = $this->pedidos($complexId)
-            ->whereBetween('o.sale_date', [$desde->startOfDay(), $hasta->endOfDay()])
-            ->selectRaw(SqlPortable::soloFecha('o.sale_date').' as dia, COUNT(*) as total')
-            ->groupBy('dia')
-            ->pluck('total', 'dia');
+        // Una sola lista para el día, la torre y el domiciliario: así las tres cifras cuadran.
+        $pasaron = $this->pedidosQuePasaron($complexId, $desde, $hasta);
+        $pedidosPorDia = self::porFecha($pasaron);
+        $pedidosPorDomi = $pasaron->countBy('courier_id');
 
         $serie = [];
         for ($d = $desde; $d->lessThanOrEqualTo($hasta); $d = $d->addDay()) {
@@ -560,40 +575,33 @@ class PulsoDelConjunto
 
         $domis = $filas->where('kind', 'domiciliario');
 
-        $torres = [];
-        foreach ($domis as $e) {
-            $pedidos = is_string($e->orders) ? json_decode($e->orders, true) : [];
-            foreach ($pedidos ?: [] as $p) {
-                if (! empty($p['tower'])) {
-                    $torres[(string) $p['tower']] = ($torres[(string) $p['tower']] ?? 0) + 1;
-                }
-            }
-        }
-        arsort($torres);
+        $torres = $pasaron->filter(fn ($p) => ! empty($p->tower))->countBy('tower')->sortDesc();
 
         $minutos = fn ($e) => $e->exited_at
             ? max(0, (int) round((strtotime((string) $e->exited_at) - strtotime((string) $e->created_at)) / 60))
             : null;
 
         $quienes = $domis->groupBy('domiciliary_id')
-            ->map(function ($g) use ($minutos) {
+            ->map(function ($g, $id) use ($minutos, $pedidosPorDomi) {
                 $tiempos = $g->map($minutos)->filter(fn ($m) => $m !== null);
 
                 return [
                     'nombre' => $g->first()->name ?? 'Sin nombre',
+                    'pedidos' => (int) ($pedidosPorDomi[$id] ?? 0),
                     'entradas' => $g->count(),
                     'por_qr' => round($g->where('method', 'codigo')->count() / max(1, $g->count()), 4),
                     'minutos' => $tiempos->isEmpty() ? null : (int) round($tiempos->avg()),
                 ];
             })
-            ->sortByDesc('entradas')
+            ->sortBy([['pedidos', 'desc'], ['entradas', 'desc']])
             ->take(8)
             ->values();
 
         return [
             'entradas' => $filas->count(),
             'entradas_anterior' => $anterior,
-            'pedidos_recibidos' => (int) $domis->sum('orders_count'),
+            'pedidos_recibidos' => $pasaron->count(),
+            'pedidos_sin_registro' => $this->sinRegistro($complexId, $desde, $hasta),
             'visitantes' => $filas->where('kind', '!=', 'domiciliario')->count(),
             'identificacion' => [
                 'codigo' => $domis->where('method', 'codigo')->count(),
@@ -601,10 +609,21 @@ class PulsoDelConjunto
                 'manual' => $filas->count() - $domis->where('method', 'codigo')->count() - $domis->where('method', 'cedula')->count(),
             ],
             'por_dia' => $serie,
-            'por_torre' => collect($torres)->map(fn ($n, $t) => ['torre' => (string) $t, 'pedidos' => $n])->values(),
+            'por_torre' => $torres->map(fn ($n, $t) => ['torre' => (string) $t, 'pedidos' => $n])->values(),
             'domiciliarios' => $quienes,
             'por_celador' => $this->porCelador($complexId, $desde, $hasta),
         ];
+    }
+
+    // Entregados en el conjunto sin pasar por la portería: se dicen aparte, no se suman a nadie.
+    private function sinRegistro(int $complexId, CarbonImmutable $desde, CarbonImmutable $hasta): int
+    {
+        return (int) $this->pedidos($complexId)
+            ->where('o.state', OrdersSales::ENTREGADO)
+            ->whereNotNull('o.domiciliary_id')
+            ->whereBetween('o.delivery_date', [$desde->startOfDay(), $hasta->endOfDay()])
+            ->whereNotExists(fn ($q) => $q->from('complex_entry_sales as ces')->whereColumn('ces.sale_id', 'o.orderSales_id'))
+            ->count();
     }
 
     /**

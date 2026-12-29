@@ -72,7 +72,7 @@ final class CifrasDelReporte
 
     public readonly int $pedidosEnTorres;
 
-    /** @var list<array{nombre: string, entradas: int, por_qr: float, minutos: ?int}> */
+    /** @var list<array{nombre: string, pedidos: int, entradas: int, por_qr: float, minutos: ?int}> */
     public readonly array $domiciliarios;
 
     /** @var list<array{nombre: string, activo: bool, entradas: int, por_qr: ?float, salidas: int, ultima_actividad: ?string}> */
@@ -136,6 +136,7 @@ final class CifrasDelReporte
 
         $this->domiciliarios = array_map(fn ($d) => [
             'nombre' => (string) ($d['nombre'] ?? 'Sin nombre'),
+            'pedidos' => (int) ($d['pedidos'] ?? 0),
             'entradas' => (int) $d['entradas'],
             'por_qr' => (float) $d['por_qr'],
             'minutos' => $d['minutos'] === null ? null : (int) $d['minutos'],
