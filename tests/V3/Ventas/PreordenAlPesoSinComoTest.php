@@ -14,7 +14,8 @@ function tarjetaDelPanel(Pedidos $e, array $queso): array
         'business' => ['business_id' => $e->negocio->id, 'name' => $e->negocio->name, 'logo' => null],
         'items' => [
             ['product_id' => $e->arroz->product_id, 'image' => null, 'name' => 'Arroz', 'quantity' => 1, 'price' => 3500],
-            ['product_id' => $e->queso->product_id, 'image' => null, 'name' => 'Queso costeño', ...$queso],
+            // La tienda lo pesa al armarlo: 1,056 kg son 2,112 libras, al 100 los mismos $19.000.
+            ['product_id' => $e->queso->product_id, 'image' => null, 'name' => 'Queso costeño', 'peso_kg' => 1.056, ...$queso],
         ],
         'total' => 0,
     ];
@@ -77,7 +78,8 @@ it('la preorden vieja con el queso como 1 × $19.000 se paga por valor, sin reha
     $fila = DB::table('preorders')->where('message_id', $mensaje)->first();
     // Como quedó la 84 antes del arreglo: la línea y la tarjeta sin cómo se pidió.
     DB::table('preorder_items')->where('preorder_id', $fila->id)->where('product_id', $e->queso->product_id)
-        ->update(['quantity' => 1, 'unit_price' => 19000, 'requested_by_unit' => null, 'agreed_amount' => null]);
+        ->update(['quantity' => 1, 'unit_price' => 19000, 'requested_by_unit' => null, 'agreed_amount' => null,
+            'weighed_qty' => null, 'weighed_at' => null, 'weighed_by' => null]);
     $vieja = tarjetaGuardada($mensaje);
     $vieja['items'][1] = ['product_id' => $e->queso->product_id, 'image' => null, 'name' => 'Queso costeño', 'quantity' => 1, 'price' => 19000];
     DB::table('messages')->where('id', $mensaje)->update(['content' => json_encode($vieja)]);

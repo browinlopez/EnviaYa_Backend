@@ -54,7 +54,7 @@ it('la preorden del chat se arma, se ajusta, se paga con el precio pactado y res
     $fila = DB::table('preorders')->where('message_id', $mensaje)->first();
     $carta = json_decode((string) DB::table('messages')->where('id', $mensaje)->value('content'), true);
     expect($fila->status)->toBe('pending')->and($fila->confirmed_at)->not->toBeNull()->and($fila->is_adjusted)->toBeTrue()
-        ->and(DB::table('preorder_items')->where('preorder_id', $fila->id)->pluck('unit_price')->all())->toBe(['3000.00'])
+        ->and(DB::table('preorder_items')->where('preorder_id', $fila->id)->whereNull('removed_at')->pluck('unit_price')->all())->toBe(['3000.00'])
         ->and($carta['status'])->toBe('confirmed')->and($carta['total'])->toEqual(6000)->and($carta['ajustada'])->toBeTrue();
 
     $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'cancelled']])

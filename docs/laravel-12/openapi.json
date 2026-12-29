@@ -22298,6 +22298,9 @@
                                                         "type": "integer",
                                                         "description": "Comisión de VeciPa'Ya neta, en pesos: la de los pedidos del corte menos comision_devuelta. comision_veci + comision_devuelta = la comisión que congelaron los pedidos."
                                                     },
+                                                    "con_saldo": {
+                                                        "type": "integer"
+                                                    },
                                                     "consignaciones": {
                                                         "type": "object"
                                                     },
@@ -22446,6 +22449,9 @@
                                         "comision_veci": {
                                             "type": "integer",
                                             "description": "Comisión de VeciPa'Ya neta, en pesos: la de los pedidos del corte menos comision_devuelta. comision_veci + comision_devuelta = la comisión que congelaron los pedidos."
+                                        },
+                                        "con_saldo": {
+                                            "type": "integer"
                                         },
                                         "consignaciones": {
                                             "type": "object"

@@ -31,14 +31,17 @@ it('el rol de la app sí borra donde el código borra', function (string $tabla)
 })->with(['notifications', 'courier_location_history', 'business_user_favorites', 'personal_access_tokens',
     'idempotency_keys', 'settlement_items', 'business_expenses', 'media_files']);
 
-// Cada módulo que borra declara CON_BORRADO en su migración; aquí se suman todas.
+// Cada migración declara lo que abre (CON_BORRADO) o vuelve a cerrar (SIN_BORRADO), en su orden.
 it('las migraciones declaran exactamente lo que el rol puede borrar', function () {
-    $declarado = collect(glob(base_path('database/migrations_v3/*.php')))
-        ->flatMap(function (string $archivo) {
-            $migracion = require $archivo;
-
-            return defined($migracion::class.'::CON_BORRADO') ? $migracion::CON_BORRADO : [];
-        });
+    $archivos = glob(base_path('database/migrations_v3/*.php')) ?: [];
+    sort($archivos);
+    $declarado = collect();
+    foreach ($archivos as $archivo) {
+        $migracion = require $archivo;
+        $clase = $migracion::class;
+        $declarado = $declarado->merge(defined($clase.'::CON_BORRADO') ? $migracion::CON_BORRADO : [])
+            ->diff(defined($clase.'::SIN_BORRADO') ? $migracion::SIN_BORRADO : []);
+    }
 
     $puede = collect(DB::select("SELECT table_name FROM information_schema.role_table_grants
         WHERE table_schema = 'app' AND privilege_type = 'DELETE' AND grantee = current_user"))->pluck('table_name');

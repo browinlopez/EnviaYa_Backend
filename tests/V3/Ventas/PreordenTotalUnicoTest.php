@@ -42,9 +42,10 @@ it('reproduce el $17.680 contra $20.940: la tarjeta armada por la tienda cobra l
     // 20 % en toda la tienda: las líneas al peso no entran al motor de promociones.
     promoDeLaTienda($e, ['texto' => '20% en toda la tienda', 'tipo' => 'porcentaje', 'porcentaje' => 20]);
 
-    // Como la arma el panel: el aceite a granel sin `pedido_por`, un toque es un litro.
+    // Como la arma el panel: el aceite a granel medido (1 litro), un toque es un litro.
     $items = [
-        ['product_id' => $granel->product_id, 'image' => null, 'name' => 'Aceite a granel', 'quantity' => 1, 'price' => 8800],
+        ['product_id' => $granel->product_id, 'image' => null, 'name' => 'Aceite a granel', 'quantity' => 1, 'price' => 8800,
+            'peso_kg' => 1],
         ['product_id' => $girasol->product_id, 'image' => null, 'name' => 'Aceite de girasol 1 L', 'quantity' => 1, 'price' => 9800],
         ['product_id' => $e->arroz->product_id, 'image' => null, 'name' => 'Arroz blanco 500 g', 'quantity' => 1, 'price' => 3500],
     ];

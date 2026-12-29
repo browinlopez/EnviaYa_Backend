@@ -8,9 +8,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\HistorialDePedidosRequest;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
+use App\Queries\DevueltoPorVenta;
 use App\Queries\PlataDelDia;
 use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
+use App\Services\Devoluciones\CuentaDeLaDevolucion;
+use App\Services\Devoluciones\MismoDia;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 
 /**
@@ -94,10 +98,22 @@ class HistorialDePedidosController extends Controller
             $consulta->whereRaw("{$medio} NOT IN (1, ?)", [CreditoDeTienda::METODO]);
         }
 
-        $pedidos = $consulta
+        if ($request->boolean('con_devolucion')) {
+            $consulta->whereExists(fn ($q) => $q->from('returns as r')->whereColumn('r.sale_id', 'sales.id')
+                ->whereIn('r.status', CuentaDeLaDevolucion::HECHAS)->selectRaw('1'));
+        }
+
+        $pagina = $consulta
             ->with(['buyer.user:id,name', 'domiciliary.user:id,name'])
             ->orderByDesc('sales.created_at')
-            ->paginate($datos['por_pagina'] ?? self::POR_PAGINA, ['*'], 'pagina', $datos['pagina'] ?? 1)
+            ->paginate($datos['por_pagina'] ?? self::POR_PAGINA, ['*'], 'pagina', $datos['pagina'] ?? 1);
+
+        // Lo devuelto de la página en una sola consulta, y el cierre de hoy una vez para todos.
+        $devuelto = DevueltoPorVenta::de(collect($pagina->items())->map(fn ($p) => (int) $p->id)->all());
+        $mismoDia = app(MismoDia::class);
+        $cierreDeHoy = $mismoDia->ultimoCierre($businessId);
+
+        $pedidos = $pagina
             /*
              * Sólo lo que la tabla enseña. Con los modelos completos salían el
              * correo del comprador y del domiciliario, su rol y su estado, y
@@ -114,6 +130,12 @@ class HistorialDePedidosController extends Controller
                 'state' => (int) $p->state,
                 'buyer' => ['user' => ['name' => $p->buyer?->user?->name]],
                 'domiciliary' => ['user' => ['name' => $p->domiciliary?->user?->name]],
+                // El total solo cambia si salió plata; lo que quedó a saldo a favor se dice aparte.
+                'devuelto_plata' => $devuelto[(int) $p->id]['plata'] ?? 0.0,
+                'devuelto_saldo' => $devuelto[(int) $p->id]['saldo'] ?? 0.0,
+                'total_despues' => round(max(0.0, (float) $p->total - ($devuelto[(int) $p->id]['plata'] ?? 0.0)), 2),
+                'se_puede_devolver' => $p->status === 'completed'
+                    && $mismoDia->sePuede(CarbonImmutable::parse($p->created_at), $cierreDeHoy),
             ]);
 
         // Los conteos son del periodo; la plata (`vendido`, `cobrado`, `por_forma`) respeta estado y pago.

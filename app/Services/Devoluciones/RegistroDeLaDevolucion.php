@@ -55,6 +55,8 @@ class RegistroDeLaDevolucion
             throw new DevolucionNoPermitida('Solo se devuelve lo que ya se cobró y se entregó.');
         }
 
+        app(MismoDia::class)->exigir($venta);
+
         $causa = in_array($motivo, CuentaDeLaDevolucion::MOTIVOS_DE_LA_TIENDA, true) ? 'tienda' : 'cliente';
         $plan = $this->cuenta->plan($venta, $pedidas, $motivo === 'danado');
         $cifras = $this->cuenta->venta($venta);
@@ -198,7 +200,7 @@ class RegistroDeLaDevolucion
         };
     }
 
-    // Lo que sale de la plata de la tienda (caja, su transferencia o el fiado), pieza por pieza.
+    // Lo que pone o guarda la tienda (caja, su transferencia, fiado o saldo), pieza por pieza.
     /** @param list<array{0: object, 1: float}> $piezas */
     private function loQuePoneLaTienda(OrdersSales $venta, string $destino, array $piezas): float
     {
@@ -206,7 +208,8 @@ class RegistroDeLaDevolucion
         foreach ($piezas as [$pago, $monto]) {
             $suyo = self::destinoDeLaPieza($destino, $pago);
             $fiado = $suyo === self::MEDIO_ORIGINAL && (int) $pago->payment_method_id === CreditoDeTienda::METODO;
-            if ($suyo === self::EFECTIVO || $fiado || self::laTransfiereLaTienda($venta, $suyo)) {
+            // El saldo a favor lo guarda la tienda (dueño, 28-12): el corte no lo descuenta.
+            if ($suyo === self::EFECTIVO || $suyo === self::SALDO || $fiado || self::laTransfiereLaTienda($venta, $suyo)) {
                 $suma += $monto;
             }
         }
