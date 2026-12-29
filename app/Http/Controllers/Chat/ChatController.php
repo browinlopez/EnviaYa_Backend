@@ -283,9 +283,14 @@ class ChatController extends Controller
 
         [$message, $nueva, $resumen] = $resultado;
 
+        // Con la tienda cerrada el cambio del cliente se frena como su pedido: con la hora en que abre.
+        if ($nueva === TiendaCerrada::MOTIVO && ($tienda = Business::find($message->chat?->busines_id))) {
+            return TiendaCerrada::rechazo($tienda);
+        }
+
         if (is_string($nueva)) {
             $codigo = match ($nueva) {
-                'cerrada', 'preorden_pagada', 'cobro_en_curso' => 409,
+                'cerrada', 'preorden_pagada', 'cobro_en_curso', 'ya_pagada', 'pagando' => 409,
                 'ajena', 'no_permitido' => 403,
                 default => 422,
             };
@@ -303,6 +308,13 @@ class ChatController extends Controller
                 'agregado_repetido' => 'Ese producto ya está en el pedido: sube su cantidad.',
                 'agregado_otra_unidad' => 'Ese producto no se vende así: revisa si va por cantidad o por valor.',
                 'cantidad_invalida' => 'Revisa la cantidad.',
+                'ya_pagada' => 'Ese pedido ya se pagó: ya no se puede cambiar.',
+                'pagando' => 'Estás pagando este pedido. Espera a que termine o a que el pago venza.',
+                'no_lo_vende' => 'La tienda ya no vende ese producto.',
+                'no_se_pide_asi' => 'Ese producto no se pide así: revisa si va por libras o por valor.',
+                'sin_cambios' => 'No cambiaste nada del pedido.',
+                'sin_productos' => 'Deja al menos un producto. Si ya no lo quieres, toca «Ya no lo quiero».',
+                'nota_larga' => 'La nota va corta: hasta 80 letras.',
             ];
 
             return response()->json([

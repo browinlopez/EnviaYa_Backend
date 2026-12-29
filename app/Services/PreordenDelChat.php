@@ -263,7 +263,7 @@ class PreordenDelChat
         ]);
     }
 
-    // Guarda la respuesta ya validada por `responder`; si el negocio la ajustó, devuelve su resumen.
+    // Guarda la respuesta ya validada por `responder`; si cambió lo pedido, devuelve el aviso.
     /** @param  array<string, mixed>  $nueva */
     public function aplicar(Message $m, array $nueva, int $yo): ?Message
     {
@@ -275,6 +275,13 @@ class PreordenDelChat
 
         $t = self::tarjeta((string) $m->content) ?? [];
         $antes = ['status' => $fila->estado(), 'items' => $this->itemsDe($fila, $t), 'total' => $fila->total()];
+
+        if (isset($nueva['cambio_del_cliente']) && $nueva['status'] === self::PENDIENTE && $yo === (int) $fila->buyer_user_id) {
+            return $this->aplicarElCambio($m, $fila, $nueva, $yo, [...$antes, 'origin' => $fila->origin]);
+        }
+
+        // Lo que cambió el cliente se marca solo hasta que alguien conteste la tarjeta.
+        unset($nueva['cambio_del_cliente']);
         $confirmada = $nueva['status'] === self::CONFIRMADA;
         // La que armó la tienda y ella misma cambió: sigue viva, esperando que el cliente la apruebe.
         $sigue = $confirmada || $nueva['status'] === self::PENDIENTE;
@@ -306,6 +313,40 @@ class PreordenDelChat
         $this->copiarALaTarjeta($m, $fila, $nueva, $sigue ? null : $quien);
 
         return $sigue && $fila->is_adjusted ? $this->avisarDelAjuste($m, $fila, $antes['items'], $totalAntes, $yo) : null;
+    }
+
+    // Vuelve a la tienda sin confirmar: el cliente no paga hasta que ella revise lo que cambió.
+    /**
+     * @param  array<string, mixed>  $nueva
+     * @param  array<string, mixed>  $antes
+     */
+    private function aplicarElCambio(Message $m, Preorden $fila, array $nueva, int $yo, array $antes): Message
+    {
+        $this->guardarLineas($fila, array_values($nueva['items']));
+
+        // El cobro que falló se anula: el cliente pagará lo que la tienda confirme ahora.
+        if ($fila->sale_id !== null) {
+            $this->soltarIntentoAnterior((int) $fila->sale_id);
+        }
+
+        $fila->fill(['sale_id' => null, 'status' => 'pending', 'origin' => 'cliente', 'is_adjusted' => false, 'confirmed_at' => null])->save();
+        $cambio = $nueva['cambio_del_cliente'];
+        unset($cambio['base']);
+        $this->anotar($fila, $yo, 'cambio_del_cliente', $antes,
+            ['status' => $fila->estado(), 'items' => $this->itemsDe($fila, $nueva), 'total' => $fila->total(), 'cambio' => $cambio]);
+        $this->copiarALaTarjeta($m, $fila, $nueva);
+
+        // Como cualquier mensaje del chat: la tienda lo lee en vivo y le llega el push de siempre.
+        $aviso = Message::create([
+            'chat_id' => $m->chat_id,
+            'user_id' => $yo,
+            'role_id' => User::find($yo)?->rol,
+            'content' => (string) $cambio['texto'],
+            'created_at' => now(),
+        ]);
+        $this->anotar($fila, $yo, 'aviso_de_cambio', null, ['message_id' => $aviso->id]);
+
+        return $aviso;
     }
 
     // El cliente valida: le llega por escrito qué cambió y por qué, y la app de hoy lo pinta.
@@ -442,6 +483,12 @@ class PreordenDelChat
         $antes = [...$antes, 'items' => $this->itemsDe($fila, $antes)];
         $estado = $despues['status'] ?? null;
 
+        // El comprador manda su tarjeta «pendiente» solo para cambiarla: vuelve a la tienda.
+        if ($estado === self::PENDIENTE && (int) $fila->buyer_user_id === $yo
+            && ! $this->negocios->administra($yo, (int) $fila->business_id)) {
+            return app(CambioDelCliente::class)->cambiar($fila, $yo, $antes, $despues);
+        }
+
         if ($fila->estado() !== self::PENDIENTE) {
             if ($this->retiraLaConfirmada($fila, $yo, $antes, $despues)) {
                 return [...$antes, 'status' => self::CANCELADA];
@@ -467,8 +514,8 @@ class PreordenDelChat
             return $esDelNegocio || ! $this->igualSinEstado($antes, $despues) ? 'no_permitido' : [...$antes, 'status' => $estado];
         }
 
-        // La armó el cliente: él solo puede retirarla; el negocio la confirma, la ajusta o la rechaza.
-        if ((int) $m->user_id === $yo) {
+        // Del cliente: la retira el comprador, aunque la escribiera la tienda; el negocio la contesta.
+        if ((int) $fila->buyer_user_id === $yo && ! $esDelNegocio) {
             return $estado === self::CANCELADA && $this->igualSinEstado($antes, $despues)
                 ? [...$antes, 'status' => $estado]
                 : 'no_permitido';
@@ -660,7 +707,7 @@ class PreordenDelChat
      * @param  list<array<string, mixed>>  $quedan
      * @param  Collection<int, array<string, mixed>>  $pedidas
      */
-    private function sinAgotados(int $negocioId, array $quedan, Collection $pedidas): void
+    public function sinAgotados(int $negocioId, array $quedan, Collection $pedidas): void
     {
         $suben = array_values(array_filter($quedan, function (array $l) use ($pedidas) {
             $antes = $pedidas->get((int) ($l['product_id'] ?? 0));
@@ -751,7 +798,7 @@ class PreordenDelChat
      * @param  list<int>  $hechas
      * @return array<string, mixed>|string
      */
-    private function agregado(array $i, array $hechas, int $negocioId): array|string
+    public function agregado(array $i, array $hechas, int $negocioId): array|string
     {
         $id = (int) ($i['product_id'] ?? 0);
 
@@ -786,7 +833,8 @@ class PreordenDelChat
                 return 'cantidad_invalida';
             }
 
-            $linea += ['quantity' => 1, 'pedido_por' => $como === 'valor' ? 'valor' : 'cantidad', ...$peso];
+            // Con su medida, como al crearla: sin ella la app no sabe si son libras o kilos.
+            $linea += ['quantity' => 1, 'sale_unit' => $oferta->sale_unit, 'pedido_por' => $como === 'valor' ? 'valor' : 'cantidad', ...$peso];
         } else {
             $cantidad = (float) ($i['quantity'] ?? 0);
 
@@ -1021,7 +1069,7 @@ class PreordenDelChat
     }
 
     // Venta escondida sin cobro hecho: el QR falló o quedó sin pagar, y se puede volver a pagar.
-    private function cobroFallido(?int $ventaId): bool
+    public function cobroFallido(?int $ventaId): bool
     {
         return $ventaId !== null
             && DB::table('sales')->where('id', $ventaId)->where('status', 'draft')->exists()
