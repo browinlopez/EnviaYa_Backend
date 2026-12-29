@@ -14,8 +14,6 @@ final class PesajeDeLaPreorden
 {
     public const FALTA_PESAR = 'falta_pesar';
 
-    public const FUERA_DE_TOPE = 'peso_fuera_de_tope';
-
     public const PESO_INVALIDO = 'peso_invalido';
 
     // Lo que no tiene precio fijo se pesa o se mide antes de pagar; el litro llega en litros.
@@ -37,7 +35,6 @@ final class PesajeDeLaPreorden
     public function pesar(array $items, array $mandadas, array $antes, int $negocioId, bool $exigir): array
     {
         $unidades = $this->unidades($negocioId, $items);
-        $tope = (float) Ajustes::valor('operacion.desvio_peso_max');
         $quedan = [];
 
         foreach (array_values($items) as $n => $i) {
@@ -57,7 +54,7 @@ final class PesajeDeLaPreorden
             }
 
             $i = match (true) {
-                $peso !== null => $this->conPeso($i, $peso, $unidad, $tope, $original),
+                $peso !== null => $this->conPeso($i, $peso, $unidad, $original),
                 $sigue !== null => [...$i, 'pesado' => $sigue],
                 default => $i,
             };
@@ -147,7 +144,7 @@ final class PesajeDeLaPreorden
      * @param  array<string, mixed>  $i
      * @return array<string, mixed>
      */
-    private function conPeso(array $i, mixed $peso, string $unidad, float $tope, ?float $original = null): array
+    private function conPeso(array $i, mixed $peso, string $unidad, ?float $original = null): array
     {
         $nombre = (string) ($i['name'] ?? 'ese producto');
         $kg = is_numeric($peso) ? round((float) $peso, 3) : 0.0;
@@ -157,13 +154,8 @@ final class PesajeDeLaPreorden
             throw new PesoDeLaPreorden(self::PESO_INVALIDO, "Revisa el peso de {$nombre}.");
         }
 
+        // Sin tope del 25 % (dueño, 2026-12-29): si el valor cambia, el cliente lo acepta antes de pagar.
         $precio = (float) ($i['price'] ?? 0);
-        $pedida = self::cantidadPedida($i, $precio);
-
-        // El mismo tope del pesaje del pedido: sin él, $8.000 de queso se volvían $80.000 sin aceptarlo.
-        if ($pedida > 0 && $tope > 0 && abs($cantidad - $pedida) / $pedida > $tope) {
-            throw new PesoDeLaPreorden(self::FUERA_DE_TOPE, "Ese peso de {$nombre} se aleja mucho de lo pedido.");
-        }
 
         $pedido = Pesos::alCien(PreordenDelChat::importe($i));
         // `pedido`: lo que pidió el cliente, para que la tarjeta diga «(pediste $6.000)».
@@ -179,17 +171,6 @@ final class PesajeDeLaPreorden
         unset($linea['requested_value']);
 
         return $linea;
-    }
-
-    // Lo pedido en la unidad de venta: por valor es la plata entre el precio, como al despachar.
-    /** @param  array<string, mixed>  $i */
-    private static function cantidadPedida(array $i, float $precio): float
-    {
-        return match (true) {
-            ($i['pedido_por'] ?? null) === 'valor' => $precio > 0 ? (float) ($i['requested_value'] ?? 0) / $precio : 0.0,
-            ($i['pedido_por'] ?? null) === 'cantidad' && isset($i['requested_qty']) => (float) $i['requested_qty'],
-            default => (float) ($i['quantity'] ?? 0),
-        };
     }
 
     // La libra son 500 g (`UnidadDeVenta::GRAMOS_POR_LIBRA`); kilo y litro pasan tal cual.
