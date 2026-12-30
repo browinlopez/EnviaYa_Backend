@@ -14,7 +14,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-// Regla única: la plata del día va por la creación de la venta en America/Bogota, como el Cierre.
+// La plata va por el día de la venta en Bogotá (el programado, su día), igual que el Cierre.
 /** @phpstan-type Fila object{dia: string, origen: string, forma: string, n: int, vendido: float, cobrado: float}&\stdClass */
 final class PlataDelDia
 {
@@ -23,7 +23,7 @@ final class PlataDelDia
     // Los tres bolsillos de los filtros del historial y de Ingresos.
     public const BOLSILLOS = ['efectivo' => ['efectivo'], 'fiado' => ['fiado'], 'app' => ['qr', 'en_linea', 'transferencia', 'saldo_a_favor']];
 
-    private const DIA_SQL = "(sales.created_at AT TIME ZONE 'America/Bogota')::date";
+    private const DIA_SQL = '(('.VentasDelNegocio::DIA_DE_LA_PLATA_SQL.") AT TIME ZONE 'America/Bogota')::date";
 
     // Una fila por día, origen y forma: lo vendido (como el Cierre) y lo cobrado, sin el saldo a favor.
     /**

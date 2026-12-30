@@ -143,6 +143,7 @@ class CreditosDelNegocioController extends Controller
                 $request->user()?->user_id,
                 $datos['notes'] ?? null,
                 $mediaId,
+                $datos['como_pago'] ?? null,
             );
         } catch (RuntimeException $e) {
             return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);

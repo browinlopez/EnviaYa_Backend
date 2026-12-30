@@ -2367,6 +2367,7 @@ return new class extends Migration
             $table->bigInteger('refund_id')->nullable();
             $table->integer('order_id')->nullable();
             $table->integer('comprobante_media_id')->nullable();
+            $table->string('paid_with')->nullable();
         });
 
         Schema::create('store_credits', function (Blueprint $table) {

@@ -13,6 +13,8 @@ use App\Models\Order\OrdersSales;
 use App\Queries\VentasDelNegocio;
 use App\Services\Ajustes;
 use App\Services\BusinessMediaService;
+use App\Services\CuadreDeCaja;
+use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use App\Services\NegocioDelUsuario;
 use App\Services\Negocios\AdministradorDeLaTienda;
 use App\Services\Negocios\ModulosDeLaTienda;
@@ -301,6 +303,11 @@ class MiNegocioController extends Controller
                 - $desglose['formas_de_pago']['mostrador_efectivo'] - $desglose['formas_de_pago']['mostrador_qr'], 2),
             'venta_hoy_puso_vecipaya' => $desglose['puso_vecipaya'],
             'venta_hoy_bono' => $desglose['bono_bienvenida'],
+            // Como el Cierre: lo devuelto hoy resta, y el efectivo se esconde hasta contar la caja.
+            'venta_hoy_devuelto' => app(DevolucionesDelPeriodo::class)
+                ->de($businessId, $ahora->copy()->startOfDay(), $ahora->copy()->endOfDay())['resta_a_tus_ventas'],
+            'venta_hoy_efectivo' => round($desglose['formas_de_pago']['efectivo'] + $desglose['formas_de_pago']['mostrador_efectivo'], 2),
+            'caja_contada_hoy' => app(CuadreDeCaja::class)->conteos($businessId, $ahora->copy()->startOfDay()) !== [],
         ];
     }
 

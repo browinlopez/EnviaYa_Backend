@@ -69,7 +69,8 @@ class HistorialDePedidosController extends Controller
         $base = fn () => OrdersSales::where('sales.business_id', $businessId)
             ->confirmados()
             ->whereIn('sales.status', ['completed', 'cancelled'])
-            ->whereBetween('sales.created_at', [$desde, $hasta]);
+            // El mismo día que la plata y el Cierre: el programado sale el día para el que se programó.
+            ->whereRaw('('.VentasDelNegocio::DIA_DE_LA_PLATA_SQL.') BETWEEN ? AND ?', [$desde, $hasta]);
 
         $consulta = $base();
 
@@ -112,6 +113,7 @@ class HistorialDePedidosController extends Controller
         $devuelto = DevueltoPorVenta::de(collect($pagina->items())->map(fn ($p) => (int) $p->id)->all());
         $mismoDia = app(MismoDia::class);
         $cierreDeHoy = $mismoDia->ultimoCierre($businessId);
+        $dias = $mismoDia->diasDeLaPlata(collect($pagina->items())->map(fn ($p) => (int) $p->id)->all());
 
         $pedidos = $pagina
             /*
@@ -135,7 +137,7 @@ class HistorialDePedidosController extends Controller
                 'devuelto_saldo' => $devuelto[(int) $p->id]['saldo'] ?? 0.0,
                 'total_despues' => round(max(0.0, (float) $p->total - ($devuelto[(int) $p->id]['plata'] ?? 0.0)), 2),
                 'se_puede_devolver' => $p->status === 'completed'
-                    && $mismoDia->sePuede(CarbonImmutable::parse($p->created_at), $cierreDeHoy),
+                    && $mismoDia->sePuede($dias[(int) $p->id] ?? CarbonImmutable::parse($p->created_at), $cierreDeHoy),
             ]);
 
         // Los conteos son del periodo; la plata (`vendido`, `cobrado`, `por_forma`) respeta estado y pago.

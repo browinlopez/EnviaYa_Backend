@@ -26,6 +26,8 @@ class AbonarAlFiadoRequest extends FormRequest
         return [
             'amount' => 'required|numeric|min:1|max:999999999',
             'notes' => 'nullable|string|max:255',
+            // En efectivo entra a la caja del día; por transferencia no.
+            'como_pago' => 'nullable|in:efectivo,transferencia',
             // La foto de la transferencia o del recibo. Opcional.
             'comprobante' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',
         ];

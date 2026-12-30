@@ -6,6 +6,7 @@ namespace App\Services\Devoluciones;
 
 use App\Exceptions\DevolucionNoPermitida;
 use App\Models\Order\OrdersSales;
+use App\Queries\VentasDelNegocio;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -16,7 +17,8 @@ class MismoDia
 
     public function porQueNo(OrdersSales $venta): ?string
     {
-        $creada = CarbonImmutable::parse($venta->created_at)->setTimezone((string) config('app.timezone'));
+        $creada = $this->diasDeLaPlata([(int) $venta->id])[(int) $venta->id]
+            ?? CarbonImmutable::parse($venta->created_at)->setTimezone((string) config('app.timezone'));
 
         return $this->sePuede($creada, $this->ultimoCierre((int) $venta->business_id, $creada))
             ? null : self::MENSAJE;
@@ -37,6 +39,22 @@ class MismoDia
 
         // Lo vendido después de un cierre aún no está en ninguno: ese sí se puede devolver.
         return $creada->isSameDay(CarbonImmutable::now()) && ($cierreDeHoy === null || $cierreDeHoy <= $creada);
+    }
+
+    // El día en que la venta cuenta en la plata: el programado, el suyo; lo demás, cuando se pidió.
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, CarbonImmutable>
+     */
+    public function diasDeLaPlata(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return DB::table('sales')->whereIn('id', $ids)
+            ->selectRaw('id, '.VentasDelNegocio::DIA_DE_LA_PLATA_SQL.' as dia')->get()
+            ->mapWithKeys(fn ($v) => [(int) $v->id => CarbonImmutable::parse($v->dia)])->all();
     }
 
     public function ultimoCierre(int $negocioId, ?CarbonImmutable $dia = null): ?CarbonImmutable

@@ -89,6 +89,24 @@ it('el abono baja lo usado y el historial lo cuenta con los nombres de antes', f
     expect((float) DB::table('v_store_credit_balances')->where('user_id', $e->vecino->getKey())->value('balance'))->toBe(9000.0);
 });
 
+it('el abono en efectivo entra a la caja del Cierre; por transferencia no', function () {
+    $e = conFiado();
+    aCredito($e, 4)->assertCreated();
+
+    Sanctum::actingAs($e->dueno);
+    $caja = fn () => $this->getJson('/v1/negocio/cierre-del-dia')->assertOk()->json('caja');
+    $antes = (float) $caja()['debes_tener'];
+    $abonar = fn (array $datos) => $this->postJson('/v1/negocio/creditos/'.$e->vecino->getKey().'/abonos', $datos)->assertCreated();
+    $abonar(['amount' => 3000, 'como_pago' => 'efectivo']);
+    $abonar(['amount' => 2000, 'como_pago' => 'transferencia']);
+    $abonar(['amount' => 1000]);
+    $this->postJson('/v1/negocio/creditos/'.$e->vecino->getKey().'/abonos', ['amount' => 500, 'como_pago' => 'bitcoin'])
+        ->assertStatus(422);
+
+    expect((float) $caja()['abonos_fiado_efectivo'])->toBe(3000.0)
+        ->and((float) $caja()['debes_tener'])->toBe($antes + 3000.0);
+});
+
 it('cancelar el pedido a crédito devuelve el cupo con su reverso', function () {
     $e = conFiado();
     $id = (int) aCredito($e, 2)->assertCreated()->json('order.order_id');
