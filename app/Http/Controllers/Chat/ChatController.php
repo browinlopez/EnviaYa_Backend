@@ -488,7 +488,10 @@ class ChatController extends Controller
 
         // La preorden viva de cada chat, para resaltarla en la lista: la más nueva, en una consulta.
         $abiertas = $chats->isEmpty() ? collect() : Preorden::whereIn('chat_id', $chats->pluck('chat_id'))
-            ->where('status', 'pending')
+            // La «pagada» con el QR sin cobrar sigue viva: espera el pago.
+            ->where(fn ($q) => $q->where('status', 'pending')->orWhere(fn ($q) => $q->where('status', 'confirmed')
+                ->whereExists(fn ($s) => $s->from('sales')->whereColumn('sales.id', 'preorders.sale_id')
+                    ->where('sales.status', 'draft')->selectRaw('1'))))
             ->orderByDesc('id')
             ->get(['id', 'chat_id', 'message_id', 'origin', 'confirmed_at'])
             ->unique('chat_id')

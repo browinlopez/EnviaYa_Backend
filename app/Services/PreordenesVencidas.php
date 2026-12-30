@@ -25,10 +25,14 @@ class PreordenesVencidas
     public function barrer(): int
     {
         $anuladas = 0;
-        $vencidas = Preorden::where('status', 'pending')
+        // Confirmadas sin pagar, y las «pagadas» con un QR o enlace que nunca se cobró (venta escondida).
+        $vencidas = Preorden::query()
             ->whereNotNull('confirmed_at')
             ->whereNotNull('message_id')
             ->where('confirmed_at', '<=', now()->subMinutes(self::MINUTOS))
+            ->where(fn ($q) => $q->where('status', 'pending')->orWhere(fn ($q) => $q->where('status', 'confirmed')
+                ->whereExists(fn ($s) => $s->from('sales')->whereColumn('sales.id', 'preorders.sale_id')
+                    ->where('sales.status', 'draft')->selectRaw('1'))))
             ->orderBy('id')
             ->pluck('message_id');
 

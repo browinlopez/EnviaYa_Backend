@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Payment\PaymentIntent;
 use App\Services\ConfirmacionDePago;
+use App\Services\PreordenesVencidas;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -214,4 +215,59 @@ it('la preorden con el QR sin cobrar sigue en «por pagar» del comprador', func
     Sanctum::actingAs($e->vecino);
     $pendientes = $this->getJson('/v1/preordenes/pendientes')->assertOk()->json('data');
     expect(collect($pendientes)->pluck('que')->all())->toContain('por_pagar');
+});
+
+// Decisión del dueño: «Pagado» solo con la plata; un QR rechazado vuelve a por pagar y vence.
+it('la preorden pagada con QR espera a Bold: rechazada vuelve a por pagar y vence; cobrada queda pagada', function () {
+    $vistos = [];
+    $caido = false;
+    boldQueMiraLaBase($vistos, $caido);
+    $e = Pedidos::armar();
+    $armar = function (int $id) use ($e) {
+        $tarjeta = [
+            'type' => 'preorder', 'preorder_id' => $id, 'de' => 'cliente', 'status' => 'pending',
+            'business' => ['business_id' => $e->negocio->id, 'name' => $e->negocio->name, 'logo' => null],
+            'items' => [['product_id' => $e->arroz->product_id, 'name' => 'Arroz', 'image' => null, 'quantity' => 1, 'price' => 3500]],
+            'total' => 3500,
+        ];
+        Sanctum::actingAs($e->vecino);
+        $mensaje = (int) $this->postJson('/v1/chats/send-message', [
+            'user_id' => $e->vecino->getKey(), 'recipient_id' => $e->dueno->getKey(),
+            'busines_id' => $e->negocio->id, 'content' => json_encode($tarjeta),
+        ])->assertCreated()->json('data.message_id');
+        Sanctum::actingAs($e->dueno);
+        $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$tarjeta, 'status' => 'confirmed']])
+            ->assertOk();
+        Sanctum::actingAs($e->vecino);
+
+        return $mensaje;
+    };
+    $carta = fn (int $m) => json_decode((string) DB::table('messages')->where('id', $m)->value('content'), true);
+    $pagar = fn (int $m) => (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)], [
+        'preorder_message_id' => $m, 'methods_id' => 5,
+    ])->assertCreated()->json('order.order_id');
+
+    $rechazada = $armar(1733100000021);
+    $venta = $pagar($rechazada);
+    expect($carta($rechazada))->toMatchArray(['status' => 'confirmed', 'cobro_en_curso' => true, 'order_id' => $venta]);
+
+    $intento = PaymentIntent::where('sale_id', $venta)->firstOrFail();
+    app(ConfirmacionDePago::class)->aplicar($intento, ['status' => 'REJECTED', 'transaction_id' => 'TX-R'.$intento->provider_reference]);
+    expect($carta($rechazada)['status'])->toBe('confirmed')->and($carta($rechazada))->not->toHaveKey('cobro_en_curso');
+
+    $cobrada = $armar(1733100000022);
+    $otra = $pagar($cobrada);
+    $intento = PaymentIntent::where('sale_id', $otra)->firstOrFail();
+    app(ConfirmacionDePago::class)->aplicar($intento, [
+        'status' => 'APPROVED', 'transaction_id' => 'TX-'.$intento->provider_reference,
+        'amount' => ['total_amount' => (float) $intento->amount, 'currency' => 'COP (Colombian Pesos)'],
+    ]);
+    expect($carta($cobrada))->toMatchArray(['status' => 'paid', 'order_id' => $otra]);
+
+    // Pasada la hora se anula solo la que no se cobró; la pagada no se toca.
+    $this->travel(61)->minutes();
+    expect(app(PreordenesVencidas::class)->barrer())->toBe(1)
+        ->and($carta($rechazada))->toMatchArray(['status' => 'cancelled', 'cancelada_por' => 'vencida'])
+        ->and(DB::table('sales')->where('id', $venta)->value('status'))->toBe('cancelled')
+        ->and($carta($cobrada)['status'])->toBe('paid');
 });
