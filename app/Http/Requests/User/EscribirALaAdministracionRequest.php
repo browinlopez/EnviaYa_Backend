@@ -26,7 +26,7 @@ class EscribirALaAdministracionRequest extends FormRequest
             'subject' => 'required|string|max:200',
             'description' => 'required|string|max:4000',
             'photos' => 'nullable|array|max:'.FotosDeCasos::TOPE,
-            'photos.*' => 'image|max:4096',
+            'photos.*' => 'image|max:8192',
         ];
     }
 }

@@ -42,7 +42,7 @@ class RadicarPqrsRequest extends FormRequest
             'subject' => 'required|string|max:200',
             'description' => 'required|string|max:4000',
             'photos' => 'sometimes|nullable|array|max:'.FotosDeCasos::TOPE,
-            'photos.*' => 'image|max:4096',
+            'photos.*' => 'image|max:8192',
             /*
              * El pedido es opcional —no todo reclamo es de un pedido— y
              * `exists` solo comprueba que el número sea de un pedido REAL.
