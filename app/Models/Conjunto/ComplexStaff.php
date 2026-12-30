@@ -79,6 +79,13 @@ class ComplexStaff extends Audit
         return self::where('user_id', $userId)->where('is_active', true)->first();
     }
 
+    /** @return list<int> */
+    public static function administradoresDe(int $complexId): array
+    {
+        return array_values(self::where('complex_id', $complexId)->where('role', self::DUENO)->where('is_active', true)
+            ->pluck('user_id')->map(fn ($id) => (int) $id)->all());
+    }
+
     public function esDueno(): bool
     {
         return $this->role === self::DUENO;

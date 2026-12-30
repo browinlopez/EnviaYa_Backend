@@ -91,9 +91,11 @@ use App\Http\Controllers\Chat\PreordenesPendientesController;
 use App\Http\Controllers\CoberturaController;
 use App\Http\Controllers\Conjunto\AutorizacionesController;
 use App\Http\Controllers\Conjunto\CarteleraController;
+use App\Http\Controllers\Conjunto\CasosController;
 use App\Http\Controllers\Conjunto\CeladoresController;
 use App\Http\Controllers\Conjunto\InvitacionesController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
+use App\Http\Controllers\Conjunto\MudanzasController;
 use App\Http\Controllers\Conjunto\PaquetesController;
 use App\Http\Controllers\Conjunto\PorteriaController;
 use App\Http\Controllers\Conjunto\ResidenciasController;
@@ -182,9 +184,11 @@ use App\Http\Controllers\Review\ReviewController;
 use App\Http\Controllers\Seguridad\ReporteDeChatController;
 use App\Http\Controllers\Seguridad\SosController;
 use App\Http\Controllers\Soporte\AyudaDesdeLaAppController;
+use App\Http\Controllers\User\CasosDelVecinoController;
 use App\Http\Controllers\User\DireccionesController;
 use App\Http\Controllers\User\InvitacionesDeVisitaController;
 use App\Http\Controllers\User\MiConjuntoDelVecinoController;
+use App\Http\Controllers\User\MudanzasDelVecinoController;
 use App\Http\Controllers\User\NotificacionesController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\VisitasPorAutorizarController;
@@ -696,6 +700,18 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('reservas', 'pedir')->middleware(['vive.aqui:zonas', 'throttle:20,1']);
         Route::post('reservas/{id}/cancelar', 'cancelar')->middleware('vive.aqui:zonas')->whereNumber('id');
     });
+    Route::prefix('mi-conjunto/casos')->middleware('vive.aqui:pqrs')->controller(CasosDelVecinoController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store')->middleware('throttle:5,10');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::post('{id}/mensajes', 'responder')->middleware('throttle:20,1')->whereNumber('id');
+    });
+    Route::prefix('mi-conjunto/mudanzas')->middleware('vive.aqui:mudanzas')->controller(MudanzasDelVecinoController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::get('turnos', 'turnos');
+        Route::post('/', 'store')->middleware('throttle:20,1');
+        Route::post('{id}/cancelar', 'cancelar')->whereNumber('id');
+    });
 
     // El crédito que las tiendas le dieron a quien pregunta.
     Route::get('creditos', [MiCreditoController::class, 'index']);
@@ -865,6 +881,26 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('zonas/reservas/{id}/cancelar', [ZonasController::class, 'cancelar'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno'])->whereNumber('id');
         Route::post('zonas/reservas/{id}/aprobar', [ZonasController::class, 'aprobar'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno'])->whereNumber('id');
         Route::post('zonas/reservas/{id}/rechazar', [ZonasController::class, 'rechazar'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno'])->whereNumber('id');
+
+        // PQRS de los vecinos: solo la administración.
+        Route::prefix('casos')->middleware(['modulo.conjunto:pqrs', 'conjunto:dueno'])->controller(CasosController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('{id}', 'show')->whereNumber('id');
+            Route::post('{id}/responder', 'responder')->middleware('throttle:30,1')->whereNumber('id');
+            Route::post('{id}/estado', 'estado')->whereNumber('id');
+        });
+
+        // Mudanzas: el celador ve las de hoy; el resto es del administrador.
+        Route::get('mudanzas', [MudanzasController::class, 'index'])->middleware('modulo.conjunto:mudanzas');
+        Route::prefix('mudanzas')->middleware(['modulo.conjunto:mudanzas', 'conjunto:dueno'])->controller(MudanzasController::class)->group(function () {
+            Route::get('ajustes', 'ajustes');
+            Route::put('ajustes', 'guardarAjustes');
+            Route::get('turnos', 'turnos');
+            Route::post('/', 'programar')->middleware('throttle:30,1');
+            Route::post('{id}/aprobar', 'aprobar')->whereNumber('id');
+            Route::post('{id}/rechazar', 'rechazar')->whereNumber('id');
+            Route::post('{id}/cancelar', 'cancelar')->whereNumber('id');
+        });
     });
 
     /*

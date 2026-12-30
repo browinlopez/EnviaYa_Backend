@@ -42,6 +42,8 @@ class CopiaDeLosDatos
             $this->pagos($compradores),
             $this->calificaciones($compradores),
             $this->casos($usuarioId),
+            $this->casosDelConjunto($usuarioId),
+            $this->mudanzas($usuarioId),
             $this->fiado($usuarioId),
             $this->domiciliosGratis($usuarioId),
             $this->favoritas($usuarioId),
@@ -149,6 +151,21 @@ class CopiaDeLosDatos
         return $this->seccion('Casos de soporte', ['Radicado', 'Tipo', 'Asunto', 'Estado', 'Fecha', 'Respuesta'], Pqrs::where('user_id', $id)->orderBy('created_at')->get()
             ->map(fn (Pqrs $c) => [$c->code, ucfirst((string) $c->type), $c->subject, self::ESTADOS_DEL_CASO[(int) $c->state] ?? null, $this->fecha($c->created_at), $c->resolution])
             ->all());
+    }
+
+    private function casosDelConjunto(int $id): ?array
+    {
+        return $this->seccion('Casos con la administración del conjunto', ['Radicado', 'Tipo', 'Asunto', 'Qué escribiste', 'Estado', 'Fecha'],
+            DB::table('complex_cases')->where('user_id', $id)->orderBy('id')->get()
+                ->map(fn ($c) => [$c->code, ucfirst($c->type), $c->subject, $c->description, ucfirst(str_replace('_', ' ', $c->status)), $this->fecha($c->created_at)])
+                ->all());
+    }
+
+    private function mudanzas(int $id): ?array
+    {
+        return $this->seccion('Mudanzas que pediste', ['Cuándo', 'Entra o sale', 'Placa', 'Nota', 'Estado'],
+            DB::table('complex_moves')->where('created_by', $id)->orderBy('starts_at')->get()
+                ->map(fn ($m) => [$this->fecha($m->starts_at), ucfirst($m->direction), $m->plate, $m->note, ucfirst($m->status)])->all());
     }
 
     private function fiado(int $id): ?array

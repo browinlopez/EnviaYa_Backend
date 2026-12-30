@@ -82,6 +82,12 @@ class Avisos
         'reserva_cancelada' => 'Se canceló una reserva',
         'reserva_rechazada' => 'No aprobaron tu reserva',
         'reserva_por_aprobar' => 'Piden una zona común',
+        'caso_del_conjunto' => 'Tu administración',
+        'caso_por_responder' => 'Un vecino te escribió',
+        'mudanza_confirmada' => 'Mudanza confirmada',
+        'mudanza_rechazada' => 'No aprobaron la mudanza',
+        'mudanza_cancelada' => 'Se canceló una mudanza',
+        'mudanza_por_aprobar' => 'Piden una mudanza',
         'pago_datafono_aprobado' => 'Pago recibido con datáfono',
         'pago_datafono_rechazado' => 'El datáfono rechazó el pago',
     ];

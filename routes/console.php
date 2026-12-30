@@ -168,6 +168,12 @@ Schedule::command('paquetes:podar-fotos')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// Las fotos y placas de casos y mudanzas ya terminados no se guardan más de lo necesario.
+Schedule::command('conjuntos:podar-casos')
+    ->dailyAt('04:16')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
 // ADR-008 §3: los avisos leídos de más de 90 días; después de la poda de ubicaciones.
 Schedule::command('avisos:podar')
     ->dailyAt('04:15')

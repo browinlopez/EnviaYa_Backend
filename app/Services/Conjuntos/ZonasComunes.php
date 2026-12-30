@@ -268,8 +268,7 @@ final class ZonasComunes
 
     private function avisarAlAdministrador(ComplexAreaBooking $reserva, ComplexArea $zona): void
     {
-        $administradores = ComplexStaff::where('complex_id', $reserva->complex_id)->where('role', ComplexStaff::DUENO)
-            ->where('is_active', true)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $administradores = ComplexStaff::administradoresDe((int) $reserva->complex_id);
         if ($administradores !== []) {
             AvisarAlConjunto::dispatch($administradores, 'reserva_por_aprobar', "Piden {$zona->name} para el ".self::cuando($reserva).'.', [
                 'complex_id' => (int) $reserva->complex_id, 'booking_id' => (int) $reserva->id,

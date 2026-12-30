@@ -684,6 +684,31 @@ return new class extends Migration
             $table->boolean('requires_approval');
         });
 
+        Schema::create('complex_case_messages', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('case_id');
+            $table->bigInteger('user_id')->nullable();
+            $table->boolean('from_admin');
+            $table->string('body');
+            $table->timestamp('created_at');
+        });
+
+        Schema::create('complex_cases', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('user_id')->nullable();
+            $table->string('code');
+            $table->string('type');
+            $table->string('subject');
+            $table->string('description');
+            $table->string('status');
+            $table->timestamp('answered_at')->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_change_requests', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -754,6 +779,38 @@ return new class extends Migration
             $table->bigInteger('updated_by')->nullable();
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+        });
+
+        Schema::create('complex_move_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->json('weekdays');
+            $table->time('opens_at');
+            $table->time('closes_at');
+            $table->integer('slot_minutes');
+            $table->boolean('requires_approval');
+            $table->string('rules')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_moves', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('direction');
+            $table->timestamp('starts_at');
+            $table->timestamp('ends_at');
+            $table->string('plate')->nullable();
+            $table->string('note')->nullable();
+            $table->string('status');
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('decided_by')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->string('decision_note')->nullable();
+            $table->bigInteger('cancelled_by')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_packages', function (Blueprint $table) {

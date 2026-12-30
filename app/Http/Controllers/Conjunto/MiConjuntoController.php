@@ -37,6 +37,8 @@ class MiConjuntoController extends Controller
             'cartelera' => ['view' => true, 'manage' => true],
             'paquetes' => ['view' => true, 'manage' => true],
             'zonas' => ['view' => true, 'manage' => true],
+            'mudanzas' => ['view' => true, 'manage' => true],
+            'pqrs' => ['view' => true, 'manage' => true],
         ],
         ComplexStaff::CELADOR => [
             /*
@@ -54,6 +56,8 @@ class MiConjuntoController extends Controller
             // Recibe y entrega paquetes; de las zonas solo ve las reservas de hoy para abrir el salón.
             'paquetes' => ['view' => true, 'manage' => true],
             'zonas' => ['view' => true, 'manage' => false],
+            // Las PQRS nunca: son entre el vecino y la administración.
+            'mudanzas' => ['view' => true, 'manage' => false],
         ],
     ];
 

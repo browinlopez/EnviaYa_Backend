@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Identidad;
 
+use App\Models\Conjunto\ComplexMove;
 use App\Models\User;
 use App\Models\User\UserAddress;
+use App\Services\FotosDeCasos;
 use App\Services\MediaService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +58,9 @@ final class BajaDeLaCuenta
             DB::table('complex_visit_invitations')->where('user_id', $id)->whereNull('cancelled_at')
                 ->where('visit_date', '>=', now()->toDateString())->update(['cancelled_at' => now(), 'updated_at' => now()]);
 
+            DB::table('complex_moves')->where('created_by', $id)->whereIn('status', ComplexMove::VIVAS)
+                ->where('starts_at', '>', now())->update(['status' => ComplexMove::CANCELADA, 'cancelled_at' => now(), 'updated_at' => now()]);
+
             DB::table('buyers')->where('user_id', $id)->update(['status' => 0]);
             DB::table('couriers')->where('user_id', $id)->update(['status' => 0, 'is_available' => false]);
             DB::table('owners')->where('user_id', $id)->update(['status' => 0]);
@@ -100,6 +105,8 @@ final class BajaDeLaCuenta
                 + DB::table('courier_reviews')->whereIn('buyer_id', $compradores)->whereNotNull('comment')->count()
                 + $this->resenasDePersonas($id)->whereNotNull('comment')->count(),
             'mensajes' => $this->mensajes($id)->where('content', '<>', self::MENSAJE)->count(),
+            'casos_del_conjunto' => DB::table('complex_cases')->where('user_id', $id)->where('description', '<>', self::MENSAJE)->count()
+                + DB::table('complex_moves')->where('created_by', $id)->whereNotNull('plate')->count(),
             'direcciones' => $this->direccionesDePedidos($id)->where('address_line', '<>', self::DIRECCION)->count()
                 + DB::table('user_addresses')->where('user_id', $id)->where('address', '<>', self::DIRECCION)->count(),
             'documentos' => DB::table('courier_documents')->whereIn('courier_id', $repartidores)->count()
@@ -176,6 +183,11 @@ final class BajaDeLaCuenta
         $this->resenasDePersonas($id)->update(['comment' => null]);
 
         $this->mensajes($id)->update(['content' => self::MENSAJE]);
+
+        // El caso queda para la administración con su respuesta, sin lo que escribió la persona.
+        DB::table('complex_cases')->where('user_id', $id)->update(['subject' => self::MENSAJE, 'description' => self::MENSAJE]);
+        DB::table('complex_case_messages')->where('user_id', $id)->where('from_admin', false)->update(['body' => self::MENSAJE]);
+        DB::table('complex_moves')->where('created_by', $id)->update(['plate' => null, 'note' => null]);
     }
 
     private function olvidarDondeVive(int $id): void
@@ -235,6 +247,7 @@ final class BajaDeLaCuenta
             ->where(fn ($q) => $q
                 ->whereIn('id', DB::table('courier_documents')->whereNotNull('media_id')
                     ->whereIn('courier_id', $domiciliario()->select('id'))->select('media_id'))
-                ->orWhere(fn ($u) => $u->where('entity_type', 'usuarios')->where('entity_id', $id)));
+                ->orWhere(fn ($u) => $u->where('entity_type', 'usuarios')->where('entity_id', $id))
+                ->orWhere(fn ($f) => $f->whereIn('entity_type', FotosDeCasos::ENTIDADES)->where('uploaded_by', $id)));
     }
 }
