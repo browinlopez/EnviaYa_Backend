@@ -9,6 +9,7 @@ use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Services\PagoEnLinea;
 use App\Support\Pesos;
+use App\Support\UnidadDeVenta;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -34,14 +35,28 @@ class CuentaDeLaDevolucion
             ->whereIn('m.movement_type', ['sale', 'return_in'])->selectRaw('coalesce(-sum(m.quantity_delta), 0)');
 
         return DB::table('sale_items as l')->where('l.sale_id', $ventaId)->orderBy('l.id')
+            ->leftJoin('business_products as bp', 'bp.id', '=', 'l.business_product_id')
             ->select(['l.id', 'l.product_id', 'l.business_product_id', 'l.product_name', 'l.sale_unit', 'l.quantity',
-                'l.unit_price', 'l.unit_cost', 'l.line_total', 'l.requested_by_unit'])
+                'l.unit_price', 'l.unit_cost', 'l.line_total', 'l.requested_by_unit', 'bp.display_unit'])
             ->selectSub($devuelta, 'devuelta')->selectSub($delEstante, 'del_estante')
             ->get()->map(function ($l) {
                 $l->devolvible = round(max(0.0, (float) $l->quantity - (float) $l->devuelta), 3);
+                // El tendero devuelve en lo que vende: libras y unidades, no los gramos que guarda la V3.
+                $l->unidad = UnidadDeVenta::deLaV3((string) $l->sale_unit, $l->display_unit);
+                $l->factor = UnidadDeVenta::factor($l->display_unit);
 
                 return $l;
             })->keyBy('id');
+    }
+
+    // «1,5 libras», «3»: lo que queda por devolver, con las palabras de quien vende.
+    public static function enLoQueVende(float $base, object $linea): string
+    {
+        $n = $base / max(1, (int) ($linea->factor ?? 1));
+
+        return ($linea->unidad ?? UnidadDeVenta::UNIDAD) === UnidadDeVenta::UNIDAD
+            ? rtrim(rtrim(number_format($n, 3, ',', '.'), '0'), ',')
+            : UnidadDeVenta::enPalabras($n, (string) $linea->unidad);
     }
 
     /** @return object{subtotal: float, discount: float, del_negocio: float, fee: float, total: float, cobrado: float, devuelto: float, metodo: int, proveedor: ?string, al_corte: bool} */
@@ -87,15 +102,16 @@ class CuentaDeLaDevolucion
 
         foreach ($pedidas as $p) {
             $linea = $lineas->get((int) $p['linea_id']) ?? throw new DevolucionNoPermitida('Ese producto no es de esta venta.');
-            $cantidad = round((float) $p['cantidad'], 3);
+            // Llega en lo que ve el tendero (libras, unidades); la V3 guarda gramos.
+            $cantidad = round((float) $p['cantidad'] * $linea->factor, 3);
 
             if ($cantidad <= 0 || $cantidad > (float) $linea->devolvible + 0.0005) {
                 throw new DevolucionNoPermitida(sprintf('De «%s» solo se pueden devolver %s.', $linea->product_name,
-                    rtrim(rtrim(number_format((float) $linea->devolvible, 3, ',', '.'), '0'), ',')));
+                    self::enLoQueVende((float) $linea->devolvible, $linea)));
             }
 
             // Lo dañado no vuelve al estante si no se dice; y nunca más de lo que salió de él.
-            $pedidoAlEstante = $p['al_estante'] ?? ($danado ? 0.0 : $cantidad);
+            $pedidoAlEstante = isset($p['al_estante']) ? (float) $p['al_estante'] * $linea->factor : ($danado ? 0.0 : $cantidad);
             $alEstante = round(min(max(0.0, (float) $pedidoAlEstante), $cantidad, max(0.0, (float) $linea->del_estante)), 3);
             $importe = round((float) $linea->line_total * $cantidad / (float) $linea->quantity, 2);
             $valor += $importe;
