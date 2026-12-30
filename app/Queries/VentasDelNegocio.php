@@ -165,13 +165,19 @@ final class VentasDelNegocio
             ->enEstado(self::EN_CURSO);
 
         $hoy = $base()->where(fn ($r) => self::delDia($r, $desde, $hasta))->count();
-        $deAntes = $base()->where(fn ($r) => $r
-            ->where(fn ($s) => $s->whereRaw('NOT '.OrdersSales::PROGRAMADO_SQL)->where('sales.created_at', '<', $desde))
-            ->orWhere(fn ($s) => $s->whereRaw(OrdersSales::PROGRAMADO_SQL)
-                ->whereRaw(OrdersSales::FECHA_DE_ENTREGA_SQL.' < ?', [$desde])))
-            ->count();
+        $deAntes = $base()->where(fn ($r) => self::antesDelDia($r, $desde))->count();
 
         return ['hoy' => $hoy, 'de_antes' => $deAntes];
+    }
+
+    // De un día anterior con la misma regla que `delDia`: el programado, por su día de entrega.
+    /** @param EloquentBuilder<OrdersSales> $r */
+    public static function antesDelDia(EloquentBuilder $r, CarbonInterface $desde): EloquentBuilder
+    {
+        return $r
+            ->where(fn ($s) => $s->whereRaw('NOT '.OrdersSales::PROGRAMADO_SQL)->where('sales.created_at', '<', $desde))
+            ->orWhere(fn ($s) => $s->whereRaw(OrdersSales::PROGRAMADO_SQL)
+                ->whereRaw(OrdersSales::FECHA_DE_ENTREGA_SQL.' < ?', [$desde]));
     }
 
     // Un programado cuenta el día para el que se programó; los demás, el día en que se pidieron.

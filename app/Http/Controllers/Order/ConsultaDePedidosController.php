@@ -146,9 +146,12 @@ class ConsultaDePedidosController extends Controller
             ->where(function ($q) use ($desde, $hasta, $estado, $activos) {
                 $q->where(function ($a) use ($desde, $hasta, $estado, $activos) {
                     $a->whereRaw("{$estado} IN ({$activos})");
-                    // De otros días solo entran los programados para este periodo; lo demás, por su día.
+                    // Por su día; con hoy dentro, también lo aceptado y sin terminar de antes: no se pierde.
                     if ($desde) {
-                        $a->where(fn ($r) => VentasDelNegocio::delDia($r, $desde, $hasta));
+                        $llegaAHoy = $desde->lessThanOrEqualTo(now()) && ($hasta === null || $hasta->greaterThan(now()));
+                        $a->where(fn ($r) => $r->where(fn ($d) => VentasDelNegocio::delDia($d, $desde, $hasta))
+                            ->when($llegaAHoy, fn ($o) => $o->orWhere(fn ($v) => $v->where(fn ($x) => VentasDelNegocio::antesDelDia($x, $desde))
+                                ->whereRaw('('.OrdersSales::ESTADO_SQL.') IN ('.implode(', ', VentasDelNegocio::EN_CURSO).')'))));
                     }
                 })
                     ->orWhere(fn ($q2) => $q2->whereRaw("{$estado} = ?", [OrdersSales::ENTREGADO])
