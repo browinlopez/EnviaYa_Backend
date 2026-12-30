@@ -16,9 +16,9 @@ class LiquidarElDia extends Command
 {
     protected $signature = 'liquidaciones:diarias
         {--fecha= : El día a liquidar (Y-m-d). Por defecto, ayer}
-        {--tipo=  : Solo business o solo domiciliary. Por defecto, los dos}';
+        {--tipo=  : business o domiciliary. Por defecto, solo las tiendas}';
 
-    protected $description = 'Genera en borrador las liquidaciones del día anterior';
+    protected $description = 'Genera en borrador las liquidaciones de las tiendas del día anterior';
 
     public function handle(LiquidacionService $liquidaciones): int
     {
@@ -27,7 +27,8 @@ class LiquidarElDia extends Command
             ? Carbon::parse($this->option('fecha'))->toDateString()
             : Carbon::yesterday()->toDateString();
 
-        $tipos = $this->option('tipo') ? [$this->option('tipo')] : array_keys(Settlement::TIPOS);
+        // Al domiciliario solo se le pagan bonificaciones (dueño, 2026-12-30): su corte se hace a mano.
+        $tipos = [$this->option('tipo') ?: 'business'];
 
         foreach ($tipos as $tipo) {
             if (! array_key_exists($tipo, Settlement::TIPOS)) {

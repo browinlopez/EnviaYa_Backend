@@ -220,7 +220,7 @@ it('lo cobrado con QR en el mostrador entra al corte de la tienda menos el 1,5 %
         ->assertJsonPath('net_payable', $neto)->assertJsonPath('items.0.order_id', $venta);
 });
 
-it('el corte diario deja en borrador el de cada tienda y cada domiciliario, sin repetirlos', function () {
+it('el corte diario deja en borrador el de cada tienda, sin repetirlo, y ninguno de domiciliarios', function () {
     $e = Pedidos::armar();
     entregados($e, 2);
     $hoy = now()->toDateString();
@@ -229,7 +229,7 @@ it('el corte diario deja en borrador el de cada tienda y cada domiciliario, sin 
     $this->artisan('liquidaciones:diarias', ['--fecha' => $hoy])->assertSuccessful();
 
     expect(DB::table('settlements')->where('business_id', $e->negocio->id)->pluck('status')->all())->toBe(['draft'])
-        ->and(DB::table('settlements')->where('courier_id', Flota::domiId($e->domi))->count())->toBe(1)
+        ->and(DB::table('settlements')->whereNotNull('courier_id')->count())->toBe(0)
         ->and(DB::table('settlement_items as i')->join('settlements as s', 's.id', '=', 'i.settlement_id')
             ->where('s.business_id', $e->negocio->id)->count())->toBe(2);
 });
@@ -253,7 +253,7 @@ it('lo pedido un día y entregado otro entra una sola vez, en el corte del día 
     foreach ([1, 2] as $madrugada) {
         Carbon::setTestNow(now()->addDay()->setTime(3, 0));
         $this->artisan('liquidaciones:diarias')->assertSuccessful();
-        expect([$enCortes('business'), $enCortes('courier')])->toBe([1, 1]);
+        expect([$enCortes('business'), $enCortes('courier')])->toBe([1, 0]);
     }
     expect(DB::table('settlements')->where('business_id', $e->negocio->id)->pluck('period_start')->map(fn ($d) => substr((string) $d, 0, 10))->all())
         ->toBe([$entrega]);
