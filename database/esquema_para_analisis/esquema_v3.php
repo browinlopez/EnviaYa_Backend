@@ -664,6 +664,9 @@ return new class extends Migration
             $table->timestamp('cancelled_at')->nullable();
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+            $table->bigInteger('decided_by')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->string('decision_note')->nullable();
         });
 
         Schema::create('complex_areas', function (Blueprint $table) {
@@ -678,6 +681,7 @@ return new class extends Migration
             $table->boolean('is_active');
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+            $table->boolean('requires_approval');
         });
 
         Schema::create('complex_change_requests', function (Blueprint $table) {
@@ -740,6 +744,16 @@ return new class extends Migration
             $table->bigInteger('complex_entry_id');
             $table->bigInteger('sale_id');
             $table->timestamp('recovered_at')->nullable();
+        });
+
+        Schema::create('complex_modules', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('module');
+            $table->boolean('is_enabled');
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
         });
 
         Schema::create('complex_packages', function (Blueprint $table) {

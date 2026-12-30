@@ -4268,6 +4268,116 @@
                 ]
             }
         },
+        "/v1/admin/complexes/{id}/modulos": {
+            "get": {
+                "operationId": "get_v1_admin_complexes_id_modulos",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\ModulosDelConjuntoController@index",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:conjuntos"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "put_v1_admin_complexes_id_modulos",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "App\\Http\\Controllers\\Admin\\Api\\ModulosDelConjuntoController@cambiar",
+                "x-middleware": [
+                    "admin",
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "modulo:conjuntos,gestionar"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "module": {
+                                        "type": "string"
+                                    },
+                                    "enabled": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "module",
+                                    "enabled"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Admin\\CambiarModuloDelConjuntoRequest"
+            }
+        },
         "/v1/admin/complexes/{id}/owner": {
             "post": {
                 "operationId": "post_v1_admin_complexes_id_owner",
@@ -17643,7 +17753,8 @@
                     "clave.propia",
                     "conjunto",
                     "conjunto:dueno",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "modulo.conjunto:cartelera"
                 ],
                 "security": [
                     {
@@ -17676,6 +17787,7 @@
                     "conjunto",
                     "conjunto:dueno",
                     "cuenta.habilitada",
+                    "modulo.conjunto:cartelera",
                     "throttle:10,1"
                 ],
                 "security": [
@@ -17746,7 +17858,8 @@
                     "clave.propia",
                     "conjunto",
                     "conjunto:dueno",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "modulo.conjunto:cartelera"
                 ],
                 "security": [
                     {
@@ -18155,7 +18268,8 @@
                     "auth:sanctum",
                     "clave.propia",
                     "conjunto",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "modulo.conjunto:paquetes"
                 ],
                 "security": [
                     {
@@ -18188,6 +18302,7 @@
                     "conjunto",
                     "cuenta.habilitada",
                     "en.turno",
+                    "modulo.conjunto:paquetes",
                     "throttle:60,1"
                 ],
                 "security": [
@@ -18258,7 +18373,8 @@
                     "clave.propia",
                     "conjunto",
                     "cuenta.habilitada",
-                    "en.turno"
+                    "en.turno",
+                    "modulo.conjunto:paquetes"
                 ],
                 "security": [
                     {
@@ -18306,7 +18422,8 @@
                     "clave.propia",
                     "conjunto",
                     "cuenta.habilitada",
-                    "en.turno"
+                    "en.turno",
+                    "modulo.conjunto:paquetes"
                 ],
                 "security": [
                     {
@@ -19489,7 +19606,8 @@
                     "clave.propia",
                     "conjunto",
                     "conjunto:dueno",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "modulo.conjunto:zonas"
                 ],
                 "security": [
                     {
@@ -19521,7 +19639,8 @@
                     "clave.propia",
                     "conjunto",
                     "conjunto:dueno",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "modulo.conjunto:zonas"
                 ],
                 "security": [
                     {
@@ -19571,6 +19690,9 @@
                                     },
                                     "is_active": {
                                         "type": "boolean"
+                                    },
+                                    "requires_approval": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
@@ -19599,7 +19721,8 @@
                     "auth:sanctum",
                     "clave.propia",
                     "conjunto",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "modulo.conjunto:zonas"
                 ],
                 "security": [
                     {
@@ -19632,6 +19755,7 @@
                     "conjunto",
                     "conjunto:dueno",
                     "cuenta.habilitada",
+                    "modulo.conjunto:zonas",
                     "throttle:30,1"
                 ],
                 "security": [
@@ -19695,13 +19819,13 @@
                 "x-form-request": "App\\Http\\Requests\\Conjunto\\ReservarZonaRequest"
             }
         },
-        "/v1/conjunto/zonas/reservas/{id}/cancelar": {
+        "/v1/conjunto/zonas/reservas/{id}/aprobar": {
             "post": {
-                "operationId": "post_v1_conjunto_zonas_reservas_id_cancelar",
+                "operationId": "post_v1_conjunto_zonas_reservas_id_aprobar",
                 "tags": [
                     "conjunto"
                 ],
-                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@cancelar",
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@aprobar",
                 "x-middleware": [
                     "api",
                     "audit.api",
@@ -19709,7 +19833,8 @@
                     "clave.propia",
                     "conjunto",
                     "conjunto:dueno",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "modulo.conjunto:zonas"
                 ],
                 "security": [
                     {
@@ -19743,6 +19868,119 @@
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
             }
         },
+        "/v1/conjunto/zonas/reservas/{id}/cancelar": {
+            "post": {
+                "operationId": "post_v1_conjunto_zonas_reservas_id_cancelar",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@cancelar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada",
+                    "modulo.conjunto:zonas"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/conjunto/zonas/reservas/{id}/rechazar": {
+            "post": {
+                "operationId": "post_v1_conjunto_zonas_reservas_id_rechazar",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\ZonasController@rechazar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada",
+                    "modulo.conjunto:zonas"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "motivo": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\RechazarReservaRequest"
+            }
+        },
         "/v1/conjunto/zonas/{id}": {
             "put": {
                 "operationId": "put_v1_conjunto_zonas_id_",
@@ -19757,7 +19995,8 @@
                     "clave.propia",
                     "conjunto",
                     "conjunto:dueno",
-                    "cuenta.habilitada"
+                    "cuenta.habilitada",
+                    "modulo.conjunto:zonas"
                 ],
                 "security": [
                     {
@@ -19816,6 +20055,9 @@
                                         "type": "string"
                                     },
                                     "is_active": {
+                                        "type": "boolean"
+                                    },
+                                    "requires_approval": {
                                         "type": "boolean"
                                     }
                                 },
@@ -21555,6 +21797,290 @@
                     }
                 },
                 "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/mi-conjunto": {
+            "get": {
+                "operationId": "get_v1_mi_conjunto",
+                "tags": [
+                    "mi-conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\MiConjuntoDelVecinoController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            }
+        },
+        "/v1/mi-conjunto/comunicados": {
+            "get": {
+                "operationId": "get_v1_mi_conjunto_comunicados",
+                "tags": [
+                    "mi-conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\MiConjuntoDelVecinoController@comunicados",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "vive.aqui:cartelera"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            }
+        },
+        "/v1/mi-conjunto/paquetes": {
+            "get": {
+                "operationId": "get_v1_mi_conjunto_paquetes",
+                "tags": [
+                    "mi-conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\MiConjuntoDelVecinoController@paquetes",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "vive.aqui:paquetes"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            }
+        },
+        "/v1/mi-conjunto/reservas": {
+            "get": {
+                "operationId": "get_v1_mi_conjunto_reservas",
+                "tags": [
+                    "mi-conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\MiConjuntoDelVecinoController@reservas",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "vive.aqui:zonas"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_v1_mi_conjunto_reservas",
+                "tags": [
+                    "mi-conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\MiConjuntoDelVecinoController@pedir",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "throttle:20,1",
+                    "vive.aqui:zonas"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "area_id": {
+                                        "type": "integer"
+                                    },
+                                    "starts_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    },
+                                    "note": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "area_id",
+                                    "starts_at"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\User\\PedirZonaRequest"
+            }
+        },
+        "/v1/mi-conjunto/reservas/{id}/cancelar": {
+            "post": {
+                "operationId": "post_v1_mi_conjunto_reservas_id_cancelar",
+                "tags": [
+                    "mi-conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\MiConjuntoDelVecinoController@cancelar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "vive.aqui:zonas"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/mi-conjunto/zonas": {
+            "get": {
+                "operationId": "get_v1_mi_conjunto_zonas",
+                "tags": [
+                    "mi-conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\MiConjuntoDelVecinoController@zonas",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "vive.aqui:zonas"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            }
+        },
+        "/v1/mi-conjunto/zonas/{id}/horas": {
+            "get": {
+                "operationId": "get_v1_mi_conjunto_zonas_id_horas",
+                "tags": [
+                    "mi-conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\User\\MiConjuntoDelVecinoController@horas",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "cuenta.habilitada",
+                    "vive.aqui:zonas"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
             }
         },
         "/v1/negocio/caja": {

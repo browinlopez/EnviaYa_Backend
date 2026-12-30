@@ -79,7 +79,9 @@ class Avisos
         'inventario_resumen' => 'Revisa tu inventario',
         'paquete_entregado' => 'Entregaron tu paquete',
         'reserva_confirmada' => 'Reserva confirmada',
-        'reserva_cancelada' => 'Cancelaron tu reserva',
+        'reserva_cancelada' => 'Se canceló una reserva',
+        'reserva_rechazada' => 'No aprobaron tu reserva',
+        'reserva_por_aprobar' => 'Piden una zona común',
         'pago_datafono_aprobado' => 'Pago recibido con datáfono',
         'pago_datafono_rechazado' => 'El datáfono rechazó el pago',
     ];

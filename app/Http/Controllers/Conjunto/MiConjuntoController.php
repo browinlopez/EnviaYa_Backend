@@ -10,6 +10,7 @@ use App\Http\Requests\Conjunto\SubirFotoDelConjuntoRequest;
 use App\Http\Resources\Conjunto\ConjuntoResource;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
+use App\Services\Conjuntos\ModulosDelConjunto;
 use App\Services\MediaService;
 use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
@@ -56,7 +57,7 @@ class MiConjuntoController extends Controller
         ],
     ];
 
-    public function mio(Request $request)
+    public function mio(Request $request, ModulosDelConjunto $modulos)
     {
         $complexId = (int) $request->attributes->get('complex_id');
         $rol = (string) $request->attributes->get('complex_role');
@@ -66,7 +67,10 @@ class MiConjuntoController extends Controller
         return response()->json([
             'complex' => $conjunto ? $this->ficha($conjunto) : null,
             'role' => $rol,
-            'permissions' => self::PERMISOS[$rol] ?? [],
+            // Lo apagado se quita de los permisos: el panel no lo muestra en el menú.
+            'permissions' => array_diff_key(
+                self::PERMISOS[$rol] ?? [], array_filter($modulos->estados($complexId), fn ($prendido) => ! $prendido),
+            ),
             'stats' => [
                 'residentes' => DB::table('v_complex_active_residents')
                     ->where('complex_id', $complexId)->where('confirmation_status', 'confirmed')->distinct()->count('user_id'),

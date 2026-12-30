@@ -26,6 +26,8 @@ class GuardarZonaRequest extends FormRequest
             'slot_minutes' => 'required|integer|min:15|max:720',
             'rules' => 'nullable|string|max:1000',
             'is_active' => 'sometimes|boolean',
+            // Con aprobación, lo que pide el vecino espera la respuesta de la administración.
+            'requires_approval' => 'sometimes|boolean',
         ];
     }
 }

@@ -40,6 +40,7 @@ use App\Http\Controllers\Admin\Api\MarketingApiController;
 use App\Http\Controllers\Admin\Api\MediosApiController;
 use App\Http\Controllers\Admin\Api\MensajesDeTodosLosDiasController;
 use App\Http\Controllers\Admin\Api\MetodosDePagoApiController;
+use App\Http\Controllers\Admin\Api\ModulosDelConjuntoController;
 use App\Http\Controllers\Admin\Api\NegociosApiController;
 use App\Http\Controllers\Admin\Api\NovedadesYEvidenciaController;
 use App\Http\Controllers\Admin\Api\OpcionesDeFiltroController;
@@ -183,6 +184,7 @@ use App\Http\Controllers\Seguridad\SosController;
 use App\Http\Controllers\Soporte\AyudaDesdeLaAppController;
 use App\Http\Controllers\User\DireccionesController;
 use App\Http\Controllers\User\InvitacionesDeVisitaController;
+use App\Http\Controllers\User\MiConjuntoDelVecinoController;
 use App\Http\Controllers\User\NotificacionesController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\VisitasPorAutorizarController;
@@ -683,6 +685,18 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
     Route::post('porteria/invitaciones', [InvitacionesDeVisitaController::class, 'store'])->middleware('throttle:20,1');
     Route::post('porteria/invitaciones/{id}/anular', [InvitacionesDeVisitaController::class, 'anular'])->whereNumber('id');
 
+    // Lo que el vecino ve de su conjunto. `vive.aqui` exige residencia confirmada y el módulo prendido.
+    Route::get('mi-conjunto', [MiConjuntoDelVecinoController::class, 'index']);
+    Route::prefix('mi-conjunto')->controller(MiConjuntoDelVecinoController::class)->group(function () {
+        Route::get('paquetes', 'paquetes')->middleware('vive.aqui:paquetes');
+        Route::get('comunicados', 'comunicados')->middleware('vive.aqui:cartelera');
+        Route::get('zonas', 'zonas')->middleware('vive.aqui:zonas');
+        Route::get('zonas/{id}/horas', 'horas')->middleware('vive.aqui:zonas')->whereNumber('id');
+        Route::get('reservas', 'reservas')->middleware('vive.aqui:zonas');
+        Route::post('reservas', 'pedir')->middleware(['vive.aqui:zonas', 'throttle:20,1']);
+        Route::post('reservas/{id}/cancelar', 'cancelar')->middleware('vive.aqui:zonas')->whereNumber('id');
+    });
+
     // El crédito que las tiendas le dieron a quien pregunta.
     Route::get('creditos', [MiCreditoController::class, 'index']);
     Route::get('creditos/tienda/{negocioId}', [MiCreditoController::class, 'enTienda'])->whereNumber('negocioId');
@@ -832,23 +846,25 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware('conjunto:dueno');
 
         // Cartelera: publica el administrador; el tope diario lo pone Ajustes.
-        Route::get('cartelera', [CarteleraController::class, 'index'])->middleware('conjunto:dueno');
-        Route::post('cartelera', [CarteleraController::class, 'publicar'])->middleware(['conjunto:dueno', 'throttle:10,1']);
-        Route::post('cartelera/{id}/retirar', [CarteleraController::class, 'retirar'])->middleware('conjunto:dueno')->whereNumber('id');
+        Route::get('cartelera', [CarteleraController::class, 'index'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno']);
+        Route::post('cartelera', [CarteleraController::class, 'publicar'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno', 'throttle:10,1']);
+        Route::post('cartelera/{id}/retirar', [CarteleraController::class, 'retirar'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno'])->whereNumber('id');
 
         // Paquetes: el celador los mueve con el turno abierto, igual que la portería.
-        Route::get('paquetes', [PaquetesController::class, 'index']);
-        Route::post('paquetes', [PaquetesController::class, 'registrar'])->middleware(['en.turno', 'throttle:60,1']);
-        Route::post('paquetes/{id}/entregar', [PaquetesController::class, 'entregar'])->middleware('en.turno')->whereNumber('id');
-        Route::post('paquetes/{id}/devolver', [PaquetesController::class, 'devolver'])->middleware('en.turno')->whereNumber('id');
+        Route::get('paquetes', [PaquetesController::class, 'index'])->middleware('modulo.conjunto:paquetes');
+        Route::post('paquetes', [PaquetesController::class, 'registrar'])->middleware(['modulo.conjunto:paquetes', 'en.turno', 'throttle:60,1']);
+        Route::post('paquetes/{id}/entregar', [PaquetesController::class, 'entregar'])->middleware(['modulo.conjunto:paquetes', 'en.turno'])->whereNumber('id');
+        Route::post('paquetes/{id}/devolver', [PaquetesController::class, 'devolver'])->middleware(['modulo.conjunto:paquetes', 'en.turno'])->whereNumber('id');
 
         // Zonas comunes: el celador ve las reservas de hoy; el resto es del administrador.
-        Route::get('zonas/reservas', [ZonasController::class, 'reservas']);
-        Route::get('zonas', [ZonasController::class, 'index'])->middleware('conjunto:dueno');
-        Route::post('zonas', [ZonasController::class, 'crear'])->middleware('conjunto:dueno');
-        Route::put('zonas/{id}', [ZonasController::class, 'editar'])->middleware('conjunto:dueno')->whereNumber('id');
-        Route::post('zonas/reservas', [ZonasController::class, 'reservar'])->middleware(['conjunto:dueno', 'throttle:30,1']);
-        Route::post('zonas/reservas/{id}/cancelar', [ZonasController::class, 'cancelar'])->middleware('conjunto:dueno')->whereNumber('id');
+        Route::get('zonas/reservas', [ZonasController::class, 'reservas'])->middleware('modulo.conjunto:zonas');
+        Route::get('zonas', [ZonasController::class, 'index'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno']);
+        Route::post('zonas', [ZonasController::class, 'crear'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno']);
+        Route::put('zonas/{id}', [ZonasController::class, 'editar'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno'])->whereNumber('id');
+        Route::post('zonas/reservas', [ZonasController::class, 'reservar'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno', 'throttle:30,1']);
+        Route::post('zonas/reservas/{id}/cancelar', [ZonasController::class, 'cancelar'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno'])->whereNumber('id');
+        Route::post('zonas/reservas/{id}/aprobar', [ZonasController::class, 'aprobar'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno'])->whereNumber('id');
+        Route::post('zonas/reservas/{id}/rechazar', [ZonasController::class, 'rechazar'])->middleware(['modulo.conjunto:zonas', 'conjunto:dueno'])->whereNumber('id');
     });
 
     /*
@@ -1729,6 +1745,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
 
         // Lo que cada conjunto lleva en Aliados, visto y atendido desde el panel.
         Route::prefix('complexes/{id}')->whereNumber('id')->group(function () {
+            Route::get('modulos', [ModulosDelConjuntoController::class, 'index'])->middleware('modulo:conjuntos');
+            Route::put('modulos', [ModulosDelConjuntoController::class, 'cambiar'])->middleware('modulo:conjuntos,gestionar');
             Route::get('cartelera', [OperacionDelConjuntoApiController::class, 'cartelera'])->middleware('modulo:conjuntos');
             Route::post('cartelera/{comunicado}/retirar', [OperacionDelConjuntoApiController::class, 'retirarComunicado'])
                 ->whereNumber('comunicado')->middleware('modulo:conjuntos,gestionar');

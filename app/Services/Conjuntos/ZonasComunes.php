@@ -7,17 +7,24 @@ namespace App\Services\Conjuntos;
 use App\Jobs\AvisarAlConjunto;
 use App\Models\Conjunto\ComplexArea;
 use App\Models\Conjunto\ComplexAreaBooking;
+use App\Models\Conjunto\ComplexStaff;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-// Por ahora reserva la administración a nombre del apartamento; el vecino recibe el aviso.
+// Reserva la administración a nombre del apartamento, o la pide el vecino desde la app.
 final class ZonasComunes
 {
     public const CRUCE = 'cruce';
+
+    // Con más, un apartamento se queda con todos los sábados del salón.
+    public const TOPE_POR_APARTAMENTO = 3;
+
+    public const DIAS_POR_DELANTE = 60;
 
     public function __construct(private readonly UnidadDelConjunto $unidades) {}
 
@@ -46,13 +53,17 @@ final class ZonasComunes
             'name' => trim((string) $datos['name']), 'capacity' => $datos['capacity'] ?? null,
             'opens_at' => $datos['opens_at'], 'closes_at' => $datos['closes_at'], 'slot_minutes' => (int) $datos['slot_minutes'],
             'rules' => $datos['rules'] ?? null, 'is_active' => (bool) ($datos['is_active'] ?? true),
+            'requires_approval' => (bool) ($datos['requires_approval'] ?? $zona->requires_approval ?? true),
         ])->save();
 
         return $zona;
     }
 
-    /** @return list<array<string, mixed>> */
-    public function reservas(int $complexId, CarbonInterface $desde, CarbonInterface $hasta, ?int $zonaId): array
+    /**
+     * @param  list<string>  $estados
+     * @return list<array<string, mixed>>
+     */
+    public function reservas(int $complexId, CarbonInterface $desde, CarbonInterface $hasta, ?int $zonaId, array $estados): array
     {
         return DB::table('complex_area_bookings as b')
             ->join('complex_areas as a', 'a.id', '=', 'b.complex_area_id')
@@ -60,6 +71,7 @@ final class ZonasComunes
             ->join('complex_towers as t', 't.id', '=', 'u.tower_id')
             ->where('b.complex_id', $complexId)
             ->where('b.starts_at', '<', $hasta)->where('b.ends_at', '>', $desde)
+            ->whereIn('b.status', $estados)
             ->when($zonaId, fn ($q) => $q->where('b.complex_area_id', $zonaId))
             ->orderBy('b.starts_at')->limit(500)
             ->get(['b.id', 'b.complex_area_id', 'a.name as area', 't.code as tower', 'u.unit_code as apartment',
@@ -96,29 +108,206 @@ final class ZonasComunes
             throw new RuntimeException('Escribe la torre y el apartamento de la reserva.');
         }
 
-        try {
-            $reserva = DB::transaction(fn () => ComplexAreaBooking::create([
+        return $this->sinCruce(function () use ($zona, $complexId, $unidad, $inicio, $fin, $datos, $porQuien) {
+            $reserva = ComplexAreaBooking::create([
                 'complex_area_id' => $zona->id, 'complex_id' => $complexId, 'complex_unit_id' => $unidad,
                 'starts_at' => $inicio, 'ends_at' => $fin, 'status' => ComplexAreaBooking::CONFIRMADA,
                 'note' => $datos['note'] ?? null, 'created_by' => $porQuien,
-            ]));
+            ]);
+            $this->alConfirmar($reserva, $zona);
+
+            return $reserva;
+        });
+    }
+
+    // Franjas fijas desde que abre: dos vecinos piden la misma hora o ninguna, sin huecos sueltos.
+    /** @return list<array{starts_at: string, ends_at: string, libre: bool}>|null */
+    public function franjas(int $complexId, int $zonaId, CarbonInterface $dia): ?array
+    {
+        $zona = ComplexArea::where('complex_id', $complexId)->whereKey($zonaId)->where('is_active', true)->first();
+        if (! $zona) {
+            return null;
+        }
+
+        $abre = Carbon::instance($dia)->setTimeFromTimeString((string) $zona->opens_at);
+        $cierra = Carbon::instance($dia)->setTimeFromTimeString((string) $zona->closes_at);
+        $ocupadas = ComplexAreaBooking::where('complex_area_id', $zona->id)->where('status', ComplexAreaBooking::CONFIRMADA)
+            ->where('starts_at', '<', $cierra)->where('ends_at', '>', $abre)->get(['starts_at', 'ends_at']);
+        $limite = now()->addDays(self::DIAS_POR_DELANTE)->endOfDay();
+
+        $franjas = [];
+        for ($i = $abre->copy(); ($f = $i->copy()->addMinutes($zona->slot_minutes))->lte($cierra); $i = $f) {
+            $franjas[] = [
+                'starts_at' => $i->toIso8601String(), 'ends_at' => $f->toIso8601String(),
+                'libre' => $i->isFuture() && $i->lte($limite)
+                    && ! $ocupadas->contains(fn ($o) => $o->starts_at->lt($f) && $o->ends_at->gt($i)),
+            ];
+        }
+
+        return $franjas;
+    }
+
+    public function pedir(int $complexId, int $unidad, int $porQuien, int $zonaId, CarbonInterface $inicio, ?string $nota): ComplexAreaBooking
+    {
+        $inicio = Carbon::instance($inicio)->setTimezone(config('app.timezone'));
+
+        return $this->sinCruce(function () use ($complexId, $unidad, $porQuien, $zonaId, $inicio, $nota) {
+            // Bloquea el apartamento: dos personas de la misma casa no se saltan el tope.
+            DB::table('complex_units')->where('id', $unidad)->lockForUpdate()->first(['id']);
+            $zona = ComplexArea::where('complex_id', $complexId)->whereKey($zonaId)->where('is_active', true)->lockForUpdate()->first();
+            if (! $zona) {
+                throw new RuntimeException('Esa zona no existe o está cerrada.');
+            }
+
+            $franja = collect($this->franjas($complexId, $zonaId, $inicio))
+                ->first(fn ($f) => Carbon::parse($f['starts_at'])->equalTo($inicio));
+            if ($franja === null) {
+                throw new RuntimeException('Escoge una de las horas de la lista.');
+            }
+            if (! $franja['libre']) {
+                throw new RuntimeException($inicio->isFuture() && $inicio->lte(now()->addDays(self::DIAS_POR_DELANTE)->endOfDay())
+                    ? self::CRUCE : 'Escoge un día entre hoy y los próximos '.self::DIAS_POR_DELANTE.'.');
+            }
+
+            $vivas = ComplexAreaBooking::where('complex_unit_id', $unidad)->whereIn('status', ComplexAreaBooking::VIVAS)
+                ->where('starts_at', '>', now())->get(['complex_area_id', 'starts_at']);
+            if ($vivas->contains(fn ($b) => (int) $b->complex_area_id === $zonaId && $b->starts_at->equalTo($inicio))) {
+                throw new RuntimeException('Tu apartamento ya pidió esa hora.');
+            }
+            if ($vivas->count() >= self::TOPE_POR_APARTAMENTO) {
+                throw new RuntimeException('Tu apartamento ya tiene '.self::TOPE_POR_APARTAMENTO.' reservas por delante. Cancela una para pedir otra.');
+            }
+
+            $reserva = ComplexAreaBooking::create([
+                'complex_area_id' => $zona->id, 'complex_id' => $complexId, 'complex_unit_id' => $unidad,
+                'starts_at' => $inicio, 'ends_at' => Carbon::parse($franja['ends_at']), 'note' => $nota, 'created_by' => $porQuien,
+                'status' => $zona->requires_approval ? ComplexAreaBooking::PENDIENTE : ComplexAreaBooking::CONFIRMADA,
+            ]);
+            $zona->requires_approval ? $this->avisarAlAdministrador($reserva, $zona) : $this->alConfirmar($reserva, $zona);
+
+            return $reserva;
+        });
+    }
+
+    public function aprobar(int $complexId, int $id, int $porQuien): ?ComplexAreaBooking
+    {
+        return $this->sinCruce(function () use ($complexId, $id, $porQuien) {
+            $reserva = $this->pendiente($complexId, $id);
+            if (! $reserva) {
+                return null;
+            }
+            if ($reserva->starts_at->isPast()) {
+                throw new RuntimeException('Esa hora ya pasó.');
+            }
+            $reserva->update(['status' => ComplexAreaBooking::CONFIRMADA, 'decided_by' => $porQuien, 'decided_at' => now()]);
+            $this->alConfirmar($reserva, ComplexArea::findOrFail($reserva->complex_area_id));
+
+            return $reserva;
+        });
+    }
+
+    public function rechazar(int $complexId, int $id, int $porQuien, ?string $motivo): ?ComplexAreaBooking
+    {
+        return DB::transaction(function () use ($complexId, $id, $porQuien, $motivo) {
+            $reserva = $this->pendiente($complexId, $id);
+            if ($reserva) {
+                $this->marcarRechazada($reserva, $porQuien, $motivo);
+            }
+
+            return $reserva;
+        });
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function deLaUnidad(int $complexId, int $unidad, CarbonInterface $desde): array
+    {
+        return ComplexAreaBooking::query()->join('complex_areas as a', 'a.id', '=', 'complex_area_bookings.complex_area_id')
+            ->where('complex_area_bookings.complex_id', $complexId)->where('complex_unit_id', $unidad)
+            ->where('complex_area_bookings.created_at', '>=', $desde)
+            ->orderByDesc('starts_at')->limit(100)
+            ->get(['complex_area_bookings.*', 'a.name as area'])
+            ->map(fn (ComplexAreaBooking $b) => [
+                'id' => (int) $b->id, 'area' => $b->getAttribute('area'), 'status' => $b->status, 'note' => $b->note,
+                'starts_at' => $b->starts_at->toIso8601String(), 'ends_at' => $b->ends_at->toIso8601String(),
+                'decision_note' => $b->decision_note,
+                'cancelable' => $b->starts_at->isFuture() && in_array($b->status, ComplexAreaBooking::VIVAS, true),
+            ])->values()->all();
+    }
+
+    private function pendiente(int $complexId, int $id): ?ComplexAreaBooking
+    {
+        $reserva = ComplexAreaBooking::where('complex_id', $complexId)->whereKey($id)->lockForUpdate()->first();
+        if ($reserva && $reserva->status !== ComplexAreaBooking::PENDIENTE) {
+            throw new RuntimeException('Esa solicitud ya se respondió o el vecino la canceló.');
+        }
+
+        return $reserva;
+    }
+
+    // La hora ya es de alguien: a los demás que la pidieron se les dice, en vez de dejarlos esperando.
+    private function alConfirmar(ComplexAreaBooking $reserva, ComplexArea $zona): void
+    {
+        ComplexAreaBooking::where('complex_area_id', $zona->id)->where('status', ComplexAreaBooking::PENDIENTE)
+            ->whereKeyNot($reserva->id)->where('starts_at', '<', $reserva->ends_at)->where('ends_at', '>', $reserva->starts_at)
+            ->lockForUpdate()->get()
+            ->each(fn ($otra) => $this->marcarRechazada($otra, null, 'Esa hora quedó para otro apartamento.'));
+
+        $this->avisar((int) $reserva->complex_id, (int) $reserva->complex_unit_id, 'reserva_confirmada',
+            "Reserva confirmada: {$zona->name}, ".self::cuando($reserva).'.', $reserva);
+    }
+
+    private function marcarRechazada(ComplexAreaBooking $reserva, ?int $porQuien, ?string $motivo): void
+    {
+        $reserva->update([
+            'status' => ComplexAreaBooking::RECHAZADA, 'decided_by' => $porQuien, 'decided_at' => now(), 'decision_note' => $motivo,
+        ]);
+        $zona = (string) ComplexArea::whereKey($reserva->complex_area_id)->value('name');
+        $this->avisar((int) $reserva->complex_id, (int) $reserva->complex_unit_id, 'reserva_rechazada',
+            "No aprobaron {$zona} para el ".self::cuando($reserva).'.'.($motivo ? " {$motivo}" : ''), $reserva);
+    }
+
+    private function avisarAlAdministrador(ComplexAreaBooking $reserva, ComplexArea $zona): void
+    {
+        $administradores = ComplexStaff::where('complex_id', $reserva->complex_id)->where('role', ComplexStaff::DUENO)
+            ->where('is_active', true)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        if ($administradores !== []) {
+            AvisarAlConjunto::dispatch($administradores, 'reserva_por_aprobar', "Piden {$zona->name} para el ".self::cuando($reserva).'.', [
+                'complex_id' => (int) $reserva->complex_id, 'booking_id' => (int) $reserva->id,
+            ])->afterCommit();
+        }
+    }
+
+    private static function cuando(ComplexAreaBooking $reserva): string
+    {
+        $tz = (string) config('app.timezone');
+        $inicio = $reserva->starts_at->copy()->setTimezone($tz);
+
+        return $inicio->translatedFormat('j \d\e F').' de '.$inicio->format('g:i a').' a '
+            .$reserva->ends_at->copy()->setTimezone($tz)->format('g:i a');
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $hacer
+     * @return T
+     */
+    private function sinCruce(Closure $hacer): mixed
+    {
+        try {
+            return DB::transaction($hacer);
         } catch (QueryException $e) {
             if (($e->errorInfo[0] ?? null) === '23P01') {
                 throw new RuntimeException(self::CRUCE);
             }
             throw $e;
         }
-
-        $this->avisar($complexId, $unidad, 'reserva_confirmada', "Reservaron {$zona->name} para tu apartamento el "
-            .$inicio->translatedFormat('j \d\e F').' de '.$inicio->format('g:i a').' a '.$fin->format('g:i a').'.', $reserva);
-
-        return $reserva;
     }
 
     public function cancelar(int $complexId, int $id, int $porQuien): ?ComplexAreaBooking
     {
         $reserva = ComplexAreaBooking::where('complex_id', $complexId)->whereKey($id)->first();
-        if (! $reserva || $reserva->status === ComplexAreaBooking::CANCELADA) {
+        if (! $reserva || ! in_array($reserva->status, ComplexAreaBooking::VIVAS, true)) {
             return $reserva;
         }
 
@@ -146,6 +335,7 @@ final class ZonasComunes
             'id' => (int) $z->id, 'name' => $z->name, 'capacity' => $z->capacity,
             'opens_at' => substr((string) $z->opens_at, 0, 5), 'closes_at' => substr((string) $z->closes_at, 0, 5),
             'slot_minutes' => $z->slot_minutes, 'rules' => $z->rules, 'is_active' => $z->is_active,
+            'requires_approval' => $z->requires_approval,
         ];
     }
 }

@@ -7,6 +7,7 @@ namespace App\Services\Conjuntos;
 use App\Jobs\AvisarAlConjunto;
 use App\Models\Conjunto\ComplexAnnouncement;
 use App\Services\Ajustes;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -20,6 +21,17 @@ final class CarteleraDelConjunto
     public function lista(int $complexId): Collection
     {
         return ComplexAnnouncement::where('complex_id', $complexId)->orderByDesc('id')->limit(self::TOPE_DE_LISTA)->get();
+    }
+
+    // De todo el edificio o de su torre; lo retirado no se muestra, porque se retiró por algo.
+    /** @return list<array<string, mixed>> */
+    public function paraElVecino(int $complexId, string $torre): array
+    {
+        return ComplexAnnouncement::where('complex_id', $complexId)->whereNull('withdrawn_at')
+            ->where(fn ($q) => $q->whereNull('tower_code')->orWhere('tower_code', $torre))
+            ->orderByDesc('id')->limit(self::TOPE_DE_LISTA)->get()
+            ->map(fn ($c) => Arr::except(self::paraElPanel($c), ['recipients_count', 'withdrawn_at']))
+            ->values()->all();
     }
 
     /** @param array<string, mixed> $datos */
