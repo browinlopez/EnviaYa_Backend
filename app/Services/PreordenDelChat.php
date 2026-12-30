@@ -279,6 +279,33 @@ class PreordenDelChat
             ?? $this->cuenta->paraLaTarjeta($f);
     }
 
+    // Decisión del dueño (2026-12-29): confirmada y sin pagar en una hora se anula; la tarjeta queda.
+    public function vencer(Message $m): bool
+    {
+        $fila = $this->fila($m, true);
+        $t = self::tarjeta((string) $m->content);
+
+        if ($fila === null || $t === null || $fila->estado() !== self::CONFIRMADA) {
+            return false;
+        }
+
+        // Un cobro abierto se respeta: el barrido de cobros lo cierra y la próxima pasada la anula.
+        if ($fila->sale_id !== null && DB::table('payments')->where('sale_id', $fila->sale_id)->where('status', 'pending')->exists()) {
+            return false;
+        }
+
+        if ($fila->sale_id !== null) {
+            $this->soltarIntentoAnterior((int) $fila->sale_id);
+        }
+
+        $antes = ['status' => $fila->estado(), 'total' => $fila->total()];
+        $fila->fill(['sale_id' => null, 'status' => 'cancelled', 'cancelled_at' => now()])->save();
+        $this->anotar($fila, null, 'vencida', $antes, ['status' => $fila->estado(), 'total' => $fila->total()]);
+        $this->copiarALaTarjeta($m, $fila, $t, 'vencida');
+
+        return true;
+    }
+
     // Vuelve a cotizar la tarjeta sin cambiar su estado: la usa el cobro cuando el total cambió.
     public function recotizar(Message $m): void
     {
