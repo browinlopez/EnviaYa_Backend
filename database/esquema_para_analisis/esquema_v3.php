@@ -2455,6 +2455,7 @@ return new class extends Migration
             $table->bigInteger('municipality_id')->nullable();
             $table->string('name')->nullable();
             $table->bigInteger('complex_unit_id')->nullable();
+            $table->boolean('is_primary');
             $table->integer('address_id');
             $table->integer('state');
             $table->string('nombre')->nullable();

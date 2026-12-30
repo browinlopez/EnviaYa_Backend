@@ -35,12 +35,12 @@ it('ADR-008 §1: la dirección abre la residencia, la mudanza la cierra y abre o
     ])->assertCreated()->json('address_id');
     expect(Conjunto::residencias($vecino))->toHaveCount(1);
 
-    // Se muda: la nueva dirección abre la suya y retirar la vieja cierra la primera.
+    // Se muda: agrega la nueva y retira la vieja; mientras tanto vive en una sola.
     $this->postJson('/v1/users/addresses/add', [
         'user_id' => $vecino->getKey(), 'address' => 'Calle 80 # 10-20', 'complex_id' => $c->id,
         'tower' => 'Torre 3', 'apartment' => '304', 'latitude' => 4.65, 'longitude' => -74.05,
     ])->assertCreated();
-    expect(Conjunto::residencias($vecino))->toHaveCount(2);
+    expect(array_column(Conjunto::residencias($vecino), 'torre'))->toBe(['1']);
 
     $this->deleteJson("/v1/users/addresses/{$primera}", ['user_id' => $vecino->getKey()])->assertOk();
     expect(array_column(Conjunto::residencias($vecino), 'torre'))->toBe(['3'])

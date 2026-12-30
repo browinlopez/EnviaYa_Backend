@@ -8518,6 +8518,18 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/users/addresses/{id}/principal",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "throttle:20,1"
+        ]
+    },
+    {
         "verbo": "DELETE",
         "uri": "v1/users/delete",
         "nombre": null,

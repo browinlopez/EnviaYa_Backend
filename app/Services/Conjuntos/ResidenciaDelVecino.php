@@ -7,7 +7,7 @@ namespace App\Services\Conjuntos;
 use App\Models\Conjunto\ComplexUnitMembership;
 use Illuminate\Support\Facades\DB;
 
-// La residencia sigue a las direcciones activas: se abre y se cierra con ellas (ADR-008 §1).
+// Sigue a la dirección principal: guardar la casa de otro no lo vuelve residente (ADR-008 §1).
 class ResidenciaDelVecino
 {
     public function sincronizar(int $userId): void
@@ -15,6 +15,7 @@ class ResidenciaDelVecino
         $unidades = DB::table('user_addresses')
             ->where('user_id', $userId)
             ->where('status', 1)
+            ->where('is_primary', true)
             ->whereNotNull('complex_unit_id')
             ->distinct()
             ->pluck('complex_unit_id')
@@ -36,21 +37,10 @@ class ResidenciaDelVecino
                 'user_id' => $userId,
                 'role' => ComplexUnitMembership::RESIDENTE,
                 'started_at' => now(),
-                'confirmation_status' => $this->estadoAlVolver($userId, $unidad),
+                'confirmation_status' => ComplexUnitMembership::PENDIENTE,
             ]);
         }
-    }
 
-    // Volver al apartamento que el administrador ya confirmó no le pide otra confirmación.
-    private function estadoAlVolver(int $userId, int $unidad): string
-    {
-        $anterior = ComplexUnitMembership::where('user_id', $userId)
-            ->where('complex_unit_id', $unidad)
-            ->orderByDesc('id')
-            ->value('confirmation_status');
-
-        return $anterior === ComplexUnitMembership::CONFIRMADA
-            ? ComplexUnitMembership::CONFIRMADA
-            : ComplexUnitMembership::PENDIENTE;
+        DB::table('buyers')->where('user_id', $userId)->update(['is_complex_resident' => $unidades->isNotEmpty()]);
     }
 }

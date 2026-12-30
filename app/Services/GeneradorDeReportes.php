@@ -163,16 +163,16 @@ class GeneradorDeReportes
             }
         }
 
-        // Por el comprador, como `buyer_complex`: vive o vivió en un apartamento del conjunto (ADR-008).
+        // Lo que llegó al conjunto y lo de quien vive o vivió ahí: pedir a donde un amigo también cuenta.
         if ($f['complex_id']) {
-            $q->whereExists(function ($sub) use ($f) {
+            $q->where(fn ($w) => $w->where('o.complex_id', $f['complex_id'])->orWhereExists(function ($sub) use ($f) {
                 $sub->from('complex_unit_memberships as mx')
                     ->join('complex_units as ux', 'ux.id', '=', 'mx.complex_unit_id')
                     ->join('buyers as bx', 'bx.user_id', '=', 'mx.user_id')
                     ->whereColumn('bx.id', 'o.buyer_id')
                     ->where('ux.complex_id', $f['complex_id'])
                     ->selectRaw('1');
-            });
+            }));
         }
 
         return $q;

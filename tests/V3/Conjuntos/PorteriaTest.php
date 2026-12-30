@@ -131,7 +131,7 @@ it('el reporte del panel filtra por conjunto con la residencia del comprador, ta
     Sanctum::actingAs(Personas::con(4));
     expect($cuantos())->toBe(0);
 
-    $direccion = $c->direccion($e->vecino, '1', '101');
+    $direccion = $c->seMuda($e->vecino, '1', '101');
     expect($cuantos())->toBe(1);
 
     // Se mudó: sus pedidos de cuando vivía ahí siguen contando para el conjunto, como `buyer_complex`.

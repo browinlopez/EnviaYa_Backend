@@ -543,6 +543,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // Direcciones
         Route::post('/addresses', [DireccionesController::class, 'getAddresses'])->middleware('sesion:cuenta,rechazar,user_id');
         Route::post('/addresses/add', [DireccionesController::class, 'addAddress'])->middleware('sesion:cuenta,rechazar,user_id');
+        Route::post('/addresses/{id}/principal', [DireccionesController::class, 'ponerPrincipal'])
+            ->whereNumber('id')->middleware('throttle:20,1');
         // La comprobación de que la dirección es de quien pide va dentro del
         // controlador: el identificador solo no basta para autorizar.
         Route::delete('/addresses/{id}', [DireccionesController::class, 'deleteAddress'])->middleware('sesion:cuenta,rechazar,user_id');

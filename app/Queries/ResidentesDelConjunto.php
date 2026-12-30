@@ -80,7 +80,8 @@ class ResidentesDelConjunto
         // `buyer_id` solo sirve para contar personas: aquí es la cuenta del residente.
         return DB::table('v_complex_active_residents as r')
             ->where('r.complex_id', $complexId)
-            ->get(['r.user_id as buyer_id', 'r.tower_code as tower', 'r.unit_code as apartment', 'r.started_at as created_at']);
+            ->get(['r.user_id as buyer_id', 'r.tower_code as tower', 'r.unit_code as apartment', 'r.started_at as created_at',
+                'r.confirmation_status']);
     }
 
     /** Cuántas torres y cuántos apartamentos por torre tiene el conjunto. */

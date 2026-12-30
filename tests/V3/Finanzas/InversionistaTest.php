@@ -26,7 +26,7 @@ function ciudadDelInversionista(): object
     test()->putJson("/v1/orders/{$cancelado}/cancel")->assertOk();
 
     $c = Conjunto::armar(['municipality_id' => $m]);
-    $c->direccion($e->vecino, '1', '101');
+    $c->seMuda($e->vecino, '1', '101');
 
     return (object) ['e' => $e, 'm' => $m, 'c' => $c, 'entregado' => $entregado,
         'venta' => DB::table('sales')->where('id', $entregado)->first(['total', 'delivery_fee', 'courier_fee', 'platform_fee'])];

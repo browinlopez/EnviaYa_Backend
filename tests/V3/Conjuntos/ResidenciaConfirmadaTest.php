@@ -108,14 +108,14 @@ it('quitar a un residente confirmado le cierra las visitas', function () {
     Queue::assertPushed(EnviarAvisoPush::class, fn ($job) => $job->datos['tipo'] === 'residencia_rechazada');
 });
 
-it('volver al apartamento ya confirmado no pide otra confirmación; mudarse a otro sí', function () {
+it('irse y volver al apartamento pide otra confirmación, igual que mudarse a otro', function () {
     $c = Conjunto::armar();
     $vecina = $c->vecino('3', '502');
     $direccion = direccionActiva($vecina);
 
     $direccion->update(['state' => 0]);
     $c->direccion($vecina, 'Torre 3', 'Apto 502');
-    expect(estadoDeLaResidencia($vecina))->toBe('confirmed');
+    expect(estadoDeLaResidencia($vecina))->toBe('pending');
 
     direccionActiva($vecina)->update(['tower' => '1', 'apartment' => '101']);
     expect(estadoDeLaResidencia($vecina))->toBe('pending');
@@ -195,18 +195,18 @@ it('al administrador le avisan una vez cuando un vecino espera; al celador y a o
     expect(avisosDeEspera($c->dueno))->toBe(1);
 });
 
-it('si vuelve al apartamento ya confirmado no se avisa; si se muda a otro, sí', function () {
+it('cada solicitud nueva se le avisa al administrador: al volver y al mudarse', function () {
     $c = Conjunto::armar();
     $vecina = $c->vecino('3', '502');
     DB::table('notifications')->where('user_id', $c->dueno->getKey())->delete();
 
     direccionActiva($vecina)->update(['state' => 0]);
     $c->direccion($vecina, '3', '502');
-    expect(estadoDeLaResidencia($vecina))->toBe('confirmed')
-        ->and(avisosDeEspera($c->dueno))->toBe(0);
+    expect(estadoDeLaResidencia($vecina))->toBe('pending')
+        ->and(avisosDeEspera($c->dueno))->toBe(1);
 
     direccionActiva($vecina)->update(['tower' => '1', 'apartment' => '101']);
-    expect(avisosDeEspera($c->dueno))->toBe(1);
+    expect(avisosDeEspera($c->dueno))->toBe(2);
 });
 
 it('el administrador deshabilitado no recibe el aviso', function () {

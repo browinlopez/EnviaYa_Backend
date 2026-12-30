@@ -14,7 +14,7 @@ function conjuntoConDomiciliosALa502(): array
 {
     $c = Conjunto::armar();
     $e = Pedidos::armar();
-    $e->direccion = $c->direccion($e->vecino, '3', '502');
+    $e->direccion = $c->seMuda($e->vecino, '3', '502');
     $pedido = Flota::despachado($e);
     CarbonImmutable::setTestNow('2026-11-15 10:00:00');
     Sanctum::actingAs($c->dueno);

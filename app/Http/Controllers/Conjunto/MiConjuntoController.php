@@ -69,7 +69,7 @@ class MiConjuntoController extends Controller
             'permissions' => self::PERMISOS[$rol] ?? [],
             'stats' => [
                 'residentes' => DB::table('v_complex_active_residents')
-                    ->where('complex_id', $complexId)->distinct()->count('user_id'),
+                    ->where('complex_id', $complexId)->where('confirmation_status', 'confirmed')->distinct()->count('user_id'),
                 'entradas_hoy' => FiltroDeFechas::unDia(
                     DB::table('complex_entries')->where('complex_id', $complexId),
                     'created_at',
