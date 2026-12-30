@@ -170,3 +170,21 @@ it('el dueño no cambia la foto de un producto, ni siquiera uno que solo vende s
 
     expect(Product::find($id)->image)->toBe($antes);
 });
+
+it('compartido, el precio se guarda aunque llegue «a la venta» igual; cambiarlo sigue rechazado', function () {
+    [$dueno, $negocio] = Tiendas::conDueno();
+    [$otroDueno] = Tiendas::conDueno();
+    $producto = Surtido::producto(['category_id' => Surtido::categoria()->id]);
+    foreach ([$otroDueno, $dueno] as $quien) {
+        Sanctum::actingAs($quien);
+        $this->postJson('/v1/negocio/productos', ['products_id' => $producto->id, 'price' => 3500, 'amount' => 5])->assertCreated();
+    }
+
+    $estado = (int) Product::whereKey($producto->id)->value('status');
+    $this->putJson('/v1/negocio/productos/'.$producto->id, ['price' => 4000, 'state' => $estado])->assertOk();
+    $this->putJson('/v1/negocio/productos/'.$producto->id, ['price' => 4100, 'state' => $estado ? 0 : 1])
+        ->assertStatus(422)->assertJsonPath('message', fn (string $m) => str_contains($m, 'existencias en cero'));
+
+    expect((float) ProductBusiness::where('product_id', $producto->id)->where('business_id', $negocio->id)->value('price'))
+        ->toBe(4000.0);
+});

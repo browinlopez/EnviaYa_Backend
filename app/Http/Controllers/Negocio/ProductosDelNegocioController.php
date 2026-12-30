@@ -252,9 +252,12 @@ class ProductosDelNegocioController extends Controller
         $comunes = array_intersect_key($datos, array_flip(ProductTypeSchema::camposComunes()));
         $delTipo = array_intersect_key($datos, array_flip($camposDelTipo));
 
+        // «A la venta» igual al de ahora no cambia nada: la ficha vieja lo manda siempre y se rechazaba.
+        $mismoEstado = array_key_exists('state', $datos) && $datos['state'] !== null
+            && (bool) $datos['state'] === (bool) Product::whereKey($id)->value('status');
         $tocaCompartido = array_merge(
             array_intersect(
-                array_keys(array_filter($datos, fn ($v) => $v !== null)),
+                array_keys(array_filter($datos, fn ($v, $k) => $v !== null && ! ($k === 'state' && $mismoEstado), ARRAY_FILTER_USE_BOTH)),
                 ['name', 'description', 'category_id', 'state', 'variante', 'grupo', 'sin_grupo'],
             ),
             array_keys($comunes),
