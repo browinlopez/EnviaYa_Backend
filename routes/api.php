@@ -143,6 +143,7 @@ use App\Http\Controllers\Negocio\HistorialDePedidosController;
 use App\Http\Controllers\Negocio\HorarioDelNegocioController;
 use App\Http\Controllers\Negocio\InventarioDelNegocioController;
 use App\Http\Controllers\Negocio\KardexDelNegocioController;
+use App\Http\Controllers\Negocio\MasCompradosController;
 use App\Http\Controllers\Negocio\MasVendidosController;
 use App\Http\Controllers\Negocio\MiNegocioController;
 use App\Http\Controllers\Negocio\MisCortesController;
@@ -986,6 +987,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('catalogo/proponer', [CatalogoController::class, 'proponer']);
 
         Route::get('productos', [ProductosDelNegocioController::class, 'index']);
+        // Lo que más compran, con Mostrador y pedidos: lo usa quien vende, no solo el dueño.
+        Route::get('productos/mas-comprados', [MasCompradosController::class, 'index']);
         Route::post('productos', [ProductosDelNegocioController::class, 'agregar'])->middleware('sin-precio:costo');
 
         /*

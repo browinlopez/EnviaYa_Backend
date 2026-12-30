@@ -7603,6 +7603,20 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/negocio/productos/mas-comprados",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/negocio/productos/precios",
         "nombre": null,
