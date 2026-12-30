@@ -213,6 +213,14 @@ class OrderController extends Controller
         // La preorden se cobra con sus líneas pactadas, no con las de la app: como en la cotización.
         $deLaApp = ! $request->filled('preorder_message_id');
 
+        // Todo pedido pasa por la tienda: se manda como preorden, la tienda lo confirma y se paga.
+        if ($deLaApp && config('pedidos.solo_con_preorden')) {
+            return response()->json([
+                'message' => 'Manda tu pedido a la tienda por el chat: ella lo revisa, lo confirma y ahí pagas.',
+                'reason' => 'preorden_requerida',
+            ], 409);
+        }
+
         $sinPeso = $deLaApp ? $economia->lineasSinPeso($request->products, $surtido) : [];
 
         if ($sinPeso !== []) {
