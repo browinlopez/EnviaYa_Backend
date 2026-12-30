@@ -26,6 +26,9 @@ class VentasDelDiaRequest extends FormRequest
     {
         return [
             'fecha' => 'nullable|date',
+            // Sin `pagina` llegan todas, como las pide el panel; la app las pide de a pocas.
+            'pagina' => 'nullable|integer|min:1',
+            'por_pagina' => 'nullable|integer|min:5|max:50',
         ];
     }
 }

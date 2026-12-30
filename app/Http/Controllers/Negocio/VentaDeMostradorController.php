@@ -17,12 +17,14 @@ use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\BoldTerminal;
 use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
+use App\Queries\DevueltoPorVenta;
 use App\Services\Ajustes;
 use App\Services\BoldDatafono;
 use App\Services\CobroDeMostradorConDatafono;
 use App\Services\CobroDeMostradorConQr;
 use App\Services\DescuentoPorPromocion;
 use App\Services\DescuentosDeLaVenta;
+use App\Services\Devoluciones\MismoDia;
 use App\Services\FormasDePagoDelMostrador;
 use App\Services\Inventario\InventarioV3;
 use App\Services\Inventario\VentaConInventario;
@@ -31,6 +33,7 @@ use App\Services\Ventas\CajaAutomatica;
 use App\Support\Pesos;
 use App\Support\PrecioDeLaLinea;
 use App\Support\UnidadDeVenta;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -524,20 +527,39 @@ class VentaDeMostradorController extends Controller
         $datos = $request->validated();
         $dia = isset($datos['fecha']) ? Carbon::parse($datos['fecha']) : now();
 
-        $ventas = OrdersSales::where('business_id', $this->negocio($request))
+        $negocioId = $this->negocio($request);
+        $base = OrdersSales::where('business_id', $negocioId)
             ->where('channel', 'pos')
             ->where('status', 'completed')
-            ->whereBetween('created_at', [$dia->copy()->startOfDay(), $dia->copy()->endOfDay()])
-            ->with('details')
-            ->orderByDesc('created_at')
-            ->get();
+            ->whereBetween('created_at', [$dia->copy()->startOfDay(), $dia->copy()->endOfDay()]);
+        $total = round((float) (clone $base)->sum('total'), 2);
+        $consulta = (clone $base)->with('details')->orderByDesc('created_at')->orderByDesc('id');
+
+        $paginas = null;
+        if (isset($datos['pagina'])) {
+            $pagina = $consulta->paginate((int) ($datos['por_pagina'] ?? 20), ['*'], 'pagina', (int) $datos['pagina']);
+            $ventas = collect($pagina->items());
+            $paginas = ['pagina' => $pagina->currentPage(), 'ultima_pagina' => $pagina->lastPage(), 'cuantas' => $pagina->total()];
+        } else {
+            $ventas = $consulta->get();
+        }
+
+        // Lo devuelto y si aún se puede devolver: lo usa la lista del Mostrador de la app.
+        $devuelto = DevueltoPorVenta::de($ventas->map(fn (OrdersSales $v) => (int) $v->id)->all());
+        $mismoDia = app(MismoDia::class);
+        $cierreDeHoy = $mismoDia->ultimoCierre($negocioId);
 
         return response()->json([
             'data' => [
                 'fecha' => $dia->toDateString(),
-                'total' => round((float) $ventas->sum(fn (OrdersSales $v) => (float) $v->total), 2),
-                'ventas' => $ventas->map(fn (OrdersSales $v) => $this->forma($v))->values(),
-            ],
+                'total' => $total,
+                'ventas' => $ventas->map(fn (OrdersSales $v) => $this->forma($v) + [
+                    'devuelto_plata' => $devuelto[(int) $v->id]['plata'] ?? 0.0,
+                    'devuelto_saldo' => $devuelto[(int) $v->id]['saldo'] ?? 0.0,
+                    'total_despues' => round(max(0.0, (float) $v->total - ($devuelto[(int) $v->id]['plata'] ?? 0.0)), 2),
+                    'se_puede_devolver' => $mismoDia->sePuede(CarbonImmutable::parse($v->created_at), $cierreDeHoy),
+                ])->values(),
+            ] + ($paginas ?? []),
         ]);
     }
 

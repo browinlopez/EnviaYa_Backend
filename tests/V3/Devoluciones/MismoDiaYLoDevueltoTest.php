@@ -106,3 +106,36 @@ it('lo devolvible dice por línea lo devuelto con plata, a saldo y lo cambiado p
         ->and((float) $d['total_despues'])->toBe(round((float) $d['total'] - 3500, 2))
         ->and($d['se_puede'])->toBeTrue();
 });
+
+it('las ventas de hoy del Mostrador llegan por páginas, con lo devuelto y si aún se puede devolver', function () {
+    $e = Pedidos::armar();
+    $ventas = [];
+    for ($i = 0; $i < 6; $i++) {
+        $ventas[] = Devoluciones::delMostrador($e, 2);
+    }
+    Devoluciones::devolver($e, 'ventas-mostrador', $ventas[5], [
+        'lineas' => [['linea_id' => Devoluciones::linea($ventas[5]), 'cantidad' => 1]], 'motivo' => 'no_lo_quiere',
+    ])->assertCreated();
+
+    Sanctum::actingAs($e->dueno);
+    // Sin página llegan todas, como las pide el panel.
+    $todas = $this->getJson('/v1/negocio/ventas-mostrador')->assertOk()->json('data');
+    expect($todas['ventas'])->toHaveCount(6)->and($todas)->not->toHaveKey('pagina');
+
+    $p1 = $this->getJson('/v1/negocio/ventas-mostrador?pagina=1&por_pagina=5')->assertOk()->json('data');
+    $p2 = $this->getJson('/v1/negocio/ventas-mostrador?pagina=2&por_pagina=5')->assertOk()->json('data');
+    $primera = $p1['ventas'][0];
+
+    expect($p1['ventas'])->toHaveCount(5)->and($p2['ventas'])->toHaveCount(1)
+        ->and($p1['ultima_pagina'])->toBe(2)->and($p1['cuantas'])->toBe(6)
+        // El total es del día entero, no de la página.
+        ->and((float) $p1['total'])->toBe((float) $todas['total'])
+        ->and($primera['venta_id'])->toBe($ventas[5])
+        ->and((float) $primera['devuelto_plata'])->toBe(3500.0)
+        ->and((float) $primera['total_despues'])->toBe(round((float) $primera['total'] - 3500, 2))
+        ->and($primera['se_puede_devolver'])->toBeTrue();
+
+    cerrarHoy($e->negocio->id, now()->addMinute());
+    $despues = $this->getJson('/v1/negocio/ventas-mostrador?pagina=1&por_pagina=5')->assertOk()->json('data.ventas.0');
+    expect($despues['se_puede_devolver'])->toBeFalse();
+});
