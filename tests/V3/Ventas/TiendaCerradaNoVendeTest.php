@@ -9,8 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Ventas\Pedidos;
 
-// Un domingo 27-12 a las 9:10 p. m., como la noche en que Mercadito Búho se quedó cerrado.
-// Año lejano: con el de hoy, la reserva de 48 horas queda vencida para el reloj de la base.
+// Domingo 9:10 p. m. Año lejano: con el de hoy, la reserva de 48 h ya venció para el reloj de la base.
 beforeEach(fn () => Carbon::setTestNow(Carbon::parse('2099-12-27 21:10', 'America/Bogota')));
 
 afterEach(fn () => Carbon::setTestNow());
