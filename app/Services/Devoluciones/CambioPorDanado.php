@@ -49,6 +49,8 @@ class CambioPorDanado
 
         app(MismoDia::class)->exigir($venta);
 
+        // Llega en lo que ve el tendero (libras, unidades); la V3 guarda gramos.
+        $cantidad = round($cantidad * (int) ($this->cuenta->lineas((int) $venta->id)->get($lineaId)->factor ?? 1), 3);
         $nota = $extra['nota'] ?? null;
 
         return match ($modo) {
@@ -88,7 +90,7 @@ class CambioPorDanado
 
         [$hecho, $id] = DB::transaction(function () use ($venta, $lineaId, $cantidad, $destino, $nota, $quien) {
             $linea = $this->linea($venta, $lineaId, $cantidad);
-            $hecho = $this->registro->registrar($venta, [['linea_id' => $lineaId, 'cantidad' => $cantidad, 'al_estante' => 0]],
+            $hecho = $this->registro->registrar($venta, [['linea_id' => $lineaId, 'cantidad' => $cantidad / $linea->factor, 'al_estante' => 0]],
                 $destino, 'danado', $nota, $quien);
 
             return [$hecho, $this->anotar($venta, $linea, $cantidad, self::DEVOLVER, $nota, $quien,
@@ -124,7 +126,7 @@ class CambioPorDanado
         // La diferencia se arregla en la caja: sale lo devuelto y entra la venta nueva.
         [$hecho, $id, $nueva, $linea] = DB::transaction(function () use ($venta, $lineaId, $cantidad, $extra, $quien, $oferta, $nuevas, $precio) {
             $linea = $this->linea($venta, $lineaId, $cantidad);
-            $hecho = $this->registro->registrar($venta, [['linea_id' => $lineaId, 'cantidad' => $cantidad, 'al_estante' => 0]],
+            $hecho = $this->registro->registrar($venta, [['linea_id' => $lineaId, 'cantidad' => $cantidad / $linea->factor, 'al_estante' => 0]],
                 RegistroDeLaDevolucion::EFECTIVO, 'danado', $extra['nota'] ?? null, $quien);
             $nueva = $this->venderReemplazo($venta, $oferta, $nuevas, $precio, $quien);
             $id = $this->anotar($venta, $linea, $cantidad, self::OTRO, $extra['nota'] ?? null, $quien, [
@@ -184,7 +186,8 @@ class CambioPorDanado
         $linea = $this->cuenta->lineas((int) $venta->id)->get($lineaId) ?? throw new DevolucionNoPermitida('Ese producto no es de esta venta.');
 
         if ($cantidad <= 0 || $cantidad > (float) $linea->devolvible + 0.0005) {
-            throw new DevolucionNoPermitida('De «'.$linea->product_name.'» solo se pueden cambiar '.$this->cantidad((float) $linea->devolvible).'.');
+            throw new DevolucionNoPermitida('De «'.$linea->product_name.'» solo se pueden cambiar '
+                .CuentaDeLaDevolucion::enLoQueVende((float) $linea->devolvible, $linea).'.');
         }
 
         return $linea;
