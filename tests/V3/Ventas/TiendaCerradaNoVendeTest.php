@@ -9,8 +9,9 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Ventas\Pedidos;
 
-// Domingo 27-12-2026, 9:10 p. m. en Bogotá: la noche en que Mercadito Búho se quedó cerrado.
-beforeEach(fn () => Carbon::setTestNow(Carbon::parse('2026-12-27 21:10', 'America/Bogota')));
+// Un domingo 27-12 a las 9:10 p. m., como la noche en que Mercadito Búho se quedó cerrado.
+// Año lejano: con el de hoy, la reserva de 48 horas queda vencida para el reloj de la base.
+beforeEach(fn () => Carbon::setTestNow(Carbon::parse('2099-12-27 21:10', 'America/Bogota')));
 
 afterEach(fn () => Carbon::setTestNow());
 
@@ -62,7 +63,7 @@ it('con la tienda cerrada tampoco se cotiza el carrito', function () {
         'busines_id' => $e->negocio->id, 'products' => [Pedidos::unidades($e->arroz->product_id, 1)], 'pickup' => true,
     ])->assertStatus(422)->assertJsonPath('reason', 'negocio_cerrado');
 
-    expect(Carbon::parse($r->json('abre_de_nuevo'))->timezone('America/Bogota')->format('Y-m-d H:i'))->toBe('2026-12-28 07:00');
+    expect(Carbon::parse($r->json('abre_de_nuevo'))->timezone('America/Bogota')->format('Y-m-d H:i'))->toBe('2099-12-28 07:00');
 });
 
 it('en pausa lo dice distinto del horario', function () {
@@ -88,7 +89,7 @@ it('el cliente no le manda su pedido al tendero por el chat con la tienda cerrad
 });
 
 it('la preorden confirmada no se paga con la tienda cerrada, y se paga cuando abre', function () {
-    Carbon::setTestNow(Carbon::parse('2026-12-27 09:00', 'America/Bogota'));
+    Carbon::setTestNow(Carbon::parse('2099-12-27 09:00', 'America/Bogota'));
     $e = Pedidos::armar();
     horarioConCierreDeMañana($e->negocio);
     $tarjeta = tarjetaDelCliente($e);
@@ -107,11 +108,11 @@ it('la preorden confirmada no se paga con la tienda cerrada, y se paga cuando ab
         'preorder_message_id' => $mensaje, 'pickup' => true, 'address_id' => null,
     ]);
 
-    Carbon::setTestNow(Carbon::parse('2026-12-27 21:10', 'America/Bogota'));
+    Carbon::setTestNow(Carbon::parse('2099-12-27 21:10', 'America/Bogota'));
     $pagar()->assertStatus(422)->assertJsonPath('reason', 'negocio_cerrado');
     expect(DB::table('preorders')->where('message_id', $mensaje)->value('sale_id'))->toBeNull();
 
-    Carbon::setTestNow(Carbon::parse('2026-12-28 08:00', 'America/Bogota'));
+    Carbon::setTestNow(Carbon::parse('2099-12-28 08:00', 'America/Bogota'));
     $pagar()->assertCreated();
 });
 
