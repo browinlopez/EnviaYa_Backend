@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Ventas\Pedidos;
 
-// Domingo 9:10 p. m. Año lejano: con el de hoy, la reserva de 48 h ya venció para el reloj de la base.
+// Domingo 9:10 p. m. Año lejano: con el actual, la reserva de 48 h ya venció para la base.
 beforeEach(fn () => Carbon::setTestNow(Carbon::parse('2099-12-27 21:10', 'America/Bogota')));
 
 afterEach(fn () => Carbon::setTestNow());
