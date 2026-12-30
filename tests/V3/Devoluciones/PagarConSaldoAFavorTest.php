@@ -363,3 +363,19 @@ it('la lista de clientes de la tienda trae el saldo a favor de cada uno en una s
         ->and($clientes[$e->vecino->getKey()]['afiliado'])->toBeFalse()
         ->and($consultas)->toBe(1);
 });
+
+it('el informe de ventas dice cuánto se pagó con saldo a favor ese día', function () {
+    $e = Pedidos::armar();
+    conSaldoDe($e, 2);
+    Sanctum::actingAs($e->vecino);
+    $id = (int) pedirConSaldo($e, 1, true, ['pickup' => true, 'address_id' => null])->assertCreated()->json('order.order_id');
+    $e->mover($e->dueno, $id, 2)->assertOk();
+    $e->mover($e->dueno, $id, 4, ['pin' => PinDeEntrega::de($id)])->assertOk();
+
+    Sanctum::actingAs($e->dueno);
+    $hoy = now('America/Bogota')->toDateString();
+    $r = $this->getJson("/v1/negocio/resumen-por-dia?desde={$hoy}&hasta={$hoy}")->assertOk();
+
+    expect((float) $r->json('totales.pagado_con_saldo'))->toBe(3500.0)
+        ->and((float) $r->json('dias.0.pagado_con_saldo'))->toBe(3500.0);
+});

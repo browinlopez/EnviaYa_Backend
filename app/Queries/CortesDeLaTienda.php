@@ -8,6 +8,7 @@ use App\Models\Operacion\Payout;
 use App\Models\Operacion\Settlement;
 use App\Models\Operacion\SettlementAdjustment;
 use App\Models\Order\DescuentoDeLaVenta;
+use App\Services\Devoluciones\CuentaDeLaDevolucion;
 use App\Services\Devoluciones\SaldoAFavor;
 use App\Support\RangoDeFechas;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,10 +39,12 @@ class CortesDeLaTienda
         $tardias = self::devolucionesTardias($cortes->pluck('id')->all());
         $comisiones = self::comisiones($cortes->pluck('id')->all());
         $conSaldo = self::conSaldo($cortes->pluck('id')->all());
+        $boldTienda = self::boldDeDevolucionesDeLaTienda($cortes->pluck('id')->all());
 
         return [
             'data' => $cortes->map(fn (Settlement $c) => [...self::fila($c, $bold[$c->id] ?? 0.0, $tardias[$c->id] ?? 0.0,
-                $comisiones[$c->id] ?? self::SIN_COMISION), 'con_saldo' => $conSaldo[$c->id] ?? 0.0])->values()->all(),
+                $comisiones[$c->id] ?? self::SIN_COMISION), 'con_saldo' => $conSaldo[$c->id] ?? 0.0,
+                'bold_devoluciones_tienda' => $boldTienda[$c->id] ?? 0.0])->values()->all(),
             'total' => (clone $base)->count(),
             'pagina' => $pagina,
             'por_pagina' => $porPagina,
@@ -60,6 +63,7 @@ class CortesDeLaTienda
         $fila = self::fila($corte, self::comisionBold([$corte->id])[$corte->id] ?? 0.0,
             self::devolucionesTardias([$corte->id])[$corte->id] ?? 0.0, self::comisiones([$corte->id])[$corte->id] ?? self::SIN_COMISION);
         $fila['con_saldo'] = self::conSaldo([$corte->id])[$corte->id] ?? 0.0;
+        $fila['bold_devoluciones_tienda'] = self::boldDeDevolucionesDeLaTienda([$corte->id])[$corte->id] ?? 0.0;
         $fila['ajustes_detalle'] = $corte->adjustments->whereNull('voided_at')->map(fn (SettlementAdjustment $a) => [
             'monto' => round((float) $a->amount, 2),
             'motivo' => $a->reason,
@@ -227,5 +231,22 @@ class CortesDeLaTienda
             ->groupBy('si.settlement_id')
             ->selectRaw('si.settlement_id, COALESCE(SUM(p.gateway_fee), 0) as bold')
             ->pluck('bold', 'settlement_id')->map(fn ($v) => (float) $v)->all();
+    }
+
+    // La de Bold que paga la tienda (devolución por su culpa): ya va en devoluciones, se dice aparte.
+    /**
+     * @param  list<int>  $cortes
+     * @return array<int, float>
+     */
+    private static function boldDeDevolucionesDeLaTienda(array $cortes): array
+    {
+        if ($cortes === []) {
+            return [];
+        }
+
+        return DB::table('returns')->whereIn('settlement_id', $cortes)->where('gateway_fee_payer', 'store')
+            ->whereIn('status', CuentaDeLaDevolucion::HECHAS)->groupBy('settlement_id')
+            ->selectRaw('settlement_id, COALESCE(SUM(gateway_fee), 0) as bold')
+            ->pluck('bold', 'settlement_id')->map(fn ($v) => round((float) $v, 2))->all();
     }
 }
