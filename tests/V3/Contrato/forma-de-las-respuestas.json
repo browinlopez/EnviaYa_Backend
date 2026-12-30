@@ -202,6 +202,7 @@
             "orders[].is_scheduled": "bool",
             "orders[].llego_at": "null",
             "orders[].methods_id": "int",
+            "orders[].novedad": "null",
             "orders[].on_time": "null",
             "orders[].order_id": "int",
             "orders[].pagado_con_saldo": "int",

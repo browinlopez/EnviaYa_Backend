@@ -30,7 +30,7 @@ class HistorialDePedidosRequest extends FormRequest
             'desde' => 'nullable|date',
             'hasta' => 'nullable|date',
             'estado' => 'nullable|in:todos,entregados,cancelados',
-            'pago' => 'nullable|in:todos,efectivo,app,fiado',
+            'pago' => 'nullable|in:todos,efectivo,app,fiado,saldo',
             // Solo los pedidos a los que se les devolvió algo, con plata o a saldo.
             'con_devolucion' => 'nullable|boolean',
             'pagina' => 'nullable|integer|min:1',

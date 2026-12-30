@@ -14,6 +14,7 @@ use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
 use App\Services\Devoluciones\CuentaDeLaDevolucion;
 use App\Services\Devoluciones\MismoDia;
+use App\Services\Devoluciones\SaldoAFavor;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 
@@ -95,7 +96,9 @@ class HistorialDePedidosController extends Controller
         } elseif ($pago === 'fiado') {
             $consulta->whereRaw("{$medio} = ?", [CreditoDeTienda::METODO]);
         } elseif ($pago === 'app') {
-            $consulta->whereRaw("{$medio} NOT IN (1, ?)", [CreditoDeTienda::METODO]);
+            $consulta->whereRaw("{$medio} NOT IN (1, ?, ?)", [CreditoDeTienda::METODO, SaldoAFavor::METODO]);
+        } elseif ($pago === 'saldo') {
+            $consulta->whereRaw("{$medio} = ?", [SaldoAFavor::METODO]);
         }
 
         if ($request->boolean('con_devolucion')) {

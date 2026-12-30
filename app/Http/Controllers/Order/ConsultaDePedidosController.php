@@ -20,6 +20,7 @@ use App\Models\Order\OrderGeolocation;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\User;
+use App\Queries\NovedadesDelTablero;
 use App\Queries\PlataDelDia;
 use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
@@ -165,8 +166,9 @@ class ConsultaDePedidosController extends Controller
         // Datos del business, solo una vez
         $businessData = (new NegocioDelPedidoResource($business))->resolve();
 
+        $novedades = NovedadesDelTablero::de($orders);
         $formattedOrders = $orders->map(
-            fn ($order) => (new PedidoDeLaAppResource($order))->resolve()
+            fn ($order) => (new PedidoDeLaAppResource($order))->resolve() + ['novedad' => $novedades[(int) $order->id] ?? null]
         );
 
         // La plata con la regla única (creación de la venta, en Bogotá): el panel no suma tarjetas.
