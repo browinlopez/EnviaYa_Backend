@@ -20,6 +20,9 @@ class BitacoraRequest extends FormRequest
             'user_id' => 'nullable|integer',
             'pagina' => 'nullable|integer|min:1|max:200',
             'por_pagina' => 'nullable|integer|min:5|max:100',
+            // Días completos en hora de Colombia; con uno solo, el otro queda abierto.
+            'desde' => 'nullable|date_format:Y-m-d',
+            'hasta' => 'nullable|date_format:Y-m-d|after_or_equal:desde',
         ];
     }
 }

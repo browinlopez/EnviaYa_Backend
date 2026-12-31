@@ -144,6 +144,8 @@ class EquipoDelNegocioController extends Controller
             isset($datos['user_id']) ? (int) $datos['user_id'] : null,
             (int) ($datos['pagina'] ?? 1),
             (int) ($datos['por_pagina'] ?? 30),
+            $datos['desde'] ?? null,
+            $datos['hasta'] ?? null,
         ));
     }
 
