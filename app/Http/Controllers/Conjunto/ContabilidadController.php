@@ -85,7 +85,7 @@ class ContabilidadController extends Controller
             $this->cuentas->cerrar($this->conjunto($request), $this->quien($request), (string) $request->validated('mes'));
 
             return true;
-        }, 'Mes cerrado. Ya no se puede cambiar nada de ese mes.');
+        }, 'Mes cerrado.');
     }
 
     public function reabrir(MesContableRequest $request): JsonResponse
@@ -94,7 +94,7 @@ class ContabilidadController extends Controller
             $this->cuentas->reabrir($this->conjunto($request), $this->quien($request), (string) $request->validated('mes'));
 
             return true;
-        }, 'Mes abierto otra vez. Queda anotado quién lo reabrió.');
+        }, 'Mes abierto otra vez.');
     }
 
     public function ajustes(QuienVeLasCuentasRequest $request): JsonResponse
@@ -102,7 +102,7 @@ class ContabilidadController extends Controller
         $si = $request->boolean('los_vecinos_lo_ven');
         $this->cuentas->dejarVer($this->conjunto($request), $si);
 
-        return response()->json(['message' => $si ? 'Los vecinos ven el resumen de los meses cerrados.' : 'Los vecinos ya no ven las cuentas.']);
+        return response()->json(['message' => $si ? 'Los vecinos ya ven las cuentas.' : 'Los vecinos ya no ven las cuentas.']);
     }
 
     public function informe(MesContableRequest $request): Response|BinaryFileResponse|JsonResponse
