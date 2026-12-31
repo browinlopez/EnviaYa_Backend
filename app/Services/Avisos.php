@@ -98,6 +98,7 @@ class Avisos
         'reserva_proxima' => 'Tu reserva se acerca',
         'mudanza_proxima' => 'Tu mudanza se acerca',
         'caso_sin_responder' => 'Un vecino espera respuesta',
+        'presupuesto_casi_agotado' => 'Presupuesto casi agotado',
         'pago_por_confirmar' => 'Un vecino envió un pago',
         'pago_de_administracion' => 'Tu pago de administración',
         'cuenta_de_pago_cambiada' => 'Cambió la cuenta de pago',

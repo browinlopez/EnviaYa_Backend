@@ -7,14 +7,15 @@ namespace App\Exports\Conjunto\Hojas;
 use App\Exports\Compartido\SinFormulas;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 // Una tabla con sus títulos en la fila 1 y sin membrete: sirve para volverla a subir.
-class HojaSuelta extends SinFormulas implements FromArray, ShouldAutoSize, WithStyles, WithTitle
+class HojaSuelta extends SinFormulas implements FromArray, ShouldAutoSize, WithStrictNullComparison, WithStyles, WithTitle
 {
-    /** @param  list<list<string>>  $filas */
+    /** @param  list<list<string|int|float>>  $filas */
     public function __construct(private readonly string $titulo, private readonly array $filas) {}
 
     public function title(): string
@@ -22,7 +23,7 @@ class HojaSuelta extends SinFormulas implements FromArray, ShouldAutoSize, WithS
         return $this->titulo;
     }
 
-    /** @return list<list<string>> */
+    /** @return list<list<string|int|float>> */
     public function array(): array
     {
         return $this->filas;

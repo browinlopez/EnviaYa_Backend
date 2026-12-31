@@ -24,6 +24,9 @@ final class AlertasDelConjunto
 
     public const DESPUES = 'despues';
 
+    // Sus números son porcentajes, no días.
+    public const AL_PORCENTAJE = 'porcentaje';
+
     // Si el servidor estuvo caído a esa hora, la alerta todavía sale hasta este margen de días.
     private const MARGEN = 1;
 
@@ -38,11 +41,12 @@ final class AlertasDelConjunto
         'llamado' => ['nombre' => 'Llamado sin respuesta', 'para' => 'El apartamento', 'modulo' => ModulosDelConjunto::CONVIVENCIA, 'cuando' => self::DESPUES, 'prendida' => true, 'numeros' => [3]],
         'cuota' => ['nombre' => 'Cuota por vencer', 'para' => 'Quien ve el estado de cuenta', 'modulo' => ModulosDelConjunto::RECAUDO, 'cuando' => self::ANTES, 'prendida' => true, 'numeros' => [3]],
         'saldo' => ['nombre' => 'Saldo pendiente', 'para' => 'Quien ve el estado de cuenta', 'modulo' => ModulosDelConjunto::RECAUDO, 'cuando' => self::DESPUES, 'prendida' => false, 'numeros' => [5]],
+        'presupuesto' => ['nombre' => 'Presupuesto casi agotado', 'para' => 'La administración', 'modulo' => ModulosDelConjunto::CONTABILIDAD, 'cuando' => self::AL_PORCENTAJE, 'prendida' => true, 'numeros' => [90]],
     ];
 
     private const HORA_DE_FABRICA = '09:00';
 
-    public function __construct(private readonly ModulosDelConjunto $modulos, private readonly CarteraDelConjunto $cartera) {}
+    public function __construct(private readonly ModulosDelConjunto $modulos, private readonly CarteraDelConjunto $cartera, private readonly ContabilidadDelConjunto $contabilidad) {}
 
     // Solo las de los módulos que el conjunto tiene: ofrecer las demás confunde.
     /** @return list<array<string, mixed>> */
@@ -167,6 +171,7 @@ final class AlertasDelConjunto
             'llamado' => $this->llamados($complexId, $dias, $ahora),
             'cuota' => $this->cuotas($complexId, $dias, $ahora),
             'saldo' => $this->conSaldo($complexId, $dias, $ahora),
+            'presupuesto' => $this->presupuestos($complexId, $dias, $ahora),
             default => [],
         };
     }
@@ -272,6 +277,18 @@ final class AlertasDelConjunto
                 // Sin cifras ni la palabra deuda: se lee en la pantalla bloqueada.
                 'mensaje' => 'Revisa el estado de cuenta de tu apartamento.',
             ];
+        }
+    }
+
+    private function presupuestos(int $complexId, int $porcentaje, CarbonImmutable $ahora): iterable
+    {
+        foreach ($this->contabilidad->presupuesto($complexId, $ahora->year)['categorias'] as $c) {
+            if ($c['presupuesto'] > 0 && $c['gastado'] * 100 >= $c['presupuesto'] * $porcentaje) {
+                yield [
+                    'id' => "presupuesto-{$c['id']}-{$ahora->year}", 'tipo' => 'presupuesto_casi_agotado', 'datos' => [], 'quienes' => ComplexStaff::administradoresDe($complexId),
+                    'mensaje' => "Ya se usó el {$porcentaje} % de lo presupuestado para {$c['name']} este año.",
+                ];
+            }
         }
     }
 

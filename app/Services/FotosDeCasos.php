@@ -26,6 +26,12 @@ final class FotosDeCasos
     // El comprobante de un pago al conjunto: foto o PDF.
     public const DE_UN_PAGO = 'complex_payment';
 
+    // El soporte de un gasto. Dura un año: el contador lo pide al cerrar el año.
+    public const DE_UN_GASTO = 'complex_ledger_entry';
+
+    // Los que se guardan livianos: solo hay que poder leerlos.
+    private const COMPROBANTES = [self::DE_UN_PAGO, self::DE_UN_GASTO];
+
     // Las que sube el vecino y se van con su cuenta; las de convivencia son evidencia del conjunto.
     public const ENTIDADES = [self::DEL_CONJUNTO, self::DE_LA_APP];
 
@@ -46,7 +52,7 @@ final class FotosDeCasos
         }
 
         foreach ($fotos as $i => $foto) {
-            $liviana = $entidad === self::DE_UN_PAGO ? FotoLiviana::de($foto) : null;
+            $liviana = in_array($entidad, self::COMPROBANTES, true) ? FotoLiviana::de($foto) : null;
             $tipo = $liviana === null ? $foto->getMimeType() : 'image/jpeg';
             $ruta = "casos/{$entidad}/".now()->format('Y-m')."/{$id}-".Str::lower(Str::random(16)).'.'.($liviana === null ? ExtensionSegura::de($foto, 'jpg') : 'jpg');
             $quedo = Storage::disk(self::DISCO)->put($ruta, $liviana ?? (string) file_get_contents($foto->getRealPath()), ['ContentType' => $tipo]);
@@ -128,6 +134,9 @@ final class FotosDeCasos
             // Un pago sin revisar no tiene fecha de decisión: su comprobante no se toca.
             ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_UN_PAGO)->whereExists(fn ($p) => $p->from('complex_payments as p')
                 ->whereColumn('p.id', 'm.entity_id')->where('p.decided_at', '<', $limite)))
+            // Un gasto viejo anotado tarde también conserva su soporte un año.
+            ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_UN_GASTO)->where('m.created_at', '<', now()->subYear())
+                ->whereExists(fn ($g) => $g->from('complex_ledger_entries as g')->whereColumn('g.id', 'm.entity_id')->where('g.happened_on', '<', now()->subYear())))
             ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_LA_APP)->whereExists(fn ($s) => $s->from('support_requests as s')
                 ->whereColumn('s.id', 'm.entity_id')->where('s.status', '>=', Pqrs::RESUELTO)->where('s.resolved_at', '<', $limite))))
             ->get(['m.id', 'm.object_key']);

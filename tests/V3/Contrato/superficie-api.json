@@ -5195,6 +5195,203 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/conjunto/contabilidad",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/contabilidad",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/contabilidad/ajustes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/contabilidad/categorias",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/contabilidad/categorias/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/contabilidad/cierres",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/contabilidad/cierres/reabrir",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/contabilidad/informe",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/contabilidad/presupuesto",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/contabilidad/presupuesto/{anio}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/contabilidad/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/contabilidad/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/contabilidad/{id}/anular",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:contabilidad"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/conjunto/convivencia",
         "nombre": null,
         "middleware": [
@@ -6743,6 +6940,18 @@
             "cuenta.habilitada",
             "throttle:20,1",
             "vive.aqui:convivencia"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/mi-conjunto/cuentas",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "vive.aqui:contabilidad"
         ]
     },
     {

@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $created_by
  * @property int|null $decided_by
  * @property Carbon|null $decided_at
+ * @property Carbon|null $voided_at
  * @property Carbon $created_at
  */
 class ComplexPayment extends Audit
@@ -49,10 +50,10 @@ class ComplexPayment extends Audit
 
     protected $fillable = [
         'complex_id', 'complex_unit_id', 'amount', 'paid_on', 'method', 'channel', 'reference', 'note',
-        'status', 'receipt_number', 'decision_note', 'created_by', 'decided_by', 'decided_at',
+        'status', 'receipt_number', 'decision_note', 'created_by', 'decided_by', 'decided_at', 'voided_at',
     ];
 
-    protected $casts = ['paid_on' => 'date', 'decided_at' => 'datetime', 'receipt_number' => 'integer'];
+    protected $casts = ['paid_on' => 'date', 'decided_at' => 'datetime', 'voided_at' => 'datetime', 'receipt_number' => 'integer'];
 
     /** «R-000123» */
     public function recibo(): ?string

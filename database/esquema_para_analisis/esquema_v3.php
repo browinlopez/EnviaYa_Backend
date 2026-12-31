@@ -752,6 +752,17 @@ return new class extends Migration
             $table->timestamp('updated_at');
         });
 
+        Schema::create('complex_budgets', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->smallInteger('year');
+            $table->bigInteger('category_id');
+            $table->string('kind');
+            $table->decimal('amount');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_case_messages', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('case_id');
@@ -892,6 +903,50 @@ return new class extends Migration
             $table->timestamp('updated_at');
         });
 
+        Schema::create('complex_ledger_categories', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('kind');
+            $table->string('name');
+            $table->boolean('is_active');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_ledger_closings', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->date('month');
+            $table->bigInteger('closed_by')->nullable();
+            $table->timestamp('closed_at');
+            $table->bigInteger('reopened_by')->nullable();
+            $table->timestamp('reopened_at')->nullable();
+        });
+
+        Schema::create('complex_ledger_entries', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('kind');
+            $table->bigInteger('category_id');
+            $table->date('happened_on');
+            $table->string('description');
+            $table->string('supplier')->nullable();
+            $table->decimal('amount');
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('voided_at')->nullable();
+            $table->bigInteger('voided_by')->nullable();
+            $table->string('void_reason')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_ledger_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->boolean('neighbours_see');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_modules', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -996,6 +1051,7 @@ return new class extends Migration
             $table->timestamp('decided_at')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->timestamp('voided_at')->nullable();
         });
 
         Schema::create('complex_pets', function (Blueprint $table) {

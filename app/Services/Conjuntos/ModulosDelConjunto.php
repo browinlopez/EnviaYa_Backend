@@ -27,6 +27,8 @@ final class ModulosDelConjunto
 
     public const RECAUDO = 'recaudo';
 
+    public const CONTABILIDAD = 'contabilidad';
+
     public const NO_HABILITADO = 'Este módulo no lo tiene habilitado tu conjunto.';
 
     // Los de `en_revision` no se prenden hasta que el abogado los apruebe: quitar la marca los libera.
@@ -42,6 +44,7 @@ final class ModulosDelConjunto
         self::CARTERA => ['nombre' => 'Cartera', 'de_fabrica' => false, 'en_revision' => true],
         // Sin la cartera no hay saldo que baje.
         self::RECAUDO => ['nombre' => 'Recaudo', 'de_fabrica' => false, 'en_revision' => true, 'necesita' => self::CARTERA],
+        self::CONTABILIDAD => ['nombre' => 'Contabilidad', 'de_fabrica' => false],
     ];
 
     /** @return array<string, bool> */

@@ -97,6 +97,7 @@ use App\Http\Controllers\Conjunto\CasosController;
 use App\Http\Controllers\Conjunto\CeladoresController;
 use App\Http\Controllers\Conjunto\CensoController;
 use App\Http\Controllers\Conjunto\ConfiguracionController;
+use App\Http\Controllers\Conjunto\ContabilidadController;
 use App\Http\Controllers\Conjunto\ConvivenciaController;
 use App\Http\Controllers\Conjunto\InvitacionesController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
@@ -194,6 +195,7 @@ use App\Http\Controllers\User\CarteraDelVecinoController;
 use App\Http\Controllers\User\CasosDelVecinoController;
 use App\Http\Controllers\User\CensoDelVecinoController;
 use App\Http\Controllers\User\ConvivenciaDelVecinoController;
+use App\Http\Controllers\User\CuentasDelVecinoController;
 use App\Http\Controllers\User\DireccionesController;
 use App\Http\Controllers\User\InvitacionesDeVisitaController;
 use App\Http\Controllers\User\MiConjuntoDelVecinoController;
@@ -738,6 +740,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('/', 'index');
         Route::post('/', 'store')->middleware('throttle:10,1');
     });
+    Route::get('mi-conjunto/cuentas', [CuentasDelVecinoController::class, 'index'])->middleware('vive.aqui:contabilidad');
     Route::prefix('mi-conjunto/censo')->middleware('vive.aqui:censo')->controller(CensoDelVecinoController::class)->group(function () {
         Route::get('/', 'show');
         Route::put('/', 'guardar')->middleware('throttle:20,1');
@@ -979,6 +982,21 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('cortes/{id}/usar', 'usarCorte')->whereNumber('id');
             Route::put('ajustes', 'ajustes');
             Route::delete('/', 'retirar');
+        });
+        Route::prefix('contabilidad')->middleware(['modulo.conjunto:contabilidad', 'conjunto:dueno'])->controller(ContabilidadController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'anotar')->middleware('throttle:60,1');
+            Route::put('ajustes', 'ajustes');
+            Route::get('informe', 'informe')->middleware('throttle:10,1');
+            Route::post('cierres', 'cerrar');
+            Route::post('cierres/reabrir', 'reabrir');
+            Route::post('categorias', 'crearCategoria');
+            Route::put('categorias/{id}', 'cambiarCategoria')->whereNumber('id');
+            Route::put('presupuesto', 'guardarPresupuesto');
+            Route::get('presupuesto/{anio}', 'presupuesto')->where('anio', '20[0-9]{2}');
+            Route::get('{id}', 'show')->whereNumber('id');
+            Route::put('{id}', 'corregir')->whereNumber('id');
+            Route::post('{id}/anular', 'anular')->whereNumber('id');
         });
         Route::prefix('recaudo')->middleware(['modulo.conjunto:recaudo', 'conjunto:dueno'])->controller(RecaudoController::class)->group(function () {
             Route::get('/', 'index');

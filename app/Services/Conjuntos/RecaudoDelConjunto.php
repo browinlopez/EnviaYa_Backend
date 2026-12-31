@@ -188,7 +188,7 @@ final class RecaudoDelConjunto
     public function anular(int $complexId, int $id, int $quien, string $motivo): ?ComplexPayment
     {
         return $this->decidir($complexId, $id, [ComplexPayment::CONFIRMADO], function (ComplexPayment $p) use ($quien, $motivo) {
-            $p->update(['status' => ComplexPayment::ANULADO, 'decision_note' => $motivo, 'decided_by' => $quien]);
+            $p->update(['status' => ComplexPayment::ANULADO, 'decision_note' => $motivo, 'decided_by' => $quien, 'voided_at' => now()]);
             $this->avisarAQuienPago($p, 'La administración anuló un pago que había confirmado. Mira el motivo.');
         });
     }

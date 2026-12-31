@@ -43,6 +43,7 @@ class MiConjuntoController extends Controller
             'convivencia' => ['view' => true, 'manage' => true],
             'cartera' => ['view' => true, 'manage' => true],
             'recaudo' => ['view' => true, 'manage' => true],
+            'contabilidad' => ['view' => true, 'manage' => true],
             'configuracion' => ['view' => true, 'manage' => true],
             'placas' => ['view' => true, 'manage' => false],
         ],
