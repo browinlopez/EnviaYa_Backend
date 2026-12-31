@@ -135,13 +135,23 @@ class DevolucionesController extends Controller
     /** @param array<string, mixed> $datos */
     private function hecho(Request $request, string $mensaje, array $datos): JsonResponse
     {
-        // Lo del administrador lo anota el middleware; lo del dueño se deja escrito aquí.
+        $detalle = array_filter([
+            'venta' => $datos['venta_id'] ?? null, 'devolucion' => $datos['devolucion_id'] ?? ($datos['devolucion']['devolucion_id'] ?? null),
+            'cambio' => $datos['cambio_id'] ?? null, 'modo' => $datos['modo'] ?? null,
+            'monto' => $datos['monto'] ?? ($datos['devolucion']['monto'] ?? null), 'destino' => $datos['destino'] ?? null,
+        ], fn ($v) => $v !== null);
+
+        // En una devolución se dice si se rebajó del fiado y a qué cliente, para que la bitácora lo cuente.
+        if (isset($datos['devolucion_id'])) {
+            $detalle = BitacoraDelNegocio::deLaDevolucion((int) $datos['devolucion_id']) + $detalle;
+        }
+
+        // Lo del dueño se deja escrito aquí; lo del administrador lo anota el middleware, con esto sumado.
         if (! AdministradorDeLaTienda::esAdministrador($request)) {
-            BitacoraDelNegocio::anotarDelDueno($request, $this->negocio($request), array_filter([
-                'venta' => $datos['venta_id'] ?? null, 'devolucion' => $datos['devolucion_id'] ?? ($datos['devolucion']['devolucion_id'] ?? null),
-                'cambio' => $datos['cambio_id'] ?? null, 'modo' => $datos['modo'] ?? null,
-                'monto' => $datos['monto'] ?? ($datos['devolucion']['monto'] ?? null), 'destino' => $datos['destino'] ?? null,
-            ], fn ($v) => $v !== null));
+            BitacoraDelNegocio::anotarDelDueno($request, $this->negocio($request), $detalle);
+        } elseif (isset($datos['devolucion_id'])) {
+            // En la petición original: el FormRequest es una copia y el middleware no la ve.
+            request()->attributes->set(BitacoraDelNegocio::ATRIBUTO_DETALLE, $detalle);
         }
 
         return response()->json(['message' => $mensaje, 'data' => $datos], 201);

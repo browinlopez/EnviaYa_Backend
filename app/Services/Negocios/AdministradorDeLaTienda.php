@@ -125,6 +125,7 @@ class AdministradorDeLaTienda
             ($ruta?->parameters() ?? []) + array_intersect_key($request->except(['password']), array_flip(self::CAMPOS)),
             fn ($v) => is_scalar($v) || $v === null,
         );
+        $detalle = array_merge($detalle, (array) $request->attributes->get(BitacoraDelNegocio::ATRIBUTO_DETALLE, []));
         // En el Mostrador el precio va por línea: se anota cuántas se cambiaron a mano.
         $aMano = collect((array) $request->input('lineas', []))->filter(fn ($l) => is_array($l) && isset($l['price']))->count();
         if ($aMano > 0) {
