@@ -23,6 +23,10 @@ final class VentasDelNegocio
     // Lo de la tienda: productos menos el descuento que ella paga; el domicilio no es venta suya.
     public const IMPORTE_APP = 'sales.subtotal - '.DescuentoDeLaVenta::DE_LA_TIENDA_SQL;
 
+    // El programado cuenta el día para el que se programó, como el tablero; lo demás, cuando se pidió.
+    public const DIA_DE_LA_PLATA_SQL = "COALESCE((SELECT fx.scheduled_at FROM sale_fulfillments fx WHERE fx.sale_id = sales.id
+        AND sales.fulfillment_type IN ('delivery', 'pickup') ORDER BY fx.id DESC LIMIT 1), sales.created_at)";
+
     /** @return EloquentBuilder<OrdersSales> */
     public static function pedidosDeLaApp(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): EloquentBuilder
     {
@@ -30,7 +34,7 @@ final class VentasDelNegocio
             ->where('sales.business_id', $negocio)
             ->confirmados()
             ->where('sales.status', 'completed')
-            ->whereBetween('sales.created_at', [$desde, $hasta]);
+            ->whereRaw('('.self::DIA_DE_LA_PLATA_SQL.') BETWEEN ? AND ?', [$desde, $hasta]);
     }
 
     // El mostrador: ventas `pos` completadas, con el medio de su pago como `forma_de_pago` de antes.

@@ -13,6 +13,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentRefund;
 use App\Services\Negocios\ModulosDeLaTienda;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -236,12 +237,13 @@ class CreditoDeTienda
         ?int $porQuien = null,
         ?string $nota = null,
         ?int $comprobanteId = null,
+        ?string $comoPago = null,
     ): StoreCreditMovement {
         if ($monto <= 0) {
             throw new RuntimeException('El abono tiene que ser mayor a cero.');
         }
 
-        return DB::transaction(function () use ($negocioId, $userId, $monto, $porQuien, $nota, $comprobanteId) {
+        return DB::transaction(function () use ($negocioId, $userId, $monto, $porQuien, $nota, $comprobanteId, $comoPago) {
             $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->lockForUpdate()->first();
 
             if (! $credito) {
@@ -261,8 +263,19 @@ class CreditoDeTienda
                 'notes' => $nota,
                 'receipt_media_id' => $comprobanteId,
                 'created_by' => $porQuien,
+                'paid_with' => $comoPago,
             ]);
         });
+    }
+
+    // Lo abonado en efectivo en el día: está en la caja aunque no sea venta de hoy.
+    public function abonadoEnEfectivo(int $negocioId, CarbonInterface $desde, CarbonInterface $hasta): float
+    {
+        return round((float) -DB::table('store_credit_movements as m')
+            ->join('store_credits as c', 'c.id', '=', 'm.store_credit_id')
+            ->where('c.business_id', $negocioId)->where('m.type', StoreCreditMovement::ABONO)
+            ->where('m.paid_with', 'efectivo')->whereBetween('m.created_at', [$desde, $hasta])
+            ->sum('m.amount'), 2);
     }
 
     private function pesos(float $valor): string

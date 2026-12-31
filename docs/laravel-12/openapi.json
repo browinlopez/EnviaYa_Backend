@@ -31095,6 +31095,13 @@
                                     "notes": {
                                         "type": "string"
                                     },
+                                    "como_pago": {
+                                        "type": "string",
+                                        "enum": [
+                                            "efectivo",
+                                            "transferencia"
+                                        ]
+                                    },
                                     "comprobante": {
                                         "type": "string",
                                         "format": "binary"

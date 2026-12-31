@@ -23,6 +23,8 @@ use App\Models\User;
 use App\Queries\PlataDelDia;
 use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
+use App\Services\CuadreDeCaja;
+use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -464,6 +466,8 @@ class ConsultaDePedidosController extends Controller
             ];
         }
 
+        $desgloseDeHoy = VentasDelNegocio::desglose((int) $business_id, $inicioDeHoy, $finDeHoy);
+
         return response()->json([
             'business_id' => $business_id,
             'rango' => $rango,
@@ -489,7 +493,12 @@ class ConsultaDePedidosController extends Controller
             // De eso, lo que salió del mostrador: ya está DENTRO de `hoy`.
             'hoy_mostrador' => (float) $mostrador($inicioDeHoy, $finDeHoy)->sum('sales.total'),
             // De `hoy`, lo que puso VeciPa'Ya (bono de bienvenida y sus cupones): se le paga a la tienda.
-            'hoy_puso_vecipaya' => VentasDelNegocio::desglose((int) $business_id, $inicioDeHoy, $finDeHoy)['puso_vecipaya'],
+            'hoy_puso_vecipaya' => $desgloseDeHoy['puso_vecipaya'],
+            // Lo devuelto hoy, como lo resta el Cierre: «Ventas hoy» debe dar lo mismo en las dos pantallas.
+            'hoy_devuelto' => app(DevolucionesDelPeriodo::class)->de((int) $business_id, $inicioDeHoy, $finDeHoy)['resta_a_tus_ventas'],
+            // Lo vendido en efectivo se esconde hasta contar la caja, como en el Cierre: el conteo es a ciegas.
+            'hoy_efectivo' => round($desgloseDeHoy['formas_de_pago']['efectivo'] + $desgloseDeHoy['formas_de_pago']['mostrador_efectivo'], 2),
+            'hoy_caja_contada' => app(CuadreDeCaja::class)->conteos((int) $business_id, $inicioDeHoy) !== [],
             'ultimas_semanas' => $ultimasSemanas,
 
             'weekly_income' => $weeklyIncome,
