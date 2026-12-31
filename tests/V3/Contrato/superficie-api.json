@@ -4817,6 +4817,37 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/conjunto/censo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:censo"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/censo/{id}/revisar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:censo",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/conjunto/invitaciones",
         "nombre": null,
         "middleware": [
@@ -5192,6 +5223,22 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/conjunto/porteria/placa",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "cuenta.habilitada",
+            "en.turno",
+            "modulo.conjunto:censo",
+            "throttle:40,1"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/conjunto/porteria/verificar",
         "nombre": null,
@@ -5247,6 +5294,21 @@
             "conjunto",
             "conjunto:dueno",
             "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/reportes/pdf",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "throttle:10,1"
         ]
     },
     {
@@ -6034,6 +6096,31 @@
             "cuenta.habilitada",
             "throttle:20,1",
             "vive.aqui:pqrs"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/mi-conjunto/censo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "vive.aqui:censo"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/mi-conjunto/censo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "throttle:20,1",
+            "vive.aqui:censo"
         ]
     },
     {

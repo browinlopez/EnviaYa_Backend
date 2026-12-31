@@ -709,6 +709,21 @@ return new class extends Migration
             $table->timestamp('updated_at');
         });
 
+        Schema::create('complex_censuses', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('tenure');
+            $table->string('status');
+            $table->bigInteger('submitted_by')->nullable();
+            $table->timestamp('submitted_at');
+            $table->bigInteger('reviewed_by')->nullable();
+            $table->timestamp('reviewed_at')->nullable();
+            $table->string('review_note')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_change_requests', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -830,6 +845,16 @@ return new class extends Migration
             $table->timestamp('updated_at')->nullable();
         });
 
+        Schema::create('complex_pets', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('census_id');
+            $table->string('type');
+            $table->string('name');
+            $table->string('breed')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_role_memberships', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -888,6 +913,18 @@ return new class extends Migration
             $table->bigInteger('tower_id');
             $table->string('unit_code');
             $table->boolean('is_active');
+        });
+
+        Schema::create('complex_vehicles', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('census_id');
+            $table->bigInteger('complex_id');
+            $table->string('type');
+            $table->string('plate');
+            $table->string('description')->nullable();
+            $table->timestamp('reviewed_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_visit_invitations', function (Blueprint $table) {

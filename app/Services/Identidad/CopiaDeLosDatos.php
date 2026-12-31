@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Identidad;
 
 use App\Models\Operacion\Pqrs;
+use App\Services\Conjuntos\CensoDelConjunto;
+use App\Services\Conjuntos\MiResidencia;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -44,6 +46,7 @@ class CopiaDeLosDatos
             $this->casos($usuarioId),
             $this->casosDelConjunto($usuarioId),
             $this->mudanzas($usuarioId),
+            $this->censo($usuarioId),
             $this->fiado($usuarioId),
             $this->domiciliosGratis($usuarioId),
             $this->favoritas($usuarioId),
@@ -166,6 +169,19 @@ class CopiaDeLosDatos
         return $this->seccion('Mudanzas que pediste', ['Cuándo', 'Entra o sale', 'Placa', 'Nota', 'Estado'],
             DB::table('complex_moves')->where('created_by', $id)->orderBy('starts_at')->get()
                 ->map(fn ($m) => [$this->fecha($m->starts_at), ucfirst($m->direction), $m->plate, $m->note, ucfirst($m->status)])->all());
+    }
+
+    // Lo ve quien vive en ese apartamento hoy, igual que en la app.
+    private function censo(int $id): ?array
+    {
+        $r = MiResidencia::de($id);
+        $c = $r?->confirmada() ? app(CensoDelConjunto::class)->delVecino($r) : null;
+
+        return $c === null ? null : $this->seccion('Datos de tu apartamento', ['Qué', 'Tipo', 'Detalle'], [
+            ['Vives como', ucfirst($c['tenure']), null],
+            ...array_map(fn ($v) => ['Vehículo', ucfirst($v['type']), trim($v['plate'].' '.$v['description'])], $c['vehicles']),
+            ...array_map(fn ($m) => ['Mascota', ucfirst($m['type']), trim($m['name'].' '.$m['breed'])], $c['pets']),
+        ]);
     }
 
     private function fiado(int $id): ?array

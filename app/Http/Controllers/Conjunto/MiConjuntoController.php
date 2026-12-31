@@ -39,6 +39,8 @@ class MiConjuntoController extends Controller
             'zonas' => ['view' => true, 'manage' => true],
             'mudanzas' => ['view' => true, 'manage' => true],
             'pqrs' => ['view' => true, 'manage' => true],
+            'censo' => ['view' => true, 'manage' => true],
+            'placas' => ['view' => true, 'manage' => false],
         ],
         ComplexStaff::CELADOR => [
             /*
@@ -58,6 +60,8 @@ class MiConjuntoController extends Controller
             'zonas' => ['view' => true, 'manage' => false],
             // Las PQRS nunca: son entre el vecino y la administración.
             'mudanzas' => ['view' => true, 'manage' => false],
+            // Solo para saber de qué apartamento es una placa; el censo no lo abre.
+            'placas' => ['view' => true, 'manage' => false],
         ],
     ];
 
@@ -67,13 +71,14 @@ class MiConjuntoController extends Controller
         $rol = (string) $request->attributes->get('complex_role');
 
         $conjunto = ResidentialComplex::find($complexId);
+        $estados = $modulos->estados($complexId);
 
         return response()->json([
             'complex' => $conjunto ? $this->ficha($conjunto) : null,
             'role' => $rol,
             // Lo apagado se quita de los permisos: el panel no lo muestra en el menú.
             'permissions' => array_diff_key(
-                self::PERMISOS[$rol] ?? [], array_filter($modulos->estados($complexId), fn ($prendido) => ! $prendido),
+                self::PERMISOS[$rol] ?? [], array_filter($estados + ['placas' => $estados[ModulosDelConjunto::CENSO]], fn ($prendido) => ! $prendido),
             ),
             'stats' => [
                 'residentes' => DB::table('v_complex_active_residents')

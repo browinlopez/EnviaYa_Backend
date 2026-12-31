@@ -88,6 +88,9 @@ class Avisos
         'mudanza_rechazada' => 'No aprobaron la mudanza',
         'mudanza_cancelada' => 'Se canceló una mudanza',
         'mudanza_por_aprobar' => 'Piden una mudanza',
+        'censo_por_revisar' => 'Un apartamento actualizó sus datos',
+        'censo_revisado' => 'Revisaron los datos de tu apartamento',
+        'censo_por_corregir' => 'Corrige los datos de tu apartamento',
         'pago_datafono_aprobado' => 'Pago recibido con datáfono',
         'pago_datafono_rechazado' => 'El datáfono rechazó el pago',
     ];

@@ -93,6 +93,7 @@ use App\Http\Controllers\Conjunto\AutorizacionesController;
 use App\Http\Controllers\Conjunto\CarteleraController;
 use App\Http\Controllers\Conjunto\CasosController;
 use App\Http\Controllers\Conjunto\CeladoresController;
+use App\Http\Controllers\Conjunto\CensoController;
 use App\Http\Controllers\Conjunto\InvitacionesController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
 use App\Http\Controllers\Conjunto\MudanzasController;
@@ -185,6 +186,7 @@ use App\Http\Controllers\Seguridad\ReporteDeChatController;
 use App\Http\Controllers\Seguridad\SosController;
 use App\Http\Controllers\Soporte\AyudaDesdeLaAppController;
 use App\Http\Controllers\User\CasosDelVecinoController;
+use App\Http\Controllers\User\CensoDelVecinoController;
 use App\Http\Controllers\User\DireccionesController;
 use App\Http\Controllers\User\InvitacionesDeVisitaController;
 use App\Http\Controllers\User\MiConjuntoDelVecinoController;
@@ -712,6 +714,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('/', 'store')->middleware('throttle:20,1');
         Route::post('{id}/cancelar', 'cancelar')->whereNumber('id');
     });
+    Route::prefix('mi-conjunto/censo')->middleware('vive.aqui:censo')->controller(CensoDelVecinoController::class)->group(function () {
+        Route::get('/', 'show');
+        Route::put('/', 'guardar')->middleware('throttle:20,1');
+    });
 
     // El crédito que las tiendas le dieron a quien pregunta.
     Route::get('creditos', [MiCreditoController::class, 'index']);
@@ -779,6 +785,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->middleware('conjunto:dueno');
         Route::get('reportes/excel', [ResumenDelConjuntoController::class, 'excel'])
             ->middleware('conjunto:dueno');
+        Route::get('reportes/pdf', [ResumenDelConjuntoController::class, 'pdf'])
+            ->middleware(['conjunto:dueno', 'throttle:10,1']);
 
         // Con límite propio: una portería real verifica unas pocas personas
         // por minuto, y sin tope se podían probar cédulas en serie. Dos topes:
@@ -901,6 +909,11 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('{id}/rechazar', 'rechazar')->whereNumber('id');
             Route::post('{id}/cancelar', 'cancelar')->whereNumber('id');
         });
+
+        // Censo: el celador solo pregunta por una placa, con el turno abierto y con tope.
+        Route::get('porteria/placa', [CensoController::class, 'placa'])->middleware(['modulo.conjunto:censo', 'throttle:40,1', 'en.turno']);
+        Route::get('censo', [CensoController::class, 'index'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno']);
+        Route::post('censo/{id}/revisar', [CensoController::class, 'revisar'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno', 'throttle:60,1'])->whereNumber('id');
     });
 
     /*

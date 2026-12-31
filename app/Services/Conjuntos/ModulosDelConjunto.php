@@ -19,6 +19,8 @@ final class ModulosDelConjunto
 
     public const MUDANZAS = 'mudanzas';
 
+    public const CENSO = 'censo';
+
     /** @var array<string, array{nombre: string, de_fabrica: bool}> */
     public const CATALOGO = [
         self::PAQUETES => ['nombre' => 'Paquetes en portería', 'de_fabrica' => true],
@@ -26,6 +28,7 @@ final class ModulosDelConjunto
         self::ZONAS => ['nombre' => 'Zonas comunes', 'de_fabrica' => true],
         self::PQRS => ['nombre' => 'PQRS', 'de_fabrica' => false],
         self::MUDANZAS => ['nombre' => 'Mudanzas', 'de_fabrica' => false],
+        self::CENSO => ['nombre' => 'Censo', 'de_fabrica' => false],
     ];
 
     /** @return array<string, bool> */
