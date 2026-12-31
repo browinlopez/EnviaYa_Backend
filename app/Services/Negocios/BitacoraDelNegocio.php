@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services\Negocios;
 
+use App\Models\Operacion\StoreCreditMovement;
+use App\Services\Devoluciones\RegistroDeLaDevolucion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 // Lo que hizo cada administrador, en palabras del dueño y no como rutas.
 class BitacoraDelNegocio
 {
+    // Lo que el controlador sabe tras hacerlo (monto, cliente): el middleware lo suma a lo del administrador.
+    public const ATRIBUTO_DETALLE = 'bitacora_detalle';
+
     // Del más específico al más general: gana la primera que coincide.
     private const ACCIONES = [
         ['POST', '#/ventas-mostrador/\{id\}/cancelar$#', 'venta_anulada'],
@@ -102,6 +107,29 @@ class BitacoraDelNegocio
             'status' => 200,
             'detail' => json_encode($detalle, JSON_UNESCAPED_UNICODE),
         ]);
+    }
+
+    // Si se rebajó del fiado y a quién: solo el nombre, el mismo que se ve en Fiado.
+    /** @return array{destino?: string, cliente?: string} */
+    public static function deLaDevolucion(int $devolucionId): array
+    {
+        $delFiado = DB::table('payment_refunds as pr')
+            ->join('store_credit_movements as m', fn ($j) => $j->on('m.payment_id', '=', 'pr.payment_id')
+                ->where('m.type', StoreCreditMovement::CONSUMO))
+            ->join('store_credits as c', 'c.id', '=', 'm.store_credit_id')
+            ->where('pr.return_id', $devolucionId)
+            ->where('pr.provider_refund_id', 'like', RegistroDeLaDevolucion::POR_FIADO.'%')
+            ->value('c.user_id');
+
+        $userId = $delFiado ?? DB::table('returns as r')
+            ->join('sales as s', 's.id', '=', 'r.sale_id')
+            ->join('buyers as b', 'b.id', '=', 's.buyer_id')
+            ->where('r.id', $devolucionId)
+            ->value('b.user_id');
+
+        $nombre = $userId === null ? '' : trim((string) DB::table('users')->where('id', $userId)->value('name'));
+
+        return array_filter(['destino' => $delFiado !== null ? 'fiado' : null, 'cliente' => $nombre !== '' ? $nombre : null]);
     }
 
     /** @return array{data: list<array<string, mixed>>, total: int, pagina: int, por_pagina: int} */
