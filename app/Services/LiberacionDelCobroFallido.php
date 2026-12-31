@@ -37,6 +37,7 @@ class LiberacionDelCobroFallido
                 // Sin cobro no hubo compra: el reintento vuelve a ganar la bienvenida, sin duplicarla.
                 $this->billetera->devolverDe((int) $venta->id);
                 $this->billetera->revocarOtorgadosPor((int) $venta->id);
+                app(PreordenDelChat::class)->refrescarPorVenta((int) $venta->id, true);
             }
 
             return true;

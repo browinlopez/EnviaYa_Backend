@@ -395,6 +395,11 @@ class OrderController extends Controller
                 ? $pasarela->prepararCobro($order, $metodo, $request->input('payment_method'))
                 : null;
 
+            // Con el cobro abierto, la tarjeta dice «El cliente está pagando» y no «Pagado».
+            if ($preorden !== null && $pago !== null) {
+                app(PreordenDelChat::class)->refrescarPorVenta((int) $order->id);
+            }
+
             DB::commit();
             $abierta = false;
 

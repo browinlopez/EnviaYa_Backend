@@ -254,11 +254,14 @@ class PreordenDelChat
         $items = $this->itemsDe($f, $t);
         $cuenta = $this->cuentaDe($f);
         // `cancelada_por` y la cuenta los pone solo el servidor: el que manda la tarjeta no los trae escritos.
-        unset($t['subtotal'], $t['descuento'], $t['cancelada_por'], $t['cuenta'], $t['order_id']);
+        unset($t['subtotal'], $t['descuento'], $t['cancelada_por'], $t['cuenta'], $t['order_id'], $t['cobro_en_curso']);
+        // «Pagado» solo con la plata: con el QR abierto o caído la tarjeta sigue confirmada, por pagar.
+        $sinPlata = $f->estado() === self::PAGADA && $this->cobroFallido($f->sale_id === null ? null : (int) $f->sale_id);
+        $pagando = $sinPlata && DB::table('payments')->where('sale_id', $f->sale_id)->where('status', 'pending')->exists();
         $m->content = (string) json_encode([
             ...$t,
             'preorden_id' => $f->id,
-            'status' => $f->estado(),
+            'status' => $sinPlata ? self::CONFIRMADA : $f->estado(),
             'items' => $items,
             // `subtotal`, `descuento` y `total` (de productos) los lee la app de antes; `cuenta` trae el resto.
             ...($cuenta['descuento'] > 0 ? ['subtotal' => $cuenta['subtotal'], 'descuento' => $cuenta['descuento']] : []),
@@ -267,6 +270,7 @@ class PreordenDelChat
             'ajustada' => $f->is_adjusted,
             ...($f->sale_id ? ['order_id' => $f->sale_id] : []),
             ...($canceladaPor !== null ? ['cancelada_por' => $canceladaPor] : []),
+            ...($pagando ? ['cobro_en_curso' => true] : []),
         ]);
         $m->save();
     }
@@ -285,7 +289,12 @@ class PreordenDelChat
         $fila = $this->fila($m, true);
         $t = self::tarjeta((string) $m->content);
 
-        if ($fila === null || $t === null || $fila->estado() !== self::CONFIRMADA) {
+        $venta = $fila?->sale_id === null ? null : (int) $fila->sale_id;
+        // También la «pagada» con el QR o enlace sin cobrar: sin plata es una confirmada por pagar.
+        $porPagar = $fila !== null && ($fila->estado() === self::CONFIRMADA
+            || ($fila->estado() === self::PAGADA && $this->cobroFallido($venta)));
+
+        if ($fila === null || $t === null || ! $porPagar) {
             return false;
         }
 
@@ -1212,6 +1221,24 @@ class PreordenDelChat
         if ($venta !== null) {
             app(CicloDeLaVenta::class)->cancelar($venta, null, 'Se volvió a intentar el pago');
         }
+    }
+
+    // El cobro de la venta cambió (abierto, cobrado o caído): la tarjeta de su preorden se pone al día.
+    public function refrescarPorVenta(int $ventaId, bool $cobroFallido = false): void
+    {
+        $fila = Preorden::where('sale_id', $ventaId)->lockForUpdate()->first();
+        $m = $fila?->message_id === null ? null : Message::whereKey($fila->message_id)->lockForUpdate()->first();
+        $t = $m === null ? null : self::tarjeta((string) $m->content);
+
+        if ($fila === null || $m === null || $t === null) {
+            return;
+        }
+
+        if ($cobroFallido) {
+            $this->anotar($fila, null, 'cobro_fallido', ['order_id' => $ventaId], ['status' => self::CONFIRMADA]);
+        }
+
+        $this->copiarALaTarjeta($m, $fila, $t, $t['cancelada_por'] ?? null);
     }
 
     /** @param  array<string, mixed>  $t */
