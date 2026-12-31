@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Chat;
 
+use App\Support\AvisoDelSistema;
 use App\Support\CobroDeLaTarjeta;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -30,6 +31,8 @@ class MensajeDelChatResource extends JsonResource
             'role_id' => $message->role_id,
             'content' => CobroDeLaTarjeta::contenido($message->content),
             'created_at' => $message->created_at,
+            // El aviso automático no es de la tienda aunque lo firme: la app lo pinta como nota.
+            'sistema' => AvisoDelSistema::es($message->content),
         ];
     }
 }

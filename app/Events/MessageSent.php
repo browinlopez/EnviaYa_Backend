@@ -6,6 +6,7 @@ namespace App\Events;
 
 use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\Message;
+use App\Support\AvisoDelSistema;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -101,6 +102,8 @@ class MessageSent implements ShouldBroadcastNow
              * es el mismo formato que ya devuelve el listado de mensajes.
              */
             'created_at' => (string) $this->message->created_at,
+            // Igual que el listado: el aviso automático llega marcado aunque lo firme la tienda.
+            'sistema' => AvisoDelSistema::es((string) $this->message->content),
         ];
     }
 }

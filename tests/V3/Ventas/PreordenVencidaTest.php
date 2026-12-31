@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Events\MessageSent;
+use App\Models\Chat\Message;
 use App\Services\PreordenDelChat;
 use App\Services\PreordenesVencidas;
+use App\Support\AvisoDelSistema;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Ventas\Pedidos;
@@ -43,12 +46,14 @@ it('a la hora sin pagar la preorden confirmada se anula, la tarjeta queda y al c
         ->and(DB::table('preorders')->where('message_id', $nueva)->value('status'))->toBe('pending')
         ->and(DB::table('preorder_events')->where('action', 'vencida')->count())->toBe(1);
 
-    $aviso = DB::table('messages')->where('content', PreordenesVencidas::AVISO)->first();
+    // Dice cuál se anuló: bajo la otra preorden vigente parecía que era esa.
+    $texto = 'Tu pedido de $7.000 (Arroz ×2) se anuló porque pasó 1 hora sin pagar. Si aún lo quieres, escríbenos.';
+    $aviso = DB::table('messages')->where('content', $texto)->first();
     expect($aviso)->not->toBeNull()->and((int) $aviso->user_id)->toBe((int) $e->dueno->getKey());
 
     // Ya anulada, otra pasada no la toca ni repite el aviso.
     expect(app(PreordenesVencidas::class)->barrer())->toBe(0)
-        ->and(DB::table('messages')->where('content', PreordenesVencidas::AVISO)->count())->toBe(1);
+        ->and(DB::table('messages')->where('content', $texto)->count())->toBe(1);
 });
 
 it('la lista de chats dice si hay una preorden abierta y en qué va', function () {
@@ -105,7 +110,7 @@ it('la pendiente que nadie contesta: recordatorio a los 15 minutos, una sola vez
 
     $carta = json_decode((string) DB::table('messages')->where('id', $m)->value('content'), true);
     expect($carta['status'])->toBe('cancelled')->and($carta['cancelada_por'])->toBe('sin_respuesta')
-        ->and(DB::table('messages')->where('content', PreordenesVencidas::AVISO_SIN_RESPUESTA)->count())->toBe(1);
+        ->and(DB::table('messages')->where('content', 'like', 'El pedido de $3.500 (Arroz) se anuló porque pasaron 2 horas%')->count())->toBe(1);
 });
 
 it('la pendiente de hace más de un día se anula sin avisar: un aviso tan viejo confunde', function () {
@@ -115,7 +120,7 @@ it('la pendiente de hace más de un día se anula sin avisar: un aviso tan viejo
 
     expect(app(PreordenesVencidas::class)->barrer())->toBe(1)
         ->and(DB::table('preorders')->where('message_id', $m)->value('status'))->toBe('cancelled')
-        ->and(DB::table('messages')->where('content', PreordenesVencidas::AVISO_SIN_RESPUESTA)->count())->toBe(0);
+        ->and(DB::table('messages')->where('content', 'like', '%pasaron 2 horas sin respuesta%')->count())->toBe(0);
 });
 
 it('la tienda anula la confirmada sin pagar y al cliente le llega por qué', function () {
@@ -161,4 +166,37 @@ it('la tienda anula la que ella armó y el cliente no ha contestado', function (
 
     expect(DB::table('preorders')->where('message_id', $m)->value('status'))->toBe('cancelled')
         ->and(DB::table('messages')->where('content', PreordenDelChat::AVISO_ANULADA_POR_LA_TIENDA)->count())->toBe(1);
+});
+
+it('el chat marca el aviso automático como del sistema, también los de antes sin el pedido', function () {
+    $e = Pedidos::armar();
+    $vieja = preordenQueVence($e, 1733100000306, $this);
+    DB::table('preorders')->where('message_id', $vieja)->update(['confirmed_at' => now()->subMinutes(61)]);
+    app(PreordenesVencidas::class)->barrer();
+
+    Sanctum::actingAs($e->dueno);
+    $mensajes = collect($this->postJson('/v1/chats/messages', [
+        'user_id' => $e->dueno->getKey(), 'recipient_id' => $e->vecino->getKey(),
+    ])->assertOk()->json('messages'));
+    $aviso = $mensajes->first(fn ($m) => str_contains((string) $m['content'], 'pasó 1 hora sin pagar'));
+
+    $enVivo = (new MessageSent(Message::findOrFail($aviso['message_id'])))->broadcastWith();
+
+    expect($aviso['sistema'])->toBeTrue()->and($enVivo['sistema'])->toBeTrue()
+        ->and($mensajes->where('sistema', false)->count())->toBe($mensajes->count() - 1)
+        ->and(AvisoDelSistema::es('Tu pedido se anuló porque pasó 1 hora sin pagar. Si aún lo quieres, escríbenos.'))->toBeTrue()
+        ->and(AvisoDelSistema::es('Este pedido se anuló porque pasaron 2 horas sin respuesta. Si aún lo quieres, escríbenos.'))->toBeTrue()
+        ->and(AvisoDelSistema::es('Tu pedido llega en 10 minutos'))->toBeFalse();
+});
+
+it('el aviso nombra dos productos y cuenta el resto; lo que va al peso no lleva «×»', function () {
+    $tarjeta = ['total' => 30500, 'items' => [
+        ['name' => 'Carne molida', 'quantity' => 1, 'pedido_por' => 'valor'],
+        ['name' => 'Arroz', 'quantity' => 2],
+        ['name' => 'Papa', 'quantity' => 1],
+    ]];
+
+    expect(AvisoDelSistema::sinRespuesta($tarjeta))
+        ->toBe('El pedido de $30.500 (Carne molida, Arroz ×2 y 1 más) se anuló porque pasaron 2 horas sin respuesta. Si aún lo quieres, escríbenos.')
+        ->and(AvisoDelSistema::sinPagar([]))->toBe('Tu pedido se anuló porque pasó 1 hora sin pagar. Si aún lo quieres, escríbenos.');
 });
