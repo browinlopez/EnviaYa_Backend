@@ -12,7 +12,7 @@ use Tests\V3\Logistica\Flota;
 use Tests\V3\Ventas\Pedidos;
 
 // Mediodía fijo: ninguna de estas pruebas puede cruzar la medianoche.
-beforeEach(fn () => Carbon::setTestNow(Carbon::parse('2026-12-28 12:00', 'America/Bogota')));
+beforeEach(fn () => Carbon::setTestNow(Carbon::parse('2099-12-28 12:00', 'America/Bogota')));
 afterEach(fn () => Carbon::setTestNow());
 
 /** @return array{0: Conjunto, 1: Pedidos} */
@@ -35,7 +35,7 @@ function pasarPorLaPorteria(Conjunto $c, Pedidos $e): TestResponse
     return test()->postJson('/v1/conjunto/porteria/verificar', ['code' => $codigo]);
 }
 
-function libroDelPeriodo(Conjunto $c, string $desde = '2026-12-28', string $hasta = '2026-12-28'): array
+function libroDelPeriodo(Conjunto $c, string $desde = '2099-12-28', string $hasta = '2099-12-28'): array
 {
     Sanctum::actingAs($c->dueno);
 
