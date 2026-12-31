@@ -96,22 +96,6 @@ class NegocioDelUsuario
         return $this->rolEn($userId, $businessId) !== null;
     }
 
-    /** Administradora activa de alguna tienda de este dueño; el panel escucha la cuenta de la tienda. */
-    public function administraTiendaDe(?int $userId, ?int $duenoId): bool
-    {
-        if (! $userId || ! $duenoId) {
-            return false;
-        }
-
-        foreach ($this->rolesPorNegocio($userId) as $negocioId => $rol) {
-            if ($rol === self::ADMINISTRADOR && $this->administra($duenoId, $negocioId)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /** @return array<int, string> */
     private function rolesPorNegocio(?int $userId): array
     {

@@ -72,31 +72,3 @@ it('la administradora de otra tienda no escucha esta', function () {
         $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $canal])->assertForbidden();
     }
 });
-
-it('la administradora activa escucha el canal personal del dueño de su tienda y de nadie más', function () {
-    canalesEnVivo();
-    $e = Pedidos::armar();
-    $activa = administradoraDeLaTienda($e);
-    $inactiva = administradoraDeLaTienda($e);
-    DB::table('business_memberships')->where('user_id', $inactiva->id)->update(['is_active' => false]);
-    $otra = Pedidos::armar();
-    $ajena = administradoraDeLaTienda($otra);
-
-    $delDueno = 'private-App.Models.User.'.$e->dueno->getKey();
-    $casos = [
-        [$e->dueno, $delDueno, 200], [$activa, $delDueno, 200], [$inactiva, $delDueno, 403],
-        [$ajena, $delDueno, 403], [$e->domi, $delDueno, 403], [$e->vecino, $delDueno, 403],
-        // Ella no escucha la cuenta del vecino, del domiciliario ni de otro dueño; el domiciliario tampoco la suya.
-        [$activa, 'private-App.Models.User.'.$activa->getKey(), 200],
-        [$e->domi, 'private-App.Models.User.'.$activa->getKey(), 403],
-        [$activa, 'private-App.Models.User.'.$e->vecino->getKey(), 403],
-        [$activa, 'private-App.Models.User.'.$e->domi->getKey(), 403],
-        [$activa, 'private-App.Models.User.'.$otra->dueno->getKey(), 403],
-    ];
-
-    foreach ($casos as $i => [$quien, $canal, $estado]) {
-        Sanctum::actingAs(User::findOrFail($quien->getKey()));
-        $r = $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $canal]);
-        expect([$i, $canal, $r->status()])->toBe([$i, $canal, $estado]);
-    }
-});
