@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\Conjuntos\CarteraDelConjunto;
 use App\Services\Conjuntos\CasosDelConjunto;
 use App\Services\Conjuntos\CensoDelConjunto;
 use App\Services\Conjuntos\ConvivenciaDelConjunto;
@@ -15,11 +16,11 @@ class PodarCasosYMudanzas extends Command
 {
     protected $signature = 'conjuntos:podar-casos';
 
-    protected $description = 'Borra fotos y placas con más de 90 días y casos y llamados cerrados hace más de dos años, y el censo de quien ya se mudó';
+    protected $description = 'Borra fotos y placas con más de 90 días y casos y llamados cerrados hace más de dos años, desactiva el censo de quien ya se mudó y borra el de las cuentas cerradas hace seis meses';
 
-    public function handle(FotosDeCasos $fotos, MudanzasDelConjunto $mudanzas, CasosDelConjunto $casos, CensoDelConjunto $censo, ConvivenciaDelConjunto $convivencia): int
+    public function handle(FotosDeCasos $fotos, MudanzasDelConjunto $mudanzas, CasosDelConjunto $casos, CensoDelConjunto $censo, ConvivenciaDelConjunto $convivencia, CarteraDelConjunto $cartera): int
     {
-        $this->info("Fotos borradas: {$fotos->podar()}. Placas olvidadas: {$mudanzas->olvidarPlacas()}. Casos borrados: {$casos->podar()}. Censos borrados: {$censo->podar()}. Llamados borrados: {$convivencia->podar()}.");
+        $this->info("Fotos borradas: {$fotos->podar()}. Placas olvidadas: {$mudanzas->olvidarPlacas()}. Casos borrados: {$casos->podar()}. Censos desactivados: {$censo->desactivarLosDeQuienesSeFueron()}. Censos borrados: {$censo->borrarLosDeCuentasCerradas()}. Llamados borrados: {$convivencia->podar()}. Archivos de cartera olvidados: {$cartera->olvidarArchivos()}.");
 
         return self::SUCCESS;
     }

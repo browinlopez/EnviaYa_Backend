@@ -19,6 +19,7 @@ class CarteraDelConjuntoRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'corte' => 'nullable|integer|min:1',
             'torre' => 'nullable|string|max:30',
             'apartamento' => 'nullable|string|max:30',
             'saldo' => 'nullable|in:con,sin',

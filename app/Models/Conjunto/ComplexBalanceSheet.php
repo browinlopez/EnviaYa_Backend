@@ -7,27 +7,27 @@ namespace App\Models\Conjunto;
 use App\Models\Audit\Audit;
 use Illuminate\Support\Carbon;
 
-// La cartera vigente del conjunto: su fecha de corte y quién la puede ver. Una sola, sin histórico.
+// Un corte de cartera. Todos quedan guardados; el vecino solo ve el vigente.
 /**
+ * @property int $id
  * @property int $complex_id
- * @property Carbon|null $cutoff_date
- * @property bool $tenants_can_see
- * @property Carbon|null $uploaded_at
+ * @property Carbon $cutoff_date
+ * @property string $source
+ * @property bool $is_current
+ * @property Carbon $created_at
  */
 class ComplexBalanceSheet extends Audit
 {
+    public const EXCEL = 'excel';
+
+    public const A_MANO = 'manual';
+
     /** @var list<string> */
-    protected $auditInclude = ['cutoff_date', 'tenants_can_see'];
+    protected $auditInclude = ['cutoff_date', 'source', 'is_current'];
 
     protected $table = 'complex_balance_sheets';
 
-    protected $primaryKey = 'complex_id';
+    protected $fillable = ['complex_id', 'cutoff_date', 'source', 'is_current', 'created_by'];
 
-    public $incrementing = false;
-
-    protected $fillable = ['complex_id', 'cutoff_date', 'tenants_can_see', 'uploaded_by', 'uploaded_at'];
-
-    protected $attributes = ['tenants_can_see' => false];
-
-    protected $casts = ['cutoff_date' => 'date', 'tenants_can_see' => 'boolean', 'uploaded_at' => 'datetime'];
+    protected $casts = ['cutoff_date' => 'date', 'is_current' => 'boolean'];
 }

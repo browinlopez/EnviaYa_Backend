@@ -20,7 +20,9 @@ class CensoDelVecinoController extends Controller
 
     public function show(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->censo->delVecino($this->residencia($request))]);
+        $r = $this->residencia($request);
+
+        return response()->json(['data' => $this->censo->delVecino($r), 'topes' => $this->censo->topes($r->complexId)]);
     }
 
     public function guardar(GuardarCensoRequest $request): JsonResponse

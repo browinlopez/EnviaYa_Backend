@@ -682,26 +682,56 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
             $table->boolean('requires_approval');
+            $table->json('weekdays');
+        });
+
+        Schema::create('complex_balance_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->boolean('tenants_can_see');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_balance_sheets', function (Blueprint $table) {
+            $table->bigInteger('id');
             $table->bigInteger('complex_id');
+            $table->date('cutoff_date');
+            $table->string('source');
+            $table->boolean('is_current');
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_balance_uploads', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('sheet_id')->nullable();
             $table->date('cutoff_date')->nullable();
-            $table->boolean('tenants_can_see');
-            $table->bigInteger('uploaded_by')->nullable();
-            $table->timestamp('uploaded_at')->nullable();
+            $table->boolean('adds_to_current');
+            $table->string('file_name');
+            $table->string('path')->nullable();
+            $table->string('status');
+            $table->integer('rows_ok');
+            $table->integer('rows_bad');
+            $table->json('errors');
+            $table->string('message')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('finished_at')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
         });
 
         Schema::create('complex_balances', function (Blueprint $table) {
             $table->bigInteger('id');
-            $table->bigInteger('complex_id');
+            $table->bigInteger('sheet_id');
             $table->bigInteger('complex_unit_id');
             $table->string('concept');
             $table->date('period');
             $table->decimal('amount');
+            $table->timestamp('ended_at')->nullable();
             $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_case_messages', function (Blueprint $table) {
@@ -729,6 +759,15 @@ return new class extends Migration
             $table->timestamp('updated_at');
         });
 
+        Schema::create('complex_census_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->integer('max_cars');
+            $table->integer('max_motorcycles');
+            $table->integer('max_pets');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_censuses', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -740,6 +779,7 @@ return new class extends Migration
             $table->bigInteger('reviewed_by')->nullable();
             $table->timestamp('reviewed_at')->nullable();
             $table->string('review_note')->nullable();
+            $table->timestamp('ended_at')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
             $table->timestamp('owner_verified_at')->nullable();
@@ -854,6 +894,8 @@ return new class extends Migration
             $table->string('rules')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->integer('max_at_once');
+            $table->integer('max_per_unit');
         });
 
         Schema::create('complex_moves', function (Blueprint $table) {
@@ -899,6 +941,7 @@ return new class extends Migration
             $table->string('type');
             $table->string('name');
             $table->string('breed')->nullable();
+            $table->timestamp('ended_at')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
         });
@@ -971,6 +1014,7 @@ return new class extends Migration
             $table->string('plate');
             $table->string('description')->nullable();
             $table->timestamp('reviewed_at')->nullable();
+            $table->timestamp('ended_at')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
         });

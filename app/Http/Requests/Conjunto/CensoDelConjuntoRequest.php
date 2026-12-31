@@ -22,6 +22,7 @@ class CensoDelConjuntoRequest extends FormRequest
         return [
             'estado' => ['nullable', Rule::in([ComplexCensus::POR_REVISAR, ComplexCensus::REVISADO, ComplexCensus::POR_CORREGIR])],
             'tenencia' => ['nullable', Rule::in([ComplexCensus::PROPIETARIO, ComplexCensus::ARRENDATARIO])],
+            'pasados' => 'nullable|boolean',
             'torre' => 'nullable|string|max:30',
             'apartamento' => 'nullable|string|max:30',
             'placa' => 'nullable|string|max:12',

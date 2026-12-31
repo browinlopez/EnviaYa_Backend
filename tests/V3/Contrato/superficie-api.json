@@ -4699,6 +4699,205 @@
         ]
     },
     {
+        "verbo": "DELETE",
+        "uri": "v1/conjunto/cartera",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/cartera",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cartera",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/cartera/ajustes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/cartera/cargas/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/cartera/cargas/{id}/por-corregir",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/cartera/cortes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cartera/cortes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cartera/cortes/{id}/usar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/cartera/plantilla",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cartera/renglones",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera",
+            "throttle:120,1"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/cartera/renglones/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera",
+            "throttle:120,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cartera/renglones/{id}/quitar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:cartera"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/conjunto/casos",
         "nombre": null,
@@ -4831,6 +5030,21 @@
         ]
     },
     {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/censo/ajustes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:censo"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/conjunto/censo/{id}/revisar",
         "nombre": null,
@@ -4844,6 +5058,98 @@
             "cuenta.habilitada",
             "modulo.conjunto:censo",
             "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/convivencia",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/convivencia",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/convivencia/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/convivencia/{id}/anular",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/convivencia/{id}/cerrar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/convivencia/{id}/mensajes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia",
+            "throttle:30,1"
         ]
     },
     {
@@ -5234,7 +5540,6 @@
             "conjunto",
             "cuenta.habilitada",
             "en.turno",
-            "modulo.conjunto:censo",
             "throttle:40,1"
         ]
     },
@@ -6050,6 +6355,18 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/mi-conjunto/cartera",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "vive.aqui:cartera"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/mi-conjunto/casos",
         "nombre": null,
         "middleware": [
@@ -6133,6 +6450,43 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "vive.aqui:cartelera"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/mi-conjunto/convivencia",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "vive.aqui:convivencia"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/mi-conjunto/convivencia/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "vive.aqui:convivencia"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/mi-conjunto/convivencia/{id}/mensajes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "throttle:20,1",
+            "vive.aqui:convivencia"
         ]
     },
     {

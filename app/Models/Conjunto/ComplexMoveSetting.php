@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $opens_at
  * @property string $closes_at
  * @property int $slot_minutes
+ * @property int $max_at_once
+ * @property int $max_per_unit
  * @property bool $requires_approval
  * @property string|null $rules
  */
@@ -24,7 +26,7 @@ class ComplexMoveSetting extends Model
 
     public $incrementing = false;
 
-    protected $fillable = ['complex_id', 'weekdays', 'opens_at', 'closes_at', 'slot_minutes', 'requires_approval', 'rules'];
+    protected $fillable = ['complex_id', 'weekdays', 'opens_at', 'closes_at', 'slot_minutes', 'max_at_once', 'max_per_unit', 'requires_approval', 'rules'];
 
-    protected $casts = ['weekdays' => 'array', 'slot_minutes' => 'integer', 'requires_approval' => 'boolean'];
+    protected $casts = ['weekdays' => 'array', 'slot_minutes' => 'integer', 'max_at_once' => 'integer', 'max_per_unit' => 'integer', 'requires_approval' => 'boolean'];
 }

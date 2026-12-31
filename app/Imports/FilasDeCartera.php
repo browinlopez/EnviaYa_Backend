@@ -23,9 +23,8 @@ final class FilasDeCartera
 
     public function __construct(private readonly LectorDeArchivoDeCatalogo $lector) {}
 
+    // Cada fila con su número en Excel; las vacías se saltan.
     /**
-     * Cada fila con su número en Excel; las vacías se saltan.
-     *
      * @return array<int, array<string, mixed>>
      */
     public function leer(string $ruta): array

@@ -131,6 +131,16 @@ final class InvitacionesDeVisita
             ->values()->toBase();
     }
 
+    // Quienes avisaron, al llenar el enlace, que hoy vienen en carro o moto.
+    /** @return Collection<int, RegistroDeVisita> */
+    public function conVehiculoHoy(int $complexId): Collection
+    {
+        return RegistroDeVisita::with('invitacion.unit.tower')->whereNotNull('plate')
+            ->whereHas('invitacion', fn ($q) => $q->where('complex_id', $complexId)
+                ->where('visit_date', now()->toDateString())->whereNull('cancelled_at'))
+            ->orderBy('id')->get()->toBase();
+    }
+
     public function sigueSiendoResidente(InvitacionDeVisita $i): bool
     {
         return $this->residentes->residentesDe($i->complex_unit_id)->contains($i->user_id);

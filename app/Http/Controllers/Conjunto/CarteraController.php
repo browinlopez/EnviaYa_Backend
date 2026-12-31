@@ -4,21 +4,22 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Conjunto;
 
+use App\Exports\Conjunto\FilasPorCorregir;
 use App\Exports\Conjunto\PlantillaDeCartera;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Conjunto\AjustesDeCarteraRequest;
 use App\Http\Requests\Conjunto\CarteraDelConjuntoRequest;
-use App\Http\Requests\Conjunto\RevisarCarteraRequest;
+use App\Http\Requests\Conjunto\CorteDeCarteraRequest;
+use App\Http\Requests\Conjunto\RenglonDeCarteraRequest;
 use App\Http\Requests\Conjunto\SubirCarteraRequest;
 use App\Services\Conjuntos\CarteraDelConjunto;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Throwable;
 
-// La cartera la sube y la ve solo la administración. En portería no sale nada de esto.
+// La cartera la lleva y la ve solo la administración. En portería no sale nada de esto.
 class CarteraController extends Controller
 {
     public function __construct(private readonly CarteraDelConjunto $cartera) {}
@@ -33,26 +34,81 @@ class CarteraController extends Controller
         return Excel::download(new PlantillaDeCartera, 'plantilla-cartera.xlsx');
     }
 
-    // No guarda nada: solo dice qué filas están bien y cuáles no.
-    public function revisar(RevisarCarteraRequest $request): JsonResponse
-    {
-        $r = $this->leer($request, $request->file('archivo'));
-
-        return $r === null ? $this->ilegible() : response()->json(['errores' => $r['errores'], 'resumen' => $r['resumen']]);
-    }
-
+    // Responde de una vez; el resultado llega como aviso y en `cargas/{id}`.
     public function subir(SubirCarteraRequest $request): JsonResponse
     {
-        $r = $this->leer($request, $request->file('archivo'));
-        if ($r === null) {
-            return $this->ilegible();
+        try {
+            $carga = $this->cartera->recibir($this->conjunto($request), $this->quien($request), $request->file('archivo'),
+                $request->boolean('agregar') ? null : (string) $request->validated('corte'));
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         }
-        if ($r['errores'] !== []) {
-            return response()->json(['message' => 'El archivo tiene filas por corregir. No se guardó nada.', 'errores' => $r['errores'], 'resumen' => $r['resumen']], 422);
-        }
-        $this->cartera->guardar($this->conjunto($request), (int) $request->user()->getKey(), (string) $request->validated('corte'), $r['filas']);
 
-        return response()->json(['message' => 'Cartera actualizada. Reemplazó a la anterior.', 'resumen' => $r['resumen']]);
+        return response()->json([
+            'message' => 'Recibimos tu archivo. Puedes seguir trabajando: te avisamos cuando termine.', 'data' => CarteraDelConjunto::fichaDeLaCarga($carga),
+        ], 202);
+    }
+
+    public function carga(Request $request, int $id): JsonResponse
+    {
+        $carga = $this->cartera->carga($this->conjunto($request), $id);
+
+        return $carga ? response()->json(['data' => CarteraDelConjunto::fichaDeLaCarga($carga)]) : $this->noEsta();
+    }
+
+    public function porCorregir(Request $request, int $id): BinaryFileResponse|JsonResponse
+    {
+        $carga = $this->cartera->carga($this->conjunto($request), $id);
+
+        return $carga && $carga->errors !== []
+            ? Excel::download(new FilasPorCorregir($carga->errors), 'cartera-por-corregir.xlsx')
+            : response()->json(['message' => 'Esa carga no tiene filas por corregir.'], 404);
+    }
+
+    public function agregar(RenglonDeCarteraRequest $request): JsonResponse
+    {
+        try {
+            $this->cartera->agregar($this->conjunto($request), $this->quien($request), $request->validated());
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        return response()->json(['message' => 'Agregado a la cartera.'], 201);
+    }
+
+    public function corregir(RenglonDeCarteraRequest $request, int $id): JsonResponse
+    {
+        try {
+            $hecho = $this->cartera->corregir($this->conjunto($request), $id, $request->validated());
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        return $hecho ? response()->json(['message' => 'Corregido.']) : $this->noEsta();
+    }
+
+    public function quitar(Request $request, int $id): JsonResponse
+    {
+        return $this->cartera->quitar($this->conjunto($request), $id) ? response()->json(['message' => 'Quitado de la cartera.']) : $this->noEsta();
+    }
+
+    public function cortes(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->cartera->cortes($this->conjunto($request))]);
+    }
+
+    public function empezarCorte(CorteDeCarteraRequest $request): JsonResponse
+    {
+        $corte = $this->cartera->empezarCorte($this->conjunto($request), $this->quien($request), (string) $request->validated('corte'), $request->boolean('copiar'));
+
+        return response()->json(['message' => 'Corte nuevo. El anterior quedó en el histórico.', 'id' => $corte->id], 201);
+    }
+
+    public function usarCorte(Request $request, int $id): JsonResponse
+    {
+        $corte = $this->cartera->usarCorte($this->conjunto($request), $id);
+
+        return $corte ? response()->json(['message' => 'Ese corte ya es el vigente: es el que ven los vecinos.']) : $this->noEsta();
     }
 
     public function ajustes(AjustesDeCarteraRequest $request): JsonResponse
@@ -67,30 +123,17 @@ class CarteraController extends Controller
     {
         $this->cartera->retirar($this->conjunto($request));
 
-        return response()->json(['message' => 'Cartera retirada. Ningún vecino la ve.']);
+        return response()->json(['message' => 'Cartera retirada. Ningún vecino la ve; queda en el histórico.']);
     }
 
-    /** @return array{filas: list<array{torre: string, apartamento: string, concepto: string, periodo: string, saldo: float}>, errores: list<array{fila: int, motivo: string}>, resumen: array<string, mixed>}|null */
-    private function leer(Request $request, UploadedFile $archivo): ?array
+    private function noEsta(): JsonResponse
     {
-        // La librería reconoce el formato por la extensión, y el temporal de PHP no la trae.
-        $ruta = $archivo->getRealPath().'.'.strtolower($archivo->getClientOriginalExtension());
-        try {
-            copy((string) $archivo->getRealPath(), $ruta);
-
-            return $this->cartera->revisar($this->conjunto($request), $ruta);
-        } catch (Throwable $e) {
-            report($e);
-
-            return null;
-        } finally {
-            @unlink($ruta);
-        }
+        return response()->json(['message' => 'No está en la cartera vigente de tu conjunto.'], 404);
     }
 
-    private function ilegible(): JsonResponse
+    private function quien(Request $request): int
     {
-        return response()->json(['message' => 'No pudimos leer el archivo. Guárdalo como Excel (.xlsx) y prueba otra vez.'], 422);
+        return (int) $request->user()->getKey();
     }
 
     private function conjunto(Request $request): int

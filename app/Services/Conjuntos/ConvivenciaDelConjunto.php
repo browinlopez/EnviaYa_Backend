@@ -36,6 +36,9 @@ final class ConvivenciaDelConjunto
      */
     public function registrar(int $complexId, int $quien, array $datos, array $fotos): array
     {
+        if ($this->catalogo->torreInventada($complexId, $datos['tower'])) {
+            throw new DomainException("La torre {$datos['tower']} no existe en el conjunto.");
+        }
         if (! $this->catalogo->admite($complexId, $datos['tower'], $datos['apartment'])) {
             throw new DomainException('Ese apartamento no existe en esa torre.');
         }

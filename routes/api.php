@@ -920,9 +920,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('{id}/cancelar', 'cancelar')->whereNumber('id');
         });
 
-        // Censo: el celador solo pregunta por una placa, con el turno abierto y con tope.
-        Route::get('porteria/placa', [CensoController::class, 'placa'])->middleware(['modulo.conjunto:censo', 'throttle:40,1', 'en.turno']);
+        // Sin exigir el censo: las visitas con vehículo se reconocen en todos los conjuntos.
+        Route::get('porteria/placa', [CensoController::class, 'placa'])->middleware(['throttle:40,1', 'en.turno']);
         Route::get('censo', [CensoController::class, 'index'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno']);
+        Route::put('censo/ajustes', [CensoController::class, 'ajustes'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno']);
         Route::post('censo/{id}/revisar', [CensoController::class, 'revisar'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno', 'throttle:60,1'])->whereNumber('id');
 
         // Convivencia y cartera: solo la administración. El celador no llega a ninguna de las dos.
@@ -937,8 +938,15 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::prefix('cartera')->middleware(['modulo.conjunto:cartera', 'conjunto:dueno'])->controller(CarteraController::class)->group(function () {
             Route::get('/', 'index');
             Route::get('plantilla', 'plantilla');
-            Route::post('revisar', 'revisar')->middleware('throttle:20,1');
             Route::post('/', 'subir')->middleware('throttle:10,1');
+            Route::get('cargas/{id}', 'carga')->whereNumber('id');
+            Route::get('cargas/{id}/por-corregir', 'porCorregir')->whereNumber('id');
+            Route::post('renglones', 'agregar')->middleware('throttle:120,1');
+            Route::put('renglones/{id}', 'corregir')->middleware('throttle:120,1')->whereNumber('id');
+            Route::post('renglones/{id}/quitar', 'quitar')->whereNumber('id');
+            Route::get('cortes', 'cortes');
+            Route::post('cortes', 'empezarCorte')->middleware('throttle:20,1');
+            Route::post('cortes/{id}/usar', 'usarCorte')->whereNumber('id');
             Route::put('ajustes', 'ajustes');
             Route::delete('/', 'retirar');
         });

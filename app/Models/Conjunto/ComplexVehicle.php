@@ -22,7 +22,7 @@ class ComplexVehicle extends Model
 
     protected $table = 'complex_vehicles';
 
-    protected $fillable = ['census_id', 'complex_id', 'type', 'plate', 'description', 'reviewed_at'];
+    protected $fillable = ['census_id', 'complex_id', 'type', 'plate', 'description', 'reviewed_at', 'ended_at'];
 
     protected $casts = ['reviewed_at' => 'datetime'];
 }

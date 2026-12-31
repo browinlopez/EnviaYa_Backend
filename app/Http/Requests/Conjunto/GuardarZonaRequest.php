@@ -23,6 +23,8 @@ class GuardarZonaRequest extends FormRequest
             'capacity' => 'nullable|integer|min:1|max:5000',
             'opens_at' => 'required|date_format:H:i',
             'closes_at' => 'required|date_format:H:i|after:opens_at',
+            'weekdays' => 'sometimes|array|min:1',
+            'weekdays.*' => 'integer|between:1,7',
             'slot_minutes' => 'required|integer|min:15|max:720',
             'rules' => 'nullable|string|max:1000',
             'is_active' => 'sometimes|boolean',

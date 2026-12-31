@@ -68,7 +68,7 @@ class MudanzasController extends Controller
             $m = $this->mudanzas->programa($this->conjunto($request), (int) $request->user()->getKey(), $request->validated());
         } catch (DomainException $e) {
             return $e->getMessage() === MudanzasDelConjunto::CRUCE
-                ? response()->json(['message' => 'Ya hay una mudanza en ese turno.'], 409)
+                ? response()->json(['message' => 'Ese turno ya está lleno.'], 409)
                 : response()->json(['message' => $e->getMessage()], 422);
         }
 
@@ -100,7 +100,7 @@ class MudanzasController extends Controller
             $m = $hacer();
         } catch (DomainException $e) {
             return response()->json([
-                'message' => $e->getMessage() === MudanzasDelConjunto::CRUCE ? 'Ya hay una mudanza en ese turno.' : $e->getMessage(),
+                'message' => $e->getMessage() === MudanzasDelConjunto::CRUCE ? 'Ese turno ya está lleno.' : $e->getMessage(),
             ], 409);
         }
 
