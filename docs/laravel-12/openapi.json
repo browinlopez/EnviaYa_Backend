@@ -36939,6 +36939,9 @@
                                     "amount": {
                                         "type": "integer"
                                     },
+                                    "es_el_total": {
+                                        "type": "boolean"
+                                    },
                                     "sale_unit": {
                                         "type": "string",
                                         "enum": [
