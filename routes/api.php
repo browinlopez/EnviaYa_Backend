@@ -90,11 +90,13 @@ use App\Http\Controllers\Chat\ChatController;
 use App\Http\Controllers\Chat\PreordenesPendientesController;
 use App\Http\Controllers\CoberturaController;
 use App\Http\Controllers\Conjunto\AutorizacionesController;
+use App\Http\Controllers\Conjunto\AvisosProgramadosController;
 use App\Http\Controllers\Conjunto\CarteleraController;
 use App\Http\Controllers\Conjunto\CarteraController;
 use App\Http\Controllers\Conjunto\CasosController;
 use App\Http\Controllers\Conjunto\CeladoresController;
 use App\Http\Controllers\Conjunto\CensoController;
+use App\Http\Controllers\Conjunto\ConfiguracionController;
 use App\Http\Controllers\Conjunto\ConvivenciaController;
 use App\Http\Controllers\Conjunto\InvitacionesController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
@@ -198,6 +200,7 @@ use App\Http\Controllers\User\MudanzasDelVecinoController;
 use App\Http\Controllers\User\NotificacionesController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\VisitasPorAutorizarController;
+use App\Services\Conjuntos\AlertasDelConjunto;
 use App\Services\Reportes\LecturaDeModulos;
 use Illuminate\Support\Facades\Route;
 
@@ -883,6 +886,22 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('cartelera', [CarteleraController::class, 'index'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno']);
         Route::post('cartelera', [CarteleraController::class, 'publicar'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno', 'throttle:10,1']);
         Route::post('cartelera/{id}/retirar', [CarteleraController::class, 'retirar'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno'])->whereNumber('id');
+
+        Route::prefix('cartelera/programados')->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno'])->controller(AvisosProgramadosController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'programar')->middleware('throttle:30,1');
+            Route::put('{id}', 'cambiar')->whereNumber('id');
+            Route::post('{id}/pausar', 'pausar')->whereNumber('id');
+            Route::post('{id}/reanudar', 'reanudar')->whereNumber('id');
+            Route::post('{id}/cancelar', 'cancelar')->whereNumber('id');
+        });
+
+        // Lo que cada conjunto ajusta: horario de avisos y alertas.
+        Route::prefix('configuracion')->middleware('conjunto:dueno')->controller(ConfiguracionController::class)->group(function () {
+            Route::get('/', 'show');
+            Route::put('horario', 'horario');
+            Route::put('alertas/{alerta}', 'alerta')->whereIn('alerta', array_keys(AlertasDelConjunto::CATALOGO));
+        });
 
         // Paquetes: el celador los mueve con el turno abierto, igual que la portería.
         Route::get('paquetes', [PaquetesController::class, 'index'])->middleware('modulo.conjunto:paquetes');

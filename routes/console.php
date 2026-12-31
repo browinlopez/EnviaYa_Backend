@@ -145,6 +145,11 @@ Schedule::command('ubicaciones:podar')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// Los avisos programados y las alertas de cada conjunto, dentro de su horario.
+Schedule::command('conjuntos:avisos')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10);
+
 // El vehículo de una visita que ya debe salir: suena en la portería y llega a la campana.
 Schedule::command('porteria:vehiculos-sin-salir')
     ->everyFiveMinutes()

@@ -27,7 +27,7 @@ class ViveEnElConjunto
             ], 403);
         }
         if (! $this->modulos->prendido($residencia->complexId, $modulo)) {
-            return response()->json(['message' => 'Tu conjunto no tiene activo este servicio.', 'reason' => 'modulo_apagado'], 403);
+            return response()->json(['message' => ModulosDelConjunto::NO_HABILITADO, 'reason' => 'modulo_apagado'], 403);
         }
 
         $request->attributes->set(self::ATRIBUTO, $residencia);

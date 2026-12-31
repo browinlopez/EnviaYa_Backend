@@ -35,7 +35,7 @@ class MiConjuntoDelVecinoController extends Controller
     {
         $r = MiResidencia::de((int) $request->user()->getKey());
         if ($r === null) {
-            return response()->json(['residencia' => null, 'modulos' => []]);
+            return response()->json(['residencia' => null, 'modulos' => [], 'catalogo' => []]);
         }
 
         $prendidos = $r->confirmada() ? $modulos->prendidos($r->complexId) : [];
@@ -46,6 +46,7 @@ class MiConjuntoDelVecinoController extends Controller
                 'conjunto' => $r->conjunto, 'torre' => $r->torre, 'apartamento' => $r->apartamento,
             ],
             'modulos' => $prendidos,
+            'catalogo' => $r->confirmada() ? $modulos->paraElVecino($r->complexId) : [],
             'paquetes_por_recoger' => in_array(ModulosDelConjunto::PAQUETES, $prendidos, true)
                 ? $this->paquetes->cuantosEsperan($r->complexId, $r->unidadId, $r->desde) : 0,
         ]);
@@ -66,7 +67,7 @@ class MiConjuntoDelVecinoController extends Controller
     {
         $r = $this->residencia($request);
 
-        return response()->json(['data' => $this->cartelera->paraElVecino($r->complexId, $r->torre)]);
+        return response()->json(['data' => $this->cartelera->paraElVecino($r->complexId, $r->torre, $r->unidadId)]);
     }
 
     public function zonas(Request $request): JsonResponse

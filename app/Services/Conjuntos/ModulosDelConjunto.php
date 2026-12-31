@@ -25,6 +25,8 @@ final class ModulosDelConjunto
 
     public const CARTERA = 'cartera';
 
+    public const NO_HABILITADO = 'Este módulo no lo tiene habilitado tu conjunto.';
+
     // Los de `en_revision` no se prenden hasta que el abogado los apruebe: quitar la marca los libera.
     /** @var array<string, array{nombre: string, de_fabrica: bool, en_revision?: bool}> */
     public const CATALOGO = [
@@ -68,6 +70,16 @@ final class ModulosDelConjunto
     public static function enRevision(string $modulo): bool
     {
         return self::CATALOGO[$modulo]['en_revision'] ?? false;
+    }
+
+    // Todos, también los apagados: la app los muestra y dice que el conjunto no los tiene.
+    /** @return list<array{module: string, name: string, enabled: bool}> */
+    public function paraElVecino(int $complexId): array
+    {
+        $estados = $this->estados($complexId);
+
+        return collect(self::CATALOGO)
+            ->map(fn ($m, $clave) => ['module' => $clave, 'name' => $m['nombre'], 'enabled' => $estados[$clave]])->values()->all();
     }
 
     /** @return list<array{module: string, name: string, enabled: bool, locked: bool}> */

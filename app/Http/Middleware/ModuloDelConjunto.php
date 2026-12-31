@@ -18,6 +18,6 @@ class ModuloDelConjunto
     {
         return $this->modulos->prendido((int) $request->attributes->get('complex_id'), $modulo)
             ? $next($request)
-            : response()->json(['message' => 'Este módulo no está activo en tu conjunto.', 'reason' => 'modulo_apagado'], 403);
+            : response()->json(['message' => ModulosDelConjunto::NO_HABILITADO, 'reason' => 'modulo_apagado'], 403);
     }
 }

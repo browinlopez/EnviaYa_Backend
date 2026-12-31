@@ -634,6 +634,23 @@ return new class extends Migration
             $table->timestamp('created_at');
         });
 
+        Schema::create('complex_alert_sends', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->string('alert');
+            $table->string('reference');
+            $table->timestamp('sent_at');
+        });
+
+        Schema::create('complex_alert_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->string('alert');
+            $table->boolean('is_on');
+            $table->json('numbers');
+            $table->time('sends_at');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_announcements', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -648,6 +665,7 @@ return new class extends Migration
             $table->timestamp('withdrawn_at')->nullable();
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+            $table->string('audience');
         });
 
         Schema::create('complex_area_bookings', function (Blueprint $table) {
@@ -918,6 +936,16 @@ return new class extends Migration
             $table->timestamp('updated_at');
         });
 
+        Schema::create('complex_notice_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->time('sends_from');
+            $table->time('sends_until');
+            $table->smallInteger('vehicle_alert_hours');
+            $table->time('vehicle_alert_from');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_packages', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -954,6 +982,28 @@ return new class extends Migration
             $table->string('role_scope')->nullable();
             $table->boolean('is_active');
             $table->timestamp('created_at');
+        });
+
+        Schema::create('complex_scheduled_notices', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('title');
+            $table->string('body');
+            $table->string('audience');
+            $table->string('tower_code')->nullable();
+            $table->boolean('is_important');
+            $table->string('frequency');
+            $table->smallInteger('day_of_month');
+            $table->smallInteger('lasts_days')->nullable();
+            $table->timestamp('due_at');
+            $table->timestamp('next_at');
+            $table->date('ends_on')->nullable();
+            $table->string('status');
+            $table->timestamp('last_sent_at')->nullable();
+            $table->string('last_note')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_shifts', function (Blueprint $table) {
