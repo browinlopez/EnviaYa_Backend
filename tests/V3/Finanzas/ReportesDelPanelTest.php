@@ -147,7 +147,7 @@ it('el filtro por conjunto cuenta al comprador que vive o vivió en él (ADR-008
 
     expect(reporteDelPanel($d, 'reports/businesses', ['complex_id' => $c->id])['totals']['orders'])->toBe(0);
 
-    $c->direccion($d->e->vecino, '1', '101')->update(['state' => 0]);
+    $c->seMuda($d->e->vecino, '1', '101')->update(['state' => 0]);
     expect(Conjunto::residencias($d->e->vecino, false))->toHaveCount(1)
         ->and(reporteDelPanel($d, 'reports/businesses', ['complex_id' => $c->id])['totals']['orders'])->toBe(2);
 });

@@ -82,6 +82,20 @@ class CatalogoDelConjunto
             || $unidades->count() < (int) $porTorre;
     }
 
+    // El conjunto declaró cinco torres: la 99 es un error de dedo.
+    public function torreInventada(int $complexId, ?string $torre): bool
+    {
+        $codigo = UnidadDelConjunto::codigoDeTorre($torre);
+        $declaradas = (int) ResidentialComplex::query()->whereKey($complexId)->value('towers_count');
+        $torres = ComplexTower::query()->where('complex_id', $complexId);
+
+        if ($codigo === null || $declaradas === 0 || (clone $torres)->where('code', $codigo)->exists()) {
+            return false;
+        }
+
+        return $torres->count() >= $declaradas || (ctype_digit($codigo) && (int) $codigo > $declaradas);
+    }
+
     // El apartamento que no está en una torre ya completa: así nació «Torre 2 · Apto 3» del registro.
     public static function apartamentoInventado(ResidentialComplex $c, ?string $torre): JsonResponse
     {

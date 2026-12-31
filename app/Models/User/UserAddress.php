@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasOneThrough;
  * @property string|null $longitude
  * @property int|null $alias_id
  * @property int $status
+ * @property bool $is_primary
  * @property int|null $municipality_id
  * @property string|null $name
  * @property int|null $complex_id
@@ -52,6 +53,8 @@ class UserAddress extends Audit
         'state' => ['status', 'int'],
         'nombre' => ['name', null],
     ];
+
+    protected $casts = ['is_primary' => 'boolean'];
 
     // La torre y el apartamento ya no son texto: salen de la unidad del conjunto (ADR-003).
     protected $appends = ['tower', 'apartment'];
@@ -121,6 +124,13 @@ class UserAddress extends Audit
     {
         // La V3 exige la unidad cuando hay conjunto: se busca o se crea con el texto que mandó la app.
         static::saving(function (UserAddress $direccion) {
+            if (! $direccion->exists && (int) $direccion->status === 1) {
+                // Solo la primera es donde vive; las demás son lugares a donde pide.
+                $direccion->is_primary = ! static::where('user_id', $direccion->user_id)->where('status', 1)->exists();
+            } elseif ($direccion->is_primary && (int) $direccion->status !== 1) {
+                $direccion->is_primary = false;
+            }
+
             if ($direccion->unidadPorGuardar === [] && ! $direccion->isDirty('complex_id')) {
                 return;
             }

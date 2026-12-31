@@ -61,8 +61,9 @@ class ConjuntosDelPanel
             ->selectRaw('complex_id, COUNT(*) as total')
             ->pluck('total', 'complex_id');
 
-        // Residentes: los de membresía abierta en algún apartamento (ADR-008 §1).
+        // Residentes: los que confirmó la administración; los demás van en pendientes.
         $residentes = DB::table('v_complex_active_residents')
+            ->where('confirmation_status', 'confirmed')
             ->groupBy('complex_id')
             ->selectRaw('complex_id, COUNT(DISTINCT user_id) as total')
             ->pluck('total', 'complex_id');

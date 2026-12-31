@@ -10,6 +10,7 @@ use App\Http\Requests\Conjunto\SubirFotoDelConjuntoRequest;
 use App\Http\Resources\Conjunto\ConjuntoResource;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexStaff;
+use App\Services\Conjuntos\ModulosDelConjunto;
 use App\Services\MediaService;
 use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
@@ -36,6 +37,16 @@ class MiConjuntoController extends Controller
             'cartelera' => ['view' => true, 'manage' => true],
             'paquetes' => ['view' => true, 'manage' => true],
             'zonas' => ['view' => true, 'manage' => true],
+            'mudanzas' => ['view' => true, 'manage' => true],
+            'pqrs' => ['view' => true, 'manage' => true],
+            'censo' => ['view' => true, 'manage' => true],
+            'convivencia' => ['view' => true, 'manage' => true],
+            'cartera' => ['view' => true, 'manage' => true],
+            'recaudo' => ['view' => true, 'manage' => true],
+            'contabilidad' => ['view' => true, 'manage' => true],
+            'asamblea' => ['view' => true, 'manage' => true],
+            'configuracion' => ['view' => true, 'manage' => true],
+            'placas' => ['view' => true, 'manage' => false],
         ],
         ComplexStaff::CELADOR => [
             /*
@@ -53,23 +64,31 @@ class MiConjuntoController extends Controller
             // Recibe y entrega paquetes; de las zonas solo ve las reservas de hoy para abrir el salón.
             'paquetes' => ['view' => true, 'manage' => true],
             'zonas' => ['view' => true, 'manage' => false],
+            // PQRS, convivencia y cartera nunca: son entre el vecino y la administración.
+            'mudanzas' => ['view' => true, 'manage' => false],
+            // Solo para saber si una placa es de un residente o de una visita; el censo no lo abre.
+            'placas' => ['view' => true, 'manage' => false],
         ],
     ];
 
-    public function mio(Request $request)
+    public function mio(Request $request, ModulosDelConjunto $modulos)
     {
         $complexId = (int) $request->attributes->get('complex_id');
         $rol = (string) $request->attributes->get('complex_role');
 
         $conjunto = ResidentialComplex::find($complexId);
+        $estados = $modulos->estados($complexId);
 
         return response()->json([
             'complex' => $conjunto ? $this->ficha($conjunto) : null,
             'role' => $rol,
-            'permissions' => self::PERMISOS[$rol] ?? [],
+            // Lo apagado se quita de los permisos: el panel no lo muestra en el menú.
+            'permissions' => array_diff_key(
+                self::PERMISOS[$rol] ?? [], array_filter($estados, fn ($prendido) => ! $prendido),
+            ),
             'stats' => [
                 'residentes' => DB::table('v_complex_active_residents')
-                    ->where('complex_id', $complexId)->distinct()->count('user_id'),
+                    ->where('complex_id', $complexId)->where('confirmation_status', 'confirmed')->distinct()->count('user_id'),
                 'entradas_hoy' => FiltroDeFechas::unDia(
                     DB::table('complex_entries')->where('complex_id', $complexId),
                     'created_at',

@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Identidad;
 
 use App\Models\Operacion\Pqrs;
+use App\Services\Conjuntos\CarteraDelConjunto;
+use App\Services\Conjuntos\CensoDelConjunto;
+use App\Services\Conjuntos\ConvivenciaDelConjunto;
+use App\Services\Conjuntos\MiResidencia;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -42,6 +46,11 @@ class CopiaDeLosDatos
             $this->pagos($compradores),
             $this->calificaciones($compradores),
             $this->casos($usuarioId),
+            $this->casosDelConjunto($usuarioId),
+            $this->mudanzas($usuarioId),
+            $this->censo($usuarioId),
+            $this->convivencia($usuarioId),
+            $this->cartera($usuarioId),
             $this->fiado($usuarioId),
             $this->domiciliosGratis($usuarioId),
             $this->favoritas($usuarioId),
@@ -149,6 +158,51 @@ class CopiaDeLosDatos
         return $this->seccion('Casos de soporte', ['Radicado', 'Tipo', 'Asunto', 'Estado', 'Fecha', 'Respuesta'], Pqrs::where('user_id', $id)->orderBy('created_at')->get()
             ->map(fn (Pqrs $c) => [$c->code, ucfirst((string) $c->type), $c->subject, self::ESTADOS_DEL_CASO[(int) $c->state] ?? null, $this->fecha($c->created_at), $c->resolution])
             ->all());
+    }
+
+    private function casosDelConjunto(int $id): ?array
+    {
+        return $this->seccion('Casos con la administración del conjunto', ['Radicado', 'Tipo', 'Asunto', 'Qué escribiste', 'Estado', 'Fecha'],
+            DB::table('complex_cases')->where('user_id', $id)->orderBy('id')->get()
+                ->map(fn ($c) => [$c->code, ucfirst($c->type), $c->subject, $c->description, ucfirst(str_replace('_', ' ', $c->status)), $this->fecha($c->created_at)])
+                ->all());
+    }
+
+    private function mudanzas(int $id): ?array
+    {
+        return $this->seccion('Mudanzas que pediste', ['Cuándo', 'Entra o sale', 'Placa', 'Nota', 'Estado'],
+            DB::table('complex_moves')->where('created_by', $id)->orderBy('starts_at')->get()
+                ->map(fn ($m) => [$this->fecha($m->starts_at), ucfirst($m->direction), $m->plate, $m->note, ucfirst($m->status)])->all());
+    }
+
+    private function convivencia(int $id): ?array
+    {
+        $r = MiResidencia::de($id);
+
+        return $this->seccion('Llamados de convivencia a tu apartamento', ['Código', 'Asunto', 'Qué dice', 'Estado', 'Fecha'],
+            $r?->confirmada() ? array_map(fn ($l) => [$l['code'], $l['subject'], $l['description'], ucfirst($l['status']), $this->fecha($l['created_at'])],
+                app(ConvivenciaDelConjunto::class)->delVecino($r)) : []);
+    }
+
+    private function cartera(int $id): ?array
+    {
+        $r = MiResidencia::de($id);
+
+        return $this->seccion('Estado de cuenta de tu apartamento', ['Concepto', 'Periodo', 'Saldo'],
+            $r?->confirmada() ? array_map(fn ($b) => [$b['concept'], $b['period'], $b['amount']], app(CarteraDelConjunto::class)->delVecino($r, $id)['items']) : []);
+    }
+
+    // Lo ve quien vive en ese apartamento hoy, igual que en la app.
+    private function censo(int $id): ?array
+    {
+        $r = MiResidencia::de($id);
+        $c = $r?->confirmada() ? app(CensoDelConjunto::class)->delVecino($r) : null;
+
+        return $c === null ? null : $this->seccion('Datos de tu apartamento', ['Qué', 'Tipo', 'Detalle'], [
+            ['Vives como', ucfirst($c['tenure']), null],
+            ...array_map(fn ($v) => ['Vehículo', ucfirst($v['type']), trim($v['plate'].' '.$v['description'])], $c['vehicles']),
+            ...array_map(fn ($m) => ['Mascota', ucfirst($m['type']), trim($m['name'].' '.$m['breed'])], $c['pets']),
+        ]);
     }
 
     private function fiado(int $id): ?array

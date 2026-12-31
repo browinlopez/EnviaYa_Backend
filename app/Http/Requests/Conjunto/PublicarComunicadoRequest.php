@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Conjunto;
 
+use App\Services\Conjuntos\CarteleraDelConjunto;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 // Un comunicado de la cartelera: corto, para que se lea en la notificación.
 class PublicarComunicadoRequest extends FormRequest
@@ -22,6 +24,7 @@ class PublicarComunicadoRequest extends FormRequest
             'title' => 'required|string|max:120',
             'body' => 'required|string|max:2000',
             'tower' => 'nullable|string|max:30',
+            'audience' => ['sometimes', Rule::in(CarteleraDelConjunto::AUDIENCIAS)],
             'is_important' => 'sometimes|boolean',
             'ends_at' => 'nullable|date|after:now',
         ];

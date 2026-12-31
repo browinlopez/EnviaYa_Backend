@@ -115,8 +115,8 @@ it('la campaña push segmenta por conjunto, rol, municipio y compras, y se enví
 
     $vistaPrevia = fn (array $segmento) => $this->postJson(MERCADEO.'/push/preview', ['segment' => $segmento])->assertOk()->json('recipients');
 
-    // La residencia cerrada sigue contando, como `buyer_complex` (hecho 12 de ADR-008).
-    expect($vistaPrevia(['complexes' => [$conjunto->id]]))->toBe(2)
+    // Solo quien vive ahí hoy y está confirmado: el que se mudó ya no recibe lo del conjunto.
+    expect($vistaPrevia(['complexes' => [$conjunto->id]]))->toBe(1)
         ->and($vistaPrevia(['complexes' => [$conjunto->id], 'roles' => [2]]))->toBe(0)
         ->and($vistaPrevia(['roles' => [2], 'only_with_orders' => true]))->toBe(0)
         ->and($vistaPrevia(['complexes' => [$conjunto->id], 'only_with_orders' => true]))->toBe(0);
@@ -131,9 +131,9 @@ it('la campaña push segmenta por conjunto, rol, municipio y compras, y se enví
     $this->putJson(MERCADEO."/push/{$id}", ['state' => 1, 'body' => 'Llegó la promo del conjunto'])->assertOk();
     $this->getJson(MERCADEO.'/push')->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.state', 1);
 
-    $this->postJson(MERCADEO."/push/{$id}/send")->assertOk()->assertJsonPath('recipients', 2);
+    $this->postJson(MERCADEO."/push/{$id}/send")->assertOk()->assertJsonPath('recipients', 1);
     expect(DB::table('push_campaigns')->where('id', $id)->first(['status', 'recipients_count']))
-        ->toEqual((object) ['status' => 2, 'recipients_count' => 2]);
+        ->toEqual((object) ['status' => 2, 'recipients_count' => 1]);
     $this->postJson(MERCADEO."/push/{$id}/send")->assertStatus(422);
     $this->putJson(MERCADEO."/push/{$id}", ['title' => 'Otra'])->assertStatus(422);
     $this->postJson(MERCADEO."/push/{$id}/cancel")->assertStatus(422);

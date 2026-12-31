@@ -221,4 +221,7 @@ return [
 
     'max_execution_time' => 30,
 
+    // Swoole corta en 10 MB: tres fotos de celular de una PQRS no pasaban.
+    'swoole' => ['options' => ['package_max_length' => 32 * 1024 * 1024]],
+
 ];

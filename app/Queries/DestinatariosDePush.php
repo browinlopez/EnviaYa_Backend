@@ -28,11 +28,12 @@ class DestinatariosDePush
                 ->selectRaw('1'));
         }
 
-        // Residencia abierta o cerrada en el conjunto (hecho 12 de ADR-008).
+        // Quien vive ahí hoy, confirmado: el que se mudó o no confirmaron no recibe lo del conjunto.
         if (! empty($s['complexes'])) {
             $q->whereExists(fn ($sub) => $sub->from('complex_unit_memberships as m')
                 ->join('complex_units as cu', 'cu.id', '=', 'm.complex_unit_id')
                 ->whereColumn('m.user_id', 'u.id')
+                ->whereNull('m.ended_at')->where('m.confirmation_status', 'confirmed')
                 ->whereIn('cu.complex_id', array_map('intval', $s['complexes']))
                 ->selectRaw('1'));
         }
