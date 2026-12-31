@@ -50,10 +50,12 @@ final class ConvivenciaDelConjunto
             if ($unidad === null) {
                 throw new DomainException('Escribe la torre y el apartamento.');
             }
+            // El navegador la manda en UTC y Eloquent guarda la hora tal cual: sin esto quedaba 5 horas después.
+            $cuando = Carbon::parse($datos['happened_at'])->setTimezone(config('app.timezone'));
             $llamado = ComplexIncident::create([
                 'complex_id' => $complexId, 'complex_unit_id' => $unidad, 'code' => $this->siguienteCodigo($complexId),
                 'category' => $datos['category'], 'subject' => trim((string) $datos['subject']),
-                'description' => trim((string) $datos['description']), 'happened_at' => Carbon::parse($datos['happened_at']),
+                'description' => trim((string) $datos['description']), 'happened_at' => $cuando,
                 'status' => ComplexIncident::ENVIADO, 'created_by' => $quien,
             ]);
             $this->fotos->guardar(FotosDeCasos::DE_CONVIVENCIA, $llamado->id, $fotos, $quien);

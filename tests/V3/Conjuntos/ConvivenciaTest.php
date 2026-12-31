@@ -69,6 +69,11 @@ it('llega al apartamento con sus fotos, responde cualquiera de la casa y la admi
     $this->postJson("/v1/mi-conjunto/convivencia/{$id}/mensajes", ['body' => 'Otra cosa'])->assertStatus(409);
 });
 
+it('guarda la hora en que pasó, aunque el navegador la mande en UTC', function () {
+    $id = llamadoA(conConvivencia(), mas: ['happened_at' => '2026-12-20T05:01:00.000Z']);
+    expect($this->getJson("/v1/conjunto/convivencia/{$id}")->json('data.happened_at'))->toBe('2026-12-20T00:01:00-05:00');
+});
+
 it('sin respuesta no se cierra antes de cinco días', function () {
     $c = conConvivencia();
     $id = llamadoA($c);
