@@ -53,8 +53,8 @@ it('la lista manda cinco campos mas del participante que la conversacion', funct
         'address', 'email', 'phone', 'qualification', 'state',
     ]);
 
-    // Y que no se pierde nada por el otro lado.
-    expect(array_diff(array_keys($enLaConversacion), array_keys($enLaLista)))->toBe([]);
+    // Los recibos de la lista van en el chat, no repetidos en cada participante.
+    expect(array_values(array_diff(array_keys($enLaConversacion), array_keys($enLaLista))))->toBe(['entregado_hasta', 'leido_hasta']);
 });
 
 it('los tres campos personales LLEVAN DATO, no son claves vacias', function () {

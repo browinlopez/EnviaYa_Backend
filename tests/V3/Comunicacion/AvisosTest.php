@@ -17,7 +17,7 @@ it('la campana lista los avisos propios con los nombres de antes y los marca leÃ
     Sanctum::actingAs($vecino);
     $lista = $this->getJson('/v1/users/notifications')->assertOk()->assertJsonPath('unread', 2)->json('notifications');
     expect($lista)->toHaveCount(2)
-        ->and(array_keys($lista[0]))->toEqualCanonicalizing(['notification_id', 'user_id', 'tipo', 'message', 'datos', 'read', 'date', 'state'])
+        ->and(array_keys($lista[0]))->toEqualCanonicalizing(['notification_id', 'user_id', 'tipo', 'message', 'datos', 'read', 'date', 'state', 'atendido', 'atendido_texto'])
         ->and($lista[1]['tipo'])->toBe('pedido_aceptado')->and($lista[1]['datos'])->toBe(['chat_id' => 7])
         ->and($lista[1]['read'])->toBeFalse()->and($lista[1]['state'])->toBe(1);
 

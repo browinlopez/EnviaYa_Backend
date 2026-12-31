@@ -11,6 +11,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\User;
 use App\Policies\DomiciliaryPolicy;
 use App\Policies\OrdersSalesPolicy;
+use App\Services\AvisosAtendidos;
 use App\Services\Push\PushApns;
 use App\Services\Push\PushEnRegistro;
 use App\Services\Push\PushFirebase;
@@ -112,6 +113,8 @@ class AppServiceProvider extends ServiceProvider
          * doler es el CI y la máquina de quien lo escribe.
          */
         Model::preventLazyLoading(! app()->isProduction());
+
+        AvisosAtendidos::escuchar();
 
         /*
          * LAS POLICIES, REGISTRADAS A MANO AUNQUE NO HAGA FALTA.

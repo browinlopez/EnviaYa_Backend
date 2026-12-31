@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Usuario;
 
+use App\Services\AvisosAtendidos;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
@@ -37,6 +38,12 @@ class AvisoResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        return Arr::only($this->resource->toArray(), self::CAMPOS);
+        $como = $this->resource->attended_as;
+
+        return [
+            ...Arr::only($this->resource->toArray(), self::CAMPOS),
+            'atendido' => $como,
+            'atendido_texto' => $como === null ? null : (AvisosAtendidos::TEXTOS[$como] ?? null),
+        ];
     }
 }

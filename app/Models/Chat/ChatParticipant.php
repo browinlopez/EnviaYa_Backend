@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $chat_id
  * @property int $user_id
+ * @property int|null $last_read_message_id
+ * @property int|null $last_delivered_message_id
  * @property-read int $participant_id
  */
 class ChatParticipant extends Audit

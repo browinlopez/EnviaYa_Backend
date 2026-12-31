@@ -30,6 +30,8 @@ class ParticipanteDelChatResource extends JsonResource
             'name' => $participant->user->name,
             'role_id' => $participant->role_id,
             'joined_at' => $participant->joined_at,
+            'entregado_hasta' => (int) $participant->last_delivered_message_id,
+            'leido_hasta' => (int) $participant->last_read_message_id,
         ];
     }
 }

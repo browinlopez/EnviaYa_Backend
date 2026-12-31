@@ -25,7 +25,7 @@ it('el vecino le escribe a la tienda: un chat, dos participantes, la lista con n
         ->and(DB::table('chat_participants')->where('chat_id', $chat)->pluck('user_id')->sort()->values()->all())
         ->toEqual(collect([$vecino->getKey(), $dueno->getKey()])->sort()->values()->all())
         ->and(DB::table('messages')->where('chat_id', $chat)->count())->toBe(2)
-        ->and(DB::table('notifications')->where('user_id', $dueno->getKey())->where('type', 'mensaje_nuevo')->count())->toBe(2);
+        ->and(DB::table('notifications')->where('user_id', $dueno->getKey())->where('type', 'mensaje_nuevo')->count())->toBe(1);
 
     Sanctum::actingAs($dueno);
     $this->postJson('/v1/chats/user-chats', ['user_id' => $dueno->getKey()])->assertOk()

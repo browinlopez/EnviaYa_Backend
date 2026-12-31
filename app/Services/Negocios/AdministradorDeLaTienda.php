@@ -117,6 +117,10 @@ class AdministradorDeLaTienda
 
         $ruta = $request->route();
         $plantilla = $ruta ? '/'.ltrim($ruta->uri(), '/') : '/'.$request->path();
+        // Leer un chat no es una acción que la dueña deba ver en la Bitácora.
+        if (preg_match('#/chats/\{chat\}/(entregado|leido)$#', $plantilla) === 1) {
+            return;
+        }
         $detalle = array_filter(
             ($ruta?->parameters() ?? []) + array_intersect_key($request->except(['password']), array_flip(self::CAMPOS)),
             fn ($v) => is_scalar($v) || $v === null,

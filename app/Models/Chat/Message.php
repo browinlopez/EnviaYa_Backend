@@ -16,6 +16,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $chat_id
  * @property int $user_id
  * @property string $content
+ * @property string|null $client_key
+ * @property int|null $reply_to_message_id
+ * @property-read Message|null $citado
  * @property-read int $message_id
  */
 class Message extends Audit
@@ -31,7 +34,7 @@ class Message extends Audit
         'message_id' => ['id', 'int'],
     ];
 
-    protected $fillable = ['chat_id', 'user_id', 'role_id', 'content', 'created_at'];
+    protected $fillable = ['chat_id', 'user_id', 'role_id', 'content', 'created_at', 'client_key', 'reply_to_message_id'];
 
     protected $casts = ['created_at' => 'datetime'];
 
@@ -49,6 +52,12 @@ class Message extends Audit
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** @return BelongsTo<self, $this> */
+    public function citado(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reply_to_message_id');
     }
 
     /** @return BelongsTo<Chat, $this> */
