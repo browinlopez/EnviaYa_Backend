@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Events\AvisoDeLaTienda;
+use App\Events\MessageSent;
 use App\Models\User;
+use App\Services\Avisos;
 use Illuminate\Contracts\Broadcasting\Factory;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
 use Tests\V3\Ventas\Pedidos;
@@ -71,4 +75,61 @@ it('la administradora de otra tienda no escucha esta', function () {
     foreach (['private-business.'.$e->negocio->id, 'private-negocio.'.$e->negocio->id.'.torre'] as $canal) {
         $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $canal])->assertForbidden();
     }
+});
+
+it('el chat de la tienda sale por su canal del panel, que oye la administradora activa', function () {
+    canalesEnVivo();
+    Event::fake([MessageSent::class, AvisoDeLaTienda::class]);
+    $e = Pedidos::armar();
+    $activa = administradoraDeLaTienda($e);
+
+    Sanctum::actingAs($e->vecino);
+    $chat = (int) $this->postJson('/v1/chats/send-message', [
+        'user_id' => $e->vecino->getKey(), 'recipient_id' => $e->dueno->getKey(), 'content' => '¿Hay pan?',
+    ])->assertCreated()->json('chat_id');
+
+    $panel = 'private-negocio.'.$e->negocio->id.'.panel';
+    Event::assertDispatched(MessageSent::class, fn (MessageSent $m) => (int) $m->message->chat_id === $chat
+        && in_array($panel, array_map('strval', $m->broadcastOn()), true)
+        && $m->broadcastWith()['business_id'] === (int) $e->negocio->id);
+    Event::assertDispatched(AvisoDeLaTienda::class, fn (AvisoDeLaTienda $a) => $a->aviso->tipo === 'mensaje_nuevo'
+        && (string) $a->broadcastOn() === $panel);
+
+    foreach ([[$e->dueno, 200], [$activa, 200]] as [$quien, $estado]) {
+        Sanctum::actingAs(User::findOrFail($quien->getKey()));
+        $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $panel])->assertStatus($estado);
+    }
+});
+
+it('el canal del panel no lo oyen la administradora inactiva, la de otra tienda, el domiciliario ni el cliente', function () {
+    canalesEnVivo();
+    $e = Pedidos::armar();
+    $inactiva = administradoraDeLaTienda($e);
+    DB::table('business_memberships')->where('user_id', $inactiva->id)->update(['is_active' => false]);
+    $ajena = administradoraDeLaTienda(Pedidos::armar());
+    $panel = 'private-negocio.'.$e->negocio->id.'.panel';
+
+    foreach ([$inactiva, $ajena, $e->domi, $e->vecino, Personas::con(1)] as $i => $quien) {
+        Sanctum::actingAs(User::findOrFail($quien->getKey()));
+        $r = $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $panel]);
+        expect([$i, $r->status()])->toBe([$i, 403]);
+    }
+});
+
+it('al panel van los avisos de la tienda y nunca los personales del dueño', function () {
+    Event::fake([AvisoDeLaTienda::class]);
+    $e = Pedidos::armar();
+    $otra = Pedidos::armar();
+    $dueno = (int) $e->dueno->getKey();
+
+    // Lo personal: su compra, su visita y un chat como cliente de otra tienda.
+    Avisos::para($dueno, 'pedido_aceptado', 'Tu pedido fue aceptado', ['business_id' => $otra->negocio->id]);
+    Avisos::para($dueno, 'visita_por_autorizar', '¿Dejas entrar a alguien?', ['business_id' => $e->negocio->id]);
+    Avisos::para($dueno, 'mensaje_nuevo', 'Hola', ['business_id' => $otra->negocio->id]);
+    Event::assertNotDispatched(AvisoDeLaTienda::class);
+
+    Avisos::para($dueno, 'inventario_resumen', 'Revisa tu inventario', ['business_id' => $e->negocio->id]);
+    Event::assertDispatched(AvisoDeLaTienda::class, fn (AvisoDeLaTienda $a) => $a->negocioId === (int) $e->negocio->id
+        && $a->aviso->tipo === 'inventario_resumen');
+    Event::assertDispatchedTimes(AvisoDeLaTienda::class, 1);
 });

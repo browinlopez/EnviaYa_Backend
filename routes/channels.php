@@ -148,6 +148,11 @@ Broadcast::channel('negocio.{businessId}.torre', function ($user, $businessId) {
     return app(NegocioDelUsuario::class)->entraAlPanel((int) $user->user_id, (int) $businessId);
 });
 
+// El chat y el timbre de la tienda: dueño y administradoras activas, sin abrir el canal personal del dueño.
+Broadcast::channel('negocio.{businessId}.panel', function ($user, $businessId) {
+    return app(NegocioDelUsuario::class)->entraAlPanel((int) $user->user_id, (int) $businessId);
+});
+
 // Solo rol 4 (como EnsureAdmin): por aquí viaja la posición de la flota de todos los negocios.
 Broadcast::channel('admin.torre', function ($user) {
     // Además, el módulo de órdenes, como la ruta de la torre: ser del equipo no basta.
