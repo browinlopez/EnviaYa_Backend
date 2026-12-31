@@ -2258,6 +2258,9 @@
                                 "properties": {
                                     "content": {
                                         "type": "string"
+                                    },
+                                    "client_key": {
+                                        "type": "string"
                                     }
                                 },
                                 "required": [
@@ -17478,6 +17481,12 @@
                                     },
                                     "busines_id": {
                                         "type": "integer"
+                                    },
+                                    "client_key": {
+                                        "type": "string"
+                                    },
+                                    "reply_to_message_id": {
+                                        "type": "integer"
                                     }
                                 },
                                 "required": [
@@ -17607,6 +17616,126 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Chat\\ChatsDeUnaPersonaRequest"
+            }
+        },
+        "/v1/chats/{chat}/entregado": {
+            "post": {
+                "operationId": "post_v1_chats_chat_entregado",
+                "tags": [
+                    "chats"
+                ],
+                "summary": "App\\Http\\Controllers\\Chat\\RecibosDelChatController@entregado",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "como-la-tienda",
+                    "cuenta.habilitada",
+                    "permiso-tienda:chats"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "chat",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "hasta": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Chat\\ReciboDelChatRequest"
+            }
+        },
+        "/v1/chats/{chat}/leido": {
+            "post": {
+                "operationId": "post_v1_chats_chat_leido",
+                "tags": [
+                    "chats"
+                ],
+                "summary": "App\\Http\\Controllers\\Chat\\RecibosDelChatController@leido",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "como-la-tienda",
+                    "cuenta.habilitada",
+                    "permiso-tienda:chats"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "chat",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "hasta": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Chat\\ReciboDelChatRequest"
             }
         },
         "/v1/cobertura-free": {
@@ -30522,6 +30651,9 @@
                                                     "arrastre": {
                                                         "type": "integer"
                                                     },
+                                                    "bold_devoluciones_tienda": {
+                                                        "type": "integer"
+                                                    },
                                                     "cobrado_en_tienda": {
                                                         "type": "integer"
                                                     },
@@ -30672,6 +30804,9 @@
                                             "type": "string"
                                         },
                                         "arrastre": {
+                                            "type": "integer"
+                                        },
+                                        "bold_devoluciones_tienda": {
                                             "type": "integer"
                                         },
                                         "cobrado_en_tienda": {
@@ -38713,6 +38848,10 @@
                                                     },
                                                     "methods_id": {
                                                         "type": "integer"
+                                                    },
+                                                    "novedad": {
+                                                        "type": "string",
+                                                        "nullable": true
                                                     },
                                                     "on_time": {
                                                         "type": "string",

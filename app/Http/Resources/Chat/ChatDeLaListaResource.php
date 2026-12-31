@@ -38,6 +38,7 @@ class ChatDeLaListaResource extends JsonResource
         /** @var Chat $chat */
         $chat = $this->resource;
         $ultimo = $chat->messages->first();
+        $otros = $chat->participants->where('user_id', '!=', (int) $request->user()?->getKey());
 
         return [
             'chat_id' => $chat->chat_id,
@@ -54,6 +55,10 @@ class ChatDeLaListaResource extends JsonResource
                 AvisoDelSistema::paraQuienLee($ultimo?->content, (int) $chat->chat_id, $request->user()?->getKey())),
             'last_message_at' => $ultimo?->created_at,
             'last_message_user_id' => $ultimo?->user_id,
+            'last_message_id' => $ultimo?->message_id,
+            // Hasta dónde le llegó y leyó la otra persona: con eso se pintan los chulitos.
+            'entregado_hasta' => (int) $otros->min('last_delivered_message_id'),
+            'leido_hasta' => (int) $otros->min('last_read_message_id'),
             'participants' => ParticipanteDeLaListaResource::collection($chat->participants)->resolve(),
         ];
     }

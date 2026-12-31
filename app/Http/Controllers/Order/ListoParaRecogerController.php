@@ -8,6 +8,7 @@ use App\Events\OrderStatusUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Order\OrdersSales;
 use App\Services\Avisos;
+use App\Services\AvisosAtendidos;
 use App\Services\NegocioDelUsuario;
 use App\Services\Ventas\CicloDeLaVenta;
 use Illuminate\Http\JsonResponse;
@@ -55,6 +56,7 @@ class ListoParaRecogerController extends Controller
                 app(CicloDeLaVenta::class)->marcarLista($pedido);
             });
             $pedido->refresh();
+            AvisosAtendidos::pedidoListo((int) $pedido->orderSales_id);
 
             Avisos::para(
                 $pedido->buyer->user_id,

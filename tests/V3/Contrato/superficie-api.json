@@ -4604,6 +4604,34 @@
         ]
     },
     {
+        "verbo": "POST",
+        "uri": "v1/chats/{chat}/entregado",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "como-la-tienda",
+            "cuenta.habilitada",
+            "permiso-tienda:chats"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/chats/{chat}/leido",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "como-la-tienda",
+            "cuenta.habilitada",
+            "permiso-tienda:chats"
+        ]
+    },
+    {
         "verbo": "GET",
         "uri": "v1/cobertura-free",
         "nombre": null,

@@ -565,6 +565,7 @@ return new class extends Migration
             $table->bigInteger('role_id');
             $table->timestamp('joined_at')->nullable();
             $table->bigInteger('last_read_message_id')->nullable();
+            $table->bigInteger('last_delivered_message_id')->nullable();
             $table->integer('participant_id');
         });
 
@@ -1962,6 +1963,8 @@ return new class extends Migration
             $table->bigInteger('role_id');
             $table->string('content');
             $table->timestamp('created_at')->nullable();
+            $table->uuid('client_key')->nullable();
+            $table->bigInteger('reply_to_message_id')->nullable();
             $table->integer('message_id');
         });
 
@@ -2001,6 +2004,8 @@ return new class extends Migration
             $table->boolean('is_read')->nullable();
             $table->timestamp('notified_at')->nullable();
             $table->smallInteger('status');
+            $table->timestamp('attended_at')->nullable();
+            $table->string('attended_as')->nullable();
             $table->integer('notification_id');
             $table->string('tipo')->nullable();
             $table->json('datos')->nullable();
@@ -2937,9 +2942,9 @@ return new class extends Migration
             $table->timestamp('updated_at');
             $table->bigInteger('payment_id')->nullable();
             $table->bigInteger('refund_id')->nullable();
+            $table->string('paid_with')->nullable();
             $table->integer('order_id')->nullable();
             $table->integer('comprobante_media_id')->nullable();
-            $table->string('paid_with')->nullable();
         });
 
         Schema::create('store_credits', function (Blueprint $table) {

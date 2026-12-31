@@ -90,13 +90,13 @@ final class AsambleaDelVecino
             if ($this->suPoder($a->id, $r->unidadId) !== null) {
                 throw new DomainException('Ya diste un poder para esta asamblea. Retíralo si quieres dar otro.');
             }
-            Poder::create([
+            $poder = Poder::create([
                 'assembly_id' => $a->id, 'complex_unit_id' => $r->unidadId, 'granted_by' => $quien, 'proxy_name' => trim($datos['name']),
                 'proxy_document' => (string) preg_replace('/\D/', '', $datos['document']), 'proxy_user_id' => $this->suCuenta($r->complexId, $quien, $datos['email'] ?? null),
                 'status' => Poder::POR_APROBAR,
             ]);
             AvisarAlConjunto::dispatch(ComplexStaff::administradoresDe($a->complex_id), 'poder_por_aprobar', "El apartamento {$r->apartamento} de la torre {$r->torre} dio un poder.",
-                ['complex_id' => $a->complex_id, 'assembly_id' => $a->id])->afterCommit();
+                ['complex_id' => $a->complex_id, 'assembly_id' => $a->id, 'proxy_id' => (int) $poder->getKey()])->afterCommit();
         });
     }
 

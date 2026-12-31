@@ -9,6 +9,7 @@ use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\Message;
 use App\Services\NegocioDelUsuario;
 use App\Support\AvisoDelSistema;
+use App\Support\CitaDelMensaje;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -39,7 +40,7 @@ class MessageSent implements ShouldBroadcastNow
          * mostraba "Invalid Date".
          */
         $this->message = $message->fresh() ?? $message;
-        $this->message->load('user');
+        $this->message->load(['user', 'citado.user']);
 
         // Se resuelve acá y no en `broadcastOn()` porque ese método puede
         // llamarse más de una vez y esto es una consulta a la base.
@@ -52,7 +53,7 @@ class MessageSent implements ShouldBroadcastNow
     }
 
     // Solo si el chat lleva tienda y uno de sus participantes es dueño activo de ella: así no se cuela lo personal.
-    private static function tiendaDelChat(int $chatId): ?int
+    public static function tiendaDelChat(int $chatId): ?int
     {
         $negocio = Chat::whereKey($chatId)->value('business_id');
         if ($negocio === null) {
@@ -126,6 +127,9 @@ class MessageSent implements ShouldBroadcastNow
             'role_id' => $this->message->role_id,
             'name' => $this->message->user->name ?? null,
             'content' => $this->message->content,
+            // Quien lo escribió ya lo tiene en pantalla: con la clave lo reconoce y no lo pinta dos veces.
+            'client_key' => $this->message->client_key,
+            'respuesta_a' => CitaDelMensaje::de($this->message),
             /*
              * Sin `toDateTimeString()`: el modelo tiene `$timestamps = false` y
              * no castea `created_at`, así que al releerlo de la base llega como

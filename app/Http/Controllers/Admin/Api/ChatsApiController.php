@@ -14,8 +14,10 @@ use App\Queries\ChatsDelPanel;
 use App\Queries\PreordenesDelPanel;
 use App\Services\Avisos;
 use App\Support\RangoDeFechas;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ChatsApiController extends Controller
@@ -68,13 +70,28 @@ class ChatsApiController extends Controller
         $texto = trim((string) $request->validated('content'));
 
         // Queda con la cuenta de quien escribe y Message lo audita: se sabe quién de la central fue.
-        $mensaje = Message::create([
-            'chat_id' => $chatId,
-            'user_id' => $admin->user_id,
-            'role_id' => $admin->rol,
-            'content' => self::ETIQUETA_SOPORTE.$texto,
-            'created_at' => now(),
-        ]);
+        $clave = $request->filled('client_key') ? strtolower((string) $request->input('client_key')) : null;
+        $buscar = fn () => $clave === null ? null : Message::where('user_id', $admin->user_id)->where('client_key', $clave)->first();
+        $mensaje = $buscar();
+
+        try {
+            $mensaje ??= DB::transaction(fn () => Message::create([
+                'chat_id' => $chatId,
+                'user_id' => $admin->user_id,
+                'role_id' => $admin->rol,
+                'content' => self::ETIQUETA_SOPORTE.$texto,
+                'client_key' => $clave,
+                'created_at' => now(),
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            // El mismo envío llegó dos veces a la vez: se devuelve el que alcanzó a guardarse.
+            $mensaje = $buscar();
+            abort_if($mensaje === null, 409, 'No se pudo enviar. Intenta otra vez.');
+        }
+
+        if (! $mensaje->wasRecentlyCreated) {
+            return $this->enviado($mensaje);
+        }
 
         try {
             broadcast(new MessageSent($mensaje));
@@ -93,6 +110,11 @@ class ChatsApiController extends Controller
             );
         }
 
+        return $this->enviado($mensaje);
+    }
+
+    private function enviado(Message $mensaje): JsonResponse
+    {
         return response()->json([
             'message' => 'Mensaje enviado a la conversación.',
             'data' => ['id' => $mensaje->message_id, 'content' => $mensaje->content, 'created_at' => $mensaje->created_at],

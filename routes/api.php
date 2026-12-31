@@ -88,6 +88,7 @@ use App\Http\Controllers\Buyer\ResidentialComplexController;
 use App\Http\Controllers\Category\CategoryController;
 use App\Http\Controllers\Chat\ChatController;
 use App\Http\Controllers\Chat\PreordenesPendientesController;
+use App\Http\Controllers\Chat\RecibosDelChatController;
 use App\Http\Controllers\CoberturaController;
 use App\Http\Controllers\Conjunto\AsambleasController;
 use App\Http\Controllers\Conjunto\AutorizacionesController;
@@ -665,6 +666,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('/messages', [ChatController::class, 'getMessages'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats', 'sesion:cuenta,rechazar,user_id']);   // listar mensajes
         Route::post('/updateMessage', [ChatController::class, 'updateMessage'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats']); // Actualizar mensaje estado
         Route::post('/send-message', [ChatController::class, 'sendMessage'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats', 'sesion:cuenta,rechazar,user_id']); // enviar mensaje
+        Route::post('/{chat}/entregado', [RecibosDelChatController::class, 'entregado'])->whereNumber('chat')->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats']);
+        Route::post('/{chat}/leido', [RecibosDelChatController::class, 'leido'])->whereNumber('chat')->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:chats']);
     });
 
     // Lo que el comprador tiene por pagar o por contestar, para su inicio.

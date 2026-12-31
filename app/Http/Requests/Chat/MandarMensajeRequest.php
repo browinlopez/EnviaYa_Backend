@@ -55,6 +55,10 @@ class MandarMensajeRequest extends FormRequest
              * dueno tengan dos conversaciones separadas.
              */
             'busines_id' => 'sometimes|nullable|integer|exists:businesses,id',
+
+            // La pone la app, una por mensaje: con la misma no se guarda dos veces.
+            'client_key' => 'sometimes|nullable|uuid',
+            'reply_to_message_id' => 'sometimes|nullable|integer|min:1',
         ];
     }
 

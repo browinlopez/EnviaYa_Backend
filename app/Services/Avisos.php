@@ -198,7 +198,7 @@ class Avisos
 
         try {
             // Con punto de guardado: en PostgreSQL un error suelto rompe la transacción del pedido.
-            $aviso = DB::transaction(fn () => Notification::create([
+            $aviso = self::delMismoChat((int) $userId, $tipo, $mensaje, $datos) ?? DB::transaction(fn () => Notification::create([
                 'user_id' => $userId,
                 'tipo' => $tipo,
                 'message' => $mensaje,
@@ -217,6 +217,17 @@ class Avisos
             ]);
 
             return null;
+        }
+
+        $cuantos = (int) ($aviso->datos['cuantos'] ?? 1);
+        if ($tipo === 'mensaje_nuevo' && $cuantos > 1) {
+            $titulo = ($titulo ?? self::TITULOS[$tipo])." · {$cuantos} mensajes";
+        }
+        if (in_array($tipo, AvisosAtendidos::DEL_CHAT, true) && isset($datos['chat_id'])) {
+            $entrega += ['etiqueta' => "chat-{$datos['chat_id']}"];
+        } elseif (isset($datos['order_id'])) {
+            // Una por pedido con su último paso: con esa etiqueta la app la quita cuando ya se atendió.
+            $entrega += ['etiqueta' => "pedido-{$datos['order_id']}"];
         }
 
         /*
@@ -274,6 +285,23 @@ class Avisos
         }
 
         return $aviso;
+    }
+
+    // Cinco mensajes seguidos son un solo aviso, con el último texto y la cuenta.
+    /** @param array<string, mixed> $datos */
+    private static function delMismoChat(int $userId, string $tipo, string $mensaje, array $datos): ?Notification
+    {
+        if ($tipo !== 'mensaje_nuevo' || empty($datos['chat_id'])) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($userId, $tipo, $mensaje, $datos) {
+            $previo = Notification::where('user_id', $userId)->where('type', $tipo)->whereNull('attended_at')->whereRaw('is_read IS NOT TRUE')
+                ->where('data->chat_id', (string) $datos['chat_id'])->orderByDesc('id')->lockForUpdate()->first();
+            $previo?->update(['message' => $mensaje, 'date' => now(), 'datos' => [...$datos, 'cuantos' => (int) ($previo->datos['cuantos'] ?? 1) + 1]]);
+
+            return $previo;
+        });
     }
 
     /** @param array<string, mixed> $datos */

@@ -106,7 +106,8 @@ it('la pendiente que nadie contesta: recordatorio a los 15 minutos, una sola vez
         ->and(DB::table('notifications')->where('user_id', $e->dueno->getKey())->where('type', 'preorden_sin_responder')->count())->toBe(1);
 
     $this->travel(105)->minutes();
-    expect(app(PreordenesVencidas::class)->barrer())->toBe(1);
+    expect(app(PreordenesVencidas::class)->barrer())->toBe(1)
+        ->and(DB::table('notifications')->where('type', 'preorden_sin_responder')->value('attended_as'))->toBe('cancelado');
 
     $carta = json_decode((string) DB::table('messages')->where('id', $m)->value('content'), true);
     expect($carta['status'])->toBe('cancelled')->and($carta['cancelada_por'])->toBe('sin_respuesta')
@@ -237,4 +238,18 @@ it('la tienda lee el aviso de anulación en su voz y el cliente en la suya, sin 
         ->toBe("El pedido de {$nombre} de \$29.200 (Arroz) se anuló: nadie respondió en 2 horas.")
         ->and(AvisoDelSistema::paraLaTienda('Hola', $aviso->chat_id))->toBeNull()
         ->and($enVivo['sistema'])->toBeTrue();
+});
+
+it('al confirmarla, el recordatorio deja de estar pendiente', function () {
+    $e = Pedidos::armar();
+    $m = preordenSinRespuesta($e, 1733100000409, $this);
+    $this->travel(16)->minutes();
+    app(PreordenesVencidas::class)->barrer();
+    $quedo = fn () => DB::table('notifications')->where('type', 'preorden_sin_responder')->value('attended_as');
+    expect($quedo())->toBeNull();
+
+    Sanctum::actingAs($e->dueno);
+    $t = json_decode((string) DB::table('messages')->where('id', $m)->value('content'), true);
+    $this->postJson('/v1/chats/updateMessage', ['message_id' => $m, 'content' => [...$t, 'status' => 'confirmed']])->assertOk();
+    expect($quedo())->toBe('respondido');
 });
