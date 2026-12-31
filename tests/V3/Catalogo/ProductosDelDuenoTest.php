@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Product\Product;
 use App\Models\Product\ProductBusiness;
 use App\Services\CatalogoDeProductos;
+use App\Services\Inventario\InventarioV3;
 use App\Services\Negocios\DuenosDelNegocio;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,26 @@ it('editar las existencias registra el ajuste, el vencimiento crea el lote y se 
         ->assertOk();
     $fila = collect($this->getJson('/v1/negocio/productos')->json('data'))->firstWhere('products_id', $oferta->product_id);
     expect($fila['sale_unit'])->toBe('unidad')->and($fila['amount'])->toEqual(7)->and($fila['price'])->toEqual(4000);
+});
+
+it('con es_el_total la cantidad es todo lo que hay: lo apartado para pedidos no se suma', function () {
+    [$dueno, $negocio] = Tiendas::conDueno();
+    $oferta = Surtido::oferta($negocio, 4000, 12);
+    // Una unidad apartada por un pedido abierto: hay 12 y quedan 11 para vender.
+    [, $linea] = Surtido::venta($oferta, 1);
+    app(InventarioV3::class)->reservar($linea);
+
+    Sanctum::actingAs($dueno);
+    $this->putJson("/v1/negocio/productos/{$oferta->product_id}", ['amount' => 12, 'es_el_total' => true])->assertOk();
+    $fila = DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->first();
+    expect((float) $fila->on_hand)->toBe(12.0)->and((float) $fila->reserved)->toBe(1.0);
+
+    $this->putJson("/v1/negocio/productos/{$oferta->product_id}", ['amount' => 10, 'es_el_total' => true])->assertOk();
+    expect((float) DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->value('on_hand'))->toBe(10.0);
+
+    // Sin la marca sigue como antes: lo escrito es lo libre, y el total queda en lo escrito más lo apartado.
+    $this->putJson("/v1/negocio/productos/{$oferta->product_id}", ['amount' => 10])->assertOk();
+    expect((float) DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->value('on_hand'))->toBe(11.0);
 });
 
 it('un dueño no ajusta la oferta de otra tienda, ni con X-Negocio ni con el id del producto', function () {

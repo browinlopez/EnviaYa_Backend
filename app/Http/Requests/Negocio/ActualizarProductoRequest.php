@@ -30,6 +30,8 @@ class ActualizarProductoRequest extends FormRequest
             // Lo que le costó a la tienda. Opcional: sin él la cuenta lo avisa.
             'costo' => 'nullable|numeric|min:0|max:100000000',
             'amount' => 'nullable|integer|min:0',
+            // La cantidad escrita es todo lo que hay, apartado incluido: lo de pedidos se resta al guardar.
+            'es_el_total' => 'nullable|boolean',
             /*
              * COMO LO VENDE ESTA TIENDA. Por unidad o al peso --kilo, libra o
              * gramo-- y es del par tienda-producto: la misma referencia va
