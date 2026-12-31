@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Models\Operacion\StoreCreditMovement;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
@@ -41,6 +42,35 @@ final class VentasDelNegocio
             ->where('sales.channel', 'pos')
             ->where('sales.status', 'completed')
             ->whereBetween('sales.created_at', [$desde, $hasta]);
+    }
+
+    // Decisión del dueño (2026-12-30): lo fiado es venta pero no ingreso; entra cuando se abona.
+    /**
+     * @template T of Builder|EloquentBuilder<OrdersSales>
+     *
+     * @param  T  $q
+     * @return T
+     */
+    public static function sinFiado(Builder|EloquentBuilder $q): Builder|EloquentBuilder
+    {
+        return $q->whereRaw('NOT EXISTS (SELECT 1 FROM payments pf WHERE pf.id = '.Payment::vigenteSql('sales.id')
+            .' AND pf.payment_method_id = ?)', [CreditoDeTienda::METODO]);
+    }
+
+    // Los abonos al fiado, con `abono` en positivo: son ingreso el día en que el cliente paga.
+    public static function abonos(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): Builder
+    {
+        return DB::table('store_credit_movements as m')
+            ->join('store_credits as sc', 'sc.id', '=', 'm.store_credit_id')
+            ->where('sc.business_id', $negocio)
+            ->where('m.type', StoreCreditMovement::ABONO)
+            ->whereBetween('m.created_at', [$desde, $hasta])
+            ->selectRaw('m.created_at, -m.amount as abono');
+    }
+
+    public static function abonado(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): float
+    {
+        return round(-1 * (float) self::abonos($negocio, $desde, $hasta)->sum('m.amount'), 2);
     }
 
     // La congelada al vender: cambiar la tasa después no reescribe lo que ya se cobró.

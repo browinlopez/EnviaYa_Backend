@@ -92,3 +92,41 @@ it('el Cierre del día muestra lo fiado en el Mostrador y no lo cuenta como efec
         ->assertJsonPath('mostrador.fiado', 7000)
         ->assertJsonPath('mostrador.efectivo', 0);
 });
+
+// Decisión del dueño (2026-12-30): lo fiado es venta, no ingreso; el abono entra el día del pago.
+it('lo fiado no suma al ingreso del día y el abono sí; las ventas siguen contándolo', function () {
+    $e = Pedidos::armar();
+    conCupoDeFiado($e, 20000);
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/negocio/ventas-mostrador', [
+        'lineas' => [['products_id' => $e->arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'efectivo',
+    ], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+    fiarEnElMostrador($e, 2, $e->vecino->getKey())->assertCreated();
+
+    $ingresos = fn () => test()->getJson('/v1/negocio/ingresos')->assertOk()->json();
+    $medios = fn (array $i) => collect($i['por_medio_hoy'])->pluck('total', 'medio')->map(fn ($t) => (float) $t)->all();
+    $hoy = $ingresos();
+    expect((float) $hoy['hoy'])->toBe(3500.0)
+        ->and((float) $hoy['hoy_mostrador'])->toBe(3500.0)
+        ->and((float) $hoy['hoy_abonos'])->toBe(0.0)
+        ->and((float) $hoy['current_week_income'])->toBe(3500.0)
+        ->and($medios($hoy))->toEqual(['Efectivo' => 3500.0])
+        // Ventas sí son dos: el ticket va sobre lo vendido.
+        ->and((int) $hoy['ventas_hoy'])->toBe(2)
+        ->and((float) $hoy['ticket_promedio'])->toBe(5250.0);
+
+    Sanctum::actingAs($e->dueno);
+    $this->postJson('/v1/negocio/creditos/'.$e->vecino->getKey().'/abonos', ['amount' => 5000],
+        ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+
+    $hoy = $ingresos();
+    expect((float) $hoy['hoy'])->toBe(8500.0)
+        ->and((float) $hoy['hoy_mostrador'])->toBe(8500.0)
+        ->and((float) $hoy['hoy_abonos'])->toBe(5000.0)
+        ->and((float) $hoy['current_week_income'])->toBe(8500.0)
+        ->and((float) $hoy['monthly_income'])->toBe(8500.0)
+        ->and($medios($hoy))->toEqual(['Abonos al fiado' => 5000.0, 'Efectivo' => 3500.0]);
+
+    // «Ventas hoy» del panel sí cuenta lo fiado: es venta.
+    expect((float) test()->getJson('/v1/negocio/me')->assertOk()->json('stats.venta_hoy'))->toBe(10500.0);
+});
