@@ -18,6 +18,7 @@ class MensajeDeSoporteRequest extends FormRequest
     {
         return [
             'content' => 'required|string|min:2|max:1000',
+            'client_key' => 'sometimes|nullable|uuid',
         ];
     }
 }

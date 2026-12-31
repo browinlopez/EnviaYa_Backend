@@ -2258,6 +2258,9 @@
                                 "properties": {
                                     "content": {
                                         "type": "string"
+                                    },
+                                    "client_key": {
+                                        "type": "string"
                                     }
                                 },
                                 "required": [
