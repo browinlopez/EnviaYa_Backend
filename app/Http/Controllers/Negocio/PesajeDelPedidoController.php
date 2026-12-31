@@ -103,10 +103,12 @@ class PesajeDelPedidoController extends Controller
         $pedida = (float) $linea->qty_requested;
 
         if ($pedida > 0 && $tope > 0 && abs($pesado - $pedida) / $pedida > $tope) {
+            // Con el nombre: en un pedido con tres cosas al peso, «pesaste 2 lb» no dice cuál corregir.
             abort(422, sprintf(
                 $pesado > $pedida
-                    ? 'Pesaste %s y el cliente pidió %s: quítale un poco.'
-                    : 'Pesaste %s donde el cliente pidió %s. Si no hay suficiente, llámalo o cancela el pedido.',
+                    ? '%s: pesaste %s y el cliente pidió %s. Quítale un poco.'
+                    : '%s: pesaste %s donde el cliente pidió %s. Si no hay suficiente, llámalo o cancela el pedido.',
+                mb_convert_case(mb_strtolower((string) ($linea->product->name ?? 'Un producto')), MB_CASE_TITLE),
                 UnidadDeVenta::enPalabras($pesado, $unidad),
                 UnidadDeVenta::enPalabras($pedida, $unidad),
             ));

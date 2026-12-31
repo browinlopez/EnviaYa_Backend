@@ -20,8 +20,8 @@ final class PlataDelDia
 {
     public const FORMAS = ['efectivo', 'qr', 'en_linea', 'fiado', 'transferencia'];
 
-    // Los tres bolsillos de los filtros del historial y de Ingresos.
-    public const BOLSILLOS = ['efectivo' => ['efectivo'], 'fiado' => ['fiado'], 'app' => ['qr', 'en_linea', 'transferencia', 'saldo_a_favor']];
+    // Los bolsillos de los filtros: el saldo a favor aparte, porque era plata que ya tenía la tienda.
+    public const BOLSILLOS = ['efectivo' => ['efectivo'], 'fiado' => ['fiado'], 'app' => ['qr', 'en_linea', 'transferencia'], 'saldo' => ['saldo_a_favor']];
 
     private const DIA_SQL = '(('.VentasDelNegocio::DIA_DE_LA_PLATA_SQL.") AT TIME ZONE 'America/Bogota')::date";
 
