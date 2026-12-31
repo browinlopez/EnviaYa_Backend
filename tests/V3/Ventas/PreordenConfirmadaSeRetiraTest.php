@@ -32,9 +32,7 @@ it('el comprador retira la preorden confirmada sin pagar; el negocio no, y la pa
     $t = $tarjeta(1733100000101);
     $mensaje = $confirmada($t);
 
-    $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$t, 'status' => 'cancelled']])
-        ->assertStatus(409);
-
+    // Decisión del dueño (2026-12-30): la tienda ya puede anularla; aquí la retira el comprador.
     Sanctum::actingAs($e->vecino);
     $this->getJson('/v1/preordenes/pendientes')->assertOk()->assertJsonPath('data.0.que', 'por_pagar');
     $this->postJson('/v1/chats/updateMessage', ['message_id' => $mensaje, 'content' => [...$t, 'status' => 'cancelled']])
