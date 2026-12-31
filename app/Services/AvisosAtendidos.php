@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Events\AvisosActualizados;
+use App\Models\Chat\Preorden;
 use App\Models\Conjunto\ComplexAreaBooking;
 use App\Models\Conjunto\ComplexAssemblyProxy;
 use App\Models\Conjunto\ComplexCase;
@@ -76,6 +77,18 @@ class AvisosAtendidos
                 $e->wasChanged('status') && $e->status === 'dispatched' && $e->type !== 'pickup' => self::delPedido($e->sale_id, self::ANTES_DE_SALIR, 'en_camino'),
                 default => null,
             };
+        });
+
+        // Confirmada, pagada, cancelada o vencida: el «espera que confirmes» ya no pide nada.
+        Preorden::updated(function (Preorden $p) {
+            $como = match (true) {
+                $p->wasChanged('status') && $p->status === 'cancelled' => 'cancelado',
+                $p->wasChanged('status') && $p->status === 'confirmed', $p->wasChanged('confirmed_at') && $p->confirmed_at !== null => 'respondido',
+                default => null,
+            };
+            if ($como !== null) {
+                self::atender(['preorden_sin_responder'], 'chat_id', (int) $p->chat_id, $como);
+            }
         });
 
         AsignacionDeEntrega::created(function (AsignacionDeEntrega $a) {
