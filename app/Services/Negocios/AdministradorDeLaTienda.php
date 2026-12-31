@@ -117,6 +117,9 @@ class AdministradorDeLaTienda
 
         $ruta = $request->route();
         $plantilla = $ruta ? '/'.ltrim($ruta->uri(), '/') : '/'.$request->path();
+        if (BitacoraDelNegocio::esLectura($plantilla, $respuesta->getStatusCode())) {
+            return;
+        }
         $detalle = array_filter(
             ($ruta?->parameters() ?? []) + array_intersect_key($request->except(['password']), array_flip(self::CAMPOS)),
             fn ($v) => is_scalar($v) || $v === null,
@@ -131,7 +134,7 @@ class AdministradorDeLaTienda
             DB::table('business_staff_log')->insert([
                 'business_id' => $negocioId,
                 'user_id' => self::quien($request)?->getKey(),
-                'action' => BitacoraDelNegocio::accion($request->method(), $plantilla),
+                'action' => BitacoraDelNegocio::accion($request->method(), $plantilla, $respuesta->getStatusCode()),
                 'method' => $request->method(),
                 'path' => mb_substr($plantilla, 0, 200),
                 'status' => $respuesta->getStatusCode(),
