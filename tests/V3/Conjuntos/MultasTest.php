@@ -114,7 +114,7 @@ it('apelada no se cobra hasta resolverla: se reduce, nunca sube, o se revoca', f
     $this->travel(60)->days();
     $this->artisan('conjuntos:cobros')->assertSuccessful();
     expect(cobrado($c))->toBe(0.0);
-    $this->getJson('/v1/conjunto/convivencia')->assertJsonPath('data.0.fine_status', 'apelada');
+    $this->getJson('/v1/conjunto/convivencia')->assertJsonPath('data.0.fine_status', 'apelada')->assertJsonPath('data.0.status', 'respondido');
     $r = ['answer' => 'Se oyó al apartamento.', 'minutes' => 'Acta 15'];
     multar('resolver', $id, $r + ['decision' => 'reducir', 'amount' => 300000])->assertStatus(409);
     multar('resolver', $id, $r + ['decision' => 'reducir', 'amount' => 80000])->assertOk();

@@ -97,6 +97,9 @@ final class MultasDelConjunto
             }
             $l->mensajes()->create(['user_id' => $quien, 'from_admin' => false, 'body' => "Apelación: {$texto}"]);
             $m->update(['status' => ComplexFine::APELADA, 'appealed_at' => now()]);
+            if ($l->status === ComplexIncident::ENVIADO) {
+                $l->update(['status' => ComplexIncident::RESPONDIDO, 'answered_at' => now()]);
+            }
             AvisarAlConjunto::dispatch(ComplexStaff::administradoresDe($r->complexId), 'convivencia_respondida',
                 "El apartamento {$r->apartamento} de la torre {$r->torre} apeló la multa del llamado {$l->code}.", self::datos($l))->afterCommit();
         });
