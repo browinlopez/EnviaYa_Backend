@@ -6,7 +6,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-// Pedido del dueño (30-dic): al domiciliario no se le liquida, y estos borradores salían solos cada madrugada.
+// Pedido del dueño (30-dic): al domiciliario no se le liquida, y estos borradores salían solos.
 return new class extends Migration
 {
     public function up(): void
