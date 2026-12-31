@@ -54,7 +54,7 @@ final class FotosDeCasos
             return;
         }
         if (! $this->hayAlmacen()) {
-            throw new DomainException('Ahora no podemos guardar fotos. Envíalo sin fotos.');
+            throw new DomainException(self::puedeIrSinArchivo($entidad) ? 'Ahora no podemos guardar fotos. Envíalo sin fotos.' : 'Ahora no podemos guardar archivos. Inténtalo más tarde.');
         }
 
         foreach ($fotos as $i => $foto) {
@@ -63,7 +63,7 @@ final class FotosDeCasos
             $ruta = "casos/{$entidad}/".now()->format('Y-m')."/{$id}-".Str::lower(Str::random(16)).'.'.($liviana === null ? ExtensionSegura::de($foto, 'jpg') : 'jpg');
             $quedo = Storage::disk(self::DISCO)->put($ruta, $liviana ?? (string) file_get_contents($foto->getRealPath()), ['ContentType' => $tipo]);
             if (! $quedo) {
-                throw new DomainException('No pudimos guardar las fotos. Inténtalo otra vez o envíalo sin fotos.');
+                throw new DomainException(self::puedeIrSinArchivo($entidad) ? 'No pudimos guardar las fotos. Inténtalo otra vez o envíalo sin fotos.' : 'No pudimos guardar el archivo. Inténtalo otra vez.');
             }
             DB::table('media_files')->insert([
                 'entity_type' => $entidad, 'entity_id' => $id, 'type' => 'foto', 'object_key' => $ruta,
@@ -72,6 +72,12 @@ final class FotosDeCasos
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
+    }
+
+    // En un pago, un gasto o un acta el archivo es lo que importa: no se propone enviarlo sin él.
+    private static function puedeIrSinArchivo(string $entidad): bool
+    {
+        return in_array($entidad, [self::DEL_CONJUNTO, self::DE_LA_APP, self::DE_CONVIVENCIA], true);
     }
 
     /** @return list<string> */

@@ -217,6 +217,14 @@ it('el comprobante se guarda liviano, se borra a los 90 días de decidido y el p
     $this->getJson("/v1/conjunto/recaudo/{$viejo}")->assertOk()->assertJsonCount(0, 'data.comprobantes')->assertJsonPath('data.files_until', '2027-05-11');
 });
 
+it('sin dónde guardar el comprobante no propone enviarlo sin él ni deja el pago a medias', function () {
+    $c = conRecaudo();
+    quienPaga($c, '1', '101');
+    config(['filesystems.disks.r2.key' => null]);
+    yaPague(50000)->assertStatus(409)->assertJsonPath('message', 'Ahora no podemos guardar archivos. Inténtalo más tarde.');
+    expect(DB::table('complex_payments')->where('complex_id', $c->id)->count())->toBe(0);
+});
+
 it('endereza la foto que el celular guardó acostada', function () {
     $foto = imagecreatetruecolor(400, 200);
     imagefilledrectangle($foto, 0, 0, 400, 200, imagecolorallocate($foto, 200, 30, 30));
