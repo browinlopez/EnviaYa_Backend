@@ -11,6 +11,7 @@ use App\Models\Chat\Message;
 use App\Models\Chat\Preorden;
 use App\Models\Chat\PreordenEvento;
 use App\Models\User;
+use App\Support\AvisoDelSistema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -19,8 +20,6 @@ class PreordenesVencidas
 {
     public const MINUTOS = 60;
 
-    public const AVISO = 'Tu pedido se anuló porque pasó 1 hora sin pagar. Si aún lo quieres, escríbenos.';
-
     // Decisión del dueño (2026-12-29): recordatorio a los 15 minutos y se anula a las 2 horas.
     public const MINUTOS_PARA_RECORDAR = 15;
 
@@ -28,8 +27,6 @@ class PreordenesVencidas
 
     // Las que llevan más de un día ya no se avisan: el aviso de algo tan viejo confunde.
     public const HORAS_PARA_AVISAR = 24;
-
-    public const AVISO_SIN_RESPUESTA = 'Este pedido se anuló porque pasaron 2 horas sin respuesta. Si aún lo quieres, escríbenos.';
 
     public function __construct(private readonly PreordenDelChat $preordenes) {}
 
@@ -137,6 +134,7 @@ class PreordenesVencidas
             }
 
             $fila = Preorden::where('message_id', $m->id)->first();
+            $carta = (array) (json_decode((string) $m->refresh()->content, true) ?: []);
             $tienda = ChatParticipant::where('chat_id', $m->chat_id)
                 ->where('user_id', '!=', (int) $fila?->buyer_user_id)->value('user_id');
             $autor = $tienda === null ? null : User::find((int) $tienda);
@@ -144,7 +142,7 @@ class PreordenesVencidas
                 'chat_id' => $m->chat_id,
                 'user_id' => $autor->user_id,
                 'role_id' => $autor->rol,
-                'content' => $sinRespuesta ? self::AVISO_SIN_RESPUESTA : self::AVISO,
+                'content' => $sinRespuesta ? AvisoDelSistema::sinRespuesta($carta) : AvisoDelSistema::sinPagar($carta),
                 'created_at' => now(),
             ]);
 
