@@ -90,6 +90,12 @@ class NegocioDelUsuario
         return $businessId ? ($this->rolesPorNegocio($userId)[(int) $businessId] ?? null) : null;
     }
 
+    /** Dueño o administrador activo: para lo que comparten, no para lo que es solo del dueño. */
+    public function entraAlPanel(?int $userId, $businessId): bool
+    {
+        return $this->rolEn($userId, $businessId) !== null;
+    }
+
     /** @return array<int, string> */
     private function rolesPorNegocio(?int $userId): array
     {

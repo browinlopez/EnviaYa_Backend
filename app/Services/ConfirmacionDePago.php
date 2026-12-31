@@ -131,6 +131,7 @@ class ConfirmacionDePago
         if ($venta->status === 'draft') {
             $venta->forceFill(['status' => 'pending'])->save();
             $nuevo = true;
+            app(PreordenDelChat::class)->refrescarPorVenta((int) $venta->id);
         }
 
         return self::COBRADO;
@@ -174,6 +175,7 @@ class ConfirmacionDePago
         if ($venta->status === 'draft') {
             DB::table('inventory_reservations')->where('sale_id', $venta->id)->where('status', 'active')
                 ->update(['status' => 'released']);
+            app(PreordenDelChat::class)->refrescarPorVenta((int) $venta->id, true);
         } elseif ($venta->channel === 'pos' && $venta->status === 'pending') {
             // El datáfono del mostrador se reenvía: la venta sigue abierta hasta que la tienda la cancele.
             if (! CobroDeMostradorConDatafono::esDeMostrador((string) $intento->provider_reference)) {

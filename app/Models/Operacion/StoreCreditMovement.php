@@ -49,6 +49,7 @@ class StoreCreditMovement extends Audit
 
     protected $fillable = [
         'store_credit_id', 'type', 'amount', 'sale_id', 'payment_id', 'refund_id', 'notes', 'receipt_media_id', 'created_by',
+        'paid_with',
     ];
 
     protected $casts = ['amount' => 'decimal:2'];

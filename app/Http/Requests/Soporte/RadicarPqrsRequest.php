@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Soporte;
 
+use App\Services\FotosDeCasos;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -40,6 +41,8 @@ class RadicarPqrsRequest extends FormRequest
             'type' => 'required|in:'.self::TIPOS,
             'subject' => 'required|string|max:200',
             'description' => 'required|string|max:4000',
+            'photos' => 'sometimes|nullable|array|max:'.FotosDeCasos::TOPE,
+            'photos.*' => 'image|max:8192',
             /*
              * El pedido es opcional —no todo reclamo es de un pedido— y
              * `exists` solo comprueba que el número sea de un pedido REAL.

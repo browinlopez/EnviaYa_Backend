@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Chat;
 
 use App\Models\Chat\Chat;
+use App\Support\AvisoDelSistema;
 use App\Support\CobroDeLaTarjeta;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -37,6 +38,7 @@ class ChatDeLaListaResource extends JsonResource
         /** @var Chat $chat */
         $chat = $this->resource;
         $ultimo = $chat->messages->first();
+        $otros = $chat->participants->where('user_id', '!=', (int) $request->user()?->getKey());
 
         return [
             'chat_id' => $chat->chat_id,
@@ -48,9 +50,15 @@ class ChatDeLaListaResource extends JsonResource
             'negocio' => $chat->negocio?->name,
             'business_id' => $chat->busines_id,
             'created_at' => $chat->created_at,
-            'last_message' => CobroDeLaTarjeta::contenido($ultimo?->content),
+            // La vista previa dice el aviso de anulación como lo lee quien mira la lista.
+            'last_message' => CobroDeLaTarjeta::contenido(
+                AvisoDelSistema::paraQuienLee($ultimo?->content, (int) $chat->chat_id, $request->user()?->getKey())),
             'last_message_at' => $ultimo?->created_at,
             'last_message_user_id' => $ultimo?->user_id,
+            'last_message_id' => $ultimo?->message_id,
+            // Hasta dónde le llegó y leyó la otra persona: con eso se pintan los chulitos.
+            'entregado_hasta' => (int) $otros->min('last_delivered_message_id'),
+            'leido_hasta' => (int) $otros->min('last_read_message_id'),
             'participants' => ParticipanteDeLaListaResource::collection($chat->participants)->resolve(),
         ];
     }

@@ -12,7 +12,7 @@ class VencerPreordenes extends Command
 {
     protected $signature = 'preordenes:vencer';
 
-    protected $description = 'Anula las preórdenes confirmadas que llevan más de una hora sin pagar y avisa al cliente';
+    protected $description = 'Anula las preórdenes vencidas (1 hora sin pagar, 2 horas sin respuesta) y recuerda a los 15 minutos';
 
     public function handle(PreordenesVencidas $vencidas): int
     {

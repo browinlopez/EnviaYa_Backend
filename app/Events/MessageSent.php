@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Events;
 
+use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\Message;
+use App\Services\NegocioDelUsuario;
+use App\Support\AvisoDelSistema;
+use App\Support\CitaDelMensaje;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -21,6 +25,9 @@ class MessageSent implements ShouldBroadcastNow
     /** Participantes del chat menos el autor. */
     public $destinatarios = [];
 
+    /** La tienda dueña del chat, o null si no es chat de una tienda. */
+    public ?int $negocioId = null;
+
     public function __construct(Message $message)
     {
         /*
@@ -33,7 +40,7 @@ class MessageSent implements ShouldBroadcastNow
          * mostraba "Invalid Date".
          */
         $this->message = $message->fresh() ?? $message;
-        $this->message->load('user');
+        $this->message->load(['user', 'citado.user']);
 
         // Se resuelve acá y no en `broadcastOn()` porque ese método puede
         // llamarse más de una vez y esto es una consulta a la base.
@@ -41,6 +48,26 @@ class MessageSent implements ShouldBroadcastNow
             ->where('user_id', '!=', $this->message->user_id)
             ->pluck('user_id')
             ->all();
+
+        $this->negocioId = self::tiendaDelChat((int) $this->message->chat_id);
+    }
+
+    // Solo con tienda y un dueño activo de ella entre los participantes: así no se cuela lo personal.
+    public static function tiendaDelChat(int $chatId): ?int
+    {
+        $negocio = Chat::whereKey($chatId)->value('business_id');
+        if ($negocio === null) {
+            return null;
+        }
+
+        $negocios = app(NegocioDelUsuario::class);
+        foreach (ChatParticipant::where('chat_id', $chatId)->pluck('user_id') as $userId) {
+            if ($negocios->administra((int) $userId, (int) $negocio)) {
+                return (int) $negocio;
+            }
+        }
+
+        return null;
     }
 
     /*
@@ -63,6 +90,11 @@ class MessageSent implements ShouldBroadcastNow
 
         foreach ($this->destinatarios as $userId) {
             $canales[] = new PrivateChannel('App.Models.User.'.$userId);
+        }
+
+        // El panel de la tienda oye su chat sin abrir el canal personal del dueño.
+        if ($this->negocioId !== null) {
+            $canales[] = new PrivateChannel('negocio.'.$this->negocioId.'.panel');
         }
 
         return $canales;
@@ -89,10 +121,15 @@ class MessageSent implements ShouldBroadcastNow
             // sin `created_at` no puede agrupar por día ni poner la hora, y
             // acababa mostrando "Invalid Date".
             'chat_id' => $this->message->chat_id,
+            // Para que el panel sepa de qué tienda es el mensaje que oye en su canal.
+            'business_id' => $this->negocioId,
             'user_id' => $this->message->user_id,
             'role_id' => $this->message->role_id,
             'name' => $this->message->user->name ?? null,
             'content' => $this->message->content,
+            // Quien lo escribió ya lo tiene en pantalla: con la clave lo reconoce y no lo pinta dos veces.
+            'client_key' => $this->message->client_key,
+            'respuesta_a' => CitaDelMensaje::de($this->message),
             /*
              * Sin `toDateTimeString()`: el modelo tiene `$timestamps = false` y
              * no castea `created_at`, así que al releerlo de la base llega como
@@ -101,6 +138,10 @@ class MessageSent implements ShouldBroadcastNow
              * es el mismo formato que ya devuelve el listado de mensajes.
              */
             'created_at' => (string) $this->message->created_at,
+            // Igual que el listado: el aviso automático llega marcado aunque lo firme la tienda.
+            'sistema' => AvisoDelSistema::es((string) $this->message->content),
+            // Un solo envío llega a los dos: la tienda pinta este texto, el cliente `content`.
+            'para_la_tienda' => AvisoDelSistema::paraLaTienda((string) $this->message->content, (int) $this->message->chat_id),
         ];
     }
 }

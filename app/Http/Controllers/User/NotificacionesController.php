@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\User\MarcarAvisoLeidoRequest;
 use App\Http\Resources\Usuario\AvisoResource;
 use App\Models\Notification;
+use App\Services\AvisosAtendidos;
 use Illuminate\Http\Request;
 
 class NotificacionesController extends Controller
@@ -29,7 +30,10 @@ class NotificacionesController extends Controller
      */
     public function getNotifications(Request $request)
     {
-        $avisos = Notification::where('user_id', $request->user()->user_id)
+        $yo = (int) $request->user()->user_id;
+        AvisosAtendidos::visitasVencidas($yo);
+
+        $avisos = Notification::where('user_id', $yo)
             ->where('status', 1)
             ->orderByDesc('notified_at')
             ->orderByDesc('id')
@@ -39,7 +43,7 @@ class NotificacionesController extends Controller
         return response()->json([
             'notifications' => AvisoResource::collection($avisos)->resolve(),
             // El número que va en la burbuja de la campana.
-            'unread' => $avisos->where('read', false)->count(),
+            'unread' => Notification::where('user_id', $yo)->where('status', 1)->whereRaw('is_read IS NOT TRUE')->count(),
         ]);
     }
 

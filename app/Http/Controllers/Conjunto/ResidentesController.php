@@ -92,7 +92,8 @@ class ResidentesController extends Controller
 
         $lee = new ResidentesDelConjunto;
 
-        $vecinos = $lee->vecinos($complexId);
+        $todos = $lee->vecinos($complexId);
+        $vecinos = $todos->where('confirmation_status', 'confirmed');
         $conjunto = $lee->formaDelConjunto($complexId);
 
         $porTorre = (int) ($conjunto->apartments_per_tower ?? 0);
@@ -107,13 +108,15 @@ class ResidentesController extends Controller
             $domiciliosTorre[$torre] = ($domiciliosTorre[$torre] ?? 0) + $p['n'];
         }
 
-        $filas = $vecinos->groupBy(fn ($v) => (string) ($v->tower ?? ''))
+        // Solo cuentan los confirmados; la torre sale igual si tiene gente esperando.
+        $filas = $todos->groupBy(fn ($v) => (string) ($v->tower ?? ''))
             ->map(fn ($grupo, $torre) => [
                 'tower' => $torre === '' ? null : (string) $torre,
-                'residentes' => $grupo->unique('buyer_id')->count(),
+                'residentes' => $grupo->where('confirmation_status', 'confirmed')->unique('buyer_id')->count(),
+                'por_confirmar' => $grupo->where('confirmation_status', 'pending')->unique('buyer_id')->count(),
                 // Apartamentos con al menos un vecino en la plataforma: el
                 // «uso» de la torre se mide en hogares, no en personas.
-                'unidades_con_uno' => $grupo->filter(fn ($v) => $v->apartment)
+                'unidades_con_uno' => $grupo->where('confirmation_status', 'confirmed')->filter(fn ($v) => $v->apartment)
                     ->unique(fn ($v) => trim((string) $v->apartment))->count(),
                 'unidades' => $torre === '' ? null : ($porTorre ?: null),
                 'domicilios' => $torre === '' ? 0 : (int) ($domiciliosTorre[(string) $torre] ?? 0),
@@ -137,6 +140,7 @@ class ResidentesController extends Controller
         return response()->json([
             'data' => $filas,
             'total' => (int) $vecinos->unique('buyer_id')->count(),
+            'por_confirmar' => (int) $todos->where('confirmation_status', 'pending')->unique('buyer_id')->count(),
             'resumen' => [
                 'unidades' => $unidades ?: null,
                 'unidades_con_uno' => (int) $filas->sum('unidades_con_uno'),

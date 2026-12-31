@@ -12,6 +12,7 @@ use App\Http\Requests\Admin\FiltrarPqrsRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\PqrsNote;
 use App\Queries\HistorialDelRegistro;
+use App\Services\FotosDeCasos;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\FiltroDeFechas;
 use App\Support\RangoDeFechas;
@@ -90,6 +91,7 @@ class PqrsApiController extends Controller
             'business_name' => $p->business?->name,
             'domiciliary_name' => $p->domiciliary?->user?->name,
             'assignee_name' => $p->assignee?->name,
+            'photos' => app(FotosDeCasos::class)->de(FotosDeCasos::DE_LA_APP, (int) $p->getKey()),
         ]));
     }
 

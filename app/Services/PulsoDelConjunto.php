@@ -381,7 +381,7 @@ class PulsoDelConjunto
         $unidades = ($conjunto->towers_count ?? 0) * ($conjunto->apartments_per_tower ?? 0);
 
         $residentes = (int) DB::table('v_complex_active_residents')
-            ->where('complex_id', $complexId)->distinct()->count('user_id');
+            ->where('complex_id', $complexId)->where('confirmation_status', 'confirmed')->distinct()->count('user_id');
 
         return [
             'residentes' => $residentes,

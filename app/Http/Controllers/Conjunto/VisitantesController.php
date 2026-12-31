@@ -9,6 +9,7 @@ use App\Http\Requests\Conjunto\RegistrarVisitanteRequest;
 use App\Jobs\AvisarAlConjunto;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\Conjunto\ComplexEntry;
+use App\Models\Conjunto\ComplexNoticeSetting;
 use App\Models\Conjunto\ComplexStaff;
 use App\Models\Conjunto\RegistroDeVisita;
 use App\Queries\LibroDeLaPorteria;
@@ -197,6 +198,7 @@ class VisitantesController extends Controller
         $umbrales = ResidentialComplex::umbralesDeAlerta($complexId);
         $ahora = now();
 
+        $regla = ComplexNoticeSetting::de($complexId);
         $filas = LibroDeLaPorteria::entradas('e')
             ->where('e.complex_id', $complexId)
             ->whereNull('e.exited_at')
@@ -220,13 +222,13 @@ class VisitantesController extends Controller
                 DB::raw('COALESCE(u.name, e.visitor_name) as nombre'),
                 DB::raw('COALESCE(d.document, e.visitor_document) as documento'),
             ])
-            ->map(function ($e) use ($enmascarar, $umbrales, $ahora) {
+            ->map(function ($e) use ($enmascarar, $umbrales, $ahora, $regla) {
                 $e->destino = PulsoDelConjunto::destinoDe($e);
                 unset($e->orders);
 
                 $e->minutos_adentro = max(0, (int) floor(($ahora->getTimestamp() - strtotime((string) $e->created_at)) / 60));
                 $e->demorado = $e->minutos_adentro >= ResidentialComplex::minutosDeAlerta($umbrales, $e->kind);
-                $alarma = AlarmaDeVehiculos::de($e);
+                $alarma = AlarmaDeVehiculos::de($e, $regla);
                 $e->alarma_vehiculo = $alarma['alarma_vehiculo'];
                 $e->alarma_desde = $alarma['alarma_desde'];
                 $e->created_at = FechaIso::de($e->created_at);

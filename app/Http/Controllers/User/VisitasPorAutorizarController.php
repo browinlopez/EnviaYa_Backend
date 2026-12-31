@@ -11,6 +11,7 @@ use App\Models\Conjunto\ComplexUnitMembership;
 use App\Models\Conjunto\SolicitudDeEntrada;
 use App\Services\AutorizacionDelResidente;
 use App\Services\Avisos;
+use App\Services\AvisosAtendidos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -115,6 +116,7 @@ class VisitasPorAutorizarController extends Controller
             return response()->json(['message' => 'Alguien de tu apartamento ya contestó.'], 409);
         }
 
+        AvisosAtendidos::visita((int) $solicitud->id);
         $this->anunciar($solicitud, $nuevo, $userId);
 
         return response()->json([

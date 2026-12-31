@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Negocio;
 use App\Exceptions\DatafonoPorEscoger;
 use App\Exceptions\DescuentoAgotado;
 use App\Exceptions\FalloDeLaPasarela;
+use App\Exceptions\NoSeFia;
 use App\Exceptions\SinDatafono;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\CobrarConDatafonoRequest;
@@ -22,6 +23,7 @@ use App\Services\Ajustes;
 use App\Services\BoldDatafono;
 use App\Services\CobroDeMostradorConDatafono;
 use App\Services\CobroDeMostradorConQr;
+use App\Services\CreditoDeTienda;
 use App\Services\DescuentoPorPromocion;
 use App\Services\DescuentosDeLaVenta;
 use App\Services\Devoluciones\MismoDia;
@@ -46,7 +48,8 @@ use Illuminate\Support\Facades\Log;
 class VentaDeMostradorController extends Controller
 {
     // La forma de pago de antes y su medio en `payment_methods` (los ids de la V3 son los de MySQL).
-    private const MEDIOS = ['efectivo' => 1, 'transferencia' => 4, 'qr' => 5, 'datafono' => PagoEnLinea::DATAFONO];
+    private const MEDIOS = ['efectivo' => 1, 'transferencia' => 4, 'qr' => 5, 'datafono' => PagoEnLinea::DATAFONO,
+        'fiado' => CreditoDeTienda::METODO];
 
     private const PROMO_AGOTADA = 'Una promoción se acaba de agotar. Anota la venta otra vez para cobrarla sin ella.';
 
@@ -61,6 +64,7 @@ class VentaDeMostradorController extends Controller
         private readonly VentaConInventario $conInventario,
         private readonly CobroDeMostradorConDatafono $datafono,
         private readonly FormasDePagoDelMostrador $formas,
+        private readonly CreditoDeTienda $creditos,
     ) {}
 
     private function negocio(Request $request): int
@@ -111,9 +115,13 @@ class VentaDeMostradorController extends Controller
             }
 
             // Sin inventario el saldo no frena el mostrador (ADR-005): un negativo pide actualizar.
-            $venta = DB::transaction(fn () => $this->guardar($request, $negocio, $lineas, $cifras, $forma, $recibido));
+            $cliente = isset($datos['cliente_id']) ? (int) $datos['cliente_id'] : null;
+            $venta = DB::transaction(fn () => $this->guardar($request, $negocio, $lineas, $cifras, $forma, $recibido, $cliente));
         } catch (DescuentoAgotado) {
             return response()->json(['message' => self::PROMO_AGOTADA], 422);
+        } catch (NoSeFia $e) {
+            // El fiado que pasa el cupo: la transacción se deshace y no queda venta ni cargo.
+            return response()->json(['message' => $e->getMessage(), 'code' => 'fiado'], 422);
         }
 
         return response()->json(['message' => 'Venta registrada', 'data' => $this->forma($venta)], 201);
@@ -445,10 +453,17 @@ class VentaDeMostradorController extends Controller
      * @param  list<array<string, mixed>>  $lineas
      * @param  array<string, mixed>  $cifras
      */
-    private function guardar(Request $request, int $negocio, array $lineas, array $cifras, string $forma, ?float $recibido): OrdersSales
+    private function guardar(Request $request, int $negocio, array $lineas, array $cifras, string $forma, ?float $recibido, ?int $cliente = null): OrdersSales
     {
         $quien = (int) $request->user()?->user_id;
         $venta = $this->abrirVenta($negocio, $quien, $lineas, $cifras);
+
+        // Fiado: la venta queda a nombre del cliente, así sale en su libro y en sus compras.
+        $comprador = $forma === 'fiado' && $cliente !== null ? DB::table('buyers')->where('user_id', $cliente)->value('id') : null;
+
+        if ($comprador !== null) {
+            $venta->forceFill(['buyer_id' => (int) $comprador])->save();
+        }
         $turno = (int) $venta->cash_register_session_id;
         $venta->forceFill(['status' => 'confirmed', 'confirmed_at' => now()])->save();
 
@@ -459,7 +474,10 @@ class VentaDeMostradorController extends Controller
         $venta->refresh();
         $total = (float) $venta->total;
 
-        if ($total > 0) {
+        if ($total > 0 && $forma === 'fiado' && $cliente !== null) {
+            // Sin pago a la caja: lo fiado no entra al efectivo del Cierre.
+            $this->creditos->fiarEnElMostrador($venta, $cliente, $quien);
+        } elseif ($total > 0) {
             $efectivo = $forma === 'efectivo';
             $pago = Payment::create([
                 'sale_id' => $venta->id,
@@ -575,6 +593,12 @@ class VentaDeMostradorController extends Controller
         $this->qr->consultar($venta);
     }
 
+    private function fiadoA(OrdersSales $v): ?string
+    {
+        return $v->buyer_id === null ? null : (string) DB::table('buyers')->join('users', 'users.id', '=', 'buyers.user_id')
+            ->where('buyers.id', $v->buyer_id)->value('users.name');
+    }
+
     private function deMiTienda(Request $request, int $id): OrdersSales
     {
         return OrdersSales::where('business_id', $this->negocio($request))->where('channel', 'pos')->findOrFail($id);
@@ -600,7 +624,7 @@ class VentaDeMostradorController extends Controller
             'qr_payload' => $estado === 'esperando' ? $pago?->qr_payload : null,
             'qr_expira_at' => $pago?->qr_expires_at?->toIso8601String(),
             // Solo la venta con datáfono suma `datafono` y `medio`: la forma de las demás está congelada.
-        ] + ($conDatafono ?? []) + [
+        ] + ($conDatafono ?? []) + ($forma === 'fiado' ? ['fiado_a' => $this->fiadoA($v)] : []) + [
             'cash_tendered' => $recibido,
             'change_given' => $recibido !== null ? round($recibido - (float) $v->total, 2) : null,
             'vendida_at' => ($v->completed_at ?? $v->created_at)?->toIso8601String(),

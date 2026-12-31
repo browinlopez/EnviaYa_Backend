@@ -44,8 +44,9 @@ Broadcast::channel('chat.{chatId}', function ($user, $chatId) {
     // Quien administra el negocio del chat lo lee por HTTP; en vivo tiene que poder lo mismo.
     $negocioId = Chat::whereKey($chatId)->value('business_id');
 
+    // La administradora responde el chat como la tienda, así que también lo escucha.
     return $negocioId !== null
-        && app(NegocioDelUsuario::class)->administra((int) $user->user_id, (int) $negocioId);
+        && app(NegocioDelUsuario::class)->entraAlPanel((int) $user->user_id, (int) $negocioId);
 });
 
 /*
@@ -87,7 +88,9 @@ Broadcast::channel('order.{orderSalesId}', function ($user, $orderSalesId) {
         }
     }
 
-    return false;
+    // La administradora activa atiende los pedidos de la tienda igual que el dueño.
+    return $order->business_id !== null
+        && app(NegocioDelUsuario::class)->entraAlPanel($suyo, (int) $order->business_id);
 });
 
 /*
@@ -110,10 +113,8 @@ Broadcast::channel('order.{orderSalesId}', function ($user, $orderSalesId) {
 Broadcast::channel('business.{businessId}', function ($user, $businessId) {
     $suyo = (int) $user->user_id;
 
-    // Los dueños de la tienda. Una tienda puede tener varios.
-    $esDuenio = app(NegocioDelUsuario::class)->administra($suyo, (int) $businessId);
-
-    if ($esDuenio) {
+    // Dueños y administradoras activas: a ambos les tiene que sonar el pedido nuevo.
+    if (app(NegocioDelUsuario::class)->entraAlPanel($suyo, (int) $businessId)) {
         return true;
     }
 
@@ -127,23 +128,15 @@ Broadcast::channel('business.{businessId}', function ($user, $businessId) {
         ->exists();
 });
 
-/*
- * EL CANAL DE LA TORRE DE CONTROL
- *
- * Por acá viaja la posición de los domiciliarios de una tienda, para que su
- * torre se mueva sola en vez de preguntar cada pocos segundos.
- *
- * ES APARTE DE `business.{id}` A PROPÓSITO, aunque ese ya existiera y
- * estuviera autorizado. Aquel lo escuchan también los domiciliarios asignados
- * —es como se enteran de que entró trabajo—, así que meter las coordenadas ahí
- * le daría a cada uno la posición en vivo de sus compañeros. Una cosa es que
- * el tendero vea su flota, y otra muy distinta que la flota se vea entre sí.
- *
- * Solo los dueños. El propio domiciliario no necesita este canal: su posición
- * la está mandando él.
- */
+// Aparte de business.{id}: ese lo oyen los domiciliarios, y verían la posición de sus compañeros.
 Broadcast::channel('negocio.{businessId}.torre', function ($user, $businessId) {
-    return app(NegocioDelUsuario::class)->administra((int) $user->user_id, (int) $businessId);
+    // La administradora ya ve la torre por HTTP; en vivo tiene que poder lo mismo.
+    return app(NegocioDelUsuario::class)->entraAlPanel((int) $user->user_id, (int) $businessId);
+});
+
+// Chat y timbre de la tienda: dueño y administradoras, sin abrir el canal personal del dueño.
+Broadcast::channel('negocio.{businessId}.panel', function ($user, $businessId) {
+    return app(NegocioDelUsuario::class)->entraAlPanel((int) $user->user_id, (int) $businessId);
 });
 
 // Solo rol 4 (como EnsureAdmin): por aquí viaja la posición de la flota de todos los negocios.

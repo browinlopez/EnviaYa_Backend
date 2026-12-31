@@ -187,7 +187,7 @@ it('el mostrador ya no acepta ventas nuevas por transferencia', function () {
     $this->postJson('/v1/negocio/ventas-mostrador', [
         'lineas' => [['products_id' => $e->arroz->product_id, 'amount' => 1]], 'forma_de_pago' => 'transferencia',
     ], ['Idempotency-Key' => (string) Str::uuid()])->assertUnprocessable()
-        ->assertJsonPath('errors.forma_de_pago.0', 'En el mostrador se cobra en efectivo, con QR o con el datáfono.');
+        ->assertJsonPath('errors.forma_de_pago.0', 'En el mostrador se cobra en efectivo, con QR, con el datáfono o fiado.');
 });
 
 it('la comisión de Bold del QR del mostrador la paga VeciPa\'Ya: la tienda recibe lo cobrado menos el 1,5 %', function () {

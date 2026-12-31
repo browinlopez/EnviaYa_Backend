@@ -37,7 +37,9 @@ it('lo devolvible dice unidades y libras, y la devolución en libras cobra lo ju
 
     $d = $this->getJson("/v1/negocio/ventas-mostrador/{$venta}/devolvible")->json('data');
     $queso = collect($d['lineas'])->firstWhere('products_id', $e->queso->product_id);
-    expect((float) $queso['devuelta'])->toBe(0.5)->and((float) $queso['devolvible'])->toBe(1.0);
+    // Lo devuelto por cada camino también en libras: el detalle tacha la línea con esto.
+    expect((float) $queso['devuelta'])->toBe(0.5)->and((float) $queso['devolvible'])->toBe(1.0)
+        ->and((float) $queso['devuelta_plata'])->toBe(0.5)->and((float) $queso['devuelta_saldo'])->toBe(0.0);
 
     // Más de lo que queda se dice en libras.
     $this->postJson("/v1/negocio/ventas-mostrador/{$venta}/devolucion", [

@@ -7,6 +7,7 @@ namespace Tests\V3\Conjuntos;
 use App\Models\Conjunto\ComplexStaff;
 use App\Models\User;
 use App\Models\User\UserAddress;
+use App\Services\Conjuntos\DireccionPrincipal;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\VinculosDelRol;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +71,14 @@ final class Conjunto
             'user_id' => $vecino->getKey(), 'address' => 'Calle 80 # 10-20', 'complex_id' => $this->id,
             'tower' => $torre, 'apartment' => $apto, 'latitude' => 4.65, 'longitude' => -74.05, 'state' => 1,
         ]);
+    }
+
+    // La persona ya tenía casa en otra parte y se muda aquí: esta pasa a ser su principal.
+    public function seMuda(User $vecino, string $torre, string $apto): UserAddress
+    {
+        $direccion = $this->direccion($vecino, $torre, $apto);
+
+        return app(DireccionPrincipal::class)->poner((int) $vecino->getKey(), (int) $direccion->getKey()) ?? $direccion;
     }
 
     // El celador con el turno abierto: sin turno la portería no lo deja anotar.

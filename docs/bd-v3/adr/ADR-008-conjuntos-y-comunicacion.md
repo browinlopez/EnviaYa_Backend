@@ -38,7 +38,9 @@
 
 - Anonimizar y borrar es irreversible. Los reclamos de más de un año sobre visitantes se responden
   sin nombre.
-- Un vecino con dos direcciones en conjuntos distintos tendrá dos membresías activas.
+- ~~Un vecino con dos direcciones en conjuntos distintos tendrá dos membresías activas.~~ **Cambiado por el dueño el
+  2026-12-29:** la membresía sigue solo a la dirección principal (`user_addresses.is_primary`, donde vive). Las demás son
+  lugares a donde pide. Irse y volver pide otra confirmación, y las cifras cuentan solo confirmados.
 
 ### Hechos que salieron al implementarlo (aprobados por el dueño el 2026-12-02)
 

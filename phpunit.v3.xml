@@ -27,6 +27,8 @@
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
+        <!-- Las pruebas piden directo; la regla de la preorden se prueba aparte. -->
+        <env name="PEDIDOS_SOLO_CON_PREORDEN" value="false"/>
         <env name="CACHE_STORE" value="array"/>
         <!-- Sin esto las pruebas tomaban `BROADCAST_CONNECTION` del `.env`,
              que apunta a Reverb: cada evento intentaba una llamada HTTP a

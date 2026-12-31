@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Events\AvisoDeLaTienda;
 use App\Events\AvisoPersonal;
 use App\Jobs\EnviarAvisoPush;
 use App\Models\Notification;
@@ -79,7 +80,38 @@ class Avisos
         'inventario_resumen' => 'Revisa tu inventario',
         'paquete_entregado' => 'Entregaron tu paquete',
         'reserva_confirmada' => 'Reserva confirmada',
-        'reserva_cancelada' => 'Cancelaron tu reserva',
+        'reserva_cancelada' => 'Se canceló una reserva',
+        'reserva_rechazada' => 'No aprobaron tu reserva',
+        'reserva_por_aprobar' => 'Piden una zona común',
+        'caso_del_conjunto' => 'Tu administración',
+        'caso_por_responder' => 'Un vecino te escribió',
+        'mudanza_confirmada' => 'Mudanza confirmada',
+        'mudanza_rechazada' => 'No aprobaron la mudanza',
+        'mudanza_cancelada' => 'Se canceló una mudanza',
+        'mudanza_por_aprobar' => 'Piden una mudanza',
+        'censo_por_revisar' => 'Un apartamento actualizó sus datos',
+        'censo_revisado' => 'Revisaron los datos de tu apartamento',
+        'censo_sobra' => 'Tu conjunto cambió los topes',
+        'censo_por_corregir' => 'Corrige los datos de tu apartamento',
+        'convivencia' => 'Tu administración',
+        'convivencia_respondida' => 'Un apartamento respondió',
+        'paquete_esperando' => 'Te espera un paquete',
+        'reserva_proxima' => 'Tu reserva se acerca',
+        'mudanza_proxima' => 'Tu mudanza se acerca',
+        'caso_sin_responder' => 'Un vecino espera respuesta',
+        'asamblea' => 'Asamblea de tu conjunto',
+        'asamblea_proxima' => 'Se acerca la asamblea',
+        'votacion_abierta' => 'Hay una votación abierta',
+        'poder_por_aprobar' => 'Un vecino dio un poder',
+        'coeficientes_cargados' => 'Tu archivo de coeficientes',
+        'presupuesto_casi_agotado' => 'Presupuesto casi agotado',
+        'pago_por_confirmar' => 'Un vecino envió un pago',
+        'pago_de_administracion' => 'Tu pago de administración',
+        'cuenta_de_pago_cambiada' => 'Cambió la cuenta de pago',
+        'cuota_cobrada' => 'La cuota de tu conjunto',
+        'cuota_por_vencer' => 'Se acerca la fecha de pago',
+        'cartera_cargada' => 'Tu archivo de cartera',
+        'cartera_actualizada' => 'Estado de cuenta actualizado',
         'pago_datafono_aprobado' => 'Pago recibido con datáfono',
         'pago_datafono_rechazado' => 'El datáfono rechazó el pago',
     ];
@@ -113,6 +145,15 @@ class Avisos
         'recordatorio_programado',
         'recordatorio_programado_15',
     ];
+
+    // Lo que la tienda se avisa a sí misma; solo esto sale también por su canal del panel.
+    public const TIPOS_DE_LA_TIENDA = [
+        'pedido_nuevo', 'pedido_programado_pronto', 'pedido_programado_15', 'pedido_soltado',
+        'pedido_devolviendo', 'pedido_movido_por_la_central', 'inventario_resumen', 'mensaje_nuevo',
+    ];
+
+    /** @var array{0: string, 1: float}|null El último aviso de tienda emitido, para no repetirlo por cada dueño. */
+    private static ?array $ultimoDeLaTienda = null;
 
     /**
      * @param  array<string, mixed>  $datos  Contexto para que tocar el aviso
@@ -157,7 +198,7 @@ class Avisos
 
         try {
             // Con punto de guardado: en PostgreSQL un error suelto rompe la transacción del pedido.
-            $aviso = DB::transaction(fn () => Notification::create([
+            $aviso = self::delMismoChat((int) $userId, $tipo, $mensaje, $datos) ?? DB::transaction(fn () => Notification::create([
                 'user_id' => $userId,
                 'tipo' => $tipo,
                 'message' => $mensaje,
@@ -178,6 +219,17 @@ class Avisos
             return null;
         }
 
+        $cuantos = (int) ($aviso->datos['cuantos'] ?? 1);
+        if ($tipo === 'mensaje_nuevo' && $cuantos > 1) {
+            $titulo = ($titulo ?? self::TITULOS[$tipo])." · {$cuantos} mensajes";
+        }
+        if (in_array($tipo, AvisosAtendidos::DEL_CHAT, true) && isset($datos['chat_id'])) {
+            $entrega += ['etiqueta' => "chat-{$datos['chat_id']}"];
+        } elseif (isset($datos['order_id'])) {
+            // Una por pedido con su último paso: con esa etiqueta la app la quita cuando ya se atendió.
+            $entrega += ['etiqueta' => "pedido-{$datos['order_id']}"];
+        }
+
         /*
          * El anuncio va aparte y tolera el fallo: el aviso YA está guardado, así
          * que si Reverb está caído la persona lo verá igualmente al abrir su
@@ -191,6 +243,8 @@ class Avisos
                 'error' => $e->getMessage(),
             ]);
         }
+
+        self::alPanelDeLaTienda($aviso, (int) $userId, $tipo, $datos);
 
         /*
          * Y al teléfono, aunque la app esté cerrada.
@@ -231,5 +285,51 @@ class Avisos
         }
 
         return $aviso;
+    }
+
+    // Cinco mensajes seguidos son un solo aviso, con el último texto y la cuenta.
+    /** @param array<string, mixed> $datos */
+    private static function delMismoChat(int $userId, string $tipo, string $mensaje, array $datos): ?Notification
+    {
+        if ($tipo !== 'mensaje_nuevo' || empty($datos['chat_id'])) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($userId, $tipo, $mensaje, $datos) {
+            $previo = Notification::where('user_id', $userId)->where('type', $tipo)->whereNull('attended_at')->whereRaw('is_read IS NOT TRUE')
+                ->where('data->chat_id', (string) $datos['chat_id'])->orderByDesc('id')->lockForUpdate()->first();
+            $previo?->update(['message' => $mensaje, 'date' => now(), 'datos' => [...$datos, 'cuantos' => (int) ($previo->datos['cuantos'] ?? 1) + 1]]);
+
+            return $previo;
+        });
+    }
+
+    /** @param array<string, mixed> $datos */
+    private static function alPanelDeLaTienda(Notification $aviso, int $userId, string $tipo, array $datos): void
+    {
+        $negocio = (int) ($datos['business_id'] ?? 0);
+
+        // Solo si va al dueño de esa tienda: sus compras o chats en otras no son de este panel.
+        if (! in_array($tipo, self::TIPOS_DE_LA_TIENDA, true) || $negocio <= 0
+            || ! app(NegocioDelUsuario::class)->administra($userId, $negocio)) {
+            return;
+        }
+
+        // Con varios dueños el aviso se crea por cada uno; al panel le basta uno, y el de chat va a uno.
+        $clave = $negocio.'|'.$tipo.'|'.$aviso->message.'|'.json_encode($datos);
+        if ($tipo !== 'mensaje_nuevo' && self::$ultimoDeLaTienda !== null && self::$ultimoDeLaTienda[0] === $clave
+            && microtime(true) - self::$ultimoDeLaTienda[1] < 5) {
+            return;
+        }
+        self::$ultimoDeLaTienda = [$clave, microtime(true)];
+
+        try {
+            broadcast(new AvisoDeLaTienda($aviso, $negocio));
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo anunciar el aviso a la tienda', [
+                'notification_id' => $aviso->notification_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

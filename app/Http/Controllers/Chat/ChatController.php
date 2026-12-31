@@ -15,6 +15,7 @@ use App\Http\Requests\Chat\MarcarMensajeRequest;
 use App\Http\Requests\Chat\MensajesDelChatRequest;
 use App\Http\Resources\Chat\ChatDeLaListaResource;
 use App\Http\Resources\Chat\ChatResource;
+use App\Http\Resources\Chat\MensajeDelChatResource;
 use App\Http\Resources\Chat\MensajeResource;
 use App\Models\Business;
 use App\Models\Chat\Chat;
@@ -27,7 +28,9 @@ use App\Services\Avisos;
 use App\Services\NegocioDelUsuario;
 use App\Services\PesajeDeLaPreorden;
 use App\Services\PreordenDelChat;
+use App\Services\RecibosDelChat;
 use App\Support\TiendaCerrada;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -35,6 +38,8 @@ use Illuminate\Support\Facades\Log;
 class ChatController extends Controller
 {
     use ComprobarPertenencia;
+
+    public function __construct(private readonly RecibosDelChat $recibos) {}
 
     public function sendMessage(MandarMensajeRequest $request)
     {
@@ -44,7 +49,7 @@ class ChatController extends Controller
             return $no;
         }
 
-        return DB::transaction(function () use ($request) {
+        $hecho = DB::transaction(function () use ($request) {
             // Obtener usuarios
             $sender = User::findOrFail($request->user_id);
             $recipient = User::findOrFail($request->recipient_id);
@@ -66,6 +71,12 @@ class ChatController extends Controller
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
+
+            // Con las filas bloqueadas, el reintento ya ve el mensaje que alcanzó a guardarse.
+            $clave = $request->filled('client_key') ? strtolower((string) $request->input('client_key')) : null;
+            if ($clave !== null && ($previo = $this->yaEnviado($sender, $clave)) !== null) {
+                return $previo;
+            }
 
             /*
              * DE QUE MOSTRADOR ES, Y POR QUE ENTRA EN LA BUSQUEDA.
@@ -126,6 +137,16 @@ class ChatController extends Controller
                 ->whereHas('participants', fn ($q) => $q->where('user_id', $recipient->user_id))
                 ->first();
 
+            // La app instalada no manda clave: la misma preorden se reconoce por su número.
+            if ($tarjeta !== null && $chat !== null && ($previo = $this->preordenYaEnviada($chat, $sender, $tarjeta)) !== null) {
+                return $previo;
+            }
+
+            $citado = $request->filled('reply_to_message_id') ? (int) $request->input('reply_to_message_id') : null;
+            if ($citado !== null && ($chat === null || ! Message::whereKey($citado)->where('chat_id', $chat->chat_id)->exists())) {
+                return response()->json(['message' => 'El mensaje al que respondes no es de esta conversación.'], 422);
+            }
+
             // Si no existe, crear el chat
             if (! $chat) {
                 $chat = Chat::create([
@@ -149,23 +170,61 @@ class ChatController extends Controller
                 'role_id' => $sender->rol,
                 'content' => $contenido,
                 'created_at' => now(),
+                'client_key' => $clave,
+                'reply_to_message_id' => $citado,
             ]);
 
             if ($tarjeta !== null) {
                 app(PreordenDelChat::class)->registrar($message);
             }
 
-            // Quien escribe ya vio la conversación hasta su propio mensaje.
-            $this->marcarLeido($chat->chat_id, (int) $sender->user_id);
-
-            app(AnuncioDeMensaje::class)->anunciar($message, $chat, $sender, (int) $recipient->user_id);
-
-            return response()->json([
-                'message' => 'Mensaje enviado',
-                'chat_id' => $chat->chat_id,
-                'data' => $message->load('user'),
-            ], 201);
+            return [$message, $chat, $sender, (int) $recipient->user_id];
         });
+
+        if ($hecho instanceof JsonResponse) {
+            return $hecho;
+        }
+        if ($hecho instanceof Message) {
+            return $this->enviado($hecho);
+        }
+
+        // Ya guardado y sin bloqueos: un aviso lento no hace esperar a los demás mensajes.
+        [$message, $chat, $sender, $destinatario] = $hecho;
+        $this->recibos->leido((int) $chat->chat_id, (int) $sender->user_id);
+        app(AnuncioDeMensaje::class)->anunciar($message, $chat, $sender, $destinatario);
+
+        return $this->enviado($message);
+    }
+
+    private function enviado(Message $message): JsonResponse
+    {
+        $mensaje = (new MensajeDelChatResource($message->load(['user', 'citado.user'])))->resolve();
+
+        return response()->json([
+            'message' => 'Mensaje enviado',
+            'chat_id' => $message->chat_id,
+            // `data` es lo que lee la app instalada; `mensaje` trae la misma forma que el listado.
+            'data' => $message->unsetRelation('citado'),
+            'mensaje' => $mensaje,
+        ], 201);
+    }
+
+    private function yaEnviado(User $sender, string $clave): ?Message
+    {
+        return Message::where('user_id', $sender->user_id)->where('client_key', $clave)->first();
+    }
+
+    /** @param  array<string, mixed>  $tarjeta */
+    private function preordenYaEnviada(Chat $chat, User $sender, array $tarjeta): ?Message
+    {
+        $numero = $tarjeta['preorder_id'] ?? null;
+        if (! is_scalar($numero) || (string) $numero === '') {
+            return null;
+        }
+
+        return Message::where('chat_id', $chat->chat_id)->where('user_id', $sender->user_id)
+            ->where('created_at', '>=', now()->subDay())->orderByDesc('id')->get()
+            ->first(fn (Message $m) => (string) (PreordenDelChat::tarjeta($m->content)['preorder_id'] ?? '') === (string) $numero);
     }
 
     public function getMessages(MensajesDelChatRequest $request)
@@ -173,7 +232,7 @@ class ChatController extends Controller
         // si viene chat_id se comporta igual que antes
         // Las dos formas de pedirla las valida `MensajesDelChatRequest`.
         if ($request->filled('chat_id')) {
-            $chat = Chat::with(['messages.user', 'participants.user'])
+            $chat = Chat::with(['messages.user', 'messages.citado.user', 'participants.user'])
                 ->find($request->chat_id);
 
             /*
@@ -197,7 +256,7 @@ class ChatController extends Controller
             }
 
             // Abrirla es leerla: sus mensajes dejan de contar como nuevos.
-            $this->marcarLeido((int) $chat->chat_id, (int) $request->user()?->user_id);
+            $this->marcarLeido($chat, (int) $request->user()?->user_id);
 
             return $this->formatChatResponse($chat);
         }
@@ -219,7 +278,7 @@ class ChatController extends Controller
             ->whereHas('participants', function ($q) use ($recipientId) {
                 $q->where('user_id', $recipientId);
             })
-            ->with(['messages.user', 'participants.user'])
+            ->with(['messages.user', 'messages.citado.user', 'participants.user'])
             ->first();
 
         if (! $chat) {
@@ -231,7 +290,7 @@ class ChatController extends Controller
             ]);
         }
 
-        $this->marcarLeido((int) $chat->chat_id, (int) $request->user()?->user_id);
+        $this->marcarLeido($chat, (int) $request->user()?->user_id);
 
         return $this->formatChatResponse($chat);
     }
@@ -373,7 +432,7 @@ class ChatController extends Controller
             return;
         }
 
-        $this->marcarLeido((int) $chat->chat_id, $yo);
+        $this->recibos->leido((int) $chat->chat_id, $yo);
         $otros = ChatParticipant::where('chat_id', $chat->chat_id)->where('user_id', '!=', $yo)->pluck('user_id');
         foreach ($otros as $otro) {
             app(AnuncioDeMensaje::class)->anunciar($resumen, $chat, $autor, (int) $otro);
@@ -488,7 +547,10 @@ class ChatController extends Controller
 
         // La preorden viva de cada chat, para resaltarla en la lista: la más nueva, en una consulta.
         $abiertas = $chats->isEmpty() ? collect() : Preorden::whereIn('chat_id', $chats->pluck('chat_id'))
-            ->where('status', 'pending')
+            // La «pagada» con el QR sin cobrar sigue viva: espera el pago.
+            ->where(fn ($q) => $q->where('status', 'pending')->orWhere(fn ($q) => $q->where('status', 'confirmed')
+                ->whereExists(fn ($s) => $s->from('sales')->whereColumn('sales.id', 'preorders.sale_id')
+                    ->where('sales.status', 'draft')->selectRaw('1'))))
             ->orderByDesc('id')
             ->get(['id', 'chat_id', 'message_id', 'origin', 'confirmed_at'])
             ->unique('chat_id')
@@ -499,6 +561,8 @@ class ChatController extends Controller
                 + ['unread_count' => (int) ($sinLeer[$chat->chat_id] ?? 0)]
                 + ['preorden_abierta' => self::preordenAbierta($abiertas->get($chat->chat_id))],
         );
+
+        $this->recibos->listaEntregada($chats->pluck('chat_id')->map(fn ($id) => (int) $id)->all(), $yo);
 
         return response()->json($formattedChats);
     }
@@ -571,34 +635,14 @@ class ChatController extends Controller
         return $deLosDos->count() === 1 ? (int) $deLosDos->first() : null;
     }
 
-    /** Lo que había en el chat hasta ahora, esta persona ya lo vio. */
-    private function marcarLeido(int $chatId, int $userId): void
+    // Hasta el último que se le entregó en esta lectura: uno que entre justo ahora sigue sin leer.
+    private function marcarLeido(Chat $chat, int $userId): void
     {
-        if ($chatId <= 0 || $userId <= 0) {
-            return;
+        $quien = $this->recibos->participanteDe($chat, $userId);
+        $ultimo = $chat->messages->max('message_id');
+        if ($quien !== null && $ultimo !== null) {
+            $this->recibos->leido((int) $chat->chat_id, $quien, (int) $ultimo);
         }
-
-        $ultimo = DB::table('messages')->where('chat_id', $chatId)->max('id');
-        if ($ultimo === null) {
-            return;
-        }
-
-        DB::table('chat_participants')
-            ->where('chat_id', $chatId)
-            ->where('user_id', $userId)
-            ->update(['last_read_message_id' => $ultimo]);
-
-        /*
-         * Y SUS AVISOS DE «MENSAJE NUEVO», TAMBIÉN LEÍDOS. Si no, la campana
-         * seguía contando como pendientes mensajes que ya se leyeron en el
-         * chat, y la campana y la barra decían números distintos.
-         */
-        DB::table('notifications')
-            ->where('user_id', $userId)
-            ->where('type', 'mensaje_nuevo')
-            ->where('is_read', false)
-            ->where('data->chat_id', (string) $chatId)
-            ->update(['is_read' => true]);
     }
 
     /**

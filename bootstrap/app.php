@@ -20,11 +20,13 @@ use App\Http\Middleware\IdempotenciaDelDinero;
 use App\Http\Middleware\IdentidadDeLaSesion;
 use App\Http\Middleware\MedidaDeLaPeticion;
 use App\Http\Middleware\ModuloDeLaTienda;
+use App\Http\Middleware\ModuloDelConjunto;
 use App\Http\Middleware\PermisoDelAdministrador;
 use App\Http\Middleware\SetContentLengthForDevServer;
 use App\Http\Middleware\SinPrecioDelDueno;
 use App\Http\Middleware\SoloElDueno;
 use App\Http\Middleware\SoloParaCambiarPorSesion;
+use App\Http\Middleware\ViveEnElConjunto;
 use App\Support\Espera;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -134,6 +136,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // Va detrás de `conjunto` o `negocio`: con la clave que otro les dio no trabajan.
             'clave.propia' => ClaveProvisional::class,
             'en.turno' => CeladorEnTurno::class,
+            'modulo.conjunto' => ModuloDelConjunto::class,
+            'vive.aqui' => ViveEnElConjunto::class,
             // Puerta del panel del tendero, hermana de la anterior. Deja puesto el
             // negocio de quien pide, ya comprobado contra la cadena de propiedad,
             // para que ningún controlador tenga que creerle un `business_id` al

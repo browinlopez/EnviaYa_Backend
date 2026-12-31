@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\NoSeFia;
 use App\Models\Business;
 use App\Models\Business\BusinessUserAffiliation;
 use App\Models\Operacion\Settlement;
@@ -13,6 +14,7 @@ use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentRefund;
 use App\Services\Negocios\ModulosDeLaTienda;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -199,6 +201,63 @@ class CreditoDeTienda
         ]);
     }
 
+    // Sin clientes con cupo no hay a quién fiarle: el Mostrador no ofrece la forma.
+    public function sePuedeFiarEnElMostrador(int $negocioId): bool
+    {
+        return (bool) $this->resumenDeLaTienda($negocioId)['puede_vender']
+            && StoreCredit::where('business_id', $negocioId)->where('credit_limit', '>', 0)->exists();
+    }
+
+    // Decisión del dueño (2026-12-29): si pasa el cupo no se vende, y se dice cuánto le queda.
+    public function fiarEnElMostrador(OrdersSales $venta, int $userId, int $porQuien): StoreCreditMovement
+    {
+        $negocioId = (int) $venta->business_id;
+        $total = round((float) $venta->total, 2);
+        $nombre = $this->primerNombre($userId);
+        $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->lockForUpdate()->first();
+
+        if (! $credito || (float) $credito->credit_limit <= 0) {
+            throw new NoSeFia("{$nombre} no tiene cupo de fiado en tu tienda.");
+        }
+
+        if (! $this->resumenDeLaTienda($negocioId)['puede_vender']) {
+            throw new NoSeFia('Por ahora tu tienda no puede fiar. Cobra de otra forma.');
+        }
+
+        $disponible = max(0.0, (float) $credito->credit_limit - $this->usado($credito->id));
+
+        if ($total > $disponible + 0.005) {
+            throw new NoSeFia(sprintf('A %s le quedan %s de cupo.', $nombre, $this->pesos($disponible)));
+        }
+
+        $pago = Payment::create([
+            'sale_id' => $venta->id,
+            'business_id' => $negocioId,
+            'payment_method_id' => self::METODO,
+            'amount' => $total,
+            'currency' => $venta->currency ?? 'COP',
+            'status' => 'succeeded',
+            'paid_at' => now(),
+            'idempotency_key' => 'mostrador:'.$venta->id,
+        ]);
+
+        return StoreCreditMovement::create([
+            'store_credit_id' => $credito->id,
+            'type' => StoreCreditMovement::CONSUMO,
+            'amount' => $total,
+            'sale_id' => $venta->id,
+            'payment_id' => $pago->id,
+            'created_by' => $porQuien,
+        ]);
+    }
+
+    private function primerNombre(int $userId): string
+    {
+        $nombre = trim((string) DB::table('users')->where('id', $userId)->value('name'));
+
+        return $nombre === '' ? 'Este cliente' : explode(' ', $nombre)[0];
+    }
+
     // Al cancelar: devolución total del pago a crédito y su reverso en el fiado. Idempotente.
     public function reversar(OrdersSales $venta, ?int $porQuien = null, string $motivo = 'Pedido cancelado'): ?StoreCreditMovement
     {
@@ -236,12 +295,13 @@ class CreditoDeTienda
         ?int $porQuien = null,
         ?string $nota = null,
         ?int $comprobanteId = null,
+        ?string $comoPago = null,
     ): StoreCreditMovement {
         if ($monto <= 0) {
             throw new RuntimeException('El abono tiene que ser mayor a cero.');
         }
 
-        return DB::transaction(function () use ($negocioId, $userId, $monto, $porQuien, $nota, $comprobanteId) {
+        return DB::transaction(function () use ($negocioId, $userId, $monto, $porQuien, $nota, $comprobanteId, $comoPago) {
             $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->lockForUpdate()->first();
 
             if (! $credito) {
@@ -261,8 +321,19 @@ class CreditoDeTienda
                 'notes' => $nota,
                 'receipt_media_id' => $comprobanteId,
                 'created_by' => $porQuien,
+                'paid_with' => $comoPago,
             ]);
         });
+    }
+
+    // Lo abonado en efectivo en el día: está en la caja aunque no sea venta de hoy.
+    public function abonadoEnEfectivo(int $negocioId, CarbonInterface $desde, CarbonInterface $hasta): float
+    {
+        return round((float) -DB::table('store_credit_movements as m')
+            ->join('store_credits as c', 'c.id', '=', 'm.store_credit_id')
+            ->where('c.business_id', $negocioId)->where('m.type', StoreCreditMovement::ABONO)
+            ->where('m.paid_with', 'efectivo')->whereBetween('m.created_at', [$desde, $hasta])
+            ->sum('m.amount'), 2);
     }
 
     private function pesos(float $valor): string

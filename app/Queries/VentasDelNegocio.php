@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Models\Operacion\StoreCreditMovement;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
@@ -23,6 +24,10 @@ final class VentasDelNegocio
     // Lo de la tienda: productos menos el descuento que ella paga; el domicilio no es venta suya.
     public const IMPORTE_APP = 'sales.subtotal - '.DescuentoDeLaVenta::DE_LA_TIENDA_SQL;
 
+    // El programado cuenta el día para el que se programó, como el tablero; lo demás, cuando se pidió.
+    public const DIA_DE_LA_PLATA_SQL = "COALESCE((SELECT fx.scheduled_at FROM sale_fulfillments fx WHERE fx.sale_id = sales.id
+        AND sales.fulfillment_type IN ('delivery', 'pickup') ORDER BY fx.id DESC LIMIT 1), sales.created_at)";
+
     /** @return EloquentBuilder<OrdersSales> */
     public static function pedidosDeLaApp(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): EloquentBuilder
     {
@@ -30,7 +35,7 @@ final class VentasDelNegocio
             ->where('sales.business_id', $negocio)
             ->confirmados()
             ->where('sales.status', 'completed')
-            ->whereBetween('sales.created_at', [$desde, $hasta]);
+            ->whereRaw('('.self::DIA_DE_LA_PLATA_SQL.') BETWEEN ? AND ?', [$desde, $hasta]);
     }
 
     // El mostrador: ventas `pos` completadas, con el medio de su pago como `forma_de_pago` de antes.
@@ -41,6 +46,35 @@ final class VentasDelNegocio
             ->where('sales.channel', 'pos')
             ->where('sales.status', 'completed')
             ->whereBetween('sales.created_at', [$desde, $hasta]);
+    }
+
+    // Decisión del dueño (2026-12-30): lo fiado es venta pero no ingreso; entra cuando se abona.
+    /**
+     * @template T of Builder|EloquentBuilder<OrdersSales>
+     *
+     * @param  T  $q
+     * @return T
+     */
+    public static function sinFiado(Builder|EloquentBuilder $q): Builder|EloquentBuilder
+    {
+        return $q->whereRaw('NOT EXISTS (SELECT 1 FROM payments pf WHERE pf.id = '.Payment::vigenteSql('sales.id')
+            .' AND pf.payment_method_id = ?)', [CreditoDeTienda::METODO]);
+    }
+
+    // Los abonos al fiado, con `abono` en positivo: son ingreso el día en que el cliente paga.
+    public static function abonos(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): Builder
+    {
+        return DB::table('store_credit_movements as m')
+            ->join('store_credits as sc', 'sc.id', '=', 'm.store_credit_id')
+            ->where('sc.business_id', $negocio)
+            ->where('m.type', StoreCreditMovement::ABONO)
+            ->whereBetween('m.created_at', [$desde, $hasta])
+            ->selectRaw('m.created_at, -m.amount as abono');
+    }
+
+    public static function abonado(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): float
+    {
+        return round(-1 * (float) self::abonos($negocio, $desde, $hasta)->sum('m.amount'), 2);
     }
 
     // La congelada al vender: cambiar la tasa después no reescribe lo que ya se cobró.
@@ -165,13 +199,19 @@ final class VentasDelNegocio
             ->enEstado(self::EN_CURSO);
 
         $hoy = $base()->where(fn ($r) => self::delDia($r, $desde, $hasta))->count();
-        $deAntes = $base()->where(fn ($r) => $r
-            ->where(fn ($s) => $s->whereRaw('NOT '.OrdersSales::PROGRAMADO_SQL)->where('sales.created_at', '<', $desde))
-            ->orWhere(fn ($s) => $s->whereRaw(OrdersSales::PROGRAMADO_SQL)
-                ->whereRaw(OrdersSales::FECHA_DE_ENTREGA_SQL.' < ?', [$desde])))
-            ->count();
+        $deAntes = $base()->where(fn ($r) => self::antesDelDia($r, $desde))->count();
 
         return ['hoy' => $hoy, 'de_antes' => $deAntes];
+    }
+
+    // De un día anterior con la misma regla que `delDia`: el programado, por su día de entrega.
+    /** @param EloquentBuilder<OrdersSales> $r */
+    public static function antesDelDia(EloquentBuilder $r, CarbonInterface $desde): EloquentBuilder
+    {
+        return $r
+            ->where(fn ($s) => $s->whereRaw('NOT '.OrdersSales::PROGRAMADO_SQL)->where('sales.created_at', '<', $desde))
+            ->orWhere(fn ($s) => $s->whereRaw(OrdersSales::PROGRAMADO_SQL)
+                ->whereRaw(OrdersSales::FECHA_DE_ENTREGA_SQL.' < ?', [$desde]));
     }
 
     // Un programado cuenta el día para el que se programó; los demás, el día en que se pidieron.

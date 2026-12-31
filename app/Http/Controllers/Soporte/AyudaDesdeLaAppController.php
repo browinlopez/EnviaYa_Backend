@@ -8,9 +8,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Soporte\RadicarPqrsRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Order\OrdersSales;
+use App\Services\FotosDeCasos;
 use App\Services\NegocioDelUsuario;
 use App\Services\RadicacionDePqrs;
+use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * PEDIR AYUDA DESDE LA APP.
@@ -30,7 +33,7 @@ use Illuminate\Http\Request;
  */
 class AyudaDesdeLaAppController extends Controller
 {
-    public function store(RadicarPqrsRequest $request, RadicacionDePqrs $radicacion)
+    public function store(RadicarPqrsRequest $request, RadicacionDePqrs $radicacion, FotosDeCasos $fotos)
     {
         $datos = $request->validated();
 
@@ -62,7 +65,7 @@ class AyudaDesdeLaAppController extends Controller
 
         // El radicado, la prioridad y el plazo: `RadicacionDePqrs`, el mismo
         // camino que usan las solicitudes que nacen de una pantalla.
-        $pqrs = $radicacion->radicar($usuario, [
+        $caso = [
             'type' => $datos['type'],
             'order_id' => $pedido?->orderSales_id,
             // Con el pedido delante, el caso ya sabe a qué tienda y a qué
@@ -71,7 +74,18 @@ class AyudaDesdeLaAppController extends Controller
             'domiciliary_id' => $pedido?->domiciliary_id,
             'subject' => $datos['subject'],
             'description' => $datos['description'],
-        ]);
+        ];
+
+        try {
+            $pqrs = DB::transaction(function () use ($radicacion, $fotos, $usuario, $caso, $request) {
+                $pqrs = $radicacion->radicar($usuario, $caso);
+                $fotos->guardar(FotosDeCasos::DE_LA_APP, (int) $pqrs->getKey(), array_values($request->file('photos') ?? []), (int) $usuario->getKey());
+
+                return $pqrs;
+            });
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'message' => 'Recibimos tu mensaje. Te respondemos al correo de tu cuenta.',

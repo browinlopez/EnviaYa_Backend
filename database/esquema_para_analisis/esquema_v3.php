@@ -565,6 +565,7 @@ return new class extends Migration
             $table->bigInteger('role_id');
             $table->timestamp('joined_at')->nullable();
             $table->bigInteger('last_read_message_id')->nullable();
+            $table->bigInteger('last_delivered_message_id')->nullable();
             $table->integer('participant_id');
         });
 
@@ -634,6 +635,23 @@ return new class extends Migration
             $table->timestamp('created_at');
         });
 
+        Schema::create('complex_alert_sends', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->string('alert');
+            $table->string('reference');
+            $table->timestamp('sent_at');
+        });
+
+        Schema::create('complex_alert_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->string('alert');
+            $table->boolean('is_on');
+            $table->json('numbers');
+            $table->time('sends_at');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_announcements', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -648,6 +666,7 @@ return new class extends Migration
             $table->timestamp('withdrawn_at')->nullable();
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+            $table->string('audience');
         });
 
         Schema::create('complex_area_bookings', function (Blueprint $table) {
@@ -664,6 +683,9 @@ return new class extends Migration
             $table->timestamp('cancelled_at')->nullable();
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+            $table->bigInteger('decided_by')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->string('decision_note')->nullable();
         });
 
         Schema::create('complex_areas', function (Blueprint $table) {
@@ -678,6 +700,217 @@ return new class extends Migration
             $table->boolean('is_active');
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
+            $table->boolean('requires_approval');
+            $table->json('weekdays');
+        });
+
+        Schema::create('complex_assemblies', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('title');
+            $table->string('kind');
+            $table->string('mode');
+            $table->boolean('second_call');
+            $table->timestamp('starts_at');
+            $table->string('place')->nullable();
+            $table->string('link')->nullable();
+            $table->string('agenda');
+            $table->string('status');
+            $table->decimal('quorum_percent')->nullable();
+            $table->timestamp('started_at')->nullable();
+            $table->timestamp('ended_at')->nullable();
+            $table->string('cancel_reason')->nullable();
+            $table->timestamp('minutes_published_at')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_proxies', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('assembly_id');
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('granted_by')->nullable();
+            $table->string('proxy_name');
+            $table->string('proxy_document')->nullable();
+            $table->bigInteger('proxy_user_id')->nullable();
+            $table->string('status');
+            $table->string('decision_note')->nullable();
+            $table->bigInteger('decided_by')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_questions', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('assembly_id');
+            $table->string('text');
+            $table->string('kind');
+            $table->json('options');
+            $table->string('basis');
+            $table->boolean('is_secret');
+            $table->decimal('threshold');
+            $table->string('threshold_of');
+            $table->string('status');
+            $table->timestamp('opened_at')->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->string('void_reason')->nullable();
+            $table->json('result')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->decimal('quorum_percent');
+            $table->smallInteger('proxies_per_person')->nullable();
+            $table->smallInteger('notice_days');
+            $table->boolean('debtors_vote');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_tallies', function (Blueprint $table) {
+            $table->bigInteger('question_id');
+            $table->smallInteger('option_index');
+            $table->integer('votes');
+            $table->decimal('weight');
+        });
+
+        Schema::create('complex_assembly_units', function (Blueprint $table) {
+            $table->bigInteger('assembly_id');
+            $table->bigInteger('complex_unit_id');
+            $table->decimal('coefficient')->nullable();
+            $table->boolean('may_vote');
+            $table->boolean('will_attend')->nullable();
+            $table->timestamp('present_at')->nullable();
+            $table->timestamp('left_at')->nullable();
+            $table->string('representative')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_votes', function (Blueprint $table) {
+            $table->bigInteger('question_id');
+            $table->bigInteger('complex_unit_id');
+            $table->boolean('is_secret');
+            $table->smallInteger('option_index')->nullable();
+            $table->bigInteger('cast_by')->nullable();
+            $table->boolean('from_office');
+            $table->timestamp('voted_at');
+        });
+
+        Schema::create('complex_balance_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->boolean('tenants_can_see');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_balance_sheets', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->date('cutoff_date');
+            $table->string('source');
+            $table->boolean('is_current');
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_balance_uploads', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('sheet_id')->nullable();
+            $table->date('cutoff_date')->nullable();
+            $table->boolean('adds_to_current');
+            $table->string('file_name');
+            $table->string('path')->nullable();
+            $table->string('status');
+            $table->integer('rows_ok');
+            $table->integer('rows_bad');
+            $table->json('errors');
+            $table->string('message')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('finished_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_balances', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('sheet_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('concept');
+            $table->date('period');
+            $table->decimal('amount');
+            $table->timestamp('ended_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_budgets', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->smallInteger('year');
+            $table->bigInteger('category_id');
+            $table->string('kind');
+            $table->decimal('amount');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_case_messages', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('case_id');
+            $table->bigInteger('user_id')->nullable();
+            $table->boolean('from_admin');
+            $table->string('body');
+            $table->timestamp('created_at');
+        });
+
+        Schema::create('complex_cases', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('user_id')->nullable();
+            $table->string('code');
+            $table->string('type');
+            $table->string('subject');
+            $table->string('description');
+            $table->string('status');
+            $table->timestamp('answered_at')->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_census_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->integer('max_cars');
+            $table->integer('max_motorcycles');
+            $table->integer('max_pets');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_censuses', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('tenure');
+            $table->string('status');
+            $table->bigInteger('submitted_by')->nullable();
+            $table->timestamp('submitted_at');
+            $table->bigInteger('reviewed_by')->nullable();
+            $table->timestamp('reviewed_at')->nullable();
+            $table->string('review_note')->nullable();
+            $table->timestamp('ended_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+            $table->timestamp('owner_verified_at')->nullable();
         });
 
         Schema::create('complex_change_requests', function (Blueprint $table) {
@@ -694,6 +927,52 @@ return new class extends Migration
             $table->timestamp('updated_at');
             $table->timestamp('applied_at')->nullable();
             $table->bigInteger('applied_by')->nullable();
+        });
+
+        Schema::create('complex_charge_runs', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('kind');
+            $table->date('period');
+            $table->string('status');
+            $table->integer('units');
+            $table->decimal('total');
+            $table->string('note')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_charges', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('run_id')->nullable();
+            $table->string('kind');
+            $table->string('concept');
+            $table->date('period');
+            $table->decimal('amount');
+            $table->date('charged_on');
+            $table->timestamp('voided_at')->nullable();
+            $table->string('void_reason')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_coefficient_uploads', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('file_name');
+            $table->string('path')->nullable();
+            $table->string('status');
+            $table->integer('rows_ok');
+            $table->integer('rows_bad');
+            $table->json('errors');
+            $table->string('message')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('finished_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_entries', function (Blueprint $table) {
@@ -742,6 +1021,190 @@ return new class extends Migration
             $table->timestamp('recovered_at')->nullable();
         });
 
+        Schema::create('complex_fee_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->boolean('is_on');
+            $table->string('mode');
+            $table->decimal('month_total')->nullable();
+            $table->decimal('equal_amount')->nullable();
+            $table->string('concept');
+            $table->smallInteger('charge_day');
+            $table->date('first_period')->nullable();
+            $table->boolean('late_on');
+            $table->date('late_from')->nullable();
+            $table->smallInteger('grace_days');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_fine_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->boolean('is_on');
+            $table->smallInteger('answer_days');
+            $table->smallInteger('appeal_days');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_fines', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('incident_id');
+            $table->bigInteger('charge_id')->nullable();
+            $table->string('status');
+            $table->decimal('amount');
+            $table->decimal('first_amount');
+            $table->string('reason');
+            $table->string('decided_by');
+            $table->date('decided_on');
+            $table->string('minutes');
+            $table->timestamp('appeal_until');
+            $table->timestamp('appealed_at')->nullable();
+            $table->string('appeal_answer')->nullable();
+            $table->string('appeal_minutes')->nullable();
+            $table->timestamp('finished_at')->nullable();
+            $table->string('void_reason')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_incident_messages', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('incident_id');
+            $table->bigInteger('user_id')->nullable();
+            $table->boolean('from_admin');
+            $table->string('body');
+            $table->timestamp('created_at');
+        });
+
+        Schema::create('complex_incidents', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('code');
+            $table->string('category');
+            $table->string('subject');
+            $table->string('description');
+            $table->timestamp('happened_at');
+            $table->string('status');
+            $table->string('resolution')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('answered_at')->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+            $table->string('fine_rule')->nullable();
+            $table->timestamp('fine_warned_at')->nullable();
+            $table->timestamp('fine_answer_until')->nullable();
+        });
+
+        Schema::create('complex_late_rates', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->date('period');
+            $table->decimal('rate');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_ledger_categories', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('kind');
+            $table->string('name');
+            $table->boolean('is_active');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_ledger_closings', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->date('month');
+            $table->bigInteger('closed_by')->nullable();
+            $table->timestamp('closed_at');
+            $table->bigInteger('reopened_by')->nullable();
+            $table->timestamp('reopened_at')->nullable();
+        });
+
+        Schema::create('complex_ledger_entries', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('kind');
+            $table->bigInteger('category_id');
+            $table->date('happened_on');
+            $table->string('description');
+            $table->string('supplier')->nullable();
+            $table->decimal('amount');
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('voided_at')->nullable();
+            $table->bigInteger('voided_by')->nullable();
+            $table->string('void_reason')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_ledger_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->boolean('neighbours_see');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_modules', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('module');
+            $table->boolean('is_enabled');
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+        });
+
+        Schema::create('complex_move_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->json('weekdays');
+            $table->time('opens_at');
+            $table->time('closes_at');
+            $table->integer('slot_minutes');
+            $table->boolean('requires_approval');
+            $table->string('rules')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+            $table->integer('max_at_once');
+            $table->integer('max_per_unit');
+        });
+
+        Schema::create('complex_moves', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('direction');
+            $table->timestamp('starts_at');
+            $table->timestamp('ends_at');
+            $table->string('plate')->nullable();
+            $table->string('note')->nullable();
+            $table->string('status');
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('decided_by')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->string('decision_note')->nullable();
+            $table->bigInteger('cancelled_by')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_notice_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->time('sends_from');
+            $table->time('sends_until');
+            $table->smallInteger('vehicle_alert_hours');
+            $table->time('vehicle_alert_from');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_packages', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -759,6 +1222,53 @@ return new class extends Migration
             $table->timestamp('updated_at')->nullable();
         });
 
+        Schema::create('complex_payment_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->string('bank')->nullable();
+            $table->string('account_type')->nullable();
+            $table->string('account_number')->nullable();
+            $table->string('holder_name')->nullable();
+            $table->string('holder_id')->nullable();
+            $table->string('pay_key')->nullable();
+            $table->string('pay_url')->nullable();
+            $table->string('instructions')->nullable();
+            $table->smallInteger('due_day')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_payments', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->decimal('amount');
+            $table->date('paid_on');
+            $table->string('method');
+            $table->string('channel');
+            $table->string('reference')->nullable();
+            $table->string('note')->nullable();
+            $table->string('status');
+            $table->integer('receipt_number')->nullable();
+            $table->string('decision_note')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('decided_by')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+            $table->timestamp('voided_at')->nullable();
+        });
+
+        Schema::create('complex_pets', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('census_id');
+            $table->string('type');
+            $table->string('name');
+            $table->string('breed')->nullable();
+            $table->timestamp('ended_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_role_memberships', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -767,6 +1277,28 @@ return new class extends Migration
             $table->string('role_scope')->nullable();
             $table->boolean('is_active');
             $table->timestamp('created_at');
+        });
+
+        Schema::create('complex_scheduled_notices', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('title');
+            $table->string('body');
+            $table->string('audience');
+            $table->string('tower_code')->nullable();
+            $table->boolean('is_important');
+            $table->string('frequency');
+            $table->smallInteger('day_of_month');
+            $table->smallInteger('lasts_days')->nullable();
+            $table->timestamp('due_at');
+            $table->timestamp('next_at');
+            $table->date('ends_on')->nullable();
+            $table->string('status');
+            $table->timestamp('last_sent_at')->nullable();
+            $table->string('last_note')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_shifts', function (Blueprint $table) {
@@ -799,6 +1331,34 @@ return new class extends Migration
             $table->boolean('is_active');
         });
 
+        Schema::create('complex_unit_coefficients', function (Blueprint $table) {
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('complex_id');
+            $table->decimal('coefficient');
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_unit_extras', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('concept');
+            $table->decimal('amount');
+            $table->timestamp('ended_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_unit_fees', function (Blueprint $table) {
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('complex_id');
+            $table->decimal('amount')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_unit_memberships', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_unit_id');
@@ -817,6 +1377,19 @@ return new class extends Migration
             $table->bigInteger('tower_id');
             $table->string('unit_code');
             $table->boolean('is_active');
+        });
+
+        Schema::create('complex_vehicles', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('census_id');
+            $table->bigInteger('complex_id');
+            $table->string('type');
+            $table->string('plate');
+            $table->string('description')->nullable();
+            $table->timestamp('reviewed_at')->nullable();
+            $table->timestamp('ended_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_visit_invitations', function (Blueprint $table) {
@@ -1390,6 +1963,8 @@ return new class extends Migration
             $table->bigInteger('role_id');
             $table->string('content');
             $table->timestamp('created_at')->nullable();
+            $table->uuid('client_key')->nullable();
+            $table->bigInteger('reply_to_message_id')->nullable();
             $table->integer('message_id');
         });
 
@@ -1429,6 +2004,8 @@ return new class extends Migration
             $table->boolean('is_read')->nullable();
             $table->timestamp('notified_at')->nullable();
             $table->smallInteger('status');
+            $table->timestamp('attended_at')->nullable();
+            $table->string('attended_as')->nullable();
             $table->integer('notification_id');
             $table->string('tipo')->nullable();
             $table->json('datos')->nullable();
@@ -2365,6 +2942,7 @@ return new class extends Migration
             $table->timestamp('updated_at');
             $table->bigInteger('payment_id')->nullable();
             $table->bigInteger('refund_id')->nullable();
+            $table->string('paid_with')->nullable();
             $table->integer('order_id')->nullable();
             $table->integer('comprobante_media_id')->nullable();
         });
@@ -2455,6 +3033,7 @@ return new class extends Migration
             $table->bigInteger('municipality_id')->nullable();
             $table->string('name')->nullable();
             $table->bigInteger('complex_unit_id')->nullable();
+            $table->boolean('is_primary');
             $table->integer('address_id');
             $table->integer('state');
             $table->string('nombre')->nullable();

@@ -9,7 +9,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Conjunto\ResumenDelConjuntoRequest;
 use App\Http\Requests\Conjunto\VentanaDelConjuntoRequest;
 use App\Services\PulsoDelConjunto;
+use App\Services\Reportes\InformeDelConjunto;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Response;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
@@ -94,6 +96,17 @@ class ResumenDelConjuntoController extends Controller
             new ReporteDelConjuntoExport($datos, (string) $conjunto),
             $nombre,
         );
+    }
+
+    public function pdf(VentanaDelConjuntoRequest $request, InformeDelConjunto $informe): Response
+    {
+        [$desde, $hasta] = $this->ventana($request);
+        $datos = $informe->datos((int) $request->attributes->get('complex_id'), $desde, $hasta);
+
+        return response($informe->pdf($datos), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"informe-del-conjunto-{$datos['desde']}-a-{$datos['hasta']}.pdf\"",
+        ]);
     }
 
     /**

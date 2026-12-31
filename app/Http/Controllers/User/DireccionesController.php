@@ -10,12 +10,14 @@ use App\Http\Requests\User\AgregarDireccionRequest;
 use App\Http\Requests\User\BorrarDireccionRequest;
 use App\Http\Requests\User\DireccionesDelUsuarioRequest;
 use App\Http\Resources\Usuario\DireccionResource;
-use App\Models\Buyer\Buyer;
 use App\Models\Buyer\ResidentialComplex;
 use App\Models\User\UserAddress;
 use App\Services\Conjuntos\CatalogoDelConjunto;
+use App\Services\Conjuntos\DireccionPrincipal;
 use App\Services\MunicipioPorNombre;
 use App\Services\ResidenciaDelConjunto;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class DireccionesController extends Controller
 {
@@ -94,8 +96,7 @@ class DireccionesController extends Controller
             }
         }
 
-        $address = UserAddress::create([
-            'user_id' => $request->user_id,
+        $address = app(DireccionPrincipal::class)->agregar((int) $request->user_id, [
             'address' => $request->address,
             'street' => $request->street,
             'complex_id' => $conjunto['complex_id'],
@@ -107,11 +108,7 @@ class DireccionesController extends Controller
             'latitude' => $request->latitude,
             'longitude' => $request->longitude,
             'state' => true,
-        ]);
-
-        if ($conjunto['complex_id']) {
-            $this->unirAlConjunto((int) $request->user_id);
-        }
+        ], $request->boolean('es_principal'), $request->integer('reemplaza_a') ?: null);
 
         return response()->json($address, 201);
     }
@@ -178,20 +175,6 @@ class DireccionesController extends Controller
         return $nada;
     }
 
-    // Quien se muda a un conjunto también debe contar como residente, no solo al registrarse.
-    private function unirAlConjunto(int $userId): void
-    {
-        $buyer = Buyer::where('user_id', $userId)->first();
-        if (! $buyer) {
-            return;
-        }
-
-        // La residencia en el apartamento la abre la propia dirección al guardarse (ADR-008 §1).
-        if (! $buyer->belongs_to_complex) {
-            $buyer->update(['belongs_to_complex' => 1]);
-        }
-    }
-
     /** Distancia en metros entre dos puntos (haversine). */
     private static function metrosEntre(float $lat1, float $lng1, float $lat2, float $lng2): float
     {
@@ -201,6 +184,24 @@ class DireccionesController extends Controller
         $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) ** 2;
 
         return 2 * $r * asin(min(1.0, sqrt($a)));
+    }
+
+    // Donde vive: solo esta abre residencia, y la administración del conjunto la confirma.
+    public function ponerPrincipal(Request $request, int $id): JsonResponse
+    {
+        $userId = (int) $request->user()->user_id;
+        $direccion = app(DireccionPrincipal::class)->poner($userId, $id);
+        if (! $direccion) {
+            return response()->json(['message' => 'La dirección no existe o no es tuya.'], 404);
+        }
+
+        $estados = app(ResidenciaDelConjunto::class)->estadosDe($userId);
+
+        return response()->json([
+            'message' => 'Listo: esta es la dirección donde vives.',
+            'address_id' => $direccion->address_id,
+            'residency_state' => $estados[(int) $direccion->complex_unit_id] ?? null,
+        ]);
     }
 
     /**
@@ -236,7 +237,7 @@ class DireccionesController extends Controller
             ], 404);
         }
 
-        $address->update(['state' => false]);
+        app(DireccionPrincipal::class)->retirar($address);
 
         return response()->json(['message' => 'Dirección eliminada.']);
     }

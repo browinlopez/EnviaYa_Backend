@@ -14,6 +14,7 @@ use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
 use App\Services\Devoluciones\CuentaDeLaDevolucion;
 use App\Services\Devoluciones\MismoDia;
+use App\Services\Devoluciones\SaldoAFavor;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 
@@ -69,7 +70,8 @@ class HistorialDePedidosController extends Controller
         $base = fn () => OrdersSales::where('sales.business_id', $businessId)
             ->confirmados()
             ->whereIn('sales.status', ['completed', 'cancelled'])
-            ->whereBetween('sales.created_at', [$desde, $hasta]);
+            // El mismo día que la plata y el Cierre: el programado sale el día para el que se programó.
+            ->whereRaw('('.VentasDelNegocio::DIA_DE_LA_PLATA_SQL.') BETWEEN ? AND ?', [$desde, $hasta]);
 
         $consulta = $base();
 
@@ -95,7 +97,9 @@ class HistorialDePedidosController extends Controller
         } elseif ($pago === 'fiado') {
             $consulta->whereRaw("{$medio} = ?", [CreditoDeTienda::METODO]);
         } elseif ($pago === 'app') {
-            $consulta->whereRaw("{$medio} NOT IN (1, ?)", [CreditoDeTienda::METODO]);
+            $consulta->whereRaw("{$medio} NOT IN (1, ?, ?)", [CreditoDeTienda::METODO, SaldoAFavor::METODO]);
+        } elseif ($pago === 'saldo') {
+            $consulta->whereRaw("{$medio} = ?", [SaldoAFavor::METODO]);
         }
 
         if ($request->boolean('con_devolucion')) {
@@ -112,6 +116,7 @@ class HistorialDePedidosController extends Controller
         $devuelto = DevueltoPorVenta::de(collect($pagina->items())->map(fn ($p) => (int) $p->id)->all());
         $mismoDia = app(MismoDia::class);
         $cierreDeHoy = $mismoDia->ultimoCierre($businessId);
+        $dias = $mismoDia->diasDeLaPlata(collect($pagina->items())->map(fn ($p) => (int) $p->id)->all());
 
         $pedidos = $pagina
             /*
@@ -135,7 +140,7 @@ class HistorialDePedidosController extends Controller
                 'devuelto_saldo' => $devuelto[(int) $p->id]['saldo'] ?? 0.0,
                 'total_despues' => round(max(0.0, (float) $p->total - ($devuelto[(int) $p->id]['plata'] ?? 0.0)), 2),
                 'se_puede_devolver' => $p->status === 'completed'
-                    && $mismoDia->sePuede(CarbonImmutable::parse($p->created_at), $cierreDeHoy),
+                    && $mismoDia->sePuede($dias[(int) $p->id] ?? CarbonImmutable::parse($p->created_at), $cierreDeHoy),
             ]);
 
         // Los conteos son del periodo; la plata (`vendido`, `cobrado`, `por_forma`) respeta estado y pago.

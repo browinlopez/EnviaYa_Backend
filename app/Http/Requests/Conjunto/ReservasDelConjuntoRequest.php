@@ -22,6 +22,7 @@ class ReservasDelConjuntoRequest extends FormRequest
             'desde' => 'nullable|date',
             'hasta' => 'nullable|date|after_or_equal:desde',
             'area_id' => 'nullable|integer',
+            'estado' => 'nullable|in:pendiente',
         ];
     }
 }

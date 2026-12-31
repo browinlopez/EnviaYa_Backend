@@ -145,6 +145,16 @@ Schedule::command('ubicaciones:podar')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// Los avisos programados y las alertas de cada conjunto, dentro de su horario.
+Schedule::command('conjuntos:avisos')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10);
+
+// La cuota del mes, los intereses y las multas en firme, en el horario de cada conjunto.
+Schedule::command('conjuntos:cobros')
+    ->hourlyAt(7)
+    ->withoutOverlapping(30);
+
 // El vehículo de una visita que ya debe salir: suena en la portería y llega a la campana.
 Schedule::command('porteria:vehiculos-sin-salir')
     ->everyFiveMinutes()
@@ -165,6 +175,12 @@ Schedule::command('inventario:avisar')
 // La foto del paquete solo sirve mientras se aclara la entrega: a los 90 días sobra.
 Schedule::command('paquetes:podar-fotos')
     ->dailyAt('04:12')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
+// Las fotos y placas de casos y mudanzas ya terminados no se guardan más de lo necesario.
+Schedule::command('conjuntos:podar-casos')
+    ->dailyAt('04:16')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 

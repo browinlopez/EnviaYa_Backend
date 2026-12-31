@@ -108,7 +108,10 @@ class CierreDelDia
         $recibido = $this->recibidoDeDomiciliarios($negocio, $desde, $hasta);
         $enTienda = round((float) $filas->sum(fn ($v) => LiquidacionService::efectivoCobradoEnLaTienda($v)), 2);
         $estadoCaja = $this->caja->estado($negocio);
+        $abonos = app(CreditoDeTienda::class)->abonadoEnEfectivo($negocio, $desde, $hasta);
         $base = (float) ($estadoCaja['base'] ?? 0);
+
+        $conDomiciliarios = max(0.0, round($efectivoPedidos - $enTienda - $recibido, 2));
 
         $conDomicilioGratis = $filas->filter(fn ($v) => (float) $v->delivery_subsidy > 0);
         // El domicilio cobrado en efectivo o fiado es de VeciPa'Ya: está en la caja y el corte lo resta.
@@ -159,7 +162,9 @@ class CierreDelDia
                 'recibido_de_domiciliarios' => $recibido,
                 'mostrador_efectivo' => $mostrador['efectivo'],
                 'devoluciones_en_efectivo' => $dev['por_donde']['caja'],
-                'debes_tener' => round($base + $enTienda + $recibido + $mostrador['efectivo'] - $dev['por_donde']['caja'], 2),
+                // Abonos de fiado pagados en billetes: no son venta de hoy, pero están en la caja.
+                'abonos_fiado_efectivo' => $abonos,
+                'debes_tener' => round($base + $enTienda + $recibido + $mostrador['efectivo'] + $abonos - $dev['por_donde']['caja'], 2),
                 'pendiente_domiciliarios' => round((float) $this->pendiente($efectivo, $negocio), 2),
             ],
             'fuera_de_caja' => round($porForma['qr']['total'] + $porForma['en_linea']['total'] + $mostrador['qr']
@@ -173,6 +178,8 @@ class CierreDelDia
                 : round((float) Ajustes::valor('operacion.comision_plataforma') * 100, 2),
             'te_corresponde' => $teCorresponde,
             'ya_en_efectivo' => $enEfectivo,
+            // De eso, lo que el domiciliario aún no entrega: la tienda no lo tiene en la mano todavía.
+            'efectivo_con_domiciliarios' => $conDomiciliarios,
             'fiado' => $fiado,
             // Transferencias viejas del mostrador: esa plata ya es de la tienda.
             'transferencia' => $transferencia,
@@ -228,7 +235,7 @@ class CierreDelDia
         };
     }
 
-    /** @return array{ventas: int, total: float, efectivo: float, qr: float, transferencia: float, comision: float, neto_qr: float} */
+    /** @return array{ventas: int, total: float, efectivo: float, qr: float, transferencia: float, fiado: float, comision: float, neto_qr: float} */
     private function mostrador(int $negocio, CarbonImmutable $desde, CarbonImmutable $hasta): array
     {
         $filas = VentasDelNegocio::delMostrador($negocio, $desde, $hasta)
@@ -239,6 +246,8 @@ class CierreDelDia
         // Solo el QR del mostrador pasa por el corte: el efectivo y la transferencia ya son de la tienda.
         $qr = $filas->filter(fn ($v) => in_array((int) $v->methods_id, PagoEnLinea::DE_BOLD, true));
         $transferencia = $filas->filter(fn ($v) => (int) $v->methods_id === VentasDelNegocio::TRANSFERENCIA);
+        // Lo fiado en el Mostrador no entra a la caja: el cliente lo debe en su libro.
+        $fiado = $filas->filter(fn ($v) => (int) $v->methods_id === CreditoDeTienda::METODO);
 
         return [
             'ventas' => $filas->count(),
@@ -246,6 +255,7 @@ class CierreDelDia
             'efectivo' => round((float) $efectivo->sum('total'), 2),
             'qr' => round((float) $qr->sum('total'), 2),
             'transferencia' => round((float) $transferencia->sum('total'), 2),
+            'fiado' => round((float) $fiado->sum('total'), 2),
             // Solo el 1,5 % de VeciPa'Ya: la comisión de Bold la paga la plataforma.
             'comision' => round((float) $qr->sum('platform_fee'), 2),
             'neto_qr' => round((float) $qr->sum(fn ($v) => LiquidacionService::netoParaLaTienda($v)), 2),

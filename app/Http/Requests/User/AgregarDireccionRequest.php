@@ -71,6 +71,9 @@ class AgregarDireccionRequest extends FormRequest
             'municipality_id' => 'nullable|integer|exists:municipalities,id',
             'alias_id' => 'nullable|integer|exists:address_aliases,id',
             'nombre' => 'nullable|string|max:40',
+            // «Cambiar dónde vivo» con una nueva, y la edición, que retira la anterior en el mismo paso.
+            'es_principal' => 'nullable|boolean',
+            'reemplaza_a' => 'nullable|integer',
             'latitude' => 'nullable|numeric',
             'longitude' => 'nullable|numeric',
         ];

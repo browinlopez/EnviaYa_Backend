@@ -138,11 +138,12 @@ class ResidenciaDelConjunto
             foreach ($administradores as $admin) {
                 $avisado = Notification::where('user_id', $admin->getKey())
                     ->where('type', 'residente_por_confirmar')
-                    ->where('data->address_id', (string) $addressId)
+                    ->where('data->membership_id', (string) $membresiaId)
                     ->exists();
                 if (! $avisado) {
                     Avisos::para((int) $admin->getKey(), 'residente_por_confirmar', $mensaje, [
                         'address_id' => $addressId,
+                        'membership_id' => $membresiaId,
                         'complex_id' => $complexId,
                     ]);
                 }

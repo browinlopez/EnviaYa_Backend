@@ -63,3 +63,17 @@ it('pesar un pedido ya cobrado no mueve el total y se entrega', function (string
     'kilo con tarjeta' => ['kg', 12990, 0.4, 0.383, 'tarjeta'],
     'kilo fiado' => ['kg', 12990, 0.4, 0.383, 'fiado'],
 ]);
+
+it('si el peso se aleja mucho, el error dice de qué producto es', function () {
+    $e = Pedidos::armar();
+    $id = pedidoPrepagadoAlPeso($e, (int) $e->queso->product_id, 1.5, 'fiado');
+    $e->mover($e->dueno, $id, 2)->assertOk();
+    $linea = DB::table('sale_items')->where('sale_id', $id)->first();
+    $nombre = mb_convert_case(mb_strtolower((string) DB::table('products')->where('id', $e->queso->product_id)->value('name')), MB_CASE_TITLE);
+
+    Sanctum::actingAs($e->dueno);
+    $mensaje = $this->putJson('/v1/negocio/pedidos/pesaje', ['order_id' => $id, 'lineas' => [['orderDet_id' => $linea->id, 'qty_final' => 4]]])
+        ->assertStatus(422)->json('message');
+
+    expect($mensaje)->toStartWith("{$nombre}: pesaste");
+});

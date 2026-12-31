@@ -126,12 +126,19 @@ it('Pedidos, Ingresos y la cuenta dicen la misma venta de hoy con el bono aparte
     expect((float) $stats['venta_hoy'])->toBe(15400.0)
         ->and((float) $stats['venta_hoy_app_clientes'])->toBe(11200.0)
         ->and((float) $stats['venta_hoy_puso_vecipaya'])->toBe(1400.0)
-        ->and((float) $stats['venta_hoy_bono'])->toBe(1400.0);
+        ->and((float) $stats['venta_hoy_bono'])->toBe(1400.0)
+        // Sin devoluciones ni conteo: el efectivo se esconde en el panel hasta contar la caja.
+        ->and((float) $stats['venta_hoy_devuelto'])->toBe(0.0)
+        ->and((float) $stats['venta_hoy_efectivo'])->toBe(8400.0)
+        ->and($stats['caja_contada_hoy'])->toBeFalse();
 
     $ingresos = $this->getJson('/v1/negocio/ingresos')->assertOk()->json();
     $medios = collect($ingresos['por_medio_hoy'])->pluck('total', 'medio')->map(fn ($t) => (float) $t)->all();
     expect((float) $ingresos['hoy'])->toBe(15400.0)
         ->and((float) $ingresos['hoy_puso_vecipaya'])->toBe(1400.0)
+        ->and((float) $ingresos['hoy_devuelto'])->toBe(0.0)
+        ->and((float) $ingresos['hoy_efectivo'])->toBe(8400.0)
+        ->and($ingresos['hoy_caja_contada'])->toBeFalse()
         ->and($medios)->toEqual(['Efectivo' => 8400.0, 'Pagado en la app' => 5600.0, "Bono de VeciPa'Ya" => 1400.0])
         ->and(array_sum($medios))->toBe(15400.0);
 
@@ -197,7 +204,26 @@ it('el cierre cuenta pedido por pedido, la caja y lo que VeciPa\'Ya le liquida',
         ->and((float) $c['comision_porcentaje'])->toBe(round((float) Ajustes::valor('operacion.comision_plataforma') * 100, 2))
         ->and((float) $c['te_corresponde'])->toBe(17500 - $comision)
         ->and((float) $c['ya_en_efectivo'])->toBe(9100.0)
+        ->and((float) $c['efectivo_con_domiciliarios'])->toBe(0.0)
         ->and((float) $c['te_liquida'])->toBe(round(17500 - $comision - 9100, 2));
+});
+
+it('el efectivo que el domiciliario aún no entrega sale aparte, sin cambiar lo que se liquida', function () {
+    $e = Pedidos::armar();
+    $id = (int) $e->pedir([Pedidos::unidades($e->arroz->product_id, 1)])->assertCreated()->json('order.order_id');
+    entregarDelCierre($e, $id);
+    $total = (float) DB::table('sales')->where('id', $id)->value('total');
+
+    Sanctum::actingAs($e->dueno);
+    $c = $this->getJson('/v1/negocio/cierre-del-dia')->assertOk()->json();
+    expect((float) $c['efectivo_con_domiciliarios'])->toBe($total)
+        ->and((float) $c['caja']['pendiente_domiciliarios'])->toBe($total)
+        ->and((float) $c['ya_en_efectivo'])->toBe($total);
+
+    $this->postJson('/v1/negocio/efectivo/'.Flota::domiId($e->domi).'/entregas', ['amount' => $total])->assertCreated();
+    $d = $this->getJson('/v1/negocio/cierre-del-dia')->assertOk()->json();
+    expect((float) $d['efectivo_con_domiciliarios'])->toBe(0.0)
+        ->and((float) $d['te_liquida'])->toBe((float) $c['te_liquida']);
 });
 
 it('el corte de la tienda descuenta el efectivo del pedido recogido y pagado en la tienda', function () {

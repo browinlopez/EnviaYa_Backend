@@ -7,6 +7,7 @@ namespace App\Services\Conjuntos;
 use App\Jobs\AvisarAlConjunto;
 use App\Models\Conjunto\ComplexPackage;
 use App\Support\ExtensionSegura;
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -28,13 +29,16 @@ final class PaquetesDeLaPorteria
 
     public function __construct(private readonly UnidadDelConjunto $unidades) {}
 
+    // Con unidad es lo que ve el vecino: desde que vive ahí, no lo de quien vivía antes.
     /** @return list<array<string, mixed>> */
-    public function lista(int $complexId, ?string $estado, ?string $busca): array
+    public function lista(int $complexId, ?string $estado, ?string $busca, ?int $unidad = null, ?CarbonInterface $desde = null): array
     {
         $filas = DB::table('complex_packages as p')
             ->join('complex_units as u', 'u.id', '=', 'p.complex_unit_id')
             ->join('complex_towers as t', 't.id', '=', 'u.tower_id')
             ->where('p.complex_id', $complexId)
+            ->when($unidad, fn ($q) => $q->where('p.complex_unit_id', $unidad))
+            ->when($desde, fn ($q) => $q->where('p.received_at', '>=', $desde))
             ->when($estado, fn ($q) => $q->where('p.status', $estado))
             ->when($busca, function ($q) use ($busca) {
                 $texto = '%'.Str::lower((string) $busca).'%';
@@ -56,6 +60,12 @@ final class PaquetesDeLaPorteria
             'delivered_to' => $p->delivered_to, 'delivered_at' => self::iso($p->delivered_at),
             'photo_url' => isset($fotos[$p->id]) ? $this->url((string) $fotos[$p->id]) : null,
         ])->values()->all();
+    }
+
+    public function cuantosEsperan(int $complexId, int $unidad, CarbonInterface $desde): int
+    {
+        return ComplexPackage::where('complex_id', $complexId)->where('complex_unit_id', $unidad)
+            ->where('status', ComplexPackage::EN_PORTERIA)->where('received_at', '>=', $desde)->count();
     }
 
     /** @param array<string, mixed> $datos */

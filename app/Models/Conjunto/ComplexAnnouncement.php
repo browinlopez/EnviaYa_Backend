@@ -12,7 +12,7 @@ class ComplexAnnouncement extends Model
     protected $table = 'complex_announcements';
 
     protected $fillable = [
-        'complex_id', 'title', 'body', 'tower_code', 'is_important', 'ends_at',
+        'complex_id', 'title', 'body', 'tower_code', 'audience', 'is_important', 'ends_at',
         'recipients_count', 'created_by', 'withdrawn_by', 'withdrawn_at',
     ];
 

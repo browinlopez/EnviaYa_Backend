@@ -62,3 +62,12 @@ it('un rango a mano trae lo programado para esos días; un periodo o un rango im
     $this->getJson('/v1/negocio/pedidos?periodo=siglo')->assertStatus(422);
     $this->getJson('/v1/negocio/pedidos?desde=2026-11-10&hasta=2026-11-01')->assertStatus(422);
 });
+
+it('con periodo hoy sale lo aceptado y sin terminar de ayer; en un rango futuro, no', function () {
+    [$dueno, $negocio] = Tiendas::conDueno();
+    $deAyer = PedidosFechados::crear($negocio, PedidosFechados::comprador(), now()->subDay(), PedidosFechados::ACEPTADO);
+
+    expect(idsDelTablero($dueno, '?periodo=hoy'))->toContain($deAyer)
+        ->and(idsDelTablero($dueno, '?desde='.now()->toDateString()))->toContain($deAyer)
+        ->and(idsDelTablero($dueno, '?desde='.now()->addDay()->toDateString()))->not->toContain($deAyer);
+});
