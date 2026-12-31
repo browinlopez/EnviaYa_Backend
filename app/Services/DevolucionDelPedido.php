@@ -254,7 +254,8 @@ class DevolucionDelPedido
             ->where('provider_refund_id', 'not like', PaymentRefund::PREFIJO_ANULACION.'%')
             ->where('provider_refund_id', 'not like', self::PREFIJO_MANUAL.'%')
             ->where('provider_refund_id', 'not like', RegistroDeLaDevolucion::POR_LA_TIENDA.'%')
-            ->orderBy('id')->limit(100)->get();
+            // Con el pago de una vez: con dos o más en curso se pedía uno por uno.
+            ->with('payment')->orderBy('id')->limit(100)->get();
 
         foreach ($enCurso as $devolucion) {
             $this->consultar($devolucion);

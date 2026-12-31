@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use App\Services\Ajustes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\V3\Devoluciones\Devoluciones;
 use Tests\V3\Identidad\Personas;
+use Tests\V3\Pagos\Bold;
 use Tests\V3\Ventas\Pedidos;
 
 function corteDeHoyConDevoluciones(Pedidos $e): array
@@ -148,4 +150,33 @@ it('anular el corte suelta la devolución para el próximo', function () {
 
     $otra = corteDeHoyConDevoluciones($e);
     expect((float) $otra['returns_total'])->toBe((float) $d->settlement_adjustment);
+});
+
+it('la comisión de Bold que paga la tienda por una devolución sale aparte en su corte', function () {
+    Bold::falso();
+    Ajustes::olvidar();
+    Ajustes::guardar(['pasarela.bold_tarjeta_porcentaje' => 0.0299, 'pasarela.bold_tarjeta_fijo' => 300, 'pasarela.bold_iva' => 0.19], null);
+    Carbon::setTestNow(Carbon::parse('today 10:00', 'America/Bogota'));
+    $e = Pedidos::armar();
+    $danado = Devoluciones::pedidoEntregado($e, 1, conTarjeta: true);
+    $sinCulpa = Devoluciones::pedidoEntregado($e, 1, conTarjeta: true);
+    // Pasadas las 9 p. m. ya no se anula: es reembolso y Bold cobra su comisión.
+    Carbon::setTestNow(Carbon::parse('today 21:30', 'America/Bogota'));
+    foreach ([[$danado, 'danado'], [$sinCulpa, 'no_lo_quiere']] as [$pedido, $motivo]) {
+        Devoluciones::devolver($e, 'pedidos', $pedido, [
+            'lineas' => [['linea_id' => Devoluciones::linea($pedido), 'cantidad' => 1]], 'motivo' => $motivo, 'destino' => 'medio_original',
+        ])->assertCreated();
+    }
+    Bold::$reembolso = 'APPROVED';
+    $this->artisan('pagos:consultar-devoluciones')->assertSuccessful();
+    $deLaTienda = (float) DB::table('returns')->where('sale_id', $danado)->value('gateway_fee');
+
+    $c = corteDeHoyConDevoluciones($e);
+    $this->putJson("/v1/admin/settlements/{$c['id']}", ['state' => 1])->assertOk();
+
+    Sanctum::actingAs($e->dueno);
+    expect($deLaTienda)->toBeGreaterThan(0.0)
+        ->and((float) $this->getJson("/v1/negocio/cortes/{$c['id']}")->assertOk()->json('bold_devoluciones_tienda'))->toBe($deLaTienda)
+        ->and((float) collect($this->getJson('/v1/negocio/cortes')->assertOk()->json('data'))->firstWhere('id', $c['id'])['bold_devoluciones_tienda'])
+        ->toBe($deLaTienda);
 });

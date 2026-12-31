@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 // La plata va por el día de la venta en Bogotá (el programado, su día), igual que el Cierre.
-/** @phpstan-type Fila object{dia: string, origen: string, forma: string, n: int, vendido: float, cobrado: float}&\stdClass */
+/** @phpstan-type Fila object{dia: string, origen: string, forma: string, n: int, vendido: float, cobrado: float, saldo: float}&\stdClass */
 final class PlataDelDia
 {
     public const FORMAS = ['efectivo', 'qr', 'en_linea', 'fiado', 'transferencia'];
@@ -45,12 +45,13 @@ final class PlataDelDia
             ->leftJoin('payments as pv', 'pv.id', '=', $vigente)
             ->selectRaw(self::DIA_SQL." as dia, 'app' as origen, {$formaApp} as forma, COUNT(*) as n")
             ->selectRaw('COALESCE(SUM('.VentasDelNegocio::IMPORTE_APP.'), 0) as vendido, COALESCE(SUM(sales.total - '.SaldoAFavor::pagadoSql('sales.id').'), 0) as cobrado')
+            ->selectRaw('COALESCE(SUM('.SaldoAFavor::pagadoSql('sales.id').'), 0) as saldo')
             ->groupBy(DB::raw(self::DIA_SQL), DB::raw($formaApp));
 
         $pos = VentasDelNegocio::delMostrador($negocio, $desde, $hasta)
             ->leftJoin('payments as pv', 'pv.id', '=', $vigente)
             ->selectRaw(self::DIA_SQL." as dia, 'pos' as origen, {$formaPos} as forma, COUNT(*) as n")
-            ->selectRaw('COALESCE(SUM(sales.total), 0) as vendido, COALESCE(SUM(sales.total), 0) as cobrado')
+            ->selectRaw('COALESCE(SUM(sales.total), 0) as vendido, COALESCE(SUM(sales.total), 0) as cobrado, 0 as saldo')
             ->groupBy(DB::raw(self::DIA_SQL), DB::raw($formaPos));
 
         // Lo devuelto resta el día en que se devolvió, como en Cuánto te queda: no reescribe días pasados.
@@ -58,19 +59,20 @@ final class PlataDelDia
         $devueltas = DB::table('returns')->where('business_id', $negocio)->whereIn('status', CuentaDeLaDevolucion::HECHAS)
             ->whereBetween('created_at', [$desde, $hasta])
             ->selectRaw("{$diaDevuelto} as dia, 'devolucion' as origen, 'devolucion' as forma, 0 as n")
-            ->selectRaw('-COALESCE(SUM(store_amount), 0) as vendido, 0 as cobrado')
+            ->selectRaw('-COALESCE(SUM(store_amount), 0) as vendido, 0 as cobrado, 0 as saldo')
             ->groupBy(DB::raw($diaDevuelto));
 
         return $app->get()->concat($pos->get())->concat($devueltas->get())->map(fn ($f) => (object) [
             'dia' => (string) $f->dia, 'origen' => (string) $f->origen, 'forma' => (string) $f->forma,
             'n' => (int) $f->n, 'vendido' => round((float) $f->vendido, 2), 'cobrado' => round((float) $f->cobrado, 2),
+            'saldo' => round((float) $f->saldo, 2),
         ]);
     }
 
     // Las cifras de un grupo de filas: lo que el panel antes sumaba fila por fila.
     /**
      * @param  Collection<int, Fila>  $filas
-     * @return array{vendido: float, vendido_antes_de_devoluciones: float, devoluciones: float, cobrado: float, pedidos: int, ventas_mostrador: int, por_forma: array<string, float>}
+     * @return array{vendido: float, vendido_antes_de_devoluciones: float, devoluciones: float, cobrado: float, pedidos: int, ventas_mostrador: int, por_forma: array<string, float>, pagado_con_saldo: float}
      */
     public static function cifras(Collection $filas): array
     {
@@ -90,6 +92,8 @@ final class PlataDelDia
             'pedidos' => (int) $filas->where('origen', 'app')->sum('n'),
             'ventas_mostrador' => (int) $filas->where('origen', 'pos')->sum('n'),
             'por_forma' => $porForma,
+            // Lo que los clientes pagaron con su saldo a favor: no entra a cobrado porque ya era de la tienda.
+            'pagado_con_saldo' => round((float) $filas->sum('saldo'), 2),
         ];
     }
 
