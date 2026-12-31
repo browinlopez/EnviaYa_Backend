@@ -11,7 +11,10 @@ use App\Models\Conjunto\ComplexBalance;
 use App\Models\Conjunto\ComplexBalanceSetting;
 use App\Models\Conjunto\ComplexBalanceSheet;
 use App\Models\Conjunto\ComplexBalanceUpload;
+use App\Models\Conjunto\ComplexCharge;
+use App\Models\Conjunto\ComplexPaymentSetting;
 use App\Models\Conjunto\ComplexUnitMembership;
+use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\UploadedFile;
@@ -21,7 +24,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
-// El estado de cuenta que lleva la administración. Solo consulta: aquí no se cobra ni se paga.
+// El estado de cuenta que lleva la administración. Lo que cobra el sistema y los pagos van aparte.
 final class CarteraDelConjunto
 {
     public const TOPE_FILAS = 5000;
@@ -32,6 +35,9 @@ final class CarteraDelConjunto
     private const CARPETA = 'cartera-por-cargar';
 
     private const TOPE_VALOR = 1_000_000_000;
+
+    // El único concepto que admite un valor negativo.
+    private const A_FAVOR = 'Saldo a favor';
 
     public function __construct(private readonly FilasDeCartera $lector, private readonly UnidadDelConjunto $unidades, private readonly ModulosDelConjunto $modulos) {}
 
@@ -166,17 +172,19 @@ final class CarteraDelConjunto
         return $this->conElRenglon($complexId, $id, fn (ComplexBalance $b) => $b->update(['ended_at' => now()]));
     }
 
-    // Para quien la lleva a mano: empieza vacío o con lo que traía el vigente.
+    // Para quien la lleva a mano: empieza vacío o con lo que se debía a esa fecha.
     public function empezarCorte(int $complexId, int $quien, string $fecha, bool $copiar): ComplexBalanceSheet
     {
         return DB::transaction(function () use ($complexId, $quien, $fecha, $copiar) {
             $this->candado($complexId);
             $anterior = $this->vigente($complexId);
+            if ($copiar && $anterior !== null && $fecha < $anterior->cutoff_date->toDateString()) {
+                throw new DomainException('Para copiar la cartera, el corte nuevo no puede ser anterior al vigente.');
+            }
+            $filas = $copiar && $anterior !== null ? $this->loQueQueda($complexId, $anterior, $fecha) : [];
             $corte = $this->abrirCorte($complexId, $quien, $fecha, ComplexBalanceSheet::A_MANO);
-            if ($copiar && $anterior !== null) {
-                DB::table('complex_balances')->insertUsing(['sheet_id', 'complex_unit_id', 'concept', 'period', 'amount'],
-                    DB::table('complex_balances')->where('sheet_id', $anterior->id)->whereNull('ended_at')
-                        ->selectRaw('?::bigint, complex_unit_id, concept, period, amount', [$corte->id]));
+            foreach (array_chunk($filas, 500) as $trozo) {
+                DB::table('complex_balances')->insert(array_map(fn ($f) => ['sheet_id' => $corte->id] + $f, $trozo));
             }
 
             return $corte;
@@ -236,8 +244,8 @@ final class CarteraDelConjunto
         $porPagina = (int) ($f['por_pagina'] ?? 25);
         $pagina = (int) ($f['pagina'] ?? 1);
         $corte = isset($f['corte']) ? ComplexBalanceSheet::where('complex_id', $complexId)->whereKey((int) $f['corte'])->first() : $this->vigente($complexId);
-        $renglones = fn () => DB::table('complex_balances as b')->where('b.sheet_id', $corte->id ?? 0)->whereNull('b.ended_at');
-        // Los pagos solo bajan el corte vigente: el histórico se mira como quedó.
+        // Los cobros y los pagos solo mueven el corte vigente: el histórico se mira como quedó.
+        $renglones = fn () => CobrosDelConjunto::renglones($complexId, $corte, $corte->is_current ?? false);
         $pagos = $corte?->is_current ? $this->pagos($complexId, $corte) : DB::table('complex_payments')->whereRaw('false')->selectRaw('complex_unit_id, amount as pagado');
         $debe = 'sum(b.amount) - coalesce(max(p.pagado), 0)';
         $q = $renglones()->leftJoinSub($pagos, 'p', 'p.complex_unit_id', '=', 'b.complex_unit_id')->join('complex_units as u', 'u.id', '=', 'b.complex_unit_id')->join('complex_towers as t', 't.id', '=', 'u.tower_id')
@@ -257,7 +265,9 @@ final class CarteraDelConjunto
             'data' => $unidades->map(fn ($u) => [
                 'id' => (int) $u->id, 'tower' => $u->tower, 'apartment' => $u->unit_code, 'total' => (float) $u->total,
                 'pagado' => (float) $u->pagado, 'saldo' => (float) $u->saldo,
-                'items' => $de->get($u->id, collect())->map(fn ($b) => ['id' => (int) $b->id] + self::renglon($b))->values()->all(),
+                'items' => $de->get($u->id, collect())->map(fn ($b) => [
+                    'id' => $b->id === null ? null : (int) $b->id, 'charge_id' => $b->charge_id === null ? null : (int) $b->charge_id, 'kind' => $b->kind,
+                ] + self::renglon($b))->values()->all(),
             ])->values()->all(),
             'corte' => $corte === null ? null : [
                 'id' => $corte->id, 'fecha' => $corte->cutoff_date->toDateString(), 'origen' => $corte->source, 'vigente' => $corte->is_current,
@@ -300,10 +310,43 @@ final class CarteraDelConjunto
             return [];
         }
 
-        return DB::table('complex_balances as b')->where('b.sheet_id', $corte->id)->whereNull('b.ended_at')
+        return CobrosDelConjunto::renglones($complexId, $corte)
             ->leftJoinSub($this->pagos($complexId, $corte), 'p', 'p.complex_unit_id', '=', 'b.complex_unit_id')
             ->groupBy('b.complex_unit_id')->selectRaw('b.complex_unit_id, sum(b.amount) - coalesce(max(p.pagado), 0) as saldo')
             ->pluck('saldo', 'complex_unit_id')->map(fn ($s) => (float) $s)->all();
+    }
+
+    // Quién está en mora: la cuota de este mes no cuenta mientras no venza.
+    /** @return array<int, float> */
+    public function vencidos(int $complexId): array
+    {
+        $hoy = CarbonImmutable::now((string) config('app.timezone'));
+        $vence = min(ComplexPaymentSetting::de($complexId)->due_day ?? $hoy->daysInMonth, $hoy->daysInMonth);
+        $alDia = $hoy->day > $vence ? collect() : DB::table('complex_charges')->where('complex_id', $complexId)->whereNull('voided_at')
+            ->whereIn('kind', [ComplexCharge::CUOTA, ComplexCharge::FIJO])->where('period', $hoy->startOfMonth()->toDateString())
+            ->groupBy('complex_unit_id')->selectRaw('complex_unit_id, sum(amount) as valor')->pluck('valor', 'complex_unit_id');
+
+        return array_filter(collect($this->saldos($complexId))->map(fn ($s, $u) => $s - (float) ($alDia[$u] ?? 0))->all(), fn ($s) => $s > 0);
+    }
+
+    // La primera cuota automática puede llegar a un conjunto que nunca subió cartera.
+    public function queHayaCorte(int $complexId, ?int $quien, string $fecha): void
+    {
+        if ($this->vigente($complexId) === null) {
+            $this->abrirCorte($complexId, $quien, $fecha, ComplexBalanceSheet::A_MANO);
+        }
+    }
+
+    public function laRetiraron(int $complexId): bool
+    {
+        return $this->vigente($complexId) === null && ComplexBalanceSheet::where('complex_id', $complexId)->exists();
+    }
+
+    // El Excel de ese mes ya trae la cuota: cobrarla otra vez la duplicaría en todo el conjunto.
+    public function yaTraeLaCuota(int $complexId, string $mes): bool
+    {
+        return DB::table('complex_balances')->where('sheet_id', $this->vigente($complexId)->id ?? 0)->whereNull('ended_at')
+            ->where('period', '>=', $mes)->whereRaw("concept ~* 'admin|cuota|expensa'")->exists();
     }
 
     // Para anotar un pago a mano: el apartamento tiene que caber en lo que declaró el conjunto.
@@ -325,7 +368,7 @@ final class CarteraDelConjunto
             return ['puede_verla' => false, 'corte' => null, 'total' => 0.0, 'pagado' => 0.0, 'saldo' => 0.0, 'items' => [], 'reportado' => false];
         }
         $corte = $this->vigente($r->complexId);
-        $items = DB::table('complex_balances')->where('sheet_id', $corte->id ?? 0)->whereNull('ended_at')
+        $items = CobrosDelConjunto::renglones($r->complexId, $corte, $corte !== null)
             ->where('complex_unit_id', $r->unidadId)->orderBy('period')->orderBy('concept')->get();
         $total = (float) $items->sum('amount');
         $pagado = $corte === null ? 0.0 : (float) ($this->pagos($r->complexId, $corte)->where('complex_unit_id', $r->unidadId)->first()->pagado ?? 0);
@@ -411,6 +454,33 @@ final class CarteraDelConjunto
         }
 
         return array_values(array_unique($unidad));
+    }
+
+    // Lo pagado cubre primero intereses y multas, y luego lo más viejo. Lo que sobra queda a favor.
+    /** @return list<array{complex_unit_id: int, concept: string, period: string, amount: float}> */
+    private function loQueQueda(int $complexId, ComplexBalanceSheet $corte, string $hasta): array
+    {
+        $pagos = $this->pagos($complexId, $corte)->where('paid_on', '<=', $hasta)->pluck('pagado', 'complex_unit_id');
+        $filas = [];
+        foreach (CobrosDelConjunto::renglones($complexId, $corte, hasta: $hasta)->get()->groupBy('complex_unit_id') as $unidad => $items) {
+            $paga = (float) ($pagos[$unidad] ?? 0) - (float) $items->where('amount', '<', 0)->sum('amount');
+            $quedan = [];
+            foreach ($items->where('amount', '>=', 0)->sortBy(fn ($i) => (in_array($i->kind, ComplexCharge::ACCESORIOS, true) ? '0' : '1').$i->period) as $i) {
+                $cubre = min($paga, (float) $i->amount);
+                $paga = round($paga - $cubre, 2);
+                $llave = Str::lower((string) $i->concept).'|'.$i->period;
+                $quedan[$llave] ??= ['complex_unit_id' => (int) $unidad, 'concept' => (string) $i->concept, 'period' => (string) $i->period, 'amount' => 0.0];
+                $quedan[$llave]['amount'] = round($quedan[$llave]['amount'] + (float) $i->amount - $cubre, 2);
+            }
+            if ($paga > 0) {
+                $quedan[] = ['complex_unit_id' => (int) $unidad, 'concept' => self::A_FAVOR, 'period' => substr($hasta, 0, 7).'-01', 'amount' => -$paga];
+            }
+            // Un renglón en cero dice que está al día; sin ninguno, que la cartera no lo trae.
+            $vivos = array_filter($quedan, fn ($f) => $f['amount'] != 0.0);
+            array_push($filas, ...array_values($vivos !== [] ? $vivos : array_slice($quedan, -1)));
+        }
+
+        return $filas;
     }
 
     // Con el recaudo apagado no cuenta ninguno: la cartera queda como la subió la administración.

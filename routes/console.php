@@ -150,6 +150,11 @@ Schedule::command('conjuntos:avisos')
     ->everyFiveMinutes()
     ->withoutOverlapping(10);
 
+// La cuota del mes, los intereses y las multas en firme, en el horario de cada conjunto.
+Schedule::command('conjuntos:cobros')
+    ->hourlyAt(7)
+    ->withoutOverlapping(30);
+
 // El vehículo de una visita que ya debe salir: suena en la portería y llega a la campana.
 Schedule::command('porteria:vehiculos-sin-salir')
     ->everyFiveMinutes()

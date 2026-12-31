@@ -928,6 +928,36 @@ return new class extends Migration
             $table->bigInteger('applied_by')->nullable();
         });
 
+        Schema::create('complex_charge_runs', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('kind');
+            $table->date('period');
+            $table->string('status');
+            $table->integer('units');
+            $table->decimal('total');
+            $table->string('note')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_charges', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('run_id')->nullable();
+            $table->string('kind');
+            $table->string('concept');
+            $table->date('period');
+            $table->decimal('amount');
+            $table->date('charged_on');
+            $table->timestamp('voided_at')->nullable();
+            $table->string('void_reason')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_coefficient_uploads', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -990,6 +1020,54 @@ return new class extends Migration
             $table->timestamp('recovered_at')->nullable();
         });
 
+        Schema::create('complex_fee_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->boolean('is_on');
+            $table->string('mode');
+            $table->decimal('month_total')->nullable();
+            $table->decimal('equal_amount')->nullable();
+            $table->string('concept');
+            $table->smallInteger('charge_day');
+            $table->date('first_period')->nullable();
+            $table->boolean('late_on');
+            $table->date('late_from')->nullable();
+            $table->smallInteger('grace_days');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_fine_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->boolean('is_on');
+            $table->smallInteger('answer_days');
+            $table->smallInteger('appeal_days');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_fines', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('incident_id');
+            $table->bigInteger('charge_id')->nullable();
+            $table->string('status');
+            $table->decimal('amount');
+            $table->decimal('first_amount');
+            $table->string('reason');
+            $table->string('decided_by');
+            $table->date('decided_on');
+            $table->string('minutes');
+            $table->timestamp('appeal_until');
+            $table->timestamp('appealed_at')->nullable();
+            $table->string('appeal_answer')->nullable();
+            $table->string('appeal_minutes')->nullable();
+            $table->timestamp('finished_at')->nullable();
+            $table->string('void_reason')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_incident_messages', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('incident_id');
@@ -1013,6 +1091,17 @@ return new class extends Migration
             $table->bigInteger('created_by')->nullable();
             $table->timestamp('answered_at')->nullable();
             $table->timestamp('closed_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+            $table->string('fine_rule')->nullable();
+            $table->timestamp('fine_warned_at')->nullable();
+            $table->timestamp('fine_answer_until')->nullable();
+        });
+
+        Schema::create('complex_late_rates', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->date('period');
+            $table->decimal('rate');
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
         });
@@ -1246,6 +1335,25 @@ return new class extends Migration
             $table->bigInteger('complex_id');
             $table->decimal('coefficient');
             $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_unit_extras', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('concept');
+            $table->decimal('amount');
+            $table->timestamp('ended_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_unit_fees', function (Blueprint $table) {
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('complex_id');
+            $table->decimal('amount')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
         });

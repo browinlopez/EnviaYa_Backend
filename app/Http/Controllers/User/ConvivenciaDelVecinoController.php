@@ -45,6 +45,17 @@ class ConvivenciaDelVecinoController extends Controller
         return $llamado ? response()->json(['message' => 'Tu respuesta le llegó a la administración.', 'status' => $llamado->status], 201) : $this->noEsSuyo();
     }
 
+    public function apelar(MensajeDelCasoRequest $request, int $id): JsonResponse
+    {
+        try {
+            $llamado = $this->convivencia->apela($this->residencia($request), $id, (int) $request->user()->getKey(), (string) $request->validated('body'));
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        return $llamado ? response()->json(['message' => 'Apelación enviada. Te avisamos cuando la resuelvan.'], 201) : $this->noEsSuyo();
+    }
+
     private function noEsSuyo(): JsonResponse
     {
         return response()->json(['message' => 'No encontramos ese llamado.'], 404);

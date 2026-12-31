@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Conjuntos;
 
 use App\Jobs\AvisarAlConjunto;
+use App\Models\Conjunto\ComplexFine;
 use App\Models\Conjunto\ComplexIncident;
 use App\Models\Conjunto\ComplexStaff;
 use App\Services\FotosDeCasos;
@@ -15,7 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
-// La administración cuenta el hecho y el apartamento puede responder. El sistema no sanciona.
+// La administración cuenta el hecho y el apartamento responde. La multa va en `MultasDelConjunto`.
 final class ConvivenciaDelConjunto
 {
     // Antes de estos días no se cierra sin haber oído al apartamento.
@@ -27,6 +28,7 @@ final class ConvivenciaDelConjunto
         private readonly FotosDeCasos $fotos,
         private readonly UnidadDelConjunto $unidades,
         private readonly CatalogoDelConjunto $catalogo,
+        private readonly MultasDelConjunto $multas,
     ) {}
 
     /**
@@ -106,6 +108,7 @@ final class ConvivenciaDelConjunto
     public function cerrar(int $complexId, int $id, string $conclusion): ?ComplexIncident
     {
         return $this->mover($complexId, $id, function (ComplexIncident $l) use ($conclusion) {
+            $this->sinMultaEnProceso($l);
             $desde = $l->created_at->copy()->addDays(self::DIAS_PARA_RESPONDER);
             if ($l->answered_at === null && $desde->isFuture()) {
                 throw new DomainException('El apartamento aún no ha respondido. Lo puedes cerrar desde el '.$desde->timezone('America/Bogota')->format('d/m/Y').'.');
@@ -119,9 +122,21 @@ final class ConvivenciaDelConjunto
     public function anular(int $complexId, int $id, string $motivo): ?ComplexIncident
     {
         return $this->mover($complexId, $id, function (ComplexIncident $l) use ($motivo) {
+            $this->sinMultaEnProceso($l);
             $l->update(['status' => ComplexIncident::ANULADO, 'resolution' => trim($motivo), 'closed_at' => now()]);
             $this->avisarAlApartamento($l, "La administración anuló el llamado {$l->code}. No tienes que hacer nada.");
         });
+    }
+
+    // Apela cualquiera de la casa, una vez.
+    public function apela(MiResidencia $r, int $id, int $quien, string $texto): ?ComplexIncident
+    {
+        $llamado = $this->suyos($r)->whereKey($id)->first();
+        if ($llamado !== null) {
+            $this->multas->apelar($r, $llamado, $quien, trim($texto));
+        }
+
+        return $llamado;
     }
 
     public function uno(int $complexId, int $id): ?ComplexIncident
@@ -134,6 +149,7 @@ final class ConvivenciaDelConjunto
     {
         return [
             'photos' => $this->fotos->de(FotosDeCasos::DE_CONVIVENCIA, $l->id),
+            'fine' => $this->multas->ficha($l),
             'messages' => $l->mensajes()->get()->map(fn ($m) => [
                 'id' => $m->id, 'from_admin' => $m->from_admin, 'body' => $m->body, 'created_at' => $m->created_at->toIso8601String(),
             ])->values()->all(),
@@ -145,6 +161,7 @@ final class ConvivenciaDelConjunto
     {
         return DB::table('complex_incidents as l')
             ->join('complex_units as u', 'u.id', '=', 'l.complex_unit_id')->join('complex_towers as t', 't.id', '=', 'u.tower_id')
+            ->leftJoin('complex_fines as f', fn ($j) => $j->on('f.incident_id', '=', 'l.id')->where('f.status', '<>', ComplexFine::ANULADA))
             ->where('l.complex_id', $complexId)
             ->when($f['categoria'] ?? null, fn ($w, $x) => $w->where('l.category', $x))
             ->when($f['torre'] ?? null, fn ($w, $x) => $w->where('t.code', UnidadDelConjunto::codigoDeTorre((string) $x)))
@@ -168,11 +185,11 @@ final class ConvivenciaDelConjunto
     public function filas(Builder $bandeja): array
     {
         // Primero lo que el apartamento ya contestó y espera a la administración.
-        return $bandeja->orderByRaw("CASE l.status WHEN 'respondido' THEN 0 WHEN 'enviado' THEN 1 ELSE 2 END")->orderByDesc('l.id')
-            ->get(['l.id', 'l.code', 'l.category', 'l.subject', 'l.status', 'l.happened_at', 'l.created_at', 't.code as tower', 'u.unit_code'])
+        return $bandeja->orderByRaw("CASE WHEN f.status = 'apelada' THEN 0 ELSE 1 END, CASE l.status WHEN 'respondido' THEN 0 WHEN 'enviado' THEN 1 ELSE 2 END")->orderByDesc('l.id')
+            ->get(['l.id', 'l.code', 'l.category', 'l.subject', 'l.status', 'l.happened_at', 'l.created_at', 'l.fine_warned_at', 'f.status as multa', 't.code as tower', 'u.unit_code'])
             ->map(fn ($l) => [
                 'id' => (int) $l->id, 'code' => $l->code, 'category' => $l->category, 'subject' => $l->subject, 'status' => $l->status,
-                'tower' => $l->tower, 'apartment' => $l->unit_code,
+                'tower' => $l->tower, 'apartment' => $l->unit_code, 'may_fine' => $l->fine_warned_at !== null, 'fine_status' => $l->multa,
                 'happened_at' => Carbon::parse($l->happened_at)->toIso8601String(), 'created_at' => Carbon::parse($l->created_at)->toIso8601String(),
             ])->values()->all();
     }
@@ -189,6 +206,7 @@ final class ConvivenciaDelConjunto
         return [
             'id' => $l->id, 'code' => $l->code, 'category' => $l->category, 'subject' => $l->subject, 'description' => $l->description,
             'status' => $l->status, 'resolution' => $l->resolution,
+            'fine_rule' => $l->fine_rule, 'fine_answer_until' => $l->fine_answer_until?->toIso8601String(),
             'happened_at' => $l->happened_at->toIso8601String(), 'created_at' => $l->created_at->toIso8601String(),
             'can_close_at' => $l->answered_at === null ? $l->created_at->copy()->addDays(self::DIAS_PARA_RESPONDER)->toIso8601String() : null,
         ];
@@ -215,6 +233,13 @@ final class ConvivenciaDelConjunto
 
             return $llamado;
         });
+    }
+
+    private function sinMultaEnProceso(ComplexIncident $l): void
+    {
+        if (in_array($this->multas->de($l)?->status, ComplexFine::EN_PROCESO, true)) {
+            throw new DomainException('Este llamado tiene una multa en proceso. Se cierra solo cuando quede en firme o la revoquen.');
+        }
     }
 
     private function queSigaAbierto(ComplexIncident $l): void

@@ -5467,7 +5467,7 @@
             "conjunto",
             "conjunto:dueno",
             "cuenta.habilitada",
-            "modulo.conjunto:asamblea"
+            "modulo.conjunto:asamblea,recaudo"
         ]
     },
     {
@@ -5482,7 +5482,7 @@
             "conjunto",
             "conjunto:dueno",
             "cuenta.habilitada",
-            "modulo.conjunto:asamblea"
+            "modulo.conjunto:asamblea,recaudo"
         ]
     },
     {
@@ -5497,7 +5497,7 @@
             "conjunto",
             "conjunto:dueno",
             "cuenta.habilitada",
-            "modulo.conjunto:asamblea",
+            "modulo.conjunto:asamblea,recaudo",
             "throttle:10,1"
         ]
     },
@@ -5513,7 +5513,7 @@
             "conjunto",
             "conjunto:dueno",
             "cuenta.habilitada",
-            "modulo.conjunto:asamblea"
+            "modulo.conjunto:asamblea,recaudo"
         ]
     },
     {
@@ -5528,7 +5528,7 @@
             "conjunto",
             "conjunto:dueno",
             "cuenta.habilitada",
-            "modulo.conjunto:asamblea"
+            "modulo.conjunto:asamblea,recaudo"
         ]
     },
     {
@@ -5803,6 +5803,36 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/conjunto/convivencia/multas/ajustes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/convivencia/multas/ajustes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/conjunto/convivencia/{id}",
         "nombre": null,
         "middleware": [
@@ -5859,6 +5889,243 @@
             "conjunto:dueno",
             "cuenta.habilitada",
             "modulo.conjunto:convivencia",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/convivencia/{id}/multa",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/convivencia/{id}/multa/advertir",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/convivencia/{id}/multa/anular",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/convivencia/{id}/multa/resolver",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:convivencia",
+            "throttle:20,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/cuotas",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/cuotas",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/cuotas/apartamentos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/cuotas/apartamentos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:120,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cuotas/cargos/{id}/anular",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cuotas/cobros",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cuotas/cobros/{id}/anular",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cuotas/fijos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:120,1"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/cuotas/fijos/{id}/quitar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/cuotas/mora",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:30,1"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/cuotas/tasas",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
             "throttle:30,1"
         ]
     },
@@ -7392,6 +7659,19 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada",
+            "vive.aqui:convivencia"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/mi-conjunto/convivencia/{id}/apelar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "throttle:10,1",
             "vive.aqui:convivencia"
         ]
     },

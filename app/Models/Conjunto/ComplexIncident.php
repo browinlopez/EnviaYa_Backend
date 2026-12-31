@@ -8,7 +8,7 @@ use App\Models\Audit\Audit;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
-// Un llamado de convivencia a un apartamento. No pone multas: eso lo decide el reglamento.
+// Un llamado de convivencia a un apartamento. La multa, si la hay, va en `ComplexFine`.
 /**
  * @property int $id
  * @property int $complex_id
@@ -22,6 +22,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $resolution
  * @property Carbon|null $answered_at
  * @property Carbon|null $closed_at
+ * @property string|null $fine_rule
+ * @property Carbon|null $fine_warned_at
+ * @property Carbon|null $fine_answer_until
  * @property Carbon $created_at
  */
 class ComplexIncident extends Audit
@@ -52,9 +55,10 @@ class ComplexIncident extends Audit
     protected $fillable = [
         'complex_id', 'complex_unit_id', 'code', 'category', 'subject', 'description', 'happened_at',
         'status', 'resolution', 'created_by', 'answered_at', 'closed_at',
+        'fine_rule', 'fine_warned_at', 'fine_answer_until',
     ];
 
-    protected $casts = ['happened_at' => 'datetime', 'answered_at' => 'datetime', 'closed_at' => 'datetime'];
+    protected $casts = ['happened_at' => 'datetime', 'answered_at' => 'datetime', 'closed_at' => 'datetime', 'fine_warned_at' => 'datetime', 'fine_answer_until' => 'datetime'];
 
     /** @return HasMany<ComplexIncidentMessage, $this> */
     public function mensajes(): HasMany

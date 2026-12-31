@@ -101,9 +101,11 @@ use App\Http\Controllers\Conjunto\CoeficientesController;
 use App\Http\Controllers\Conjunto\ConfiguracionController;
 use App\Http\Controllers\Conjunto\ContabilidadController;
 use App\Http\Controllers\Conjunto\ConvivenciaController;
+use App\Http\Controllers\Conjunto\CuotasController;
 use App\Http\Controllers\Conjunto\InvitacionesController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
 use App\Http\Controllers\Conjunto\MudanzasController;
+use App\Http\Controllers\Conjunto\MultasController;
 use App\Http\Controllers\Conjunto\PaquetesController;
 use App\Http\Controllers\Conjunto\PorteriaController;
 use App\Http\Controllers\Conjunto\RecaudoController;
@@ -737,6 +739,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('/', 'index');
         Route::get('{id}', 'show')->whereNumber('id');
         Route::post('{id}/mensajes', 'responder')->middleware('throttle:20,1')->whereNumber('id');
+        Route::post('{id}/apelar', 'apelar')->middleware('throttle:10,1')->whereNumber('id');
     });
     Route::get('mi-conjunto/cartera', [CarteraDelVecinoController::class, 'show'])->middleware('vive.aqui:cartera');
     Route::prefix('mi-conjunto/recaudo')->middleware('vive.aqui:recaudo')->controller(RecaudoDelVecinoController::class)->group(function () {
@@ -980,6 +983,27 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('{id}/cerrar', 'cerrar')->whereNumber('id');
             Route::post('{id}/anular', 'anular')->whereNumber('id');
         });
+        Route::prefix('convivencia')->middleware(['modulo.conjunto:convivencia', 'conjunto:dueno'])->controller(MultasController::class)->group(function () {
+            Route::get('multas/ajustes', 'ajustes');
+            Route::put('multas/ajustes', 'guardarAjustes');
+            Route::post('{id}/multa/advertir', 'advertir')->middleware('throttle:20,1')->whereNumber('id');
+            Route::post('{id}/multa', 'imponer')->middleware('throttle:20,1')->whereNumber('id');
+            Route::post('{id}/multa/resolver', 'resolver')->middleware('throttle:20,1')->whereNumber('id');
+            Route::post('{id}/multa/anular', 'anular')->middleware('throttle:20,1')->whereNumber('id');
+        });
+        Route::prefix('cuotas')->middleware(['modulo.conjunto:recaudo', 'conjunto:dueno'])->controller(CuotasController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::put('/', 'guardar')->middleware('throttle:30,1');
+            Route::put('mora', 'mora')->middleware('throttle:30,1');
+            Route::put('tasas', 'tasa')->middleware('throttle:30,1');
+            Route::get('apartamentos', 'apartamentos');
+            Route::put('apartamentos', 'apartamento')->middleware('throttle:120,1');
+            Route::post('fijos', 'agregarFijo')->middleware('throttle:120,1');
+            Route::post('fijos/{id}/quitar', 'quitarFijo')->whereNumber('id');
+            Route::post('cobros', 'cobrar')->middleware('throttle:10,1');
+            Route::post('cobros/{id}/anular', 'anularElMes')->middleware('throttle:10,1')->whereNumber('id');
+            Route::post('cargos/{id}/anular', 'anular')->middleware('throttle:60,1')->whereNumber('id');
+        });
         Route::prefix('cartera')->middleware(['modulo.conjunto:cartera', 'conjunto:dueno'])->controller(CarteraController::class)->group(function () {
             Route::get('/', 'index');
             Route::get('plantilla', 'plantilla');
@@ -995,7 +1019,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::put('ajustes', 'ajustes');
             Route::delete('/', 'retirar');
         });
-        Route::prefix('coeficientes')->middleware(['modulo.conjunto:asamblea', 'conjunto:dueno'])->controller(CoeficientesController::class)->group(function () {
+        Route::prefix('coeficientes')->middleware(['modulo.conjunto:asamblea,recaudo', 'conjunto:dueno'])->controller(CoeficientesController::class)->group(function () {
             Route::get('/', 'index');
             Route::put('/', 'poner');
             Route::get('plantilla', 'plantilla');

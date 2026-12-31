@@ -99,7 +99,11 @@ class CarteraController extends Controller
 
     public function empezarCorte(CorteDeCarteraRequest $request): JsonResponse
     {
-        $corte = $this->cartera->empezarCorte($this->conjunto($request), $this->quien($request), (string) $request->validated('corte'), $request->boolean('copiar'));
+        try {
+            $corte = $this->cartera->empezarCorte($this->conjunto($request), $this->quien($request), (string) $request->validated('corte'), $request->boolean('copiar'));
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
 
         return response()->json(['message' => 'Corte nuevo. El anterior quedó en el histórico.', 'id' => $corte->id], 201);
     }

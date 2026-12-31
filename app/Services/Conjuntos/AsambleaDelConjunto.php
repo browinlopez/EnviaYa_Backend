@@ -130,7 +130,7 @@ final class AsambleaDelConjunto
             }
             $ajustes = ComplexAssemblySetting::de($complexId);
             $enMora = $ajustes->debtors_vote || ! $this->modulos->prendido($complexId, ModulosDelConjunto::CARTERA)
-                ? [] : array_filter($this->cartera->saldos($complexId), fn ($s) => $s > 0);
+                ? [] : $this->cartera->vencidos($complexId);
             foreach ($filas->chunk(500) as $grupo) {
                 DB::table('complex_assembly_units')->upsert($grupo->map(fn ($f) => [
                     'assembly_id' => $a->id, 'complex_unit_id' => $f->complex_unit_id, 'coefficient' => $f->coefficient,

@@ -14,9 +14,12 @@ class ModuloDelConjunto
 {
     public function __construct(private readonly ModulosDelConjunto $modulos) {}
 
-    public function handle(Request $request, Closure $next, string $modulo): Response
+    public function handle(Request $request, Closure $next, string ...$modulos): Response
     {
-        return $this->modulos->prendido((int) $request->attributes->get('complex_id'), $modulo)
+        $id = (int) $request->attributes->get('complex_id');
+
+        // Con varios basta uno: los coeficientes sirven para la asamblea y para la cuota.
+        return collect($modulos)->contains(fn (string $m) => $this->modulos->prendido($id, $m))
             ? $next($request)
             : response()->json(['message' => ModulosDelConjunto::NO_HABILITADO, 'reason' => 'modulo_apagado'], 403);
     }

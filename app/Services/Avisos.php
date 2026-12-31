@@ -107,6 +107,7 @@ class Avisos
         'pago_por_confirmar' => 'Un vecino envió un pago',
         'pago_de_administracion' => 'Tu pago de administración',
         'cuenta_de_pago_cambiada' => 'Cambió la cuenta de pago',
+        'cuota_cobrada' => 'La cuota de tu conjunto',
         'cuota_por_vencer' => 'Se acerca la fecha de pago',
         'cartera_cargada' => 'Tu archivo de cartera',
         'cartera_actualizada' => 'Estado de cuenta actualizado',
