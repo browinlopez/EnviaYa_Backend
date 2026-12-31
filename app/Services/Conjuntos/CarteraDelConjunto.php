@@ -34,7 +34,7 @@ final class CarteraDelConjunto
 
     private const TOPE_VALOR = 1_000_000_000;
 
-    public function __construct(private readonly FilasDeCartera $lector, private readonly UnidadDelConjunto $unidades) {}
+    public function __construct(private readonly FilasDeCartera $lector, private readonly UnidadDelConjunto $unidades, private readonly ModulosDelConjunto $modulos) {}
 
     // La administración sigue trabajando: el archivo se revisa en la cola.
     public function recibir(int $complexId, int $quien, UploadedFile $archivo, ?string $corte): ComplexBalanceUpload
@@ -238,22 +238,26 @@ final class CarteraDelConjunto
         $pagina = (int) ($f['pagina'] ?? 1);
         $corte = isset($f['corte']) ? ComplexBalanceSheet::where('complex_id', $complexId)->whereKey((int) $f['corte'])->first() : $this->vigente($complexId);
         $renglones = fn () => DB::table('complex_balances as b')->where('b.sheet_id', $corte->id ?? 0)->whereNull('b.ended_at');
-        $q = $renglones()->join('complex_units as u', 'u.id', '=', 'b.complex_unit_id')->join('complex_towers as t', 't.id', '=', 'u.tower_id')
+        // Los pagos solo bajan el corte vigente: el histórico se mira como quedó.
+        $pagos = $corte?->is_current ? $this->pagos($complexId, $corte) : DB::table('complex_payments')->whereRaw('false')->selectRaw('complex_unit_id, amount as pagado');
+        $debe = 'sum(b.amount) - coalesce(max(p.pagado), 0)';
+        $q = $renglones()->leftJoinSub($pagos, 'p', 'p.complex_unit_id', '=', 'b.complex_unit_id')->join('complex_units as u', 'u.id', '=', 'b.complex_unit_id')->join('complex_towers as t', 't.id', '=', 'u.tower_id')
             ->when($f['torre'] ?? null, fn ($w, $x) => $w->where('t.code', UnidadDelConjunto::codigoDeTorre((string) $x)))
             ->when($f['apartamento'] ?? null, fn ($w, $x) => $w->where('u.unit_code', UnidadDelConjunto::codigoDeApartamento((string) $x)))
             ->groupBy('u.id', 't.code', 'u.unit_code')
-            ->when(($f['saldo'] ?? null) === 'con', fn ($w) => $w->havingRaw('sum(b.amount) > 0'))
-            ->when(($f['saldo'] ?? null) === 'sin', fn ($w) => $w->havingRaw('sum(b.amount) = 0'))
-            ->select(['u.id', 't.code as tower', 'u.unit_code'])->selectRaw('sum(b.amount) as total');
+            ->when(($f['saldo'] ?? null) === 'con', fn ($w) => $w->havingRaw("{$debe} > 0"))
+            ->when(($f['saldo'] ?? null) === 'sin', fn ($w) => $w->havingRaw("{$debe} <= 0"))
+            ->select(['u.id', 't.code as tower', 'u.unit_code'])->selectRaw("sum(b.amount) as total, coalesce(max(p.pagado), 0) as pagado, {$debe} as saldo");
         $total = DB::query()->fromSub($q, 'x')->count();
         $unidades = $q->orderByRaw('length(t.code), t.code, length(u.unit_code), u.unit_code')->forPage($pagina, $porPagina)->get();
         $de = $renglones()->whereIn('b.complex_unit_id', $unidades->pluck('id'))->orderBy('b.period')->orderBy('b.concept')->get()->groupBy('complex_unit_id');
-        $t = DB::query()->fromSub($renglones()->groupBy('b.complex_unit_id')->selectRaw('sum(b.amount) as s'), 'x')
+        $t = DB::query()->fromSub($renglones()->leftJoinSub($pagos, 'p', 'p.complex_unit_id', '=', 'b.complex_unit_id')->groupBy('b.complex_unit_id')->selectRaw("greatest({$debe}, 0) as s"), 'x')
             ->selectRaw('count(*) as apartamentos, count(*) filter (where s > 0) as con_saldo, coalesce(sum(s), 0) as total')->first();
 
         return [
             'data' => $unidades->map(fn ($u) => [
                 'id' => (int) $u->id, 'tower' => $u->tower, 'apartment' => $u->unit_code, 'total' => (float) $u->total,
+                'pagado' => (float) $u->pagado, 'saldo' => (float) $u->saldo,
                 'items' => $de->get($u->id, collect())->map(fn ($b) => ['id' => (int) $b->id] + self::renglon($b))->values()->all(),
             ])->values()->all(),
             'corte' => $corte === null ? null : [
@@ -266,19 +270,70 @@ final class CarteraDelConjunto
         ];
     }
 
-    /** @return array{puede_verla: bool, corte: string|null, total: float, items: list<array{concept: string, period: string, amount: float}>, reportado: bool} */
+    public function laVe(MiResidencia $r, int $quien): bool
+    {
+        return $this->quienesLaVen($r->complexId)->where('m.user_id', $quien)->where('m.complex_unit_id', $r->unidadId)->exists();
+    }
+
+    /** @return list<int> */
+    public function quienesLaVenEn(int $complexId, int $unidadId): array
+    {
+        return $this->quienesLaVenPorUnidad($complexId, [$unidadId])[$unidadId] ?? [];
+    }
+
+    /**
+     * @param  list<int>|null  $unidades
+     * @return array<int, list<int>>
+     */
+    public function quienesLaVenPorUnidad(int $complexId, ?array $unidades = null): array
+    {
+        return $this->quienesLaVen($complexId)->when($unidades !== null, fn ($q) => $q->whereIn('m.complex_unit_id', $unidades))
+            ->distinct()->get(['m.complex_unit_id', 'm.user_id'])->groupBy('complex_unit_id')
+            ->map(fn ($g) => array_values($g->pluck('user_id')->map(fn ($id) => (int) $id)->all()))->all();
+    }
+
+    // Lo que debe hoy cada apartamento que trae el corte vigente, ya con los pagos confirmados.
+    /** @return array<int, float> */
+    public function saldos(int $complexId): array
+    {
+        $corte = $this->vigente($complexId);
+        if ($corte === null) {
+            return [];
+        }
+
+        return DB::table('complex_balances as b')->where('b.sheet_id', $corte->id)->whereNull('b.ended_at')
+            ->leftJoinSub($this->pagos($complexId, $corte), 'p', 'p.complex_unit_id', '=', 'b.complex_unit_id')
+            ->groupBy('b.complex_unit_id')->selectRaw('b.complex_unit_id, sum(b.amount) - coalesce(max(p.pagado), 0) as saldo')
+            ->pluck('saldo', 'complex_unit_id')->map(fn ($s) => (float) $s)->all();
+    }
+
+    // Para anotar un pago a mano: el apartamento tiene que caber en lo que declaró el conjunto.
+    public function queQuepa(int $complexId, string $torre, string $apto): void
+    {
+        $catalogo = $this->catalogo($complexId);
+        $nuevos = 0;
+        [$t, $a] = [UnidadDelConjunto::codigoDeTorre($torre), UnidadDelConjunto::codigoDeApartamento($apto)];
+        $motivo = $t === null || $a === null ? 'Escribe la torre y el apartamento.' : $this->noCabe($catalogo, $t, $a, $nuevos);
+        if ($motivo !== null) {
+            throw new DomainException($motivo);
+        }
+    }
+
+    /** @return array{puede_verla: bool, corte: string|null, total: float, pagado: float, saldo: float, items: list<array{concept: string, period: string, amount: float}>, reportado: bool} */
     public function delVecino(MiResidencia $r, int $quien): array
     {
-        if (! $this->quienesLaVen($r->complexId)->where('m.user_id', $quien)->where('m.complex_unit_id', $r->unidadId)->exists()) {
-            return ['puede_verla' => false, 'corte' => null, 'total' => 0.0, 'items' => [], 'reportado' => false];
+        if (! $this->laVe($r, $quien)) {
+            return ['puede_verla' => false, 'corte' => null, 'total' => 0.0, 'pagado' => 0.0, 'saldo' => 0.0, 'items' => [], 'reportado' => false];
         }
         $corte = $this->vigente($r->complexId);
         $items = DB::table('complex_balances')->where('sheet_id', $corte->id ?? 0)->whereNull('ended_at')
             ->where('complex_unit_id', $r->unidadId)->orderBy('period')->orderBy('concept')->get();
+        $total = (float) $items->sum('amount');
+        $pagado = $corte === null ? 0.0 : (float) ($this->pagos($r->complexId, $corte)->where('complex_unit_id', $r->unidadId)->first()->pagado ?? 0);
 
         return [
             'puede_verla' => true, 'corte' => $corte?->cutoff_date->toDateString(),
-            'total' => (float) $items->sum('amount'), 'items' => $items->map(self::renglon(...))->values()->all(),
+            'total' => $total, 'pagado' => $pagado, 'saldo' => $total - $pagado, 'items' => $items->map(self::renglon(...))->values()->all(),
             // Sin renglones no es lo mismo que estar al día: la cartera no lo traía.
             'reportado' => $items->isNotEmpty(),
         ];
@@ -357,6 +412,13 @@ final class CarteraDelConjunto
         }
 
         return array_values(array_unique($unidad));
+    }
+
+    // Con el recaudo apagado no cuenta ninguno: la cartera queda como la subió la administración.
+    private function pagos(int $complexId, ComplexBalanceSheet $corte): Builder
+    {
+        return RecaudoDelConjunto::pagadoDespuesDe($complexId, $corte->cutoff_date->toDateString())
+            ->when(! $this->modulos->prendido($complexId, ModulosDelConjunto::RECAUDO), fn ($q) => $q->whereRaw('false'));
     }
 
     private function vigente(int $complexId): ?ComplexBalanceSheet

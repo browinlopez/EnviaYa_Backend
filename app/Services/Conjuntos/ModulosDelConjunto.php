@@ -25,10 +25,12 @@ final class ModulosDelConjunto
 
     public const CARTERA = 'cartera';
 
+    public const RECAUDO = 'recaudo';
+
     public const NO_HABILITADO = 'Este módulo no lo tiene habilitado tu conjunto.';
 
     // Los de `en_revision` no se prenden hasta que el abogado los apruebe: quitar la marca los libera.
-    /** @var array<string, array{nombre: string, de_fabrica: bool, en_revision?: bool}> */
+    /** @var array<string, array{nombre: string, de_fabrica: bool, en_revision?: bool, necesita?: string}> */
     public const CATALOGO = [
         self::PAQUETES => ['nombre' => 'Paquetes en portería', 'de_fabrica' => true],
         self::CARTELERA => ['nombre' => 'Cartelera', 'de_fabrica' => true],
@@ -38,6 +40,8 @@ final class ModulosDelConjunto
         self::CENSO => ['nombre' => 'Censo', 'de_fabrica' => false],
         self::CONVIVENCIA => ['nombre' => 'Convivencia', 'de_fabrica' => false, 'en_revision' => true],
         self::CARTERA => ['nombre' => 'Cartera', 'de_fabrica' => false, 'en_revision' => true],
+        // Sin la cartera no hay saldo que baje.
+        self::RECAUDO => ['nombre' => 'Recaudo', 'de_fabrica' => false, 'en_revision' => true, 'necesita' => self::CARTERA],
     ];
 
     /** @return array<string, bool> */
@@ -45,7 +49,9 @@ final class ModulosDelConjunto
     {
         $guardados = ComplexModule::where('complex_id', $complexId)->pluck('is_enabled', 'module');
 
-        return collect(self::CATALOGO)->map(fn ($m, $clave) => (bool) ($guardados[$clave] ?? $m['de_fabrica']))->all();
+        $suyos = collect(self::CATALOGO)->map(fn ($m, $clave) => (bool) ($guardados[$clave] ?? $m['de_fabrica']))->all();
+
+        return collect($suyos)->map(fn ($si, $clave) => $si && ($suyos[self::CATALOGO[$clave]['necesita'] ?? $clave]))->all();
     }
 
     public function prendido(int $complexId, string $modulo): bool

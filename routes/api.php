@@ -103,6 +103,7 @@ use App\Http\Controllers\Conjunto\MiConjuntoController;
 use App\Http\Controllers\Conjunto\MudanzasController;
 use App\Http\Controllers\Conjunto\PaquetesController;
 use App\Http\Controllers\Conjunto\PorteriaController;
+use App\Http\Controllers\Conjunto\RecaudoController;
 use App\Http\Controllers\Conjunto\ResidenciasController;
 use App\Http\Controllers\Conjunto\ResidentesController;
 use App\Http\Controllers\Conjunto\ResumenDelConjuntoController;
@@ -198,6 +199,7 @@ use App\Http\Controllers\User\InvitacionesDeVisitaController;
 use App\Http\Controllers\User\MiConjuntoDelVecinoController;
 use App\Http\Controllers\User\MudanzasDelVecinoController;
 use App\Http\Controllers\User\NotificacionesController;
+use App\Http\Controllers\User\RecaudoDelVecinoController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\VisitasPorAutorizarController;
 use App\Services\Conjuntos\AlertasDelConjunto;
@@ -348,6 +350,11 @@ Route::post('ads/banners/{id}/track', [AdsController::class, 'track'])
 Route::get('comprobantes/{id}/pdf', [ComprobanteDelPedidoController::class, 'pdf'])
     ->middleware(['signed:relative', 'throttle:30,1'])
     ->name('comprobantes.pdf');
+
+// El recibo de administración, por lo mismo: lo abre el navegador del celular.
+Route::get('recibos-del-conjunto/{id}/pdf', [RecaudoController::class, 'recibo'])
+    ->middleware(['signed:relative', 'throttle:30,1'])->whereNumber('id')
+    ->name('recibos-del-conjunto.pdf');
 
 // --- Webhooks de terceros: sin token de usuario, protegidos por firma HMAC ---
 Route::post('webhooks/bold', [BoldWebhookController::class, 'handle'])
@@ -727,6 +734,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('{id}/mensajes', 'responder')->middleware('throttle:20,1')->whereNumber('id');
     });
     Route::get('mi-conjunto/cartera', [CarteraDelVecinoController::class, 'show'])->middleware('vive.aqui:cartera');
+    Route::prefix('mi-conjunto/recaudo')->middleware('vive.aqui:recaudo')->controller(RecaudoDelVecinoController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'store')->middleware('throttle:10,1');
+    });
     Route::prefix('mi-conjunto/censo')->middleware('vive.aqui:censo')->controller(CensoDelVecinoController::class)->group(function () {
         Route::get('/', 'show');
         Route::put('/', 'guardar')->middleware('throttle:20,1');
@@ -968,6 +979,16 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('cortes/{id}/usar', 'usarCorte')->whereNumber('id');
             Route::put('ajustes', 'ajustes');
             Route::delete('/', 'retirar');
+        });
+        Route::prefix('recaudo')->middleware(['modulo.conjunto:recaudo', 'conjunto:dueno'])->controller(RecaudoController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'anotar')->middleware('throttle:60,1');
+            Route::put('ajustes', 'ajustes')->middleware('throttle:10,1');
+            Route::get('comprobantes', 'comprobantes')->middleware('throttle:6,1');
+            Route::get('{id}', 'show')->whereNumber('id');
+            Route::post('{id}/confirmar', 'confirmar')->whereNumber('id');
+            Route::post('{id}/rechazar', 'rechazar')->whereNumber('id');
+            Route::post('{id}/anular', 'anular')->whereNumber('id');
         });
     });
 

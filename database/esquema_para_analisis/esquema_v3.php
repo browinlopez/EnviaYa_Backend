@@ -963,6 +963,41 @@ return new class extends Migration
             $table->timestamp('updated_at')->nullable();
         });
 
+        Schema::create('complex_payment_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->string('bank')->nullable();
+            $table->string('account_type')->nullable();
+            $table->string('account_number')->nullable();
+            $table->string('holder_name')->nullable();
+            $table->string('holder_id')->nullable();
+            $table->string('pay_key')->nullable();
+            $table->string('pay_url')->nullable();
+            $table->string('instructions')->nullable();
+            $table->smallInteger('due_day')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_payments', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->decimal('amount');
+            $table->date('paid_on');
+            $table->string('method');
+            $table->string('channel');
+            $table->string('reference')->nullable();
+            $table->string('note')->nullable();
+            $table->string('status');
+            $table->integer('receipt_number')->nullable();
+            $table->string('decision_note')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->bigInteger('decided_by')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_pets', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('census_id');

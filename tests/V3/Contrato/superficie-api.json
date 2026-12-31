@@ -5708,6 +5708,129 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/conjunto/recaudo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/recaudo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:60,1"
+        ]
+    },
+    {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/recaudo/ajustes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/recaudo/comprobantes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo",
+            "throttle:6,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/conjunto/recaudo/{id}",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/recaudo/{id}/anular",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/recaudo/{id}/confirmar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/conjunto/recaudo/{id}/rechazar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:recaudo"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/conjunto/reportes",
         "nombre": null,
         "middleware": [
@@ -6681,6 +6804,31 @@
             "auth:sanctum",
             "cuenta.habilitada",
             "vive.aqui:paquetes"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/mi-conjunto/recaudo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "vive.aqui:recaudo"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/mi-conjunto/recaudo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "throttle:10,1",
+            "vive.aqui:recaudo"
         ]
     },
     {
@@ -9342,6 +9490,16 @@
             "audit.api",
             "auth:sanctum",
             "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/recibos-del-conjunto/{id}/pdf",
+        "nombre": "recibos-del-conjunto.pdf",
+        "middleware": [
+            "api",
+            "signed:relative",
+            "throttle:30,1"
         ]
     },
     {

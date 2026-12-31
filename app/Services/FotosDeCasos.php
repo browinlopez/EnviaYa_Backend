@@ -6,11 +6,13 @@ namespace App\Services;
 
 use App\Models\Operacion\Pqrs;
 use App\Support\ExtensionSegura;
+use App\Support\FotoLiviana;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use ZipArchive;
 
 // Fotos de una PQRS: privadas, con enlaces de una hora; se borran 90 días después de cerrada.
 final class FotosDeCasos
@@ -20,6 +22,9 @@ final class FotosDeCasos
     public const DE_LA_APP = 'support_request';
 
     public const DE_CONVIVENCIA = 'complex_incident';
+
+    // El comprobante de un pago al conjunto: foto o PDF.
+    public const DE_UN_PAGO = 'complex_payment';
 
     // Las que sube el vecino y se van con su cuenta; las de convivencia son evidencia del conjunto.
     public const ENTIDADES = [self::DEL_CONJUNTO, self::DE_LA_APP];
@@ -41,15 +46,17 @@ final class FotosDeCasos
         }
 
         foreach ($fotos as $i => $foto) {
-            $ruta = "casos/{$entidad}/".now()->format('Y-m')."/{$id}-".Str::lower(Str::random(16)).'.'.ExtensionSegura::de($foto, 'jpg');
-            $quedo = Storage::disk(self::DISCO)->put($ruta, (string) file_get_contents($foto->getRealPath()), ['ContentType' => $foto->getMimeType()]);
+            $liviana = $entidad === self::DE_UN_PAGO ? FotoLiviana::de($foto) : null;
+            $tipo = $liviana === null ? $foto->getMimeType() : 'image/jpeg';
+            $ruta = "casos/{$entidad}/".now()->format('Y-m')."/{$id}-".Str::lower(Str::random(16)).'.'.($liviana === null ? ExtensionSegura::de($foto, 'jpg') : 'jpg');
+            $quedo = Storage::disk(self::DISCO)->put($ruta, $liviana ?? (string) file_get_contents($foto->getRealPath()), ['ContentType' => $tipo]);
             if (! $quedo) {
                 throw new DomainException('No pudimos guardar las fotos. Inténtalo otra vez o envíalo sin fotos.');
             }
             DB::table('media_files')->insert([
                 'entity_type' => $entidad, 'entity_id' => $id, 'type' => 'foto', 'object_key' => $ruta,
-                'original_name' => Str::limit($foto->getClientOriginalName(), 150, ''), 'mime_type' => $foto->getMimeType(),
-                'size_bytes' => $foto->getSize(), 'is_primary' => $i === 0, 'uploaded_by' => $porQuien,
+                'original_name' => Str::limit($foto->getClientOriginalName(), 150, ''), 'mime_type' => $tipo,
+                'size_bytes' => $liviana === null ? $foto->getSize() : strlen($liviana), 'is_primary' => $i === 0, 'uploaded_by' => $porQuien,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
@@ -66,6 +73,49 @@ final class FotosDeCasos
             ->pluck('object_key')->map(fn ($k) => Storage::disk(self::DISCO)->temporaryUrl((string) $k, now()->addHour()))->all());
     }
 
+    /** @return list<array{url: string, pdf: bool}> */
+    public function conTipo(string $entidad, int $id): array
+    {
+        if (! $this->hayAlmacen()) {
+            return [];
+        }
+
+        return array_values(DB::table('media_files')->where('entity_type', $entidad)->where('entity_id', $id)->orderBy('id')->get(['object_key', 'mime_type'])
+            ->map(fn ($m) => ['url' => Storage::disk(self::DISCO)->temporaryUrl((string) $m->object_key, now()->addHour()), 'pdf' => $m->mime_type === 'application/pdf'])->all());
+    }
+
+    // Uno por uno y al disco: con todos en memoria, un mes grande tumbaría al servidor.
+    /** @param  array<string, string>  $llaves  nombre dentro del zip => ruta en la nube */
+    public function enZip(array $llaves): ?string
+    {
+        if (! $this->hayAlmacen()) {
+            return null;
+        }
+        $ruta = (string) tempnam(sys_get_temp_dir(), 'comprobantes');
+        $entraron = 0;
+        foreach ($llaves as $nombre => $llave) {
+            $contenido = Storage::disk(self::DISCO)->get($llave);
+            if ($contenido === null) {
+                continue;
+            }
+            $zip = new ZipArchive;
+            if ($zip->open($ruta, $entraron === 0 ? ZipArchive::CREATE | ZipArchive::OVERWRITE : 0) !== true) {
+                break;
+            }
+            $zip->addFromString($nombre, $contenido);
+            $zip->setCompressionName($nombre, ZipArchive::CM_STORE);
+            $zip->close();
+            $entraron++;
+        }
+        if ($entraron === 0) {
+            @unlink($ruta);
+
+            return null;
+        }
+
+        return $ruta;
+    }
+
     // Lo llama el comando diario: 90 días después de cerrado el caso, la foto sobra.
     public function podar(): int
     {
@@ -75,6 +125,9 @@ final class FotosDeCasos
                 ->whereColumn('c.id', 'm.entity_id')->where('c.closed_at', '<', $limite)))
             ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_CONVIVENCIA)->whereExists(fn ($l) => $l->from('complex_incidents as l')
                 ->whereColumn('l.id', 'm.entity_id')->where('l.closed_at', '<', $limite)))
+            // Un pago sin revisar no tiene fecha de decisión: su comprobante no se toca.
+            ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_UN_PAGO)->whereExists(fn ($p) => $p->from('complex_payments as p')
+                ->whereColumn('p.id', 'm.entity_id')->where('p.decided_at', '<', $limite)))
             ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_LA_APP)->whereExists(fn ($s) => $s->from('support_requests as s')
                 ->whereColumn('s.id', 'm.entity_id')->where('s.status', '>=', Pqrs::RESUELTO)->where('s.resolved_at', '<', $limite))))
             ->get(['m.id', 'm.object_key']);

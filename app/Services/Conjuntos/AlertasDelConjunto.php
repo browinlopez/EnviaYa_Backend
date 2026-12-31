@@ -11,6 +11,7 @@ use App\Models\Conjunto\ComplexIncident;
 use App\Models\Conjunto\ComplexMove;
 use App\Models\Conjunto\ComplexNoticeSetting;
 use App\Models\Conjunto\ComplexPackage;
+use App\Models\Conjunto\ComplexPaymentSetting;
 use App\Models\Conjunto\ComplexStaff;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -35,11 +36,13 @@ final class AlertasDelConjunto
         'mudanza' => ['nombre' => 'Mudanza próxima', 'para' => 'El apartamento', 'modulo' => ModulosDelConjunto::MUDANZAS, 'cuando' => self::ANTES, 'prendida' => true, 'numeros' => [1]],
         'pqrs' => ['nombre' => 'PQRS sin responder', 'para' => 'La administración', 'modulo' => ModulosDelConjunto::PQRS, 'cuando' => self::DESPUES, 'prendida' => true, 'numeros' => [5]],
         'llamado' => ['nombre' => 'Llamado sin respuesta', 'para' => 'El apartamento', 'modulo' => ModulosDelConjunto::CONVIVENCIA, 'cuando' => self::DESPUES, 'prendida' => true, 'numeros' => [3]],
+        'cuota' => ['nombre' => 'Cuota por vencer', 'para' => 'Quien ve el estado de cuenta', 'modulo' => ModulosDelConjunto::RECAUDO, 'cuando' => self::ANTES, 'prendida' => true, 'numeros' => [3]],
+        'saldo' => ['nombre' => 'Saldo pendiente', 'para' => 'Quien ve el estado de cuenta', 'modulo' => ModulosDelConjunto::RECAUDO, 'cuando' => self::DESPUES, 'prendida' => false, 'numeros' => [5]],
     ];
 
     private const HORA_DE_FABRICA = '09:00';
 
-    public function __construct(private readonly ModulosDelConjunto $modulos) {}
+    public function __construct(private readonly ModulosDelConjunto $modulos, private readonly CarteraDelConjunto $cartera) {}
 
     // Solo las de los módulos que el conjunto tiene: ofrecer las demás confunde.
     /** @return list<array<string, mixed>> */
@@ -162,6 +165,8 @@ final class AlertasDelConjunto
             'mudanza' => $this->mudanzas($complexId, $dias, $ahora),
             'pqrs' => $this->casos($complexId, $dias, $ahora),
             'llamado' => $this->llamados($complexId, $dias, $ahora),
+            'cuota' => $this->cuotas($complexId, $dias, $ahora),
+            'saldo' => $this->conSaldo($complexId, $dias, $ahora),
             default => [],
         };
     }
@@ -233,6 +238,49 @@ final class AlertasDelConjunto
                 'mensaje' => 'La administración espera tu respuesta a un mensaje.',
             ];
         }
+    }
+
+    // A quien el corte ya trae en cero, o pagó por adelantado, no se le recuerda.
+    private function cuotas(int $complexId, int $dias, CarbonImmutable $ahora): iterable
+    {
+        $vence = $ahora->addDays($dias);
+        if (! self::esElDiaDePago($complexId, $vence)) {
+            return;
+        }
+        $saldos = $this->cartera->saldos($complexId);
+        foreach ($this->cartera->quienesLaVenPorUnidad($complexId) as $unidad => $quienes) {
+            if (($saldos[$unidad] ?? 1) > 0) {
+                yield [
+                    'id' => "cuota-{$unidad}-".$vence->format('Y-m'), 'tipo' => 'cuota_por_vencer', 'datos' => [], 'quienes' => $quienes,
+                    'mensaje' => 'La cuota de administración vence '.($dias === 1 ? 'mañana' : 'el '.$vence->locale('es')->isoFormat('D [de] MMMM')).'.',
+                ];
+            }
+        }
+    }
+
+    private function conSaldo(int $complexId, int $dias, CarbonImmutable $ahora): iterable
+    {
+        // Con un día de margen, por si el servidor estuvo caído a esa hora.
+        $vencio = collect([$dias, $dias + self::MARGEN])->map(fn ($d) => $ahora->subDays($d))->first(fn ($f) => self::esElDiaDePago($complexId, $f));
+        if ($vencio === null) {
+            return;
+        }
+        $deben = array_filter($this->cartera->saldos($complexId), fn ($s) => $s > 0);
+        foreach ($this->cartera->quienesLaVenPorUnidad($complexId, array_keys($deben)) as $unidad => $quienes) {
+            yield [
+                'id' => "saldo-{$unidad}-".$vencio->format('Y-m'), 'tipo' => 'cartera_actualizada', 'datos' => [], 'quienes' => $quienes,
+                // Sin cifras ni la palabra deuda: se lee en la pantalla bloqueada.
+                'mensaje' => 'Revisa el estado de cuenta de tu apartamento.',
+            ];
+        }
+    }
+
+    private static function esElDiaDePago(int $complexId, CarbonImmutable $fecha): bool
+    {
+        $dia = ComplexPaymentSetting::de($complexId)->due_day;
+
+        // El día 31, en un mes corto, es el último.
+        return $dia !== null && $fecha->day === min($dia, $fecha->daysInMonth);
     }
 
     /** @return array{CarbonImmutable, CarbonImmutable} */

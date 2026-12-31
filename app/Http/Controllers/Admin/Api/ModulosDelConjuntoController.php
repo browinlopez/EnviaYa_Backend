@@ -30,6 +30,10 @@ class ModulosDelConjuntoController extends Controller
         if ($prendido && ModulosDelConjunto::enRevision($modulo)) {
             return response()->json(['message' => ModulosDelConjunto::CATALOGO[$modulo]['nombre'].' no se puede prender: falta la revisión del abogado.'], 409);
         }
+        $necesita = ModulosDelConjunto::CATALOGO[$modulo]['necesita'] ?? null;
+        if ($prendido && $necesita !== null && ! $this->modulos->prendido($id, $necesita)) {
+            return response()->json(['message' => 'Prende primero '.ModulosDelConjunto::CATALOGO[$necesita]['nombre'].'.'], 409);
+        }
         $this->modulos->cambiar($id, $modulo, $prendido, (int) $request->user()->getKey());
 
         return response()->json([
