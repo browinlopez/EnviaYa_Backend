@@ -338,7 +338,8 @@ class ProductosDelNegocioController extends Controller
             : ($datos['stock_weight'] ?? $datos['amount'] ?? null);
 
         if ($cantidad !== null) {
-            $this->inventario->ajustarA($pb, (float) $cantidad, $autor);
+            // Con el total se compara con lo que hay: si entra un pedido con el editor abierto, no descuadra.
+            $this->inventario->ajustarA($pb, (float) $cantidad, $autor, fisico: ! empty($datos['es_el_total']));
         }
     }
 
