@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Events\AvisoDeLaTienda;
 use App\Events\AvisoPersonal;
 use App\Jobs\EnviarAvisoPush;
 use App\Models\Notification;
@@ -145,6 +146,15 @@ class Avisos
         'recordatorio_programado_15',
     ];
 
+    // Lo que la tienda se avisa a sí misma; solo esto sale también por su canal del panel.
+    public const TIPOS_DE_LA_TIENDA = [
+        'pedido_nuevo', 'pedido_programado_pronto', 'pedido_programado_15', 'pedido_soltado',
+        'pedido_devolviendo', 'pedido_movido_por_la_central', 'inventario_resumen', 'mensaje_nuevo',
+    ];
+
+    /** @var array{0: string, 1: float}|null El último aviso de tienda emitido, para no repetirlo por cada dueño. */
+    private static ?array $ultimoDeLaTienda = null;
+
     /**
      * @param  array<string, mixed>  $datos  Contexto para que tocar el aviso
      *                                       lleve a alguna parte.
@@ -223,6 +233,8 @@ class Avisos
             ]);
         }
 
+        self::alPanelDeLaTienda($aviso, (int) $userId, $tipo, $datos);
+
         /*
          * Y al teléfono, aunque la app esté cerrada.
          *
@@ -262,5 +274,34 @@ class Avisos
         }
 
         return $aviso;
+    }
+
+    /** @param array<string, mixed> $datos */
+    private static function alPanelDeLaTienda(Notification $aviso, int $userId, string $tipo, array $datos): void
+    {
+        $negocio = (int) ($datos['business_id'] ?? 0);
+
+        // Solo si va al dueño de esa misma tienda: sus compras o chats en otras tiendas no son de este panel.
+        if (! in_array($tipo, self::TIPOS_DE_LA_TIENDA, true) || $negocio <= 0
+            || ! app(NegocioDelUsuario::class)->administra($userId, $negocio)) {
+            return;
+        }
+
+        // Con varios dueños el mismo aviso se crea una vez por cada uno; al panel le basta uno. El de chat va a uno solo.
+        $clave = $negocio.'|'.$tipo.'|'.$aviso->message.'|'.json_encode($datos);
+        if ($tipo !== 'mensaje_nuevo' && self::$ultimoDeLaTienda !== null && self::$ultimoDeLaTienda[0] === $clave
+            && microtime(true) - self::$ultimoDeLaTienda[1] < 5) {
+            return;
+        }
+        self::$ultimoDeLaTienda = [$clave, microtime(true)];
+
+        try {
+            broadcast(new AvisoDeLaTienda($aviso, $negocio));
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo anunciar el aviso a la tienda', [
+                'notification_id' => $aviso->notification_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

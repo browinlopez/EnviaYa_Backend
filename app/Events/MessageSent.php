@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Events;
 
+use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use App\Models\Chat\Message;
+use App\Services\NegocioDelUsuario;
 use App\Support\AvisoDelSistema;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -21,6 +23,9 @@ class MessageSent implements ShouldBroadcastNow
 
     /** Participantes del chat menos el autor. */
     public $destinatarios = [];
+
+    /** La tienda dueña del chat, o null si no es chat de una tienda. */
+    public ?int $negocioId = null;
 
     public function __construct(Message $message)
     {
@@ -42,6 +47,26 @@ class MessageSent implements ShouldBroadcastNow
             ->where('user_id', '!=', $this->message->user_id)
             ->pluck('user_id')
             ->all();
+
+        $this->negocioId = self::tiendaDelChat((int) $this->message->chat_id);
+    }
+
+    // Solo si el chat lleva tienda y uno de sus participantes es dueño activo de ella: así no se cuela lo personal.
+    private static function tiendaDelChat(int $chatId): ?int
+    {
+        $negocio = Chat::whereKey($chatId)->value('business_id');
+        if ($negocio === null) {
+            return null;
+        }
+
+        $negocios = app(NegocioDelUsuario::class);
+        foreach (ChatParticipant::where('chat_id', $chatId)->pluck('user_id') as $userId) {
+            if ($negocios->administra((int) $userId, (int) $negocio)) {
+                return (int) $negocio;
+            }
+        }
+
+        return null;
     }
 
     /*
@@ -64,6 +89,11 @@ class MessageSent implements ShouldBroadcastNow
 
         foreach ($this->destinatarios as $userId) {
             $canales[] = new PrivateChannel('App.Models.User.'.$userId);
+        }
+
+        // El panel de la tienda (dueño y administradoras) oye su chat sin abrir el canal personal del dueño.
+        if ($this->negocioId !== null) {
+            $canales[] = new PrivateChannel('negocio.'.$this->negocioId.'.panel');
         }
 
         return $canales;
@@ -90,6 +120,8 @@ class MessageSent implements ShouldBroadcastNow
             // sin `created_at` no puede agrupar por día ni poner la hora, y
             // acababa mostrando "Invalid Date".
             'chat_id' => $this->message->chat_id,
+            // Para que el panel sepa de qué tienda es el mensaje que oye en su canal.
+            'business_id' => $this->negocioId,
             'user_id' => $this->message->user_id,
             'role_id' => $this->message->role_id,
             'name' => $this->message->user->name ?? null,

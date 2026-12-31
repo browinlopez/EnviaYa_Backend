@@ -37,10 +37,10 @@ it('el vecino le escribe a la tienda: un chat, dos participantes, la lista con n
     $this->postJson('/v1/chats/user-chats', ['user_id' => $dueno->getKey()])->assertJsonPath('0.unread_count', 0);
     expect(DB::table('notifications')->where('user_id', $dueno->getKey())->where('is_read', false)->count())->toBe(0);
 
-    // El canal en vivo va al chat y al teléfono del otro.
+    // El canal en vivo va al chat, al teléfono del otro y al panel de la tienda.
     $evento = new MessageSent(Message::where('chat_id', $chat)->firstOrFail());
     expect(collect($evento->broadcastOn())->map->name->all())
-        ->toBe(["private-chat.{$chat}", 'private-App.Models.User.'.$dueno->getKey()])
+        ->toBe(["private-chat.{$chat}", 'private-App.Models.User.'.$dueno->getKey(), "private-negocio.{$negocio->id}.panel"])
         ->and($evento->broadcastWith()['message_id'])->toBeInt();
 });
 
