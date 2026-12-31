@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Negocios;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -105,12 +106,17 @@ class BitacoraDelNegocio
     }
 
     /** @return array{data: list<array<string, mixed>>, total: int, pagina: int, por_pagina: int} */
-    public static function de(int $negocioId, ?int $userId, int $pagina, int $porPagina): array
+    public static function de(int $negocioId, ?int $userId, int $pagina, int $porPagina, ?string $desde = null, ?string $hasta = null): array
     {
+        // Los días son de Colombia: la hora va con su zona para que la base no la lea en otra.
+        $dia = fn (string $fecha) => CarbonImmutable::createFromFormat('!Y-m-d', $fecha, 'America/Bogota');
+
         $base = DB::table('business_staff_log as l')
             ->leftJoin('users as u', 'u.id', '=', 'l.user_id')
             ->where('l.business_id', $negocioId)
-            ->when($userId, fn ($q) => $q->where('l.user_id', $userId));
+            ->when($userId, fn ($q) => $q->where('l.user_id', $userId))
+            ->when($desde, fn ($q) => $q->where('l.created_at', '>=', $dia($desde)->format('Y-m-d H:i:sP')))
+            ->when($hasta, fn ($q) => $q->where('l.created_at', '<', $dia($hasta)->addDay()->format('Y-m-d H:i:sP')));
 
         $filas = (clone $base)->orderByDesc('l.created_at')->orderByDesc('l.id')
             ->forPage($pagina, $porPagina)
