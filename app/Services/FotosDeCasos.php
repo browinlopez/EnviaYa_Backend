@@ -19,6 +19,9 @@ final class FotosDeCasos
 
     public const DE_LA_APP = 'support_request';
 
+    public const DE_CONVIVENCIA = 'complex_incident';
+
+    // Las que sube el vecino y se van con su cuenta; las de convivencia son evidencia del conjunto.
     public const ENTIDADES = [self::DEL_CONJUNTO, self::DE_LA_APP];
 
     public const TOPE = 3;
@@ -70,6 +73,8 @@ final class FotosDeCasos
         $viejas = DB::table('media_files as m')->where(fn ($q) => $q
             ->where(fn ($w) => $w->where('m.entity_type', self::DEL_CONJUNTO)->whereExists(fn ($c) => $c->from('complex_cases as c')
                 ->whereColumn('c.id', 'm.entity_id')->where('c.closed_at', '<', $limite)))
+            ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_CONVIVENCIA)->whereExists(fn ($l) => $l->from('complex_incidents as l')
+                ->whereColumn('l.id', 'm.entity_id')->where('l.closed_at', '<', $limite)))
             ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_LA_APP)->whereExists(fn ($s) => $s->from('support_requests as s')
                 ->whereColumn('s.id', 'm.entity_id')->where('s.status', '>=', Pqrs::RESUELTO)->where('s.resolved_at', '<', $limite))))
             ->get(['m.id', 'm.object_key']);

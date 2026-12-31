@@ -91,6 +91,9 @@ class Avisos
         'censo_por_revisar' => 'Un apartamento actualizó sus datos',
         'censo_revisado' => 'Revisaron los datos de tu apartamento',
         'censo_por_corregir' => 'Corrige los datos de tu apartamento',
+        'convivencia' => 'Tu administración',
+        'convivencia_respondida' => 'Un apartamento respondió',
+        'cartera_actualizada' => 'Estado de cuenta actualizado',
         'pago_datafono_aprobado' => 'Pago recibido con datáfono',
         'pago_datafono_rechazado' => 'El datáfono rechazó el pago',
     ];

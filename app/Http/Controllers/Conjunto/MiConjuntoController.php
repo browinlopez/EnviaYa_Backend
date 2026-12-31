@@ -40,6 +40,8 @@ class MiConjuntoController extends Controller
             'mudanzas' => ['view' => true, 'manage' => true],
             'pqrs' => ['view' => true, 'manage' => true],
             'censo' => ['view' => true, 'manage' => true],
+            'convivencia' => ['view' => true, 'manage' => true],
+            'cartera' => ['view' => true, 'manage' => true],
             'placas' => ['view' => true, 'manage' => false],
         ],
         ComplexStaff::CELADOR => [
@@ -58,7 +60,7 @@ class MiConjuntoController extends Controller
             // Recibe y entrega paquetes; de las zonas solo ve las reservas de hoy para abrir el salón.
             'paquetes' => ['view' => true, 'manage' => true],
             'zonas' => ['view' => true, 'manage' => false],
-            // Las PQRS nunca: son entre el vecino y la administración.
+            // PQRS, convivencia y cartera nunca: son entre el vecino y la administración.
             'mudanzas' => ['view' => true, 'manage' => false],
             // Solo para saber de qué apartamento es una placa; el censo no lo abre.
             'placas' => ['view' => true, 'manage' => false],

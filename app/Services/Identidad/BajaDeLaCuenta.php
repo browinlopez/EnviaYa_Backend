@@ -107,7 +107,8 @@ final class BajaDeLaCuenta
             'mensajes' => $this->mensajes($id)->where('content', '<>', self::MENSAJE)->count(),
             'casos_del_conjunto' => DB::table('complex_cases')->where('user_id', $id)->where('description', '<>', self::MENSAJE)->count()
                 + DB::table('complex_moves')->where('created_by', $id)->whereNotNull('plate')->count()
-                + DB::table('complex_censuses')->where('submitted_by', $id)->count(),
+                + DB::table('complex_censuses')->where('submitted_by', $id)->count()
+                + DB::table('complex_incident_messages')->where('user_id', $id)->where('from_admin', false)->where('body', '<>', self::MENSAJE)->count(),
             'direcciones' => $this->direccionesDePedidos($id)->where('address_line', '<>', self::DIRECCION)->count()
                 + DB::table('user_addresses')->where('user_id', $id)->where('address', '<>', self::DIRECCION)->count(),
             'documentos' => DB::table('courier_documents')->whereIn('courier_id', $repartidores)->count()
@@ -188,6 +189,7 @@ final class BajaDeLaCuenta
         // El caso queda para la administración con su respuesta, sin lo que escribió la persona.
         DB::table('complex_cases')->where('user_id', $id)->update(['subject' => self::MENSAJE, 'description' => self::MENSAJE]);
         DB::table('complex_case_messages')->where('user_id', $id)->where('from_admin', false)->update(['body' => self::MENSAJE]);
+        DB::table('complex_incident_messages')->where('user_id', $id)->where('from_admin', false)->update(['body' => self::MENSAJE]);
         DB::table('complex_moves')->where('created_by', $id)->update(['plate' => null, 'note' => null]);
         DB::table('complex_censuses')->where('submitted_by', $id)->delete();
     }

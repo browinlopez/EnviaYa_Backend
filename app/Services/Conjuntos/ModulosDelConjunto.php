@@ -21,7 +21,12 @@ final class ModulosDelConjunto
 
     public const CENSO = 'censo';
 
-    /** @var array<string, array{nombre: string, de_fabrica: bool}> */
+    public const CONVIVENCIA = 'convivencia';
+
+    public const CARTERA = 'cartera';
+
+    // Los de `en_revision` no se prenden hasta que el abogado los apruebe: quitar la marca los libera.
+    /** @var array<string, array{nombre: string, de_fabrica: bool, en_revision?: bool}> */
     public const CATALOGO = [
         self::PAQUETES => ['nombre' => 'Paquetes en portería', 'de_fabrica' => true],
         self::CARTELERA => ['nombre' => 'Cartelera', 'de_fabrica' => true],
@@ -29,6 +34,8 @@ final class ModulosDelConjunto
         self::PQRS => ['nombre' => 'PQRS', 'de_fabrica' => false],
         self::MUDANZAS => ['nombre' => 'Mudanzas', 'de_fabrica' => false],
         self::CENSO => ['nombre' => 'Censo', 'de_fabrica' => false],
+        self::CONVIVENCIA => ['nombre' => 'Convivencia', 'de_fabrica' => false, 'en_revision' => true],
+        self::CARTERA => ['nombre' => 'Cartera', 'de_fabrica' => false, 'en_revision' => true],
     ];
 
     /** @return array<string, bool> */
@@ -58,13 +65,18 @@ final class ModulosDelConjunto
         );
     }
 
-    /** @return list<array{module: string, name: string, enabled: bool}> */
+    public static function enRevision(string $modulo): bool
+    {
+        return self::CATALOGO[$modulo]['en_revision'] ?? false;
+    }
+
+    /** @return list<array{module: string, name: string, enabled: bool, locked: bool}> */
     public function paraElPanel(int $complexId): array
     {
         $estados = $this->estados($complexId);
 
         return collect(self::CATALOGO)
-            ->map(fn ($m, $clave) => ['module' => $clave, 'name' => $m['nombre'], 'enabled' => $estados[$clave]])
+            ->map(fn ($m, $clave) => ['module' => $clave, 'name' => $m['nombre'], 'enabled' => $estados[$clave], 'locked' => self::enRevision($clave)])
             ->values()->all();
     }
 }

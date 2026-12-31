@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $submitted_at
  * @property Carbon|null $reviewed_at
  * @property string|null $review_note
+ * @property Carbon|null $owner_verified_at
  * @property Collection<int, ComplexVehicle> $vehiculos
  * @property Collection<int, ComplexPet> $mascotas
  */
@@ -38,10 +39,10 @@ class ComplexCensus extends Model
 
     protected $fillable = [
         'complex_id', 'complex_unit_id', 'tenure', 'status', 'submitted_by', 'submitted_at',
-        'reviewed_by', 'reviewed_at', 'review_note',
+        'reviewed_by', 'reviewed_at', 'review_note', 'owner_verified_at',
     ];
 
-    protected $casts = ['submitted_at' => 'datetime', 'reviewed_at' => 'datetime'];
+    protected $casts = ['submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'owner_verified_at' => 'datetime'];
 
     /** @return HasMany<ComplexVehicle, $this> */
     public function vehiculos(): HasMany

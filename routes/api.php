@@ -91,9 +91,11 @@ use App\Http\Controllers\Chat\PreordenesPendientesController;
 use App\Http\Controllers\CoberturaController;
 use App\Http\Controllers\Conjunto\AutorizacionesController;
 use App\Http\Controllers\Conjunto\CarteleraController;
+use App\Http\Controllers\Conjunto\CarteraController;
 use App\Http\Controllers\Conjunto\CasosController;
 use App\Http\Controllers\Conjunto\CeladoresController;
 use App\Http\Controllers\Conjunto\CensoController;
+use App\Http\Controllers\Conjunto\ConvivenciaController;
 use App\Http\Controllers\Conjunto\InvitacionesController;
 use App\Http\Controllers\Conjunto\MiConjuntoController;
 use App\Http\Controllers\Conjunto\MudanzasController;
@@ -185,8 +187,10 @@ use App\Http\Controllers\Review\ReviewController;
 use App\Http\Controllers\Seguridad\ReporteDeChatController;
 use App\Http\Controllers\Seguridad\SosController;
 use App\Http\Controllers\Soporte\AyudaDesdeLaAppController;
+use App\Http\Controllers\User\CarteraDelVecinoController;
 use App\Http\Controllers\User\CasosDelVecinoController;
 use App\Http\Controllers\User\CensoDelVecinoController;
+use App\Http\Controllers\User\ConvivenciaDelVecinoController;
 use App\Http\Controllers\User\DireccionesController;
 use App\Http\Controllers\User\InvitacionesDeVisitaController;
 use App\Http\Controllers\User\MiConjuntoDelVecinoController;
@@ -714,6 +718,12 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::post('/', 'store')->middleware('throttle:20,1');
         Route::post('{id}/cancelar', 'cancelar')->whereNumber('id');
     });
+    Route::prefix('mi-conjunto/convivencia')->middleware('vive.aqui:convivencia')->controller(ConvivenciaDelVecinoController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::post('{id}/mensajes', 'responder')->middleware('throttle:20,1')->whereNumber('id');
+    });
+    Route::get('mi-conjunto/cartera', [CarteraDelVecinoController::class, 'show'])->middleware('vive.aqui:cartera');
     Route::prefix('mi-conjunto/censo')->middleware('vive.aqui:censo')->controller(CensoDelVecinoController::class)->group(function () {
         Route::get('/', 'show');
         Route::put('/', 'guardar')->middleware('throttle:20,1');
@@ -914,6 +924,24 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('porteria/placa', [CensoController::class, 'placa'])->middleware(['modulo.conjunto:censo', 'throttle:40,1', 'en.turno']);
         Route::get('censo', [CensoController::class, 'index'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno']);
         Route::post('censo/{id}/revisar', [CensoController::class, 'revisar'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno', 'throttle:60,1'])->whereNumber('id');
+
+        // Convivencia y cartera: solo la administración. El celador no llega a ninguna de las dos.
+        Route::prefix('convivencia')->middleware(['modulo.conjunto:convivencia', 'conjunto:dueno'])->controller(ConvivenciaController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'registrar')->middleware('throttle:20,1');
+            Route::get('{id}', 'show')->whereNumber('id');
+            Route::post('{id}/mensajes', 'escribir')->middleware('throttle:30,1')->whereNumber('id');
+            Route::post('{id}/cerrar', 'cerrar')->whereNumber('id');
+            Route::post('{id}/anular', 'anular')->whereNumber('id');
+        });
+        Route::prefix('cartera')->middleware(['modulo.conjunto:cartera', 'conjunto:dueno'])->controller(CarteraController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('plantilla', 'plantilla');
+            Route::post('revisar', 'revisar')->middleware('throttle:20,1');
+            Route::post('/', 'subir')->middleware('throttle:10,1');
+            Route::put('ajustes', 'ajustes');
+            Route::delete('/', 'retirar');
+        });
     });
 
     /*

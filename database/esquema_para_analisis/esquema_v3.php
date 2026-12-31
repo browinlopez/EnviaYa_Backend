@@ -684,6 +684,26 @@ return new class extends Migration
             $table->boolean('requires_approval');
         });
 
+        Schema::create('complex_balance_sheets', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->date('cutoff_date')->nullable();
+            $table->boolean('tenants_can_see');
+            $table->bigInteger('uploaded_by')->nullable();
+            $table->timestamp('uploaded_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_balances', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('concept');
+            $table->date('period');
+            $table->decimal('amount');
+            $table->timestamp('created_at');
+        });
+
         Schema::create('complex_case_messages', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('case_id');
@@ -722,6 +742,7 @@ return new class extends Migration
             $table->string('review_note')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->timestamp('owner_verified_at')->nullable();
         });
 
         Schema::create('complex_change_requests', function (Blueprint $table) {
@@ -784,6 +805,33 @@ return new class extends Migration
             $table->bigInteger('complex_entry_id');
             $table->bigInteger('sale_id');
             $table->timestamp('recovered_at')->nullable();
+        });
+
+        Schema::create('complex_incident_messages', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('incident_id');
+            $table->bigInteger('user_id')->nullable();
+            $table->boolean('from_admin');
+            $table->string('body');
+            $table->timestamp('created_at');
+        });
+
+        Schema::create('complex_incidents', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->bigInteger('complex_unit_id');
+            $table->string('code');
+            $table->string('category');
+            $table->string('subject');
+            $table->string('description');
+            $table->timestamp('happened_at');
+            $table->string('status');
+            $table->string('resolution')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('answered_at')->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_modules', function (Blueprint $table) {

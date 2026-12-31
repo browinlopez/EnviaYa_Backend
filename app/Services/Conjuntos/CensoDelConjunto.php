@@ -46,6 +46,11 @@ final class CensoDelConjunto
                 'submitted_by' => $quien, 'submitted_at' => now(), 'review_note' => null,
             ]);
 
+            // Pasar a arrendatario y volver a propietario pide otra revisión: de ahí depende ver la cartera.
+            if ($censo->tenure !== ComplexCensus::PROPIETARIO) {
+                $censo->update(['owner_verified_at' => null]);
+            }
+
             $ajena = ComplexVehicle::where('complex_id', $r->complexId)->whereIn('plate', $vehiculos->pluck('plate'))
                 ->where('census_id', '<>', $censo->id)->value('plate');
             if ($ajena !== null) {
@@ -89,6 +94,7 @@ final class CensoDelConjunto
             $c->update([
                 'status' => $nota === null ? ComplexCensus::REVISADO : ComplexCensus::POR_CORREGIR,
                 'reviewed_by' => $quien, 'reviewed_at' => now(), 'review_note' => $nota,
+                'owner_verified_at' => $nota === null && $c->tenure === ComplexCensus::PROPIETARIO ? now() : null,
             ]);
             $c->vehiculos()->when($nota === null, fn ($q) => $q->whereNull('reviewed_at'))->update(['reviewed_at' => $nota === null ? now() : null]);
 

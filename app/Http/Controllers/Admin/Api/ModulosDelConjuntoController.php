@@ -27,6 +27,9 @@ class ModulosDelConjuntoController extends Controller
         $this->queExista($id);
         $modulo = (string) $request->validated('module');
         $prendido = $request->boolean('enabled');
+        if ($prendido && ModulosDelConjunto::enRevision($modulo)) {
+            return response()->json(['message' => ModulosDelConjunto::CATALOGO[$modulo]['nombre'].' no se puede prender: falta la revisión del abogado.'], 409);
+        }
         $this->modulos->cambiar($id, $modulo, $prendido, (int) $request->user()->getKey());
 
         return response()->json([
