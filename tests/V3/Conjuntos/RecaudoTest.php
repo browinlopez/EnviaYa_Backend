@@ -64,7 +64,7 @@ function yaPague(int $valor, string $dia = '2027-02-05', array $mas = [])
     ], ['Accept' => 'application/json']);
 }
 
-function saldoDe($vecino): array
+function saldoDelApto($vecino): array
 {
     Sanctum::actingAs($vecino);
 
@@ -80,7 +80,7 @@ it('el vecino envía el pago, la administración lo confirma una sola vez y el s
     yaPague(200000)->assertStatus(409);
     Queue::assertPushed(AvisarAlConjunto::class, fn ($j) => $j->tipo === 'pago_por_confirmar' && ! str_contains($j->mensaje, '200'));
     // Mientras nadie lo confirme, el saldo sigue igual.
-    expect(saldoDe($ana))->toMatchArray(['total' => 250000, 'pagado' => 0, 'saldo' => 250000]);
+    expect(saldoDelApto($ana))->toMatchArray(['total' => 250000, 'pagado' => 0, 'saldo' => 250000]);
 
     Sanctum::actingAs($c->dueno);
     $this->getJson("/v1/conjunto/recaudo/{$id}")->assertOk()->assertJsonPath('data.baja_el_saldo', true)->assertJsonPath('data.parecido', null)
@@ -89,7 +89,7 @@ it('el vecino envía el pago, la administración lo confirma una sola vez y el s
     $this->postJson("/v1/conjunto/recaudo/{$id}/confirmar")->assertStatus(409);
     $this->getJson('/v1/conjunto/cartera')->assertJsonPath('data.0.saldo', 50000)->assertJsonPath('data.0.pagado', 200000)->assertJsonPath('totales.total', 50000);
     $this->getJson('/v1/conjunto/recaudo')->assertJsonPath('totales.recaudado_del_mes', 200000)->assertJsonPath('totales.por_confirmar', 0);
-    expect(saldoDe($ana))->toMatchArray(['pagado' => 200000, 'saldo' => 50000]);
+    expect(saldoDelApto($ana))->toMatchArray(['pagado' => 200000, 'saldo' => 50000]);
 
     // El recibo se abre con su enlace, y con la firma cambiada no.
     $enlace = $this->getJson('/v1/mi-conjunto/recaudo')->assertOk()->assertJsonPath('data.pagos.0.receipt', 'R-000001')->json('data.pagos.0.receipt_url');
@@ -103,7 +103,7 @@ it('el vecino envía el pago, la administración lo confirma una sola vez y el s
     $this->get($ruta)->assertNotFound();
     $this->postJson('/v1/conjunto/recaudo', ['tower' => '1', 'apartment' => '101', 'amount' => 1000, 'paid_on' => '2027-02-10', 'method' => 'efectivo'])
         ->assertCreated()->assertJsonPath('message', 'Pago anotado. Recibo R-000002.');
-    expect(saldoDe($ana)['saldo'])->toEqual(249000);
+    expect(saldoDelApto($ana)['saldo'])->toEqual(249000);
 });
 
 it('lo pagado antes del corte no se descuenta otra vez, ni al subir el corte siguiente', function () {
@@ -117,13 +117,13 @@ it('lo pagado antes del corte no se descuenta otra vez, ni al subir el corte sig
         $this->getJson("/v1/conjunto/recaudo/{$id}")->assertJsonPath('data.baja_el_saldo', $baja);
         $this->postJson("/v1/conjunto/recaudo/{$id}/confirmar")->assertOk();
     }
-    expect(saldoDe($ana)['saldo'])->toEqual(70000);
+    expect(saldoDelApto($ana)['saldo'])->toEqual(70000);
     debe($c, '1', '101', 80000, '2027-02-09');
-    expect(saldoDe($ana))->toMatchArray(['pagado' => 0, 'saldo' => 80000]);
+    expect(saldoDelApto($ana))->toMatchArray(['pagado' => 0, 'saldo' => 80000]);
     // Con el módulo apagado, la cartera queda como la subieron.
     app(ModulosDelConjunto::class)->cambiar($c->id, 'recaudo', false, (int) $c->dueno->getKey());
     debe($c, '1', '101', 80000, '2027-02-01');
-    expect(saldoDe($ana)['saldo'])->toEqual(80000);
+    expect(saldoDelApto($ana)['saldo'])->toEqual(80000);
 });
 
 it('rechazado dice por qué y deja enviarlo otra vez; un parecido se advierte', function () {
