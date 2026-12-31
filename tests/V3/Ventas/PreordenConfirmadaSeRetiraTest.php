@@ -56,5 +56,5 @@ it('el comprador retira la preorden confirmada sin pagar; el negocio no, y la pa
     $this->postJson('/v1/chats/updateMessage', ['message_id' => $pagada, 'content' => [...$t2, 'status' => 'cancelled']])
         ->assertStatus(409);
     expect($carta($pagada)['status'])->toBe('paid')
-        ->and(DB::table('notifications')->where('type', 'preorden_respondida')->where('data->status', 'confirmed')->orderByDesc('id')->value('attended_as'))->toBe('pagado');
+        ->and(DB::table('notifications')->where('type', 'preorden_respondida')->where('data->status', 'confirmed')->orderByDesc('id')->value('attended_as'))->toBe('pedido_hecho');
 });

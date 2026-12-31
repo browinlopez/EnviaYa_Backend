@@ -36,7 +36,7 @@ class AvisosAtendidos
         'entregado' => 'Entregado',
         'cancelado' => 'Cancelado',
         'respondido' => 'Ya se respondió',
-        'pagado' => 'Ya lo pagaste',
+        'pedido_hecho' => 'Ya hiciste el pedido',
         'vencido' => 'Se venció',
         'revisado' => 'Ya se revisó',
         'recogido' => 'Ya se recogió',
@@ -91,7 +91,7 @@ class AvisosAtendidos
                 self::atender(['preorden_sin_responder'], 'chat_id', (int) $p->chat_id, $como);
             }
             if ($p->wasChanged('status') && $p->status === 'confirmed') {
-                self::atender(['preorden_respondida'], 'chat_id', (int) $p->chat_id, 'pagado');
+                self::atender(['preorden_respondida'], 'chat_id', (int) $p->chat_id, 'pedido_hecho');
             }
         });
 
