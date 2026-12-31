@@ -29,6 +29,12 @@ final class FotosDeCasos
     // El soporte de un gasto. Dura un año: el contador lo pide al cerrar el año.
     public const DE_UN_GASTO = 'complex_ledger_entry';
 
+    // Lo que se lee antes de la asamblea. Dura un año después de la reunión.
+    public const DE_UNA_ASAMBLEA = 'complex_assembly';
+
+    // El acta firmada no se borra: el conjunto tiene que conservarla.
+    public const ACTA = 'complex_assembly_minutes';
+
     // Los que se guardan livianos: solo hay que poder leerlos.
     private const COMPROBANTES = [self::DE_UN_PAGO, self::DE_UN_GASTO];
 
@@ -79,15 +85,29 @@ final class FotosDeCasos
             ->pluck('object_key')->map(fn ($k) => Storage::disk(self::DISCO)->temporaryUrl((string) $k, now()->addHour()))->all());
     }
 
-    /** @return list<array{url: string, pdf: bool}> */
+    /** @return list<array{url: string, pdf: bool, name: string}> */
     public function conTipo(string $entidad, int $id): array
     {
         if (! $this->hayAlmacen()) {
             return [];
         }
 
-        return array_values(DB::table('media_files')->where('entity_type', $entidad)->where('entity_id', $id)->orderBy('id')->get(['object_key', 'mime_type'])
-            ->map(fn ($m) => ['url' => Storage::disk(self::DISCO)->temporaryUrl((string) $m->object_key, now()->addHour()), 'pdf' => $m->mime_type === 'application/pdf'])->all());
+        return array_values(DB::table('media_files')->where('entity_type', $entidad)->where('entity_id', $id)->orderBy('id')->get(['object_key', 'mime_type', 'original_name'])
+            ->map(fn ($m) => ['url' => Storage::disk(self::DISCO)->temporaryUrl((string) $m->object_key, now()->addHour()), 'pdf' => $m->mime_type === 'application/pdf', 'name' => (string) $m->original_name])->all());
+    }
+
+    /** @return array<int, string> */
+    public function llaves(string $entidad, int $id): array
+    {
+        return DB::table('media_files')->where('entity_type', $entidad)->where('entity_id', $id)->pluck('object_key', 'id')->map(fn ($k) => (string) $k)->all();
+    }
+
+    // El archivo se borra al confirmar: si algo falla, el anterior sigue ahí.
+    /** @param  array<int, string>  $llaves */
+    public function quitar(array $llaves): void
+    {
+        DB::table('media_files')->whereIn('id', array_keys($llaves))->delete();
+        DB::afterCommit(fn () => $llaves === [] ? null : Storage::disk(self::DISCO)->delete(array_values($llaves)));
     }
 
     // Uno por uno y al disco: con todos en memoria, un mes grande tumbaría al servidor.
@@ -137,6 +157,8 @@ final class FotosDeCasos
             // Un gasto viejo anotado tarde también conserva su soporte un año.
             ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_UN_GASTO)->where('m.created_at', '<', now()->subYear())
                 ->whereExists(fn ($g) => $g->from('complex_ledger_entries as g')->whereColumn('g.id', 'm.entity_id')->where('g.happened_on', '<', now()->subYear())))
+            ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_UNA_ASAMBLEA)->whereExists(fn ($a) => $a->from('complex_assemblies as a')
+                ->whereColumn('a.id', 'm.entity_id')->where('a.starts_at', '<', now()->subYear())))
             ->orWhere(fn ($w) => $w->where('m.entity_type', self::DE_LA_APP)->whereExists(fn ($s) => $s->from('support_requests as s')
                 ->whereColumn('s.id', 'm.entity_id')->where('s.status', '>=', Pqrs::RESUELTO)->where('s.resolved_at', '<', $limite))))
             ->get(['m.id', 'm.object_key']);

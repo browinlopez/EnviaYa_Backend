@@ -44,6 +44,7 @@ class MiConjuntoController extends Controller
             'cartera' => ['view' => true, 'manage' => true],
             'recaudo' => ['view' => true, 'manage' => true],
             'contabilidad' => ['view' => true, 'manage' => true],
+            'asamblea' => ['view' => true, 'manage' => true],
             'configuracion' => ['view' => true, 'manage' => true],
             'placas' => ['view' => true, 'manage' => false],
         ],

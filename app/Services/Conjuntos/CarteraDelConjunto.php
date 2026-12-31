@@ -11,7 +11,6 @@ use App\Models\Conjunto\ComplexBalance;
 use App\Models\Conjunto\ComplexBalanceSetting;
 use App\Models\Conjunto\ComplexBalanceSheet;
 use App\Models\Conjunto\ComplexBalanceUpload;
-use App\Models\Conjunto\ComplexCensus;
 use App\Models\Conjunto\ComplexUnitMembership;
 use DomainException;
 use Illuminate\Database\Query\Builder;
@@ -515,10 +514,7 @@ final class CarteraDelConjunto
     {
         return DB::table('complex_unit_memberships as m')->join('complex_units as u', 'u.id', '=', 'm.complex_unit_id')
             ->where('u.complex_id', $complexId)->whereNull('m.ended_at')->where('m.confirmation_status', ComplexUnitMembership::CONFIRMADA)
-            ->when(! $this->laVenLosArrendatarios($complexId), fn ($q) => $q->whereExists(fn ($c) => $c->from('complex_censuses as c')
-                ->whereColumn('c.complex_unit_id', 'm.complex_unit_id')->whereNull('c.ended_at')->where('c.tenure', ComplexCensus::PROPIETARIO)
-                // Quien llegó después de esa revisión pudo ser el nuevo arrendatario.
-                ->whereColumn('c.owner_verified_at', '>=', 'm.started_at')));
+            ->when(! $this->laVenLosArrendatarios($complexId), fn ($q) => PropietariosDelConjunto::soloDuenos($q));
     }
 
     /** @return array{torres: array<string, array<string, true>>, tope_torres: int|null, tope_aptos: int|null} */

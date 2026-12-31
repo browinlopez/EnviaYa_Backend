@@ -703,6 +703,104 @@ return new class extends Migration
             $table->json('weekdays');
         });
 
+        Schema::create('complex_assemblies', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('title');
+            $table->string('kind');
+            $table->string('mode');
+            $table->boolean('second_call');
+            $table->timestamp('starts_at');
+            $table->string('place')->nullable();
+            $table->string('link')->nullable();
+            $table->string('agenda');
+            $table->string('status');
+            $table->decimal('quorum_percent')->nullable();
+            $table->timestamp('started_at')->nullable();
+            $table->timestamp('ended_at')->nullable();
+            $table->string('cancel_reason')->nullable();
+            $table->timestamp('minutes_published_at')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_proxies', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('assembly_id');
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('granted_by')->nullable();
+            $table->string('proxy_name');
+            $table->string('proxy_document')->nullable();
+            $table->bigInteger('proxy_user_id')->nullable();
+            $table->string('status');
+            $table->string('decision_note')->nullable();
+            $table->bigInteger('decided_by')->nullable();
+            $table->timestamp('decided_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_questions', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('assembly_id');
+            $table->string('text');
+            $table->string('kind');
+            $table->json('options');
+            $table->string('basis');
+            $table->boolean('is_secret');
+            $table->decimal('threshold');
+            $table->string('threshold_of');
+            $table->string('status');
+            $table->timestamp('opened_at')->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->string('void_reason')->nullable();
+            $table->json('result')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->decimal('quorum_percent');
+            $table->smallInteger('proxies_per_person')->nullable();
+            $table->smallInteger('notice_days');
+            $table->boolean('debtors_vote');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_tallies', function (Blueprint $table) {
+            $table->bigInteger('question_id');
+            $table->smallInteger('option_index');
+            $table->integer('votes');
+            $table->decimal('weight');
+        });
+
+        Schema::create('complex_assembly_units', function (Blueprint $table) {
+            $table->bigInteger('assembly_id');
+            $table->bigInteger('complex_unit_id');
+            $table->decimal('coefficient')->nullable();
+            $table->boolean('may_vote');
+            $table->boolean('will_attend')->nullable();
+            $table->timestamp('present_at')->nullable();
+            $table->timestamp('left_at')->nullable();
+            $table->string('representative')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
+        Schema::create('complex_assembly_votes', function (Blueprint $table) {
+            $table->bigInteger('question_id');
+            $table->bigInteger('complex_unit_id');
+            $table->boolean('is_secret');
+            $table->smallInteger('option_index')->nullable();
+            $table->bigInteger('cast_by')->nullable();
+            $table->boolean('from_office');
+            $table->timestamp('voted_at');
+        });
+
         Schema::create('complex_balance_settings', function (Blueprint $table) {
             $table->bigInteger('complex_id');
             $table->boolean('tenants_can_see');
@@ -828,6 +926,22 @@ return new class extends Migration
             $table->timestamp('updated_at');
             $table->timestamp('applied_at')->nullable();
             $table->bigInteger('applied_by')->nullable();
+        });
+
+        Schema::create('complex_coefficient_uploads', function (Blueprint $table) {
+            $table->bigInteger('id');
+            $table->bigInteger('complex_id');
+            $table->string('file_name');
+            $table->string('path')->nullable();
+            $table->string('status');
+            $table->integer('rows_ok');
+            $table->integer('rows_bad');
+            $table->json('errors');
+            $table->string('message')->nullable();
+            $table->bigInteger('created_by')->nullable();
+            $table->timestamp('finished_at')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_entries', function (Blueprint $table) {
@@ -1125,6 +1239,15 @@ return new class extends Migration
             $table->string('code');
             $table->string('name')->nullable();
             $table->boolean('is_active');
+        });
+
+        Schema::create('complex_unit_coefficients', function (Blueprint $table) {
+            $table->bigInteger('complex_unit_id');
+            $table->bigInteger('complex_id');
+            $table->decimal('coefficient');
+            $table->bigInteger('updated_by')->nullable();
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
         });
 
         Schema::create('complex_unit_memberships', function (Blueprint $table) {

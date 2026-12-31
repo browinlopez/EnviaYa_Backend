@@ -6,6 +6,7 @@ namespace App\Services\Conjuntos;
 
 use App\Jobs\AvisarAlConjunto;
 use App\Models\Conjunto\ComplexAreaBooking;
+use App\Models\Conjunto\ComplexAssembly;
 use App\Models\Conjunto\ComplexCase;
 use App\Models\Conjunto\ComplexIncident;
 use App\Models\Conjunto\ComplexMove;
@@ -41,6 +42,7 @@ final class AlertasDelConjunto
         'llamado' => ['nombre' => 'Llamado sin respuesta', 'para' => 'El apartamento', 'modulo' => ModulosDelConjunto::CONVIVENCIA, 'cuando' => self::DESPUES, 'prendida' => true, 'numeros' => [3]],
         'cuota' => ['nombre' => 'Cuota por vencer', 'para' => 'Quien ve el estado de cuenta', 'modulo' => ModulosDelConjunto::RECAUDO, 'cuando' => self::ANTES, 'prendida' => true, 'numeros' => [3]],
         'saldo' => ['nombre' => 'Saldo pendiente', 'para' => 'Quien ve el estado de cuenta', 'modulo' => ModulosDelConjunto::RECAUDO, 'cuando' => self::DESPUES, 'prendida' => false, 'numeros' => [5]],
+        'asamblea' => ['nombre' => 'Asamblea próxima', 'para' => 'Los propietarios', 'modulo' => ModulosDelConjunto::ASAMBLEA, 'cuando' => self::ANTES, 'prendida' => true, 'numeros' => [7, 1]],
         'presupuesto' => ['nombre' => 'Presupuesto casi agotado', 'para' => 'La administración', 'modulo' => ModulosDelConjunto::CONTABILIDAD, 'cuando' => self::AL_PORCENTAJE, 'prendida' => true, 'numeros' => [90]],
     ];
 
@@ -171,6 +173,7 @@ final class AlertasDelConjunto
             'llamado' => $this->llamados($complexId, $dias, $ahora),
             'cuota' => $this->cuotas($complexId, $dias, $ahora),
             'saldo' => $this->conSaldo($complexId, $dias, $ahora),
+            'asamblea' => $this->asambleas($complexId, $dias, $ahora),
             'presupuesto' => $this->presupuestos($complexId, $dias, $ahora),
             default => [],
         };
@@ -276,6 +279,19 @@ final class AlertasDelConjunto
                 'id' => "saldo-{$unidad}-".$vencio->format('Y-m'), 'tipo' => 'cartera_actualizada', 'datos' => [], 'quienes' => $quienes,
                 // Sin cifras ni la palabra deuda: se lee en la pantalla bloqueada.
                 'mensaje' => 'Revisa el estado de cuenta de tu apartamento.',
+            ];
+        }
+    }
+
+    private function asambleas(int $complexId, int $dias, CarbonImmutable $ahora): iterable
+    {
+        $filas = ComplexAssembly::where('complex_id', $complexId)->where('status', ComplexAssembly::CITADA)
+            ->where('starts_at', '>', $ahora)->whereBetween('starts_at', self::elDia($dias, $ahora))->get();
+        foreach ($filas as $a) {
+            yield [
+                'id' => "asamblea-{$a->id}-{$a->starts_at->timestamp}", 'tipo' => 'asamblea_proxima', 'datos' => ['assembly_id' => $a->id],
+                'quienes' => AsambleaDelConjunto::losQueParticipan($a),
+                'mensaje' => "«{$a->title}» es ".self::cuando($a->starts_at, $dias).'. Confirma si vas o da un poder.',
             ];
         }
     }
