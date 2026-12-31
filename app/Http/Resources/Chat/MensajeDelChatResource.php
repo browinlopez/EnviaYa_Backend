@@ -29,7 +29,9 @@ class MensajeDelChatResource extends JsonResource
             'user_id' => $message->user->user_id,
             'name' => $message->user->name,
             'role_id' => $message->role_id,
-            'content' => CobroDeLaTarjeta::contenido($message->content),
+            // La tienda lee el aviso de anulación en su voz; el cliente, en la suya.
+            'content' => CobroDeLaTarjeta::contenido(
+                AvisoDelSistema::paraQuienLee($message->content, (int) $message->chat_id, $request->user()?->getKey())),
             'created_at' => $message->created_at,
             // El aviso automático no es de la tienda aunque lo firme: la app lo pinta como nota.
             'sistema' => AvisoDelSistema::es($message->content),

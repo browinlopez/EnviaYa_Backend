@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Models\Chat\Preorden;
+use Illuminate\Support\Facades\DB;
+
 // Lo escribe el sistema y no la tienda: la app y el panel lo pintan como nota centrada y neutra.
 final class AvisoDelSistema
 {
@@ -29,9 +32,55 @@ final class AvisoDelSistema
     // Reconoce también los de antes, que no decían de cuál pedido eran.
     public static function es(?string $contenido): bool
     {
-        $fin = '(?:'.preg_quote(self::SIN_PAGAR, '/').'|'.preg_quote(self::SIN_RESPUESTA, '/').')';
+        return self::partes($contenido) !== null;
+    }
 
-        return preg_match('/^(?:Tu|Este|El) pedido(?: .+)? '.$fin.'$/us', trim((string) $contenido)) === 1;
+    // Se guarda uno solo, en la voz del cliente; quien no es el comprador lo lee en la de la tienda.
+    public static function paraQuienLee(mixed $contenido, int $chatId, ?int $lector): mixed
+    {
+        if (! is_string($contenido) || $lector === null || self::partes($contenido) === null) {
+            return $contenido;
+        }
+
+        $comprador = self::comprador($chatId);
+
+        return $comprador === null || $comprador === $lector ? $contenido : self::paraLaTienda($contenido, $chatId);
+    }
+
+    // «El pedido de Pedro de $7.000 (Arroz ×2) se anuló: pasó 1 hora sin pagar.»
+    public static function paraLaTienda(?string $contenido, int $chatId): ?string
+    {
+        $partes = self::partes($contenido);
+        if ($partes === null) {
+            return null;
+        }
+
+        $comprador = self::comprador($chatId);
+        $nombre = $comprador === null ? '' : trim((string) DB::table('users')->where('id', $comprador)->value('name'));
+        $de = $nombre === '' ? '' : ' de '.explode(' ', $nombre)[0];
+        $porQue = $partes['sin_pagar'] ? 'pasó 1 hora sin pagar.' : 'nadie respondió en 2 horas.';
+
+        return "El pedido{$de}{$partes['de_cual']} se anuló: {$porQue}";
+    }
+
+    /** @return array{de_cual: string, sin_pagar: bool}|null */
+    private static function partes(?string $contenido): ?array
+    {
+        $fin = '('.preg_quote(self::SIN_PAGAR, '/').'|'.preg_quote(self::SIN_RESPUESTA, '/').')';
+
+        if (preg_match('/^(?:Tu|Este|El) pedido( .+)? '.$fin.'$/us', trim((string) $contenido), $m) !== 1) {
+            return null;
+        }
+
+        return ['de_cual' => $m[1], 'sin_pagar' => $m[2] === self::SIN_PAGAR];
+    }
+
+    // El chat es de un comprador con una tienda: su preorden dice quién es el comprador.
+    private static function comprador(int $chatId): ?int
+    {
+        $id = Preorden::where('chat_id', $chatId)->orderByDesc('id')->value('buyer_user_id');
+
+        return $id === null ? null : (int) $id;
     }
 
     // « de $7.000 (Arroz blanco 500 g ×2)»: bajo otra preorden vigente se sabe cuál se anuló.

@@ -104,6 +104,8 @@ class MessageSent implements ShouldBroadcastNow
             'created_at' => (string) $this->message->created_at,
             // Igual que el listado: el aviso automático llega marcado aunque lo firme la tienda.
             'sistema' => AvisoDelSistema::es((string) $this->message->content),
+            // Un solo envío llega a los dos: la tienda pinta este texto, el cliente `content`.
+            'para_la_tienda' => AvisoDelSistema::paraLaTienda((string) $this->message->content, (int) $this->message->chat_id),
         ];
     }
 }

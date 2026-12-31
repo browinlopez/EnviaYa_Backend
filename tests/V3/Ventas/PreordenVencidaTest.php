@@ -200,3 +200,41 @@ it('el aviso nombra dos productos y cuenta el resto; lo que va al peso no lleva 
         ->toBe('El pedido de $30.500 (Carne molida, Arroz ×2 y 1 más) se anuló porque pasaron 2 horas sin respuesta. Si aún lo quieres, escríbenos.')
         ->and(AvisoDelSistema::sinPagar([]))->toBe('Tu pedido se anuló porque pasó 1 hora sin pagar. Si aún lo quieres, escríbenos.');
 });
+
+// Decisión del dueño (2026-12-30): «Tu pedido… escríbenos» es del cliente; la tienda lee el suyo.
+it('la tienda lee el aviso de anulación en su voz y el cliente en la suya, sin cambiar lo guardado', function () {
+    $e = Pedidos::armar();
+    $m = preordenQueVence($e, 1733100000307, $this);
+    DB::table('preorders')->where('message_id', $m)->update(['confirmed_at' => now()->subMinutes(61)]);
+    app(PreordenesVencidas::class)->barrer();
+    $nombre = explode(' ', trim((string) $e->vecino->name))[0];
+    $delCliente = 'Tu pedido de $7.000 (Arroz ×2) se anuló porque pasó 1 hora sin pagar. Si aún lo quieres, escríbenos.';
+    $deLaTienda = "El pedido de {$nombre} de \$7.000 (Arroz ×2) se anuló: pasó 1 hora sin pagar.";
+    $leer = function ($quien, $otro) {
+        Sanctum::actingAs($quien);
+        $mensajes = collect(test()->postJson('/v1/chats/messages', [
+            'user_id' => $quien->getKey(), 'recipient_id' => $otro->getKey(),
+        ])->assertOk()->json('messages'));
+        $lista = test()->postJson('/v1/chats/user-chats', ['user_id' => $quien->getKey()])->assertOk()->json();
+
+        return [$mensajes->firstWhere('sistema', true)['content'] ?? null, $lista[0]['last_message'] ?? null];
+    };
+
+    expect($leer($e->dueno, $e->vecino))->toBe([$deLaTienda, $deLaTienda])
+        ->and($leer($e->vecino, $e->dueno))->toBe([$delCliente, $delCliente])
+        ->and(DB::table('messages')->where('content', $delCliente)->count())->toBe(1);
+
+    $aviso = Message::where('content', $delCliente)->firstOrFail();
+    $enVivo = (new MessageSent($aviso))->broadcastWith();
+    expect($enVivo['content'])->toBe($delCliente)->and($enVivo['para_la_tienda'])->toBe($deLaTienda);
+
+    // Los de antes no decían el pedido; los que nadie respondió, tampoco el motivo de la tienda.
+    expect(AvisoDelSistema::paraLaTienda('Tu pedido se anuló porque pasó 1 hora sin pagar. Si aún lo quieres, escríbenos.', $aviso->chat_id))
+        ->toBe("El pedido de {$nombre} se anuló: pasó 1 hora sin pagar.")
+        ->and(AvisoDelSistema::paraLaTienda('Este pedido se anuló porque pasaron 2 horas sin respuesta. Si aún lo quieres, escríbenos.', $aviso->chat_id))
+        ->toBe("El pedido de {$nombre} se anuló: nadie respondió en 2 horas.")
+        ->and(AvisoDelSistema::paraLaTienda(AvisoDelSistema::sinRespuesta(['total' => 29200, 'items' => [['name' => 'Arroz', 'quantity' => 1]]]), $aviso->chat_id))
+        ->toBe("El pedido de {$nombre} de \$29.200 (Arroz) se anuló: nadie respondió en 2 horas.")
+        ->and(AvisoDelSistema::paraLaTienda('Hola', $aviso->chat_id))->toBeNull()
+        ->and($enVivo['sistema'])->toBeTrue();
+});

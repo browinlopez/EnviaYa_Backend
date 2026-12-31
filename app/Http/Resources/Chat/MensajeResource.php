@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Chat;
 
+use App\Support\AvisoDelSistema;
 use App\Support\CobroDeLaTarjeta;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -45,6 +46,8 @@ class MensajeResource extends JsonResource
     {
         $campos = Arr::only($this->resource->toArray(), self::CAMPOS);
 
-        return [...$campos, 'content' => CobroDeLaTarjeta::contenido($campos['content'] ?? null)];
+        $contenido = AvisoDelSistema::paraQuienLee($campos['content'] ?? null, (int) ($campos['chat_id'] ?? 0), $request->user()?->getKey());
+
+        return [...$campos, 'content' => CobroDeLaTarjeta::contenido($contenido)];
     }
 }
