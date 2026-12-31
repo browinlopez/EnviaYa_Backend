@@ -117,8 +117,9 @@ class AdministradorDeLaTienda
 
         $ruta = $request->route();
         $plantilla = $ruta ? '/'.ltrim($ruta->uri(), '/') : '/'.$request->path();
-        // Leer un chat no es una acción que la dueña deba ver en la Bitácora.
-        if (preg_match('#/chats/\{chat\}/(entregado|leido)$#', $plantilla) === 1) {
+        // Leer un chat, la lista o cotizar no son acciones que la dueña deba ver en la Bitácora.
+        if (BitacoraDelNegocio::esLectura($plantilla, $respuesta->getStatusCode())
+            || preg_match('#/chats/\{chat\}/(entregado|leido)$#', $plantilla) === 1) {
             return;
         }
         $detalle = array_filter(
@@ -136,7 +137,7 @@ class AdministradorDeLaTienda
             DB::table('business_staff_log')->insert([
                 'business_id' => $negocioId,
                 'user_id' => self::quien($request)?->getKey(),
-                'action' => BitacoraDelNegocio::accion($request->method(), $plantilla),
+                'action' => BitacoraDelNegocio::accion($request->method(), $plantilla, $respuesta->getStatusCode()),
                 'method' => $request->method(),
                 'path' => mb_substr($plantilla, 0, 200),
                 'status' => $respuesta->getStatusCode(),

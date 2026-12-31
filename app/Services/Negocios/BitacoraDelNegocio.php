@@ -48,6 +48,14 @@ class BitacoraDelNegocio
         ['#', '#/preorden#', 'preorden'],
     ];
 
+    // Pedidos por POST que solo leen o calculan: no son cambios y llenaban la bitácora de ruido.
+    public const RUTAS_DE_LECTURA = [
+        '/v1/chats/messages',
+        '/v1/chats/user-chats',
+        '/v1/chats/updateMessage',
+        '/v1/negocio/ventas-mostrador/cotizar',
+    ];
+
     public const ETIQUETAS = [
         'venta_anulada' => 'Anuló una venta del Mostrador',
         'venta_mostrador' => 'Registró una venta en el Mostrador',
@@ -77,10 +85,26 @@ class BitacoraDelNegocio
         'mensaje' => 'Respondió una conversación',
         'preorden' => 'Ajustó una preorden',
         'permisos_administrador' => 'Cambió lo que puede ver un administrador',
+        'sin_permiso' => 'Intentó entrar a algo sin permiso',
         'otra' => 'Otro cambio',
     ];
 
-    public static function accion(string $metodo, string $ruta): string
+    // Leer el chat o cotizar no se anota; si se lo negaron, sí, porque intentó algo sin permiso.
+    public static function esLectura(string $plantilla, int $status): bool
+    {
+        return $status < 400 && in_array($plantilla, self::RUTAS_DE_LECTURA, true);
+    }
+
+    public static function accion(string $metodo, string $ruta, ?int $status = null): string
+    {
+        if ($status === 403 && self::accionSinEstado($metodo, $ruta) === 'otra') {
+            return 'sin_permiso';
+        }
+
+        return self::accionSinEstado($metodo, $ruta);
+    }
+
+    private static function accionSinEstado(string $metodo, string $ruta): string
     {
         $ruta = preg_replace('#^/?(v1/)?(negocio/)?#', '/', $ruta) ?? $ruta;
 
@@ -144,27 +168,39 @@ class BitacoraDelNegocio
             ->where('l.business_id', $negocioId)
             ->when($userId, fn ($q) => $q->where('l.user_id', $userId))
             ->when($desde, fn ($q) => $q->where('l.created_at', '>=', $dia($desde)->format('Y-m-d H:i:sP')))
-            ->when($hasta, fn ($q) => $q->where('l.created_at', '<', $dia($hasta)->addDay()->format('Y-m-d H:i:sP')));
+            ->when($hasta, fn ($q) => $q->where('l.created_at', '<', $dia($hasta)->addDay()->format('Y-m-d H:i:sP')))
+            // Lo que se anotó antes de dejar de anotar lecturas tampoco se muestra.
+            ->whereNot(fn ($q) => $q->where('l.action', 'otra')->where('l.status', '<', 400)
+                ->whereIn('l.path', self::RUTAS_DE_LECTURA));
 
         $filas = (clone $base)->orderByDesc('l.created_at')->orderByDesc('l.id')
             ->forPage($pagina, $porPagina)
             ->get(['l.id', 'l.user_id', 'u.name as user_name', 'l.action', 'l.method', 'l.path', 'l.status', 'l.detail', 'l.created_at']);
 
         return [
-            'data' => $filas->map(fn ($f) => [
-                'id' => (int) $f->id,
-                'user_id' => $f->user_id !== null ? (int) $f->user_id : null,
-                'user_name' => $f->user_name,
-                'action' => $f->action,
-                'label' => self::ETIQUETAS[$f->action] ?? self::ETIQUETAS['otra'],
-                // Un 4xx o 5xx es un intento que el servidor no dejó pasar: se muestra, pero distinto.
-                'ok' => (int) $f->status < 400,
-                'detail' => $f->detail ? json_decode((string) $f->detail, true) : null,
-                'created_at' => $f->created_at,
-            ])->all(),
+            'data' => $filas->map(fn ($f) => self::fila($f))->all(),
             'total' => (clone $base)->count(),
             'pagina' => $pagina,
             'por_pagina' => $porPagina,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function fila(object $f): array
+    {
+        // Los «otro cambio» negados de antes se leen como lo que fueron: un intento sin permiso.
+        $accion = $f->action === 'otra' && (int) $f->status === 403 ? 'sin_permiso' : $f->action;
+
+        return [
+            'id' => (int) $f->id,
+            'user_id' => $f->user_id !== null ? (int) $f->user_id : null,
+            'user_name' => $f->user_name,
+            'action' => $accion,
+            'label' => self::ETIQUETAS[$accion] ?? self::ETIQUETAS['otra'],
+            // Un 4xx o 5xx es un intento que el servidor no dejó pasar: se muestra, pero distinto.
+            'ok' => (int) $f->status < 400,
+            'detail' => $f->detail ? json_decode((string) $f->detail, true) : null,
+            'created_at' => $f->created_at,
         ];
     }
 }
