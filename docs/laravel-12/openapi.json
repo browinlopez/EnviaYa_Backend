@@ -29610,8 +29610,12 @@
                                         "enum": [
                                             "efectivo",
                                             "qr",
-                                            "datafono"
+                                            "datafono",
+                                            "fiado"
                                         ]
+                                    },
+                                    "cliente_id": {
+                                        "type": "integer"
                                     },
                                     "datafono_id": {
                                         "type": "integer"
@@ -29691,8 +29695,12 @@
                                         "enum": [
                                             "efectivo",
                                             "qr",
-                                            "datafono"
+                                            "datafono",
+                                            "fiado"
                                         ]
+                                    },
+                                    "cliente_id": {
+                                        "type": "integer"
                                     },
                                     "datafono_id": {
                                         "type": "integer"
