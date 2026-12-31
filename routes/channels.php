@@ -22,7 +22,12 @@ Broadcast::routes([
  * emita por este canal.
  */
 Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
-    return (int) $user->user_id === (int) $id;
+    if ((int) $user->user_id === (int) $id) {
+        return true;
+    }
+
+    // El panel de la administradora escucha la cuenta del dueño: por ahí le llegan el chat y su timbre.
+    return app(NegocioDelUsuario::class)->administraTiendaDe((int) $user->user_id, (int) $id);
 });
 
 /*
