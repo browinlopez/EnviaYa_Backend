@@ -11,7 +11,7 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-// El timbre de la tienda en su propio canal: lo oyen dueño y administradoras, nunca lo personal del dueño.
+// El timbre en su propio canal: lo oyen dueño y administradoras, nunca lo personal del dueño.
 class AvisoDeLaTienda implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;

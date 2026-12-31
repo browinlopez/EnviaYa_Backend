@@ -309,13 +309,13 @@ class Avisos
     {
         $negocio = (int) ($datos['business_id'] ?? 0);
 
-        // Solo si va al dueño de esa misma tienda: sus compras o chats en otras tiendas no son de este panel.
+        // Solo si va al dueño de esa tienda: sus compras o chats en otras no son de este panel.
         if (! in_array($tipo, self::TIPOS_DE_LA_TIENDA, true) || $negocio <= 0
             || ! app(NegocioDelUsuario::class)->administra($userId, $negocio)) {
             return;
         }
 
-        // Con varios dueños el mismo aviso se crea una vez por cada uno; al panel le basta uno. El de chat va a uno solo.
+        // Con varios dueños el aviso se crea por cada uno; al panel le basta uno, y el de chat va a uno.
         $clave = $negocio.'|'.$tipo.'|'.$aviso->message.'|'.json_encode($datos);
         if ($tipo !== 'mensaje_nuevo' && self::$ultimoDeLaTienda !== null && self::$ultimoDeLaTienda[0] === $clave
             && microtime(true) - self::$ultimoDeLaTienda[1] < 5) {

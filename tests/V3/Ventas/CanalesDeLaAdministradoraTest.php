@@ -13,7 +13,7 @@ use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
 use Tests\V3\Ventas\Pedidos;
 
-// La administradora atiende la tienda: sin estos canales no le suenan los pedidos ni se mueve la torre.
+// Sin estos canales a la administradora no le suenan los pedidos ni se le mueve la torre.
 
 function administradoraDeLaTienda(Pedidos $e): User
 {

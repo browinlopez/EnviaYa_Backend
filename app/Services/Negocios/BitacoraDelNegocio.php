@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 // Lo que hizo cada administrador, en palabras del dueño y no como rutas.
 class BitacoraDelNegocio
 {
-    // Lo que el controlador sabe tras hacerlo (monto, cliente): el middleware lo suma a lo del administrador.
+    // Lo que el controlador sabe al terminar (monto, cliente): el middleware lo suma a la fila.
     public const ATRIBUTO_DETALLE = 'bitacora_detalle';
 
     // Del más específico al más general: gana la primera que coincide.

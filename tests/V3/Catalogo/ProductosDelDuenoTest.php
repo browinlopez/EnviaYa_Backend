@@ -80,7 +80,7 @@ it('con es_el_total la cantidad es todo lo que hay: lo apartado para pedidos no 
     $this->putJson("/v1/negocio/productos/{$oferta->product_id}", ['amount' => 10, 'es_el_total' => true])->assertOk();
     expect((float) DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->value('on_hand'))->toBe(10.0);
 
-    // Sin la marca sigue como antes: lo escrito es lo libre, y el total queda en lo escrito más lo apartado.
+    // Sin la marca, como antes: lo escrito es lo libre y el total suma lo apartado.
     $this->putJson("/v1/negocio/productos/{$oferta->product_id}", ['amount' => 10])->assertOk();
     expect((float) DB::table('inventory_stocks')->where('business_product_id', $oferta->id)->value('on_hand'))->toBe(11.0);
 });

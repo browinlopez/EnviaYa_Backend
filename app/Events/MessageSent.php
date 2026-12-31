@@ -52,7 +52,7 @@ class MessageSent implements ShouldBroadcastNow
         $this->negocioId = self::tiendaDelChat((int) $this->message->chat_id);
     }
 
-    // Solo si el chat lleva tienda y uno de sus participantes es dueño activo de ella: así no se cuela lo personal.
+    // Solo con tienda y un dueño activo de ella entre los participantes: así no se cuela lo personal.
     public static function tiendaDelChat(int $chatId): ?int
     {
         $negocio = Chat::whereKey($chatId)->value('business_id');
@@ -92,7 +92,7 @@ class MessageSent implements ShouldBroadcastNow
             $canales[] = new PrivateChannel('App.Models.User.'.$userId);
         }
 
-        // El panel de la tienda (dueño y administradoras) oye su chat sin abrir el canal personal del dueño.
+        // El panel de la tienda oye su chat sin abrir el canal personal del dueño.
         if ($this->negocioId !== null) {
             $canales[] = new PrivateChannel('negocio.'.$this->negocioId.'.panel');
         }

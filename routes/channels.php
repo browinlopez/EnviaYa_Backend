@@ -128,27 +128,13 @@ Broadcast::channel('business.{businessId}', function ($user, $businessId) {
         ->exists();
 });
 
-/*
- * EL CANAL DE LA TORRE DE CONTROL
- *
- * Por acá viaja la posición de los domiciliarios de una tienda, para que su
- * torre se mueva sola en vez de preguntar cada pocos segundos.
- *
- * ES APARTE DE `business.{id}` A PROPÓSITO, aunque ese ya existiera y
- * estuviera autorizado. Aquel lo escuchan también los domiciliarios asignados
- * —es como se enteran de que entró trabajo—, así que meter las coordenadas ahí
- * le daría a cada uno la posición en vivo de sus compañeros. Una cosa es que
- * el tendero vea su flota, y otra muy distinta que la flota se vea entre sí.
- *
- * Solo dueños y administradoras activas. El propio domiciliario no necesita
- * este canal: su posición la está mandando él.
- */
+// Aparte de business.{id}: ese lo oyen los domiciliarios, y verían la posición de sus compañeros.
 Broadcast::channel('negocio.{businessId}.torre', function ($user, $businessId) {
     // La administradora ya ve la torre por HTTP; en vivo tiene que poder lo mismo.
     return app(NegocioDelUsuario::class)->entraAlPanel((int) $user->user_id, (int) $businessId);
 });
 
-// El chat y el timbre de la tienda: dueño y administradoras activas, sin abrir el canal personal del dueño.
+// Chat y timbre de la tienda: dueño y administradoras, sin abrir el canal personal del dueño.
 Broadcast::channel('negocio.{businessId}.panel', function ($user, $businessId) {
     return app(NegocioDelUsuario::class)->entraAlPanel((int) $user->user_id, (int) $businessId);
 });
