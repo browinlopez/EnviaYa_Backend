@@ -47,7 +47,7 @@ class ZonasController extends Controller
         $estados = [ComplexAreaBooking::CONFIRMADA, ComplexAreaBooking::CANCELADA];
         $esCelador = $request->attributes->get('complex_role') === ComplexStaff::CELADOR;
         if (! $esCelador && $request->validated('estado') === ComplexAreaBooking::PENDIENTE) {
-            // Las que esperan respuesta salen todas, aunque sean para dentro de dos meses.
+            // Las que esperan respuesta salen todas, aunque sean para dentro de un año.
             [$desde, $hasta] = [Carbon::now($tz), $hoy->copy()->addDays(ZonasComunes::DIAS_POR_DELANTE)->endOfDay()];
             $estados = [ComplexAreaBooking::PENDIENTE];
         } elseif ($esCelador) {

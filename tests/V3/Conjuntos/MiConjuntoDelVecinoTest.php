@@ -121,7 +121,7 @@ it('en una zona que se confirma sola queda reservada, y la hora sale ocupada sin
     // Fuera de las franjas, en el pasado o muy lejos: no.
     $this->postJson('/v1/mi-conjunto/reservas', ['area_id' => $zona, 'starts_at' => enDiasA(2, '11:00')])->assertStatus(422);
     $this->postJson('/v1/mi-conjunto/reservas', ['area_id' => $zona, 'starts_at' => enDiasA(-1, '10:00')])->assertStatus(422);
-    $this->postJson('/v1/mi-conjunto/reservas', ['area_id' => $zona, 'starts_at' => enDiasA(90, '10:00')])->assertStatus(422);
+    $this->postJson('/v1/mi-conjunto/reservas', ['area_id' => $zona, 'starts_at' => enDiasA(400, '10:00')])->assertStatus(422);
     $this->getJson('/v1/mi-conjunto/reservas')->assertOk()->assertJsonCount(0, 'data');
 });
 
@@ -158,7 +158,7 @@ it('con aprobación espera a la administración; al aprobar una, la otra que pid
     expect(ComplexAreaBooking::whereKey($deAna)->value('decided_by'))->toBe((int) $c->dueno->getKey());
 });
 
-it('el rechazo lleva su motivo, y un apartamento no cancela lo de otro ni pasa del tope', function () {
+it('el rechazo lleva su motivo, y un apartamento no cancela lo de otro', function () {
     $c = Conjunto::armar();
     $ana = $c->vecino('1', '101');
     $beto = $c->vecino('1', '102');
@@ -166,8 +166,7 @@ it('el rechazo lleva su motivo, y un apartamento no cancela lo de otro ni pasa d
 
     Sanctum::actingAs($ana);
     $ids = array_map(fn ($h) => $this->postJson('/v1/mi-conjunto/reservas', ['area_id' => $zona, 'starts_at' => enDiasA(5, $h)])
-        ->assertCreated()->json('id'), ['08:00', '10:00', '12:00']);
-    $this->postJson('/v1/mi-conjunto/reservas', ['area_id' => $zona, 'starts_at' => enDiasA(5, '14:00')])->assertStatus(422);
+        ->assertCreated()->json('id'), ['08:00', '10:00', '12:00', '16:00']);
 
     Sanctum::actingAs($beto);
     $this->postJson("/v1/mi-conjunto/reservas/{$ids[0]}/cancelar")->assertNotFound();
@@ -207,4 +206,25 @@ it('un módulo apagado no responde en la app ni en el panel, y sale del menú; e
 
     Sanctum::actingAs($otro->dueno);
     $this->getJson('/v1/conjunto/zonas')->assertOk();
+});
+
+it('la zona solo se aparta los días que puso el conjunto, tanto el vecino como la administración', function () {
+    $c = Conjunto::armar();
+    $zona = zonaDe($c, false);
+    $abierto = Carbon::now((string) config('app.timezone'))->addDays(3);
+    $datos = ['name' => 'BBQ', 'opens_at' => '08:00', 'closes_at' => '20:00', 'slot_minutes' => 120, 'requires_approval' => false];
+    $this->putJson("/v1/conjunto/zonas/{$zona}", ['weekdays' => []] + $datos)->assertStatus(422);
+    $this->putJson("/v1/conjunto/zonas/{$zona}", ['weekdays' => [$abierto->isoWeekday()]] + $datos)->assertOk()
+        ->assertJsonPath('data.weekdays', [$abierto->isoWeekday()]);
+    // Un panel sin actualizar no manda los días: se quedan como estaban.
+    $this->putJson("/v1/conjunto/zonas/{$zona}", $datos)->assertOk()->assertJsonPath('data.weekdays', [$abierto->isoWeekday()]);
+    $this->postJson('/v1/conjunto/zonas/reservas', [
+        'area_id' => $zona, 'tower' => '1', 'apartment' => '101', 'starts_at' => enDiasA(4, '08:00'), 'ends_at' => enDiasA(4, '10:00'),
+    ])->assertStatus(422)->assertJsonPath('message', 'Esa zona no se reserva ese día de la semana.');
+
+    Sanctum::actingAs($c->vecino('1', '101'));
+    $this->getJson("/v1/mi-conjunto/zonas/{$zona}/horas?dia=".$abierto->copy()->addDay()->toDateString())->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("/v1/mi-conjunto/zonas/{$zona}/horas?dia=".$abierto->toDateString())->assertOk()->assertJsonCount(6, 'data');
+    $this->postJson('/v1/mi-conjunto/reservas', ['area_id' => $zona, 'starts_at' => enDiasA(4, '08:00')])->assertStatus(422);
+    $this->postJson('/v1/mi-conjunto/reservas', ['area_id' => $zona, 'starts_at' => enDiasA(3, '08:00')])->assertCreated();
 });

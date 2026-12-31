@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
-    // Quien se muda se lleva sus datos: el censo se borra con sus vehículos y mascotas.
-    public const CON_BORRADO = ['complex_censuses', 'complex_vehicles', 'complex_pets'];
+    // Al mudarse se desactiva (`ended_at`); se borra seis meses después de cerrar la cuenta.
+    public const CON_BORRADO = ['complex_censuses'];
 
     public function up(): void
     {
@@ -24,12 +24,14 @@ return new class extends Migration
                 reviewed_by     bigint REFERENCES app.users(id) ON DELETE SET NULL,
                 reviewed_at     timestamptz,
                 review_note     varchar(300),
+                ended_at        timestamptz,
                 created_at      timestamptz NOT NULL DEFAULT now(),
                 updated_at      timestamptz NOT NULL DEFAULT now(),
-                CONSTRAINT ux_complex_censuses_unit UNIQUE (complex_unit_id),
                 CONSTRAINT ck_complex_censuses_tenure CHECK (tenure IN ('propietario', 'arrendatario')),
                 CONSTRAINT ck_complex_censuses_status CHECK (status IN ('por_revisar', 'revisado', 'por_corregir'))
             );
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_complex_censuses_unit ON app.complex_censuses (complex_unit_id) WHERE ended_at IS NULL;
+            CREATE INDEX IF NOT EXISTS ix_complex_censuses_historia ON app.complex_censuses (complex_unit_id);
             CREATE INDEX IF NOT EXISTS ix_complex_censuses_bandeja ON app.complex_censuses (complex_id, status);
             CREATE INDEX IF NOT EXISTS ix_complex_censuses_submitted_by ON app.complex_censuses (submitted_by);
             CREATE INDEX IF NOT EXISTS ix_complex_censuses_reviewed_by ON app.complex_censuses (reviewed_by);
@@ -43,12 +45,13 @@ return new class extends Migration
                 description varchar(60),
                 -- Cambiar una mascota no debe sacar de la portería los carros que ya se revisaron.
                 reviewed_at timestamptz,
+                ended_at    timestamptz,
                 created_at  timestamptz NOT NULL DEFAULT now(),
                 updated_at  timestamptz NOT NULL DEFAULT now(),
-                CONSTRAINT ux_complex_vehicles_plate UNIQUE (complex_id, plate),
                 CONSTRAINT ck_complex_vehicles_type CHECK (type IN ('carro', 'moto')),
                 CONSTRAINT ck_complex_vehicles_plate CHECK (plate ~ '^[A-Z0-9]{4,10}$')
             );
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_complex_vehicles_plate ON app.complex_vehicles (complex_id, plate) WHERE ended_at IS NULL;
             CREATE INDEX IF NOT EXISTS ix_complex_vehicles_census ON app.complex_vehicles (census_id);
 
             CREATE TABLE IF NOT EXISTS app.complex_pets (
@@ -57,11 +60,24 @@ return new class extends Migration
                 type       varchar(8) NOT NULL,
                 name       varchar(40) NOT NULL,
                 breed      varchar(40),
+                ended_at   timestamptz,
                 created_at timestamptz NOT NULL DEFAULT now(),
                 updated_at timestamptz NOT NULL DEFAULT now(),
                 CONSTRAINT ck_complex_pets_type CHECK (type IN ('perro', 'gato', 'otra'))
             );
             CREATE INDEX IF NOT EXISTS ix_complex_pets_census ON app.complex_pets (census_id);
+
+            CREATE TABLE IF NOT EXISTS app.complex_census_settings (
+                complex_id      bigint PRIMARY KEY REFERENCES app.residential_complexes(id) ON DELETE CASCADE,
+                max_cars        integer NOT NULL DEFAULT 10,
+                max_motorcycles integer NOT NULL DEFAULT 10,
+                max_pets        integer NOT NULL DEFAULT 10,
+                created_at      timestamptz NOT NULL DEFAULT now(),
+                updated_at      timestamptz NOT NULL DEFAULT now(),
+                CONSTRAINT ck_complex_census_settings_topes CHECK (
+                    max_cars BETWEEN 0 AND 20 AND max_motorcycles BETWEEN 0 AND 20 AND max_pets BETWEEN 0 AND 20
+                )
+            );
             SQL);
 
         $rol = '"'.str_replace('"', '""', (string) config('database.connections.pgsql_v3.username')).'"';
@@ -73,6 +89,7 @@ return new class extends Migration
     public function down(): void
     {
         DB::connection($this->getConnection())->unprepared(<<<'SQL'
+            DROP TABLE IF EXISTS app.complex_census_settings;
             DROP TABLE IF EXISTS app.complex_pets;
             DROP TABLE IF EXISTS app.complex_vehicles;
             DROP TABLE IF EXISTS app.complex_censuses;

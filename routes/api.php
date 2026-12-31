@@ -910,9 +910,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::post('{id}/cancelar', 'cancelar')->whereNumber('id');
         });
 
-        // Censo: el celador solo pregunta por una placa, con el turno abierto y con tope.
-        Route::get('porteria/placa', [CensoController::class, 'placa'])->middleware(['modulo.conjunto:censo', 'throttle:40,1', 'en.turno']);
+        // Sin exigir el censo: las visitas con vehículo se reconocen en todos los conjuntos.
+        Route::get('porteria/placa', [CensoController::class, 'placa'])->middleware(['throttle:40,1', 'en.turno']);
         Route::get('censo', [CensoController::class, 'index'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno']);
+        Route::put('censo/ajustes', [CensoController::class, 'ajustes'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno']);
         Route::post('censo/{id}/revisar', [CensoController::class, 'revisar'])->middleware(['modulo.conjunto:censo', 'conjunto:dueno', 'throttle:60,1'])->whereNumber('id');
     });
 

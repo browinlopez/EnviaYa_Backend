@@ -682,6 +682,7 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
             $table->boolean('requires_approval');
+            $table->json('weekdays');
         });
 
         Schema::create('complex_case_messages', function (Blueprint $table) {
@@ -709,6 +710,15 @@ return new class extends Migration
             $table->timestamp('updated_at');
         });
 
+        Schema::create('complex_census_settings', function (Blueprint $table) {
+            $table->bigInteger('complex_id');
+            $table->integer('max_cars');
+            $table->integer('max_motorcycles');
+            $table->integer('max_pets');
+            $table->timestamp('created_at');
+            $table->timestamp('updated_at');
+        });
+
         Schema::create('complex_censuses', function (Blueprint $table) {
             $table->bigInteger('id');
             $table->bigInteger('complex_id');
@@ -720,6 +730,7 @@ return new class extends Migration
             $table->bigInteger('reviewed_by')->nullable();
             $table->timestamp('reviewed_at')->nullable();
             $table->string('review_note')->nullable();
+            $table->timestamp('ended_at')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
         });
@@ -806,6 +817,8 @@ return new class extends Migration
             $table->string('rules')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
+            $table->integer('max_at_once');
+            $table->integer('max_per_unit');
         });
 
         Schema::create('complex_moves', function (Blueprint $table) {
@@ -851,6 +864,7 @@ return new class extends Migration
             $table->string('type');
             $table->string('name');
             $table->string('breed')->nullable();
+            $table->timestamp('ended_at')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
         });
@@ -923,6 +937,7 @@ return new class extends Migration
             $table->string('plate');
             $table->string('description')->nullable();
             $table->timestamp('reviewed_at')->nullable();
+            $table->timestamp('ended_at')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
         });

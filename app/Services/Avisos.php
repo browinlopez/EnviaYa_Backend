@@ -90,6 +90,7 @@ class Avisos
         'mudanza_por_aprobar' => 'Piden una mudanza',
         'censo_por_revisar' => 'Un apartamento actualizó sus datos',
         'censo_revisado' => 'Revisaron los datos de tu apartamento',
+        'censo_sobra' => 'Tu conjunto cambió los topes',
         'censo_por_corregir' => 'Corrige los datos de tu apartamento',
         'pago_datafono_aprobado' => 'Pago recibido con datáfono',
         'pago_datafono_rechazado' => 'El datáfono rechazó el pago',

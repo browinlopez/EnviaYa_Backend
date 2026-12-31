@@ -14,15 +14,13 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-// Turnos de trasteo: uno a la vez en todo el conjunto, porque comparten portería y ascensor.
+// Turnos de trasteo. Cuántos caben a la vez y cuántos por apartamento lo decide el conjunto.
 final class MudanzasDelConjunto
 {
     public const CRUCE = 'cruce';
 
-    public const DIAS_POR_DELANTE = 60;
-
-    // Quien se muda dentro del mismo conjunto necesita dos: la que sale y la que entra.
-    public const TOPE_POR_APARTAMENTO = 2;
+    // No es una regla del conjunto: solo hasta dónde llega el calendario.
+    public const DIAS_POR_DELANTE = 365;
 
     public const DIAS_DE_PLACA = 90;
 
@@ -65,7 +63,8 @@ final class MudanzasDelConjunto
         for ($i = $abre->copy(); ($f = $i->copy()->addMinutes($a->slot_minutes))->lte($cierra); $i = $f) {
             $franjas[] = [
                 'starts_at' => $i->toIso8601String(), 'ends_at' => $f->toIso8601String(),
-                'libre' => $i->isFuture() && $i->lte($limite) && ! $ocupadas->contains(fn ($o) => $o->starts_at->lt($f) && $o->ends_at->gt($i)),
+                'libre' => $i->isFuture() && $i->lte($limite)
+                    && $ocupadas->filter(fn ($o) => $o->starts_at->lt($f) && $o->ends_at->gt($i))->count() < $a->max_at_once,
             ];
         }
 
@@ -81,8 +80,10 @@ final class MudanzasDelConjunto
             if ($vivas->contains(fn (ComplexMove $m) => $m->starts_at->equalTo(Carbon::parse((string) $datos['starts_at'])))) {
                 throw new DomainException('Tu apartamento ya pidió ese turno.');
             }
-            if ($vivas->count() >= self::TOPE_POR_APARTAMENTO) {
-                throw new DomainException('Tu apartamento ya tiene '.self::TOPE_POR_APARTAMENTO.' mudanzas por delante. Cancela una para pedir otra.');
+            if ($vivas->count() >= $a->max_per_unit) {
+                throw new DomainException($a->max_per_unit === 1
+                    ? 'Tu apartamento ya tiene una mudanza pendiente. Cancélala para pedir otra.'
+                    : "Tu apartamento ya tiene {$a->max_per_unit} mudanzas pendientes. Cancela una para pedir otra.");
             }
 
             return $this->crear($a, $r->unidadId, $quien, $datos, $a->requires_approval ? ComplexMove::PENDIENTE : ComplexMove::CONFIRMADA);
@@ -108,7 +109,7 @@ final class MudanzasDelConjunto
     {
         return DB::transaction(function () use ($complexId, $id, $quien) {
             // Primero el candado del conjunto: dos aprobaciones a la vez pasan de a una.
-            $this->ajustes($complexId, true);
+            $a = $this->ajustes($complexId, true);
             $m = $this->pendiente($complexId, $id);
             if (! $m) {
                 return null;
@@ -116,11 +117,11 @@ final class MudanzasDelConjunto
             if ($m->starts_at->isPast()) {
                 throw new DomainException('Ese turno ya pasó.');
             }
-            if ($this->cruza($m)->where('status', ComplexMove::CONFIRMADA)->isNotEmpty()) {
+            if ($this->estaLleno($m, $a)) {
                 throw new DomainException(self::CRUCE);
             }
             $m->update(['status' => ComplexMove::CONFIRMADA, 'decided_by' => $quien, 'decided_at' => now()]);
-            $this->alConfirmar($m);
+            $this->alConfirmar($m, $a);
 
             return $m;
         });
@@ -200,7 +201,7 @@ final class MudanzasDelConjunto
     {
         return [
             'weekdays' => $a->weekdays, 'opens_at' => substr($a->opens_at, 0, 5), 'closes_at' => substr($a->closes_at, 0, 5),
-            'slot_minutes' => $a->slot_minutes, 'requires_approval' => $a->requires_approval, 'rules' => $a->rules,
+            'slot_minutes' => $a->slot_minutes, 'max_at_once' => $a->max_at_once, 'max_per_unit' => $a->max_per_unit, 'requires_approval' => $a->requires_approval, 'rules' => $a->rules,
         ];
     }
 
@@ -214,7 +215,7 @@ final class MudanzasDelConjunto
         }
         if (! $franja['libre']) {
             throw new DomainException($inicio->isFuture() && $inicio->lte(now()->addDays(self::DIAS_POR_DELANTE)->endOfDay())
-                ? self::CRUCE : 'Escoge un día entre hoy y los próximos '.self::DIAS_POR_DELANTE.'.');
+                ? self::CRUCE : 'Escoge un día entre hoy y un año.');
         }
 
         $placa = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($datos['plate'] ?? '')));
@@ -223,7 +224,7 @@ final class MudanzasDelConjunto
             'starts_at' => $inicio, 'ends_at' => Carbon::parse($franja['ends_at']), 'plate' => $placa ?: null,
             'note' => trim((string) ($datos['note'] ?? '')) ?: null, 'status' => $estado, 'created_by' => $quien,
         ]);
-        $estado === ComplexMove::CONFIRMADA ? $this->alConfirmar($m) : $this->avisarAlAdministrador($m);
+        $estado === ComplexMove::CONFIRMADA ? $this->alConfirmar($m, $a) : $this->avisarAlAdministrador($m);
 
         return $m;
     }
@@ -245,9 +246,16 @@ final class MudanzasDelConjunto
             ->where('starts_at', '<', $m->ends_at)->where('ends_at', '>', $m->starts_at)->lockForUpdate()->get();
     }
 
-    private function alConfirmar(ComplexMove $m): void
+    private function estaLleno(ComplexMove $m, ComplexMoveSetting $a): bool
+    {
+        return $this->cruza($m)->where('status', ComplexMove::CONFIRMADA)->count() >= $a->max_at_once;
+    }
+
+    // Solo se rechazan las que ya no caben; mientras quede cupo, las demás siguen esperando.
+    private function alConfirmar(ComplexMove $m, ComplexMoveSetting $a): void
     {
         $this->cruza($m)->where('status', ComplexMove::PENDIENTE)
+            ->filter(fn (ComplexMove $otra) => $this->estaLleno($otra, $a))
             ->each(fn (ComplexMove $otra) => $this->marcarRechazada($otra, null, 'Ese turno quedó para otro apartamento.'));
         $this->avisar($m, 'mudanza_confirmada', 'Mudanza confirmada: '.self::cuando($m).'.');
     }

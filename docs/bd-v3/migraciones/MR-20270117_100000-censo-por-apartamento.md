@@ -4,7 +4,7 @@
 - **Origen:** pedido del dueño (2026-12-30): propietario o arrendatario, vehículos y mascotas de cada apartamento —
   rama `feature/censo-e-informe` → `main`, después de `2027_01_16_100000`
 - **Migration runner:** Laravel (`--database=pgsql_v3_migrador --path=database/migrations_v3`)
-- **Change classification:** aditiva: tres tablas nuevas
+- **Change classification:** aditiva: cuatro tablas nuevas
 - **Status:** aplicada en local
 
 ## Alcance
@@ -13,7 +13,10 @@
 - `complex_vehicles`: la placa es única en el conjunto. `reviewed_at` va por vehículo: la portería solo reconoce los
   revisados, y cambiar una mascota no saca los que ya valían.
 - `complex_pets`: tipo, nombre y raza.
-- La app puede borrar en las tres: el censo de quien se mudó o cerró su cuenta no se guarda (`conjuntos:podar-casos`).
+- `complex_census_settings`: cuántos carros, motos y mascotas admite cada conjunto por apartamento (de fábrica, 10 de cada uno).
+- **Nada se borra al mudarse:** el censo y sus renglones se desactivan con `ended_at` (`conjuntos:podar-casos`). Los índices
+  únicos solo miran lo activo, así la placa queda libre para el siguiente apartamento.
+- La app solo puede borrar en `complex_censuses`, y solo lo hace seis meses después de que la persona cierra su cuenta.
 
 ## Compatibilidad y datos
 
@@ -28,4 +31,4 @@
 
 ## Despliegue y vuelta atrás
 
-`down()` borra las tres tablas con lo declarado: respaldar antes si ya hay datos.
+`down()` borra las cuatro tablas con lo declarado: respaldar antes si ya hay datos.

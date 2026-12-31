@@ -4831,6 +4831,21 @@
         ]
     },
     {
+        "verbo": "PUT",
+        "uri": "v1/conjunto/censo/ajustes",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "conjunto",
+            "conjunto:dueno",
+            "cuenta.habilitada",
+            "modulo.conjunto:censo"
+        ]
+    },
+    {
         "verbo": "POST",
         "uri": "v1/conjunto/censo/{id}/revisar",
         "nombre": null,
@@ -5234,7 +5249,6 @@
             "conjunto",
             "cuenta.habilitada",
             "en.turno",
-            "modulo.conjunto:censo",
             "throttle:40,1"
         ]
     },

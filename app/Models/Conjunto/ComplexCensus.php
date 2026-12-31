@@ -38,20 +38,20 @@ class ComplexCensus extends Model
 
     protected $fillable = [
         'complex_id', 'complex_unit_id', 'tenure', 'status', 'submitted_by', 'submitted_at',
-        'reviewed_by', 'reviewed_at', 'review_note',
+        'reviewed_by', 'reviewed_at', 'review_note', 'ended_at',
     ];
 
-    protected $casts = ['submitted_at' => 'datetime', 'reviewed_at' => 'datetime'];
+    protected $casts = ['submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'ended_at' => 'datetime'];
 
     /** @return HasMany<ComplexVehicle, $this> */
     public function vehiculos(): HasMany
     {
-        return $this->hasMany(ComplexVehicle::class, 'census_id')->orderBy('id');
+        return $this->hasMany(ComplexVehicle::class, 'census_id')->whereNull('ended_at')->orderBy('id');
     }
 
     /** @return HasMany<ComplexPet, $this> */
     public function mascotas(): HasMany
     {
-        return $this->hasMany(ComplexPet::class, 'census_id')->orderBy('id');
+        return $this->hasMany(ComplexPet::class, 'census_id')->whereNull('ended_at')->orderBy('id');
     }
 }

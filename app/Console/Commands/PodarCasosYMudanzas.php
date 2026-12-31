@@ -14,11 +14,11 @@ class PodarCasosYMudanzas extends Command
 {
     protected $signature = 'conjuntos:podar-casos';
 
-    protected $description = 'Borra fotos y placas con más de 90 días y casos del conjunto cerrados hace más de dos años, y el censo de quien ya se mudó';
+    protected $description = 'Borra fotos y placas con más de 90 días y casos del conjunto cerrados hace más de dos años, desactiva el censo de quien ya se mudó y borra el de las cuentas cerradas hace seis meses';
 
     public function handle(FotosDeCasos $fotos, MudanzasDelConjunto $mudanzas, CasosDelConjunto $casos, CensoDelConjunto $censo): int
     {
-        $this->info("Fotos borradas: {$fotos->podar()}. Placas olvidadas: {$mudanzas->olvidarPlacas()}. Casos borrados: {$casos->podar()}. Censos borrados: {$censo->podar()}.");
+        $this->info("Fotos borradas: {$fotos->podar()}. Placas olvidadas: {$mudanzas->olvidarPlacas()}. Casos borrados: {$casos->podar()}. Censos desactivados: {$censo->desactivarLosDeQuienesSeFueron()}. Censos borrados: {$censo->borrarLosDeCuentasCerradas()}.");
 
         return self::SUCCESS;
     }

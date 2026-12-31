@@ -60,7 +60,7 @@ class MiConjuntoController extends Controller
             'zonas' => ['view' => true, 'manage' => false],
             // Las PQRS nunca: son entre el vecino y la administración.
             'mudanzas' => ['view' => true, 'manage' => false],
-            // Solo para saber de qué apartamento es una placa; el censo no lo abre.
+            // Solo para saber si una placa es de un residente o de una visita; el censo no lo abre.
             'placas' => ['view' => true, 'manage' => false],
         ],
     ];
@@ -78,7 +78,7 @@ class MiConjuntoController extends Controller
             'role' => $rol,
             // Lo apagado se quita de los permisos: el panel no lo muestra en el menú.
             'permissions' => array_diff_key(
-                self::PERMISOS[$rol] ?? [], array_filter($estados + ['placas' => $estados[ModulosDelConjunto::CENSO]], fn ($prendido) => ! $prendido),
+                self::PERMISOS[$rol] ?? [], array_filter($estados, fn ($prendido) => ! $prendido),
             ),
             'stats' => [
                 'residentes' => DB::table('v_complex_active_residents')

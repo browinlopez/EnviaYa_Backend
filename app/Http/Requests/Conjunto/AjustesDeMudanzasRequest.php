@@ -24,6 +24,8 @@ class AjustesDeMudanzasRequest extends FormRequest
             'opens_at' => 'required|date_format:H:i',
             'closes_at' => 'required|date_format:H:i|after:opens_at',
             'slot_minutes' => 'required|integer|min:30|max:720',
+            'max_at_once' => 'sometimes|integer|between:1,10',
+            'max_per_unit' => 'sometimes|integer|between:1,10',
             'requires_approval' => 'required|boolean',
             'rules' => 'nullable|string|max:1000',
         ];

@@ -35,7 +35,8 @@ class GuardarCensoRequest extends FormRequest
     {
         return [
             'tenure' => ['required', Rule::in([ComplexCensus::PROPIETARIO, ComplexCensus::ARRENDATARIO])],
-            'vehicles' => 'present|array|max:'.CensoDelConjunto::TOPE,
+            // Aquí van juntos carros y motos; el tope de cada uno lo mira el servicio.
+            'vehicles' => 'present|array|max:'.(2 * CensoDelConjunto::TOPE),
             'vehicles.*.type' => ['required', Rule::in(ComplexVehicle::TIPOS)],
             'vehicles.*.plate' => 'required|string|min:4|max:10|distinct',
             'vehicles.*.description' => 'nullable|string|max:60',

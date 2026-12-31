@@ -19,5 +19,5 @@ class ComplexPet extends Model
 
     protected $table = 'complex_pets';
 
-    protected $fillable = ['census_id', 'type', 'name', 'breed'];
+    protected $fillable = ['census_id', 'type', 'name', 'breed', 'ended_at'];
 }

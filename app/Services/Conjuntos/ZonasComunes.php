@@ -21,10 +21,8 @@ final class ZonasComunes
 {
     public const CRUCE = 'cruce';
 
-    // Con más, un apartamento se queda con todos los sábados del salón.
-    public const TOPE_POR_APARTAMENTO = 3;
-
-    public const DIAS_POR_DELANTE = 60;
+    // No es una regla del conjunto: solo hasta dónde llega el calendario.
+    public const DIAS_POR_DELANTE = 365;
 
     public function __construct(private readonly UnidadDelConjunto $unidades) {}
 
@@ -49,7 +47,10 @@ final class ZonasComunes
             throw new RuntimeException('Ya hay una zona con ese nombre.');
         }
 
+        $dias = array_values(array_unique(array_map(intval(...), $datos['weekdays'] ?? $zona->weekdays)));
+        sort($dias);
         $zona->fill([
+            'weekdays' => $dias,
             'name' => trim((string) $datos['name']), 'capacity' => $datos['capacity'] ?? null,
             'opens_at' => $datos['opens_at'], 'closes_at' => $datos['closes_at'], 'slot_minutes' => (int) $datos['slot_minutes'],
             'rules' => $datos['rules'] ?? null, 'is_active' => (bool) ($datos['is_active'] ?? true),
@@ -96,6 +97,9 @@ final class ZonasComunes
         $fin = Carbon::parse((string) $datos['ends_at'])->setTimezone(config('app.timezone'));
         $abre = $inicio->copy()->setTimeFromTimeString((string) $zona->opens_at);
         $cierra = $inicio->copy()->setTimeFromTimeString((string) $zona->closes_at);
+        if (! self::abreEse($zona, $inicio)) {
+            throw new RuntimeException('Esa zona no se reserva ese día de la semana.');
+        }
         if ($inicio->lt($abre) || $fin->gt($cierra) || ! $inicio->isSameDay($fin)) {
             throw new RuntimeException('La zona abre de '.substr((string) $zona->opens_at, 0, 5).' a '.substr((string) $zona->closes_at, 0, 5).'.');
         }
@@ -129,6 +133,10 @@ final class ZonasComunes
             return null;
         }
 
+        if (! self::abreEse($zona, $dia)) {
+            return [];
+        }
+
         $abre = Carbon::instance($dia)->setTimeFromTimeString((string) $zona->opens_at);
         $cierra = Carbon::instance($dia)->setTimeFromTimeString((string) $zona->closes_at);
         $ocupadas = ComplexAreaBooking::where('complex_area_id', $zona->id)->where('status', ComplexAreaBooking::CONFIRMADA)
@@ -152,13 +160,16 @@ final class ZonasComunes
         $inicio = Carbon::instance($inicio)->setTimezone(config('app.timezone'));
 
         return $this->sinCruce(function () use ($complexId, $unidad, $porQuien, $zonaId, $inicio, $nota) {
-            // Bloquea el apartamento: dos personas de la misma casa no se saltan el tope.
+            // Bloquea el apartamento: dos personas de la misma casa no piden dos veces la misma hora.
             DB::table('complex_units')->where('id', $unidad)->lockForUpdate()->first(['id']);
             $zona = ComplexArea::where('complex_id', $complexId)->whereKey($zonaId)->where('is_active', true)->lockForUpdate()->first();
             if (! $zona) {
                 throw new RuntimeException('Esa zona no existe o está cerrada.');
             }
 
+            if (! self::abreEse($zona, $inicio)) {
+                throw new RuntimeException('Esa zona no se reserva ese día de la semana.');
+            }
             $franja = collect($this->franjas($complexId, $zonaId, $inicio))
                 ->first(fn ($f) => Carbon::parse($f['starts_at'])->equalTo($inicio));
             if ($franja === null) {
@@ -166,16 +177,13 @@ final class ZonasComunes
             }
             if (! $franja['libre']) {
                 throw new RuntimeException($inicio->isFuture() && $inicio->lte(now()->addDays(self::DIAS_POR_DELANTE)->endOfDay())
-                    ? self::CRUCE : 'Escoge un día entre hoy y los próximos '.self::DIAS_POR_DELANTE.'.');
+                    ? self::CRUCE : 'Escoge un día entre hoy y un año.');
             }
 
             $vivas = ComplexAreaBooking::where('complex_unit_id', $unidad)->whereIn('status', ComplexAreaBooking::VIVAS)
                 ->where('starts_at', '>', now())->get(['complex_area_id', 'starts_at']);
             if ($vivas->contains(fn ($b) => (int) $b->complex_area_id === $zonaId && $b->starts_at->equalTo($inicio))) {
                 throw new RuntimeException('Tu apartamento ya pidió esa hora.');
-            }
-            if ($vivas->count() >= self::TOPE_POR_APARTAMENTO) {
-                throw new RuntimeException('Tu apartamento ya tiene '.self::TOPE_POR_APARTAMENTO.' reservas por delante. Cancela una para pedir otra.');
             }
 
             $reserva = ComplexAreaBooking::create([
@@ -232,6 +240,11 @@ final class ZonasComunes
                 'decision_note' => $b->decision_note,
                 'cancelable' => $b->starts_at->isFuture() && in_array($b->status, ComplexAreaBooking::VIVAS, true),
             ])->values()->all();
+    }
+
+    private static function abreEse(ComplexArea $zona, CarbonInterface $dia): bool
+    {
+        return in_array($dia->isoWeekday(), $zona->weekdays, true);
     }
 
     private function pendiente(int $complexId, int $id): ?ComplexAreaBooking
@@ -333,7 +346,7 @@ final class ZonasComunes
         return [
             'id' => (int) $z->id, 'name' => $z->name, 'capacity' => $z->capacity,
             'opens_at' => substr((string) $z->opens_at, 0, 5), 'closes_at' => substr((string) $z->closes_at, 0, 5),
-            'slot_minutes' => $z->slot_minutes, 'rules' => $z->rules, 'is_active' => $z->is_active,
+            'weekdays' => $z->weekdays, 'slot_minutes' => $z->slot_minutes, 'rules' => $z->rules, 'is_active' => $z->is_active,
             'requires_approval' => $z->requires_approval,
         ];
     }

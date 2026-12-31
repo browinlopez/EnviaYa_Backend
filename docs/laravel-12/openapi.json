@@ -18368,6 +18368,71 @@
                 }
             }
         },
+        "/v1/conjunto/censo/ajustes": {
+            "put": {
+                "operationId": "put_v1_conjunto_censo_ajustes",
+                "tags": [
+                    "conjunto"
+                ],
+                "summary": "App\\Http\\Controllers\\Conjunto\\CensoController@ajustes",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "conjunto",
+                    "conjunto:dueno",
+                    "cuenta.habilitada",
+                    "modulo.conjunto:censo"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "max_cars": {
+                                        "type": "integer"
+                                    },
+                                    "max_motorcycles": {
+                                        "type": "integer"
+                                    },
+                                    "max_pets": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "max_cars",
+                                    "max_motorcycles",
+                                    "max_pets"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "x-form-request": "App\\Http\\Requests\\Conjunto\\AjustesDelCensoRequest"
+            }
+        },
         "/v1/conjunto/censo/{id}/revisar": {
             "post": {
                 "operationId": "post_v1_conjunto_censo_id_revisar",
@@ -18779,6 +18844,12 @@
                                         "format": "date-time"
                                     },
                                     "slot_minutes": {
+                                        "type": "integer"
+                                    },
+                                    "max_at_once": {
+                                        "type": "integer"
+                                    },
+                                    "max_per_unit": {
                                         "type": "integer"
                                     },
                                     "requires_approval": {
@@ -19758,7 +19829,6 @@
                     "conjunto",
                     "cuenta.habilitada",
                     "en.turno",
-                    "modulo.conjunto:censo",
                     "throttle:40,1"
                 ],
                 "security": [
@@ -20497,6 +20567,12 @@
                                         "type": "string",
                                         "format": "date-time"
                                     },
+                                    "weekdays": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
                                     "slot_minutes": {
                                         "type": "integer"
                                     },
@@ -20862,6 +20938,12 @@
                                     "closes_at": {
                                         "type": "string",
                                         "format": "date-time"
+                                    },
+                                    "weekdays": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
                                     },
                                     "slot_minutes": {
                                         "type": "integer"
