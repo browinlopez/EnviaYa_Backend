@@ -235,7 +235,7 @@ class CierreDelDia
         };
     }
 
-    /** @return array{ventas: int, total: float, efectivo: float, qr: float, transferencia: float, comision: float, neto_qr: float} */
+    /** @return array{ventas: int, total: float, efectivo: float, qr: float, transferencia: float, fiado: float, comision: float, neto_qr: float} */
     private function mostrador(int $negocio, CarbonImmutable $desde, CarbonImmutable $hasta): array
     {
         $filas = VentasDelNegocio::delMostrador($negocio, $desde, $hasta)
@@ -246,6 +246,8 @@ class CierreDelDia
         // Solo el QR del mostrador pasa por el corte: el efectivo y la transferencia ya son de la tienda.
         $qr = $filas->filter(fn ($v) => in_array((int) $v->methods_id, PagoEnLinea::DE_BOLD, true));
         $transferencia = $filas->filter(fn ($v) => (int) $v->methods_id === VentasDelNegocio::TRANSFERENCIA);
+        // Lo fiado en el Mostrador no entra a la caja: el cliente lo debe en su libro.
+        $fiado = $filas->filter(fn ($v) => (int) $v->methods_id === CreditoDeTienda::METODO);
 
         return [
             'ventas' => $filas->count(),
@@ -253,6 +255,7 @@ class CierreDelDia
             'efectivo' => round((float) $efectivo->sum('total'), 2),
             'qr' => round((float) $qr->sum('total'), 2),
             'transferencia' => round((float) $transferencia->sum('total'), 2),
+            'fiado' => round((float) $fiado->sum('total'), 2),
             // Solo el 1,5 % de VeciPa'Ya: la comisión de Bold la paga la plataforma.
             'comision' => round((float) $qr->sum('platform_fee'), 2),
             'neto_qr' => round((float) $qr->sum(fn ($v) => LiquidacionService::netoParaLaTienda($v)), 2),

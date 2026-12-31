@@ -70,6 +70,9 @@ class ConsultaDePedidosController extends Controller
     // El bolsillo del bono de bienvenida y los cupones que paga VeciPa'Ya en «Cómo te pagaron».
     public const LO_PUSO_VECIPAYA = "Bono de VeciPa'Ya";
 
+    // Lo que el cliente pagó de lo que debía: entra el día del abono (decisión del 2026-12-30).
+    public const ABONOS_AL_FIADO = 'Abonos al fiado';
+
     public function ordersBusiness(PedidosDelNegocioRequest $request)
     {
 
@@ -232,6 +235,14 @@ class ConsultaDePedidosController extends Controller
         // Cuántas ventas: los pedidos entregados y las del mostrador.
         $cuantas = fn ($desde, $hasta) => $incomeOrders()->whereBetween('sales.created_at', [$desde, $hasta])->count()
             + $mostrador($desde, $hasta)->count();
+        // Decisión del dueño (2026-12-30): lo fiado no es ingreso; el abono sí, el día que se paga.
+        $appCobrada = fn () => VentasDelNegocio::sinFiado($incomeOrders());
+        $mostradorCobrado = fn ($desde, $hasta) => VentasDelNegocio::sinFiado($mostrador($desde, $hasta));
+        $abonos = fn ($desde, $hasta) => VentasDelNegocio::abonos((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta));
+        // Lo que entró: lo cobrado de la app y del mostrador, más los abonos al fiado.
+        $entro = fn ($desde, $hasta) => (float) $appCobrada()->whereBetween('sales.created_at', [$desde, $hasta])->sum($importe)
+            + (float) $mostradorCobrado($desde, $hasta)->sum('sales.total')
+            + VentasDelNegocio::abonado((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta));
 
         $daysOfWeek = [
             2 => 'Lunes',
@@ -255,8 +266,8 @@ class ConsultaDePedidosController extends Controller
         $diaDeLaSemana = "(EXTRACT(DOW FROM sales.created_at AT TIME ZONE '".config('app.timezone')."')::int + 1)";
 
         // Ingresos por día de la semana para un rango dado
-        $incomeByDay = function ($start, $end) use ($incomeOrders, $mostrador, $daysOfWeek, $diaDeLaSemana) {
-            $rows = $incomeOrders()
+        $incomeByDay = function ($start, $end) use ($appCobrada, $mostradorCobrado, $abonos, $daysOfWeek, $diaDeLaSemana) {
+            $rows = $appCobrada()
                 ->select(
                     DB::raw("$diaDeLaSemana as weekday"),
                     DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.') as total_income')
@@ -267,14 +278,19 @@ class ConsultaDePedidosController extends Controller
                 ->keyBy('weekday');
 
             // Las del mostrador, por el mismo día de la semana (1 = domingo).
-            $delMostrador = $mostrador($start, $end)
+            $delMostrador = $mostradorCobrado($start, $end)
                 ->get(['sales.created_at as vendida_at', 'sales.total'])
                 ->groupBy(fn ($v) => Carbon::parse($v->vendida_at)->setTimezone(config('app.timezone'))->dayOfWeek + 1)
                 ->map(fn ($g) => (float) $g->sum('total'));
+            // Cada abono va al día en que el cliente lo pagó.
+            $abonado = $abonos($start, $end)->get()
+                ->groupBy(fn ($a) => Carbon::parse($a->created_at)->setTimezone(config('app.timezone'))->dayOfWeek + 1)
+                ->map(fn ($g) => (float) $g->sum('abono'));
 
             $out = [];
             foreach ($daysOfWeek as $key => $day) {
-                $out[$day] = (float) ($rows[$key]->total_income ?? 0) + (float) ($delMostrador[$key] ?? 0);
+                $out[$day] = (float) ($rows[$key]->total_income ?? 0) + (float) ($delMostrador[$key] ?? 0)
+                    + (float) ($abonado[$key] ?? 0);
             }
 
             return $out;
@@ -345,7 +361,7 @@ class ConsultaDePedidosController extends Controller
         $bolsilloDelMostrador = fn (string $forma) => $forma === 'efectivo' ? 'Efectivo' : 'QR o transferencia en el mostrador';
         // El pago vigente y no todos los aprobados: con dos aprobados la venta contaba doble.
         $vigente = DB::raw(Payment::vigenteSql('sales.id'));
-        $porMedioEntre = fn ($desde, $hasta) => $incomeOrders()
+        $porMedioEntre = fn ($desde, $hasta) => $appCobrada()
             ->leftJoin('payments as p', 'p.id', '=', $vigente)
             ->whereBetween('sales.created_at', [$desde, $hasta])
             // Lo que de verdad pagó el cliente; el bono y los cupones de VeciPa'Ya los repone el corte.
@@ -360,7 +376,7 @@ class ConsultaDePedidosController extends Controller
                 ['medio' => self::LO_PUSO_VECIPAYA, 'total' => (float) $f->de_vecipaya],
             ])
             // El mostrador sin pago cuenta como efectivo, igual que el Cierre del día.
-            ->concat($mostrador($desde, $hasta)
+            ->concat($mostradorCobrado($desde, $hasta)
                 ->leftJoin('payments as p', 'p.id', '=', $vigente)
                 ->leftJoin('payment_methods as pm', 'pm.id', '=', 'p.payment_method_id')
                 ->select(DB::raw("CASE WHEN pm.code IS NULL OR pm.code = 'cash' THEN 'efectivo' ELSE pm.code END as forma_de_pago"),
@@ -368,6 +384,7 @@ class ConsultaDePedidosController extends Controller
                 ->groupBy('pm.code')
                 ->get()
                 ->map(fn ($f) => ['medio' => $bolsilloDelMostrador((string) $f->forma_de_pago), 'total' => (float) $f->total]))
+            ->push(['medio' => self::ABONOS_AL_FIADO, 'total' => VentasDelNegocio::abonado((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta))])
             ->groupBy('medio')
             ->map(fn ($g) => (float) $g->sum('total'))
             ->filter(fn ($total) => $total > 0)
@@ -381,28 +398,24 @@ class ConsultaDePedidosController extends Controller
         $month_start = now()->startOfMonth();
         $month_end = (clone $month_start)->endOfMonth();
 
-        $monthlyIncome = $vendido($month_start, $month_end);
+        $monthlyIncome = $entro($month_start, $month_end);
 
-        $totalIncome = (float) $incomeOrders()->sum($importe)
-            + (float) DB::table('sales')
-                ->where('business_id', $business_id)
-                ->where('channel', 'pos')
-                ->where('status', 'completed')
-                ->sum('total');
+        $totalIncome = $entro(Carbon::createFromTimestamp(0), now()->endOfDay());
 
         /* Lo que la pantalla del panel necesita además de los totales: cuántas
            ventas fueron, el ticket promedio, lo de hoy y la tendencia. */
         $cuantasSemana = $cuantas($currentWeekStart, $currentWeekEnd);
         $inicioDeHoy = now()->startOfDay();
         $finDeHoy = now()->endOfDay();
+        $abonoDeHoy = VentasDelNegocio::abonado((int) $business_id, $inicioDeHoy, $finDeHoy);
 
-        $ultimasSemanas = collect(range(7, 0))->map(function ($atras) use ($vendido, $currentWeekStart) {
+        $ultimasSemanas = collect(range(7, 0))->map(function ($atras) use ($entro, $currentWeekStart) {
             $inicio = (clone $currentWeekStart)->subWeeks($atras);
             $fin = (clone $inicio)->endOfWeek();
 
             return [
                 'inicio' => $inicio->toDateString(),
-                'total' => $vendido($inicio, $fin),
+                'total' => $entro($inicio, $fin),
             ];
         })->values()->all();
 
@@ -445,7 +458,7 @@ class ConsultaDePedidosController extends Controller
             $rango = [
                 'desde' => $desde->toDateString(),
                 'hasta' => $hasta->toDateString(),
-                'total' => $delRango['ventas'],
+                'total' => $entro($desde, $hasta),
                 'ventas' => $delRango['cuantas'],
                 'ticket_promedio' => $delRango['ticket_promedio'],
                 'por_medio' => $porMedioEntre($desde, $hasta),
@@ -458,12 +471,12 @@ class ConsultaDePedidosController extends Controller
                  */
                 'dia_a_dia' => $desde->diffInDays($hasta) <= 31
                     ? collect(range(0, (int) $desde->diffInDays($hasta)))
-                        ->map(function ($i) use ($desde, $vendido) {
+                        ->map(function ($i) use ($desde, $entro) {
                             $dia = $desde->copy()->addDays($i);
 
                             return [
                                 'dia' => $dia->toDateString(),
-                                'total' => $vendido($dia->copy()->startOfDay(), $dia->copy()->endOfDay()),
+                                'total' => $entro($dia->copy()->startOfDay(), $dia->copy()->endOfDay()),
                             ];
                         })
                         ->all()
@@ -488,15 +501,18 @@ class ConsultaDePedidosController extends Controller
                día y hora de hoy. Comparar el miércoles contra una semana
                entera siempre da «vas peor»; contra esto, la comparación es
                justa. */
-            'previous_week_to_date' => $vendido($previousWeekStart, now()->subWeek()),
+            'previous_week_to_date' => $entro($previousWeekStart, now()->subWeek()),
 
             'ventas_semana' => $cuantasSemana,
-            'ticket_promedio' => $cuantasSemana ? round((float) $currentWeekTotal / $cuantasSemana, 2) : 0.0,
-            // Lo de hoy, la app y el mostrador juntos (`VentasDelNegocio`).
-            'hoy' => $vendido($inicioDeHoy, $finDeHoy),
+            // El ticket es de lo vendido, fiado incluido: no se mezcla con lo que entró.
+            'ticket_promedio' => $cuantasSemana ? round($vendido($currentWeekStart, $currentWeekEnd) / $cuantasSemana, 2) : 0.0,
+            // Lo que entró hoy, la app y el mostrador juntos: sin lo fiado y con los abonos.
+            'hoy' => $entro($inicioDeHoy, $finDeHoy),
             'ventas_hoy' => $cuantas($inicioDeHoy, $finDeHoy),
-            // De eso, lo que salió del mostrador: ya está DENTRO de `hoy`.
-            'hoy_mostrador' => (float) $mostrador($inicioDeHoy, $finDeHoy)->sum('sales.total'),
+            // De eso, lo que entró en la tienda: ya está DENTRO de `hoy`. Los abonos se pagan en la tienda.
+            'hoy_mostrador' => (float) $mostradorCobrado($inicioDeHoy, $finDeHoy)->sum('sales.total') + $abonoDeHoy,
+            // De `hoy_mostrador`, lo abonado al fiado: el panel y la app lo pueden decir aparte.
+            'hoy_abonos' => $abonoDeHoy,
             // De `hoy`, lo que puso VeciPa'Ya (bono de bienvenida y sus cupones): se le paga a la tienda.
             'hoy_puso_vecipaya' => $desgloseDeHoy['puso_vecipaya'],
             // Lo devuelto hoy, como lo resta el Cierre: «Ventas hoy» debe dar lo mismo en las dos pantallas.

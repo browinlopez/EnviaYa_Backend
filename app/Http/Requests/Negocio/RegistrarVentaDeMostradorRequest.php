@@ -39,7 +39,9 @@ class RegistrarVentaDeMostradorRequest extends FormRequest
             // Mínimo $100: por debajo de $50 el redondeo al 100 lo dejaba en $0.
             'lineas.*.price' => 'nullable|numeric|min:100|max:100000000',
             // `qr`: Bre-B por Bold. La transferencia ya no se anota; las viejas se siguen leyendo.
-            'forma_de_pago' => 'nullable|in:efectivo,qr,datafono',
+            'forma_de_pago' => 'nullable|in:efectivo,qr,datafono,fiado',
+            // Decisión del dueño (2026-12-29): fiar en el Mostrador a un cliente con cupo.
+            'cliente_id' => 'required_if:forma_de_pago,fiado|nullable|integer|min:1',
             // Con datáfono: cuál, si la tienda tiene varios, y QR (lo de siempre) o tarjeta.
             'datafono_id' => 'nullable|integer|min:1',
             'medio' => 'nullable|in:qr,tarjeta',
@@ -52,7 +54,8 @@ class RegistrarVentaDeMostradorRequest extends FormRequest
     {
         return [
             'lineas.*.price.min' => 'El precio por unidad debe ser de al menos $100.',
-            'forma_de_pago.in' => 'En el mostrador se cobra en efectivo, con QR o con el datáfono.',
+            'forma_de_pago.in' => 'En el mostrador se cobra en efectivo, con QR, con el datáfono o fiado.',
+            'cliente_id.required_if' => 'Escoge a quién le fías.',
             'medio.in' => 'Con el datáfono se cobra con QR o con tarjeta.',
         ];
     }
