@@ -591,6 +591,16 @@ class CatalogoDeAjustes
                 'reglas' => 'required|string|regex:/^57\d{10}$/',
             ],
 
+            'soporte.dias_para_cerrar_pqrs' => [
+                'grupo' => 'soporte',
+                'etiqueta' => 'Días para cerrar solo un PQRS resuelto',
+                'tipo' => 'entero',
+                'sufijo' => 'días',
+                'ayuda' => 'Un PQRS resuelto se cierra solo pasados estos días si nadie le volvió a escribir seguimiento. Si el cliente vuelve a escribir, anótalo en el seguimiento y el caso no se cierra solo.',
+                'defecto' => 5,
+                'reglas' => 'required|integer|min:1|max:60',
+            ],
+
             'app.version_minima_android' => [
                 'grupo' => 'app',
                 'etiqueta' => 'Versión mínima en Android',

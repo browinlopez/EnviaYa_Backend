@@ -76,6 +76,55 @@ it('el corte de la tienda reúne sus ventas, se aprueba y se gira por partes has
     expect((float) DB::table('v_settlement_payouts')->where('settlement_id', $liq)->value('outstanding'))->toBe(0.0);
 });
 
+it('un borrador a favor de la tienda se aprueba y se gira entero en un solo paso', function () {
+    $e = Pedidos::armar();
+    entregados($e, 1);
+    Sanctum::actingAs(Personas::con(4));
+
+    $liq = (int) corteDe('business', $e->negocio->id)->assertCreated()->json('id');
+    $neto = $this->getJson("/v1/admin/settlements/{$liq}")->json('net_payable');
+
+    // Sin referencia no aprueba nada: el corte sigue en borrador.
+    $this->putJson("/v1/admin/settlements/{$liq}", ['state' => 2])->assertStatus(422);
+    $this->getJson("/v1/admin/settlements/{$liq}")->assertJsonPath('state', 0);
+
+    $this->putJson("/v1/admin/settlements/{$liq}", ['state' => 2, 'payment_reference' => 'NEQ-9', 'payment_channel' => 'nequi'])
+        ->assertOk();
+    $this->getJson("/v1/admin/settlements/{$liq}")->assertJsonPath('state', 2)->assertJsonPath('outstanding', '0.00')
+        ->assertJsonCount(1, 'payouts')->assertJsonPath('payouts.0.amount', $neto)
+        ->assertJsonPath('payouts.0.channel', 'nequi')->assertJsonPath('payouts.0.reference', 'NEQ-9');
+    expect(DB::table('settlements')->where('id', $liq)->value('approved_at'))->not->toBeNull();
+});
+
+it('aprobar y girar en un paso no deja el corte aprobado si el giro falla', function () {
+    $e = Pedidos::armar();
+    entregados($e, 1);
+    $f = Pedidos::armar();
+    entregados($f, 1);
+    Sanctum::actingAs(Personas::con(4));
+
+    // Una referencia ya usada hace fallar el giro.
+    $otro = (int) corteDe('business', $e->negocio->id)->assertCreated()->json('id');
+    $this->putJson("/v1/admin/settlements/{$otro}", ['state' => 2, 'payment_reference' => 'TR-REPETIDA'])->assertOk();
+    $liq = (int) corteDe('business', $f->negocio->id)->assertCreated()->json('id');
+
+    $this->putJson("/v1/admin/settlements/{$liq}", ['state' => 2, 'payment_reference' => 'TR-REPETIDA'])
+        ->assertStatus(422)->assertJsonPath('message', 'Esa referencia ya está registrada en otro giro.');
+    $this->getJson("/v1/admin/settlements/{$liq}")->assertJsonPath('state', 0)->assertJsonCount(0, 'payouts');
+    expect(DB::table('settlements')->where('id', $liq)->value('status'))->toBe('draft');
+});
+
+it('un borrador en rojo no se aprueba y gira en un paso', function () {
+    $e = Pedidos::armar();
+    entregados($e, 1);
+    Sanctum::actingAs(Personas::con(4));
+
+    $liq = (int) corteDe('domiciliary', Flota::domiId($e->domi))->assertCreated()->json('id');
+    $this->putJson("/v1/admin/settlements/{$liq}", ['state' => 2, 'payment_reference' => 'X-1'])
+        ->assertStatus(422)->assertJsonPath('message', 'Este corte no tiene saldo a favor: no hay nada que girar.');
+    expect(DB::table('settlements')->where('id', $liq)->value('status'))->toBe('draft');
+});
+
 it('borrar un borrador lo anula y suelta sus ventas para el siguiente corte', function () {
     $e = Pedidos::armar();
     entregados($e, 1);
