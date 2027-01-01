@@ -23,6 +23,8 @@ class CobroDeMostradorConDatafono
 {
     public const PREFIJO = 'MDT-';
 
+    public const LO_LLEVA_UN_DOMICILIARIO = 'Ese datáfono lo lleva un domiciliario. Devuélvelo al mostrador para cobrar aquí.';
+
     // Los mismos topes de la consulta de respaldo que el datáfono de los pedidos.
     private const ESPERA_PARA_CONSULTAR = 20;
 
@@ -38,10 +40,11 @@ class CobroDeMostradorConDatafono
         return $referencia !== null && str_starts_with($referencia, self::PREFIJO);
     }
 
+    // El que lleva un domiciliario no está en la tienda: el Mostrador no cobra con él hasta que vuelva.
     /** @return Collection<int, BoldTerminal> */
     public function datafonos(int $negocio): Collection
     {
-        return BoldTerminal::where('business_id', $negocio)->orderBy('id')->get();
+        return BoldTerminal::where('business_id', $negocio)->enElMostrador()->orderBy('id')->get();
     }
 
     public function escoger(int $negocio, ?int $datafonoId): BoldTerminal
@@ -49,7 +52,9 @@ class CobroDeMostradorConDatafono
         $lista = $this->datafonos($negocio);
 
         if ($datafonoId !== null) {
-            return $lista->firstWhere('id', $datafonoId) ?? throw new RuntimeException('Ese datáfono no es de tu tienda.');
+            return $lista->firstWhere('id', $datafonoId) ?? throw new RuntimeException(
+                BoldTerminal::where('business_id', $negocio)->whereKey($datafonoId)->exists()
+                    ? self::LO_LLEVA_UN_DOMICILIARIO : 'Ese datáfono no es de tu tienda.');
         }
 
         // El que se queda en el Mostrador cobra sin preguntar; sin él, como antes.
@@ -59,7 +64,8 @@ class CobroDeMostradorConDatafono
         }
 
         return match ($lista->count()) {
-            0 => throw new SinDatafono('Agrega tu datáfono en Domiciliarios → Datáfonos de la tienda.'),
+            0 => throw new SinDatafono(BoldTerminal::where('business_id', $negocio)->exists()
+                ? self::LO_LLEVA_UN_DOMICILIARIO : 'Agrega tu datáfono en Domiciliarios → Datáfonos de la tienda.'),
             1 => $lista->first(),
             default => throw new DatafonoPorEscoger('Escoge con qué datáfono cobrar.'),
         };
