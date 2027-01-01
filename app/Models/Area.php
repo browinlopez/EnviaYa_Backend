@@ -41,6 +41,16 @@ class Area extends Audit
 
     protected $fillable = ['code', 'name', 'description', 'state'];
 
+    /**
+     * La matriz ya leída en esta instancia, sin recortar por nivel.
+     *
+     * Vive lo que vive la instancia, que es la petición: `$user->area` la crea
+     * cada vez. Guardar permisos la olvida.
+     *
+     * @var array<string, array{view: bool, manage: bool}>|null
+     */
+    private ?array $matrizLeida = null;
+
     protected $casts = [
         'is_system' => 'boolean',
         'status' => 'integer',
@@ -68,7 +78,8 @@ class Area extends Audit
      */
     public function permisos(string $nivel = self::NIVEL_GESTOR): array
     {
-        $matriz = $this->is_system
+        // Una lectura por petición: el middleware y el inicio preguntaban hasta cinco veces lo mismo.
+        $matriz = $this->matrizLeida ??= $this->is_system
             ? array_fill_keys(PanelModules::claves(), ['view' => true, 'manage' => true])
             : DB::table('area_modules')
                 ->where('area_id', $this->id)
@@ -111,6 +122,8 @@ class Area extends Audit
      */
     public function guardarPermisos(array $matriz): void
     {
+        $this->matrizLeida = null;
+
         DB::transaction(function () use ($matriz) {
             DB::table('area_modules')->where('area_id', $this->id)->delete();
 

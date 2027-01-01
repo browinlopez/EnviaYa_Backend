@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\IncidenteRequest;
 use App\Models\Operacion\Pqrs;
 use App\Models\Operacion\SafetyIncident;
 use App\Support\FiltroDeFechas;
+use App\Support\PaginaOpcional;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 
@@ -30,13 +31,13 @@ class IncidentesApiController extends Controller
         $rango = RangoDeFechas::delPanel($request);
         RangoDeFechas::recortar($q, $rango, 'safety_incidents.occurred_at');
 
-        $filas = $q->get(['safety_incidents.*', 'u.name as domiciliary_name']);
+        [$filas, $meta] = PaginaOpcional::filas($request, $q->select(['safety_incidents.*', 'u.name as domiciliary_name']));
 
         $todos = RangoDeFechas::recortar(SafetyIncident::query(), $rango, 'occurred_at');
         // Con fechas elegidas, las cifras del año pasan a ser las del periodo.
         $delAnio = fn ($q) => $rango ? $q : FiltroDeFechas::elAnio($q, 'occurred_at', (int) now()->year);
 
-        return response()->json([
+        return response()->json(PaginaOpcional::conMeta([
             'data' => $filas,
             'summary' => [
                 'abiertos' => (clone $todos)->where('status', SafetyIncident::ABIERTO)->count(),
@@ -49,7 +50,7 @@ class IncidentesApiController extends Controller
                 'dias_incapacidad_anio' => (int) $delAnio(clone $todos)->sum('days_off'),
 
             ],
-        ]);
+        ], $meta));
     }
 
     public function storeIncidente(IncidenteRequest $request)

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NegocioRequest;
+use App\Http\Requests\Admin\OpcionesDeNegociosRequest;
 use App\Models\Business;
 use App\Models\Business\BusinessCategoryField;
 use App\Models\Business\BusinessFieldValue;
@@ -16,6 +17,7 @@ use App\Services\Comercial\Captacion;
 use App\Services\MediaService;
 use App\Services\Negocios\DuenosDelNegocio;
 use App\Support\ImagenPrincipalEnLaFila;
+use App\Support\PaginaOpcional;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +45,22 @@ class NegociosApiController extends Controller
     public function businesses(Request $request, MediaService $medios)
     {
         // Por fecha de alta: las cifras de la pantalla salen de estas mismas filas.
-        $filas = (new NegociosDelPanel(OrdersSales::ENTREGADO))->listado(RangoDeFechas::delPanel($request));
+        [$filas, $meta] = PaginaOpcional::filas(
+            $request,
+            (new NegociosDelPanel(OrdersSales::ENTREGADO))->consultaDelListado(RangoDeFechas::delPanel($request)),
+        );
+
+        return response()->json(PaginaOpcional::lista(
+            $this->conImagenPrincipal($filas, 'negocios', 'busines_id', 'logo', $medios), $meta,
+        ));
+    }
+
+    /** Tiendas para un selector, sin las cifras del listado completo. */
+    public function opciones(OpcionesDeNegociosRequest $request, MediaService $medios)
+    {
+        // Las ya elegidas vuelven todas, hasta el tope; la búsqueda respeta el límite pedido.
+        $limite = $request->ids() ? OpcionesDeNegociosRequest::TOPE : $request->limite();
+        $filas = (new NegociosDelPanel(OrdersSales::ENTREGADO))->opciones($request->buscar(), $request->ids(), $limite);
 
         return response()->json(
             $this->conImagenPrincipal($filas, 'negocios', 'busines_id', 'logo', $medios)

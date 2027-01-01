@@ -1769,6 +1769,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // Propietarios para el selector «Dueño» del formulario de negocio.
         Route::get('businesses/owner-options', [NegociosApiController::class, 'ownerOptions'])->middleware('modulo:negocios');
         Route::get('businesses/complex-options', [NegociosApiController::class, 'complexOptions'])->middleware('modulo:negocios');
+        // Selector de tiendas liviano: busca por nombre, NIT o dirección; `ids` trae las ya elegidas.
+        Route::get('businesses/opciones', [NegociosApiController::class, 'opciones'])->middleware('modulo:negocios');
         Route::get('promociones', [PromocionesDelPanelController::class, 'index'])->middleware('modulo:negocios');
         Route::post('promociones/{id}/retirar', [PromocionesDelPanelController::class, 'retirar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');

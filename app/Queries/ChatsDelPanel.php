@@ -6,6 +6,7 @@ namespace App\Queries;
 
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\RangoDeFechas;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -35,7 +36,13 @@ class ChatsDelPanel
      */
     public function listado(?array $rango = null): Collection
     {
-        $chats = DB::table('chats as c')
+        return $this->completar($this->consulta($rango)->get());
+    }
+
+    /** Las conversaciones con sus cifras, sin traerlas: quien llama decide página o tope. */
+    public function consulta(?array $rango = null): Builder
+    {
+        return DB::table('chats as c')
             ->leftJoin('messages as m', 'm.chat_id', '=', 'c.id')
             // Una conversación vieja que se reabrió en el periodo es del periodo: cuenta el movimiento.
             ->when($rango, fn ($q) => $q->where(fn ($w) => $w
@@ -48,16 +55,32 @@ class ChatsDelPanel
             ->groupBy('c.id', 'c.type', 'c.created_at')
             // En PostgreSQL los nulos van primero al bajar: el chat sin mensajes queda al final, como en MySQL.
             ->orderByRaw('MAX(m.created_at) DESC NULLS LAST')
-            ->get([
+            // El id desempata: sin él, dos chats con la misma hora podían saltar de página.
+            ->orderByDesc('c.id')
+            ->select([
                 'c.id as chat_id', 'c.type', 'c.created_at',
                 DB::raw('COUNT(m.id) as messages_count'),
                 DB::raw('MAX(m.created_at) as last_at'),
                 // Desde la tabla de preórdenes: ya no se busca dentro del texto de cada mensaje.
                 DB::raw('(SELECT COUNT(*) FROM preorders p WHERE p.chat_id = c.id) as preorders_count'),
             ]);
+    }
+
+    /**
+     * Participantes y último mensaje de las conversaciones ya traídas.
+     *
+     * @param  Collection<int, stdClass>  $chats
+     * @return Collection<int, stdClass>
+     */
+    public function completar(Collection $chats): Collection
+    {
+
+        // Solo los de las conversaciones listadas: con un periodo corto no se leen todas.
+        $ids = $chats->pluck('chat_id')->map(fn ($id) => (int) $id)->all();
 
         $participantes = DB::table('chat_participants as cp')
             ->leftJoin('users as u', 'u.id', '=', 'cp.user_id')
+            ->whereIntegerInRaw('cp.chat_id', $ids)
             ->get(['cp.chat_id', 'u.id as user_id', 'u.name', DB::raw(RolesDelUsuario::sqlDelRol('u.id').' as rol')])
             ->groupBy('chat_id');
 
@@ -65,6 +88,7 @@ class ChatsDelPanel
         // chat y luego esos mensajes en una sola consulta.
         $ultimosIds = DB::table('messages')
             ->selectRaw('MAX(id) as id')
+            ->whereIntegerInRaw('chat_id', $ids)
             ->groupBy('chat_id')
             ->pluck('id');
 
@@ -99,12 +123,37 @@ class ChatsDelPanel
      */
     public function mensajes(int|string $chatId): Collection
     {
+        return $this->conRol($this->consultaDeMensajes($chatId)->get());
+    }
+
+    /** Los mensajes en orden, sin traerlos: el panel pide página o recibe los últimos hasta el tope. */
+    public function consultaDeMensajes(int|string $chatId): Builder
+    {
         return DB::table('messages as m')
             ->leftJoin('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.chat_id', $chatId)
             ->orderBy('m.id')
-            ->get(['m.id as message_id', 'm.chat_id', 'm.user_id', 'm.role_id', 'm.content', 'm.created_at', 'u.name as user_name'])
-            // `role_id` es el id del catálogo V3; el panel sigue leyendo el número de rol de la app.
-            ->each(fn ($m) => $m->role_id = app(RolesDelUsuario::class)->rolDeLaV3((int) $m->role_id));
+            ->select(['m.id as message_id', 'm.chat_id', 'm.user_id', 'm.role_id', 'm.content', 'm.created_at', 'u.name as user_name']);
+    }
+
+    /**
+     * Los últimos `$tope` mensajes, en el mismo orden de siempre (del más viejo al más nuevo).
+     *
+     * @return Collection<int, stdClass>
+     */
+    public function ultimosMensajes(int|string $chatId, int $tope): Collection
+    {
+        return $this->conRol($this->consultaDeMensajes($chatId)->reorder('m.id', 'desc')->limit($tope)->get()
+            ->reverse()->values());
+    }
+
+    /**
+     * @param  Collection<int, stdClass>  $mensajes
+     * @return Collection<int, stdClass>
+     */
+    public function conRol(Collection $mensajes): Collection
+    {
+        // `role_id` es el id del catálogo V3; el panel sigue leyendo el número de rol de la app.
+        return $mensajes->each(fn ($m) => $m->role_id = app(RolesDelUsuario::class)->rolDeLaV3((int) $m->role_id));
     }
 }

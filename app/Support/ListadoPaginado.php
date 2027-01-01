@@ -96,10 +96,13 @@ class ListadoPaginado
                 $q->orderBy($ordenables[$ordenPorDefecto], $direccionPorDefecto);
             }
 
+            // Las cifras cubren todo lo filtrado; las filas paran en el tope para no bajar años de golpe.
+            $resumido = $resumen ? $resumen(clone $q) : null;
+
             return [
-                'data' => $q->get(),
+                'data' => $q->limit(PaginaOpcional::TOPE)->get(),
                 'meta' => null,
-                'summary' => $resumen ? $resumen(clone $q) : null,
+                'summary' => $resumido,
             ];
         }
 

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DestacadoRequest;
 use App\Models\Marketing\FeaturedBusiness;
 use App\Support\FiltroDeFechas;
+use App\Support\PaginaOpcional;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 
@@ -29,9 +30,11 @@ class DestacadosApiController extends Controller
             $q, RangoDeFechas::delPanel($request), 'featured_businesses.starts_at', 'featured_businesses.ends_at',
         );
 
-        return response()->json(
-            $q->get(['featured_businesses.*', 'b.name as business_name', 'b.logo as business_logo'])
+        [$filas, $meta] = PaginaOpcional::filas(
+            $request, $q->select(['featured_businesses.*', 'b.name as business_name', 'b.logo as business_logo']),
         );
+
+        return response()->json(PaginaOpcional::lista($filas, $meta));
     }
 
     public function storeFeatured(DestacadoRequest $request)
