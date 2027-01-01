@@ -66,9 +66,8 @@ class ChatsDelPanel
             ]);
     }
 
+    // Participantes y último mensaje solo de las conversaciones ya traídas.
     /**
-     * Participantes y último mensaje de las conversaciones ya traídas.
-     *
      * @param  Collection<int, stdClass>  $chats
      * @return Collection<int, stdClass>
      */
@@ -156,11 +155,8 @@ class ChatsDelPanel
                 DB::raw(RolesDelUsuario::sqlEsAdministradorDeTienda('m.user_id').' as administra_tienda')]);
     }
 
-    /**
-     * Los últimos `$tope` mensajes, en el mismo orden de siempre (del más viejo al más nuevo).
-     *
-     * @return Collection<int, stdClass>
-     */
+    // Los últimos `$tope`, en el orden de siempre: del más viejo al más nuevo.
+    /** @return Collection<int, stdClass> */
     public function ultimosMensajes(int|string $chatId, int $tope): Collection
     {
         return $this->conRol($this->consultaDeMensajes($chatId)->reorder('m.id', 'desc')->limit($tope)->get()

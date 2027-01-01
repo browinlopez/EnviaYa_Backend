@@ -1775,7 +1775,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('promociones', [PromocionesDelPanelController::class, 'index'])->middleware('modulo:negocios');
         Route::post('promociones/{id}/retirar', [PromocionesDelPanelController::class, 'retirar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
         Route::post('businesses', [NegociosApiController::class, 'storeBusiness'])->middleware('modulo:negocios,gestionar');
-        Route::get('businesses/{id}', [NegociosApiController::class, 'showBusiness'])->middleware('modulo:negocios');
+        // Solo números: sin esto, `businesses/opciones` caía aquí como si «opciones» fuera un id.
+        Route::get('businesses/{id}', [NegociosApiController::class, 'showBusiness'])->whereNumber('id')->middleware('modulo:negocios');
         Route::get('businesses/{id}/datafonos', [DatafonosApiController::class, 'delNegocio'])->whereNumber('id')->middleware('modulo:negocios');
         // La cuenta de Bold es una sola: VeciPa'Ya decide qué datáfono va a cada tienda.
         Route::get('datafonos', [DatafonosApiController::class, 'deLaCuenta'])->middleware('modulo:negocios');
@@ -1788,7 +1789,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             ->whereNumber('id')->middleware('modulo:negocios.finanzas');
         Route::get('businesses/{id}/fiado', [NegociosApiController::class, 'fiado'])
             ->whereNumber('id')->middleware('modulo:negocios.finanzas');
-        Route::put('businesses/{id}', [NegociosApiController::class, 'updateBusiness'])->middleware('modulo:negocios,gestionar');
+        Route::put('businesses/{id}', [NegociosApiController::class, 'updateBusiness'])->whereNumber('id')->middleware('modulo:negocios,gestionar');
         // Lo que llega de la app de aliados nace pendiente; publicarlo es decisión de la central.
         Route::post('businesses/aprobar-lote', [AprobacionDeNegociosController::class, 'aprobarVarios'])->middleware('modulo:negocios,gestionar');
         Route::post('businesses/{id}/aprobar', [AprobacionDeNegociosController::class, 'aprobar'])->whereNumber('id')->middleware('modulo:negocios,gestionar');

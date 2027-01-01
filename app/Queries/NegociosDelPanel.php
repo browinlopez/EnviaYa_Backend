@@ -10,6 +10,7 @@ use App\Support\RangoDeFechas;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * LAS LECTURAS DE NEGOCIOS DEL PANEL INTERNO.
@@ -53,7 +54,10 @@ class NegociosDelPanel
      * salían multiplicadas por el número de productos (con 186 productos,
      * $53.000 se mostraban como $9.858.000).
      *
-     * Devuelve la consulta sin traerla: el panel pide página o recibe hasta el tope.
+     * `stdClass` y no `object`: los genericos de `Collection` son
+     * INVARIANTES, asi que `Collection<int, object>` NO acepta un
+     * `Collection<int, stdClass>` aunque un stdClass sea un object. Es la
+     * misma trampa que `TorreDeControlController::ultimaPosicion()`.
      */
     public function consultaDelListado(?array $rango = null): Builder
     {
@@ -112,14 +116,8 @@ class NegociosDelPanel
             );
     }
 
-    /**
-     * Tiendas para un selector: pocas columnas, con búsqueda y tope.
-     *
-     * Con `$ids` devuelve esas, para pintar el nombre de la ya elegida. Las ocultas
-     * salen con `state` 0: se pueden elegir igual, como en el listado completo.
-     *
-     * @param  list<int>  $ids
-     */
+    // Las ocultas salen con `state` 0: el selector deja elegirlas, como el listado.
+    /** @param  list<int>  $ids */
     public function opciones(string $buscar, array $ids, int $limite): Collection
     {
         $como = '%'.addcslashes($buscar, '%_\\').'%';
@@ -140,7 +138,7 @@ class NegociosDelPanel
             ]);
     }
 
-    public function ficha(int|string $id): ?object
+    public function ficha(int|string $id): ?stdClass
     {
         $negocio = Business::with('municipality.department', 'category', 'owners', 'conjunto')->find($id);
 
@@ -171,7 +169,7 @@ class NegociosDelPanel
         ], (array) $this->vendido((int) $negocio->id));
     }
 
-    // Las mismas cifras del listado (`orders_count`, `revenue`): la tarjeta del pedido no baja la lista.
+    // Las cifras del listado (`orders_count`, `revenue`): la tarjeta del pedido no baja la lista.
     private function vendido(int $negocioId): object
     {
         return DB::table('sales')->where('sales.status', 'completed')->where('sales.business_id', $negocioId)

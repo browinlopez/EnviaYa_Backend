@@ -41,14 +41,8 @@ class Area extends Audit
 
     protected $fillable = ['code', 'name', 'description', 'state'];
 
-    /**
-     * La matriz ya leída en esta instancia, sin recortar por nivel.
-     *
-     * Vive lo que vive la instancia, que es la petición: `$user->area` la crea
-     * cada vez. Guardar permisos la olvida.
-     *
-     * @var array<string, array{view: bool, manage: bool}>|null
-     */
+    // Vive lo que la instancia, que es la petición; guardar permisos la olvida.
+    /** @var array<string, array{view: bool, manage: bool}>|null */
     private ?array $matrizLeida = null;
 
     protected $casts = [

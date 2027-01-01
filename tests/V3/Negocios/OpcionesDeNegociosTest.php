@@ -69,3 +69,25 @@ it('la ficha trae los pedidos y las ventas igual que el listado', function () {
         ->and($ficha['orders_count'])->toBe($fila['orders_count'])
         ->and($ficha['revenue'])->toBe($fila['revenue']);
 });
+
+it('opciones no cae en la ficha y un id que no es número no llega al controlador', function () {
+    Sanctum::actingAs(Personas::con(4));
+
+    expect(array_is_list($this->getJson('/v1/admin/businesses/opciones')->assertOk()->json()))->toBeTrue();
+    $this->getJson('/v1/admin/businesses/abc')->assertNotFound();
+    $this->putJson('/v1/admin/businesses/abc', ['name' => 'x'])->assertNotFound();
+});
+
+it('la ficha trae el logo como el listado: la foto principal manda sobre la columna', function () {
+    $negocio = Tiendas::crear(['logo' => 'https://ejemplo.test/viejo.png']);
+    DB::table('media_files')->insert([
+        'entity_type' => 'negocios', 'entity_id' => $negocio->id, 'type' => 'logo',
+        'object_key' => 'negocios/logo-nuevo.png', 'is_primary' => true,
+    ]);
+    Sanctum::actingAs(Personas::con(4));
+
+    $ficha = $this->getJson("/v1/admin/businesses/{$negocio->id}")->assertOk()->json('logo');
+    $fila = collect($this->getJson('/v1/admin/businesses')->assertOk()->json())->firstWhere('busines_id', $negocio->id);
+
+    expect($ficha)->toContain('negocios/logo-nuevo.png')->and($ficha)->toBe($fila['logo']);
+});

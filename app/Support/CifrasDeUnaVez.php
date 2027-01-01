@@ -8,14 +8,7 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Varias cifras sueltas en una sola ida a la base.
- *
- * El inicio del panel hacía unos cuarenta `count()` de una fila cada uno: la
- * base contesta cada uno en nada y lo que se paga es el viaje de ida y vuelta.
- * Aquí cada cifra sigue siendo su propia subconsulta —mismo filtro, mismo
- * resultado— pero viajan juntas en un `SELECT (…) AS a, (…) AS b`.
- */
+// Cada cifra sigue siendo su subconsulta, pero viajan juntas: lo caro era el viaje, no el conteo.
 final class CifrasDeUnaVez
 {
     /**

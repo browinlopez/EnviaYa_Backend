@@ -44,10 +44,11 @@ class NegociosApiController extends Controller
      */
     public function businesses(Request $request, MediaService $medios)
     {
-        // Por fecha de alta: las cifras de la pantalla salen de estas mismas filas.
+        // Por fecha de alta, y sin tope sin página: la pantalla de Negocios aún no pagina.
         [$filas, $meta] = PaginaOpcional::filas(
             $request,
             (new NegociosDelPanel(OrdersSales::ENTREGADO))->consultaDelListado(RangoDeFechas::delPanel($request)),
+            tope: null,
         );
 
         return response()->json(PaginaOpcional::lista(
@@ -71,6 +72,9 @@ class NegociosApiController extends Controller
     {
         $negocio = (new NegociosDelPanel(OrdersSales::ENTREGADO))->ficha($id);
         abort_if(! $negocio, 404, 'El negocio no existe.');
+
+        // El logo como en el listado: la foto principal manda sobre la columna.
+        $negocio = $this->conImagenPrincipal(collect([$negocio]), 'negocios', 'busines_id', 'logo', app(MediaService::class))->first();
 
         // La ficha publica el tipo como `type` (nombre de antes); business_category_id queda de respaldo.
         $negocio->extra_fields = $this->camposDelTipo(

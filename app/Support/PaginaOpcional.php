@@ -10,13 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Paginación que el panel pide cuando quiere, para las listas que antes bajaban todo.
- *
- * Con `page` o `per_page` en la petición: esa página y un `meta` con el total.
- * Sin ellos: la respuesta de siempre, pero con un tope. Así la pantalla que aún
- * no pagina sigue igual y ninguna lista puede crecer sin freno.
- */
+// Con `page`/`per_page`, página y `meta`; sin ellos, lo de siempre con tope, para no romper nada.
 final class PaginaOpcional
 {
     /** Filas máximas cuando no se pide página. */
@@ -31,15 +25,14 @@ final class PaginaOpcional
         return $request->has('page') || $request->has('per_page');
     }
 
+    // Sin página, `meta` es null y las filas paran en `$tope` (null: sin tope).
     /**
-     * Las filas y su `meta`; sin página, `meta` es null y las filas paran en `$tope`.
-     *
      * @return array{0: Collection<int, mixed>, 1: array{page: int, per_page: int, total: int, last_page: int}|null}
      */
-    public static function filas(Request $request, Builder|EloquentBuilder $q, int $tope = self::TOPE): array
+    public static function filas(Request $request, Builder|EloquentBuilder $q, ?int $tope = self::TOPE): array
     {
         if (! self::pide($request)) {
-            return [$q->limit($tope)->get(), null];
+            return [($tope === null ? $q : $q->limit($tope))->get(), null];
         }
 
         $porPagina = min(self::MAXIMO_POR_PAGINA, max(1, (int) $request->query('per_page', self::POR_PAGINA)));
@@ -55,19 +48,15 @@ final class PaginaOpcional
         ]];
     }
 
-    /**
-     * Para las listas que salían como arreglo suelto: sin página, el arreglo; con página, `{data, meta}`.
-     *
-     * @param  Collection<int, mixed>  $filas
-     */
+    // Las que salían como arreglo suelto lo siguen siendo sin página; con página, `{data, meta}`.
+    /** @param  Collection<int, mixed>  $filas */
     public static function lista(Collection $filas, ?array $meta): mixed
     {
         return $meta === null ? $filas->values() : ['data' => $filas->values(), 'meta' => $meta];
     }
 
+    // En las respuestas `{data, summary…}`, `meta` aparece solo cuando se pidió página.
     /**
-     * Para las respuestas `{data, summary…}`: `meta` se agrega solo cuando se pidió página.
-     *
      * @param  array<string, mixed>  $cuerpo
      * @return array<string, mixed>
      */

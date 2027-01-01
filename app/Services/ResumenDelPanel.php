@@ -100,11 +100,8 @@ class ResumenDelPanel
             ->whereNotExists(fn ($q) => (new PedidosDelPanel)->pagoAprobado($q));
     }
 
+    // Una sola ida a la base; deja anotados los compartidos para que los bloques no recuenten.
     /**
-     * Los tres conteos compartidos y los que sume el tablero, en una sola ida a la base.
-     *
-     * Deja anotados los compartidos: los bloques de abajo los leen sin volver a contar.
-     *
      * @param  array<string, Builder>  $otras  subconsultas de `CifrasDeUnaVez`
      * @return array<string, int>
      */
