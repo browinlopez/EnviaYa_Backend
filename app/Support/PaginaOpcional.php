@@ -6,24 +6,13 @@ namespace App\Support;
 
 use Illuminate\Contracts\Database\Query\Builder as Consulta;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Collection;
 
-/**
- * PAGINACIÓN A PEDIDO PARA LAS LISTAS DE LA TIENDA Y DE LA APP.
- *
- * La app publicada no se puede actualizar hasta enero: sin `per_page` ni
- * `cursor` cada lista responde exactamente como antes. Con ellos, la lista va
- * en `data` y la página en `meta`; el resto de claves de la respuesta se quedan
- * donde estaban.
- *
- *  - Por páginas: `per_page` (1 a 100, 25 si viene vacío) y `page` (desde 1).
- *    `meta` = {page, per_page, total, last_page, has_more}.
- *  - Por cursor, para lo que crece por arriba (mensajes, avisos, bitácora):
- *    `cursor` (vacío la primera vez) y `per_page`. `meta` = {per_page,
- *    next_cursor, has_more}; `next_cursor` es opaco y es null al final.
- */
+// Paginación a pedido: la app publicada no se actualiza hasta enero y sin parámetros nada cambia.
 final class PaginaOpcional
 {
     public const POR_PAGINA = 25;
@@ -53,26 +42,28 @@ final class PaginaOpcional
         return max(1, (int) $request->input('page', 1));
     }
 
+    // Una página de la consulta, ya ordenada por quien llama. `total` se cuenta sobre todo lo filtrado.
     /**
-     * Una página de la consulta, ya ordenada por quien llama. `total` se cuenta sobre todo lo filtrado.
+     * @template TModelo of Model
      *
-     * @return array{data: list<mixed>, meta: array<string, int|bool>}
+     * @param  EloquentBuilder<TModelo>  $consulta
+     * @return array{data: EloquentCollection<int, TModelo>, meta: array<string, int|bool>}
      */
-    public static function porPaginas(Request $request, Consulta $consulta, ?callable $fila = null): array
+    public static function porPaginas(Request $request, EloquentBuilder $consulta): array
     {
         $porPagina = self::tamano($request);
         $pagina = self::numero($request);
         // El mismo conteo que usa `paginate()`: sin orden y bien con GROUP BY.
-        $base = $consulta instanceof EloquentBuilder ? $consulta->toBase() : $consulta;
-        $total = (clone $base)->getCountForPagination();
-        $filas = (clone $consulta)->forPage($pagina, $porPagina)->get();
+        $total = (clone $consulta)->toBase()->getCountForPagination();
 
-        return self::armar($filas, $fila, self::metaDePagina($pagina, $porPagina, $total));
+        return [
+            'data' => (clone $consulta)->forPage($pagina, $porPagina)->get(),
+            'meta' => self::metaDePagina($pagina, $porPagina, $total),
+        ];
     }
 
+    // La misma página sobre una lista que ya está en memoria y en su orden.
     /**
-     * La misma página sobre una lista que ya está en memoria y en su orden.
-     *
      * @param  Collection<int, mixed>  $lista
      * @return array{data: list<mixed>, meta: array<string, int|bool>}
      */
@@ -87,16 +78,13 @@ final class PaginaOpcional
         ];
     }
 
-    /**
-     * Por cursor sobre columnas únicas en conjunto (la última siempre el id), en el orden que trae la consulta.
-     *
-     * @return array{data: list<mixed>, meta: array<string, mixed>}
-     */
+    // Por cursor sobre columnas únicas en conjunto (la última, el id), en el orden de la consulta.
+    /** @return array{data: list<mixed>, meta: array<string, mixed>} */
     public static function porCursor(Request $request, Consulta $consulta, ?callable $fila = null): array
     {
         $porPagina = self::tamano($request);
         $cursor = Cursor::fromEncoded((string) $request->input('cursor', ''));
-        // Con modelos, el cursor toma la fecha ya convertida y pierde los microsegundos: se pagina sobre las filas crudas.
+        // Con modelos el cursor pierde los microsegundos de la fecha: se pagina sobre las filas crudas.
         $base = $consulta instanceof EloquentBuilder ? $consulta->toBase() : $consulta;
         $pagina = $base->cursorPaginate($porPagina, ['*'], 'cursor', $cursor);
         $filas = collect($pagina->items());

@@ -203,8 +203,7 @@ class CreditosDelNegocioController extends Controller
             'order_id' => $m->sale_id,
             'nota' => $m->notes,
             'fecha' => $m->created_at?->toIso8601String(),
-            /* Sin enlace del bucket: el archivo se pide a
-                   `movimientos/{id}/comprobante`, con la sesión del tendero. */
+            // Sin enlace del bucket: se pide a `movimientos/{id}/comprobante` con la sesión del tendero.
             'comprobante' => ($f = $archivos->get($m->receipt_media_id)) ? [
                 'nombre' => $f->original_name ?: basename($f->object_key),
                 'es_pdf' => $f->mime_type === 'application/pdf',

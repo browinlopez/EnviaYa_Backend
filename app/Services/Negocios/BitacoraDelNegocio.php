@@ -177,11 +177,8 @@ class BitacoraDelNegocio
         ];
     }
 
-    /**
-     * La misma lista por cursor: la bitácora crece por arriba y con páginas las filas se corren.
-     *
-     * @return array{data: list<array<string, mixed>>, meta: array<string, mixed>}
-     */
+    // La misma lista por cursor: la bitácora crece por arriba y con páginas las filas se corren.
+    /** @return array{data: list<array<string, mixed>>, meta: array<string, mixed>} */
     public static function porCursor(Request $request, int $negocioId, ?int $userId, ?string $desde = null, ?string $hasta = null): array
     {
         return PaginaOpcional::porCursor($request,

@@ -228,11 +228,8 @@ class User extends Authenticatable implements Auditable, MustVerifyEmail
         return $this->rolesV3 ??= app(RolesDelUsuario::class)->rolesDe((int) $this->getKey());
     }
 
-    /**
-     * Carga de una vez los roles de una lista de personas; cada una los guarda como si los hubiera pedido.
-     *
-     * @param  iterable<User|null>  $usuarios
-     */
+    // Los roles de toda una lista en una consulta; cada persona los guarda como si los hubiera pedido.
+    /** @param  iterable<User|null>  $usuarios */
     public static function precargarRoles(iterable $usuarios): void
     {
         $faltan = collect($usuarios)->filter(fn ($u) => $u instanceof self && $u->exists && $u->rolesV3 === null);

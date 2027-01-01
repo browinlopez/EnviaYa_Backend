@@ -44,11 +44,8 @@ final class CategoriaDelNegocio
         return $nombre === null ? null : ['category_id' => $id, 'name' => $nombre];
     }
 
-    /**
-     * Los nombres de varias categorías en una consulta, antes de armar una lista.
-     *
-     * @param  iterable<int|string|null>  $ids
-     */
+    // Los nombres de varias categorías en una consulta, antes de armar una lista.
+    /** @param  iterable<int|string|null>  $ids */
     public static function precargar(iterable $ids): void
     {
         $faltan = collect($ids)->map(fn ($id) => (int) $id)->filter()->unique()

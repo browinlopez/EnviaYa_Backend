@@ -44,9 +44,8 @@ class KardexDelNegocioController extends Controller
         return response()->json(['data' => $r['movimientos'], 'meta' => PaginaOpcional::metaDePagina($r['pagina'], $r['por_pagina'], $r['total'])]);
     }
 
+    // La forma común de paginar (`per_page`/`page`) traducida a la que ya entiende el kárdex.
     /**
-     * La forma común de paginar (`per_page`/`page`) traducida a la que ya entiende el kárdex.
-     *
      * @param  array<string, mixed>  $filtros
      * @return array<string, mixed>
      */

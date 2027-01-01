@@ -232,8 +232,6 @@ class ChatController extends Controller
 
     public function getMessages(MensajesDelChatRequest $request)
     {
-        // si viene chat_id se comporta igual que antes
-        // Las dos formas de pedirla las valida `MensajesDelChatRequest`.
         // Con cursor, los mensajes van aparte y por tandas: no se carga la conversación entera.
         $relaciones = PaginaOpcional::pide($request)
             ? ['participants.user'] : ['messages.user', 'messages.citado.user', 'participants.user'];
@@ -546,8 +544,7 @@ class ChatController extends Controller
             $chats = $consulta->forPage($meta['page'], $meta['per_page'])->get();
         } else {
             $chats = $consulta->get()
-                // Los chats con actividad reciente van primero; los que no tienen
-                // ningún mensaje quedan al final.
+                // Los de actividad reciente primero; los que no tienen ningún mensaje, al final.
                 ->sortByDesc(fn ($chat) => optional($chat->messages->first())->created_at)
                 ->values();
         }

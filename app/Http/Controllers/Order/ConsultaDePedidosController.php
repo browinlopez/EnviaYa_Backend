@@ -27,7 +27,6 @@ use App\Services\CreditoDeTienda;
 use App\Services\CuadreDeCaja;
 use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use App\Support\PaginaOpcional;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -60,7 +59,7 @@ class ConsultaDePedidosController extends Controller
         // Por páginas, del más nuevo al más viejo: la primera página es lo que se está esperando.
         if (PaginaOpcional::pide($request)) {
             $pagina = PaginaOpcional::porPaginas($request, $consulta->orderByDesc('sales.id'));
-            $orders = new EloquentCollection($pagina['data']);
+            $orders = $pagina['data'];
             OrdersSales::precargarResenas($orders);
 
             return response()->json(['message' => 'Órdenes encontradas', 'data' => $formatear($orders)->values()->all(), 'meta' => $pagina['meta']]);
@@ -184,7 +183,7 @@ class ConsultaDePedidosController extends Controller
             $porEstado = (clone $orders)->withoutEagerLoads()->toBase()->reorder()
                 ->select(DB::raw("{$estado} as estado"), DB::raw('COUNT(*) as n'))->groupBy('estado')->pluck('n', 'estado');
             $pagina = PaginaOpcional::porPaginas($request, $orders);
-            $orders = new EloquentCollection($pagina['data']);
+            $orders = $pagina['data'];
         } else {
             $orders = $orders->get();
         }
@@ -267,7 +266,7 @@ class ConsultaDePedidosController extends Controller
             + (float) $mostradorCobrado($desde, $hasta)->sum('sales.total')
             + VentasDelNegocio::abonado((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta));
 
-        // Lo mismo que `$entro`, por día o por semana: tres consultas para todo el tramo y no tres por cada uno.
+        // Lo mismo que `$entro` por día o semana: tres consultas para todo el tramo, no tres por cada uno.
         $entroPorTramo = function (string $tramo, Carbon $desde, Carbon $hasta) use ($appCobrada, $mostradorCobrado, $business_id) {
             $zona = (string) config('app.timezone');
             $cubeta = fn (string $columna) => DB::raw("to_char(date_trunc('{$tramo}', {$columna} AT TIME ZONE '{$zona}'), 'YYYY-MM-DD') as tramo");

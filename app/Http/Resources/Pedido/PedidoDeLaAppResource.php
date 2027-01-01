@@ -178,11 +178,8 @@ class PedidoDeLaAppResource extends JsonResource
         ));
     }
 
-    /**
-     * Lo que se lee por pedido y no se puede precargar con `with`: el rol del comprador.
-     *
-     * @param  iterable<OrdersSales>  $pedidos
-     */
+    // Lo que se lee por pedido y no se puede precargar con `with`: el rol del comprador.
+    /** @param  iterable<OrdersSales>  $pedidos */
     public static function precargar(iterable $pedidos): void
     {
         User::precargarRoles(collect($pedidos)->map(fn (OrdersSales $o) => $o->buyer?->user));

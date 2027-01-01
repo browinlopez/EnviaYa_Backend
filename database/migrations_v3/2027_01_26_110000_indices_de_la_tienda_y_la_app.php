@@ -5,14 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-/*
- * Índices para las listas de la tienda y de la app que crecen sin techo.
- *
- * Medido en producción (31-12-2026): la campana leía los 818 avisos de una
- * persona para quedarse con 50, y la lista de chats ordenaba los 1.406 mensajes
- * de sus conversaciones para sacar el último de cada una. Son tablas pequeñas:
- * los índices se crean en milisegundos y no bloquean el despliegue.
- */
+// Medido en producción: la campana leía 818 avisos para mostrar 50 y los chats ordenaban 1.406.
 return new class extends Migration
 {
     public function up(): void

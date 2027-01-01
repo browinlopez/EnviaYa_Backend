@@ -40,9 +40,8 @@ class CreditoDeTienda
         return self::comoCupo(DB::table('v_store_credit_balances')->where('business_id', $negocioId)->where('user_id', $userId)->first());
     }
 
+    // El cupo de cada cliente de la tienda en una consulta; quien no tiene cupo no sale (vale cero).
     /**
-     * El cupo de cada cliente de la tienda en una consulta; quien no tiene cupo no sale (vale cero).
-     *
      * @param  list<int>  $userIds
      * @return array<int, array{limite: float, usado: float, disponible: float}>
      */

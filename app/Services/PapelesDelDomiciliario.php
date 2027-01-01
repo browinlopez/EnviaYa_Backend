@@ -43,9 +43,8 @@ class PapelesDelDomiciliario
         return $this->faltantesDeVarios(collect([$d]))[(int) $d->id] ?? [];
     }
 
+    // Lo mismo para toda una flota, con los papeles de todos en una consulta.
     /**
-     * Lo mismo para toda una flota, con los papeles de todos en una consulta.
-     *
      * @param  iterable<Domiciliary>  $domiciliarios
      * @return array<int, list<string>> id del domiciliario => claves que le faltan
      */

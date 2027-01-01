@@ -100,9 +100,8 @@ class LoDevolvible
         return $this->comoVaCon(self::reembolsosDe([$devolucionId])->get($devolucionId, collect()), $destino);
     }
 
+    // Reembolsos de varias devoluciones en una consulta, por devolución y en su orden.
     /**
-     * Los reembolsos de varias devoluciones en una consulta, por devolución y en el orden en que se hicieron.
-     *
      * @param  list<int>  $devoluciones
      * @return Collection<int, Collection<int, object>>
      */

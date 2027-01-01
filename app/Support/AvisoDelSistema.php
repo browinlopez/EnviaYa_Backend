@@ -32,12 +32,8 @@ final class AvisoDelSistema
         return 'El pedido'.self::deCual($tarjeta).' '.self::SIN_RESPUESTA;
     }
 
+    // Se recuerda solo dentro de `$armar`: en la cola, que vive mucho, el dato se quedaría viejo.
     /**
-     * Mientras se arma una lista, el comprador y su nombre se preguntan una vez por chat.
-     *
-     * Solo dentro de `$armar`: fuera, en un proceso que vive mucho (la cola), un dato
-     * guardado se quedaría viejo.
-     *
      * @template T
      *
      * @param  callable(): T  $armar

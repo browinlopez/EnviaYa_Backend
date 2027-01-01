@@ -90,9 +90,8 @@ class RolesDelUsuario
         )));
     }
 
+    // Los roles de varias personas en una consulta: la lista de pedidos leía el rol de cada comprador.
     /**
-     * Los roles de varias personas en una consulta: la lista de pedidos leía el rol de cada comprador.
-     *
      * @param  list<int>  $userIds
      * @return array<int, list<string>> id => roles como «ámbito:nombre»
      */
