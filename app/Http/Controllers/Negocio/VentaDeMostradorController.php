@@ -551,7 +551,7 @@ class VentaDeMostradorController extends Controller
             ->where('status', 'completed')
             ->whereBetween('created_at', [$dia->copy()->startOfDay(), $dia->copy()->endOfDay()]);
         $total = round((float) (clone $base)->sum('total'), 2);
-        $consulta = (clone $base)->with('details')->orderByDesc('created_at')->orderByDesc('id');
+        $consulta = (clone $base)->with(['details', 'buyer.user:id,name'])->orderByDesc('created_at')->orderByDesc('id');
 
         $paginas = null;
         if (isset($datos['pagina'])) {
@@ -595,6 +595,11 @@ class VentaDeMostradorController extends Controller
 
     private function fiadoA(OrdersSales $v): ?string
     {
+        // La lista del día ya trae al comprador: así no se pregunta venta por venta.
+        if ($v->buyer_id !== null && $v->relationLoaded('buyer')) {
+            return (string) $v->buyer?->user?->name;
+        }
+
         return $v->buyer_id === null ? null : (string) DB::table('buyers')->join('users', 'users.id', '=', 'buyers.user_id')
             ->where('buyers.id', $v->buyer_id)->value('users.name');
     }

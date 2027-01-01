@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Pedido\PedidoDeLaAppResource;
 use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
+use App\Support\PaginaOpcional;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
 /**
@@ -66,7 +68,6 @@ class PedidosDelDomiciliarioController extends Controller
                negocio confirma que los recibió. */
             ->enEstado([OrdersSales::EN_CAMINO, OrdersSales::ENTREGADO, OrdersSales::DEVOLVIENDO])
             ->confirmados()
-            ->with($this->relaciones())
             ->get();
 
         /*
@@ -101,9 +102,12 @@ class PedidosDelDomiciliarioController extends Controller
                  * Medido: esta ruta hacía 34 consultas y seis eran estas. La
                  * respuesta no cambia —esos campos ya salían nulos—.
                  */
-                ->with(PedidoDeLaAppResource::relacionesSinComprador())
                 ->get()
-            : collect();
+            : new Collection;
+
+        // Lo común de las dos listas se carga de una vez; lo del comprador, solo para las mías.
+        (new Collection([...$mios->all(), ...$porTomar->all()]))->load(PedidoDeLaAppResource::relacionesSinComprador());
+        $mios->load(array_values(array_diff($this->relaciones(), PedidoDeLaAppResource::relacionesSinComprador())));
 
         /*
          * SIN LA COMISION, en los dos casos. El domiciliario ve lo que tiene
@@ -111,6 +115,7 @@ class PedidosDelDomiciliarioController extends Controller
          * necesita para trabajar; lo que gana se le paga y se le cuadra por
          * otro lado. El tercer `false` es eso.
          */
+        PedidoDeLaAppResource::precargar($mios);
         $pedidos = $mios
             ->map(fn (OrdersSales $o) => (new PedidoDeLaAppResource($o, true, false))->resolve())
             ->concat(
@@ -120,18 +125,24 @@ class PedidosDelDomiciliarioController extends Controller
             )
             ->values();
 
+        $resumen = [
+            'en_camino' => $mios->where('state', OrdersSales::EN_CAMINO)->count(),
+            'entregados' => $mios->where('state', OrdersSales::ENTREGADO)->count(),
+            'devolviendo' => $mios->where('state', OrdersSales::DEVOLVIENDO)->count(),
+            'por_tomar' => $porTomar->count(),
+        ];
+        // Por páginas, la misma lista en el mismo orden; el resumen sigue contando todo.
+        if (PaginaOpcional::pideTanda($request)) {
+            return response()->json(['message' => 'Pedidos del domiciliario'] + PaginaOpcional::deLista($request, $pedidos) + ['resumen' => $resumen]);
+        }
+
         return response()->json([
             'message' => 'Pedidos del domiciliario',
             // La app arma su pantalla con una sola lista y la reparte por
             // estado, igual que hacía con la de la tienda. Se conserva el
             // nombre `orders` para no tener que tocar el hook.
             'orders' => $pedidos,
-            'resumen' => [
-                'en_camino' => $mios->where('state', OrdersSales::EN_CAMINO)->count(),
-                'entregados' => $mios->where('state', OrdersSales::ENTREGADO)->count(),
-                'devolviendo' => $mios->where('state', OrdersSales::DEVOLVIENDO)->count(),
-                'por_tomar' => $porTomar->count(),
-            ],
+            'resumen' => $resumen,
         ]);
     }
 

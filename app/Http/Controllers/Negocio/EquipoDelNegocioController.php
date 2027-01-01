@@ -16,6 +16,7 @@ use App\Services\Identidad\RolesDelUsuario;
 use App\Services\NegocioDelUsuario;
 use App\Services\Negocios\BitacoraDelNegocio;
 use App\Services\Negocios\PermisosDelAdministrador;
+use App\Support\PaginaOpcional;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -143,6 +144,11 @@ class EquipoDelNegocioController extends Controller
     public function bitacora(BitacoraRequest $request): JsonResponse
     {
         $datos = $request->validated();
+        // Con cursor, por tandas del más nuevo hacia atrás; `pagina`/`por_pagina` siguen como antes.
+        if (PaginaOpcional::pideTanda($request)) {
+            return response()->json(BitacoraDelNegocio::porCursor($request, (int) $request->attributes->get('busines_id'),
+                isset($datos['user_id']) ? (int) $datos['user_id'] : null, $datos['desde'] ?? null, $datos['hasta'] ?? null));
+        }
 
         return response()->json(BitacoraDelNegocio::de(
             (int) $request->attributes->get('busines_id'),

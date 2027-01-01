@@ -29,9 +29,12 @@ use App\Services\NegocioDelUsuario;
 use App\Services\PesajeDeLaPreorden;
 use App\Services\PreordenDelChat;
 use App\Services\RecibosDelChat;
+use App\Support\AvisoDelSistema;
+use App\Support\PaginaOpcional;
 use App\Support\TiendaCerrada;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -229,11 +232,12 @@ class ChatController extends Controller
 
     public function getMessages(MensajesDelChatRequest $request)
     {
-        // si viene chat_id se comporta igual que antes
-        // Las dos formas de pedirla las valida `MensajesDelChatRequest`.
+        // Con cursor, los mensajes van aparte y por tandas: no se carga la conversación entera.
+        $relaciones = PaginaOpcional::pideTanda($request)
+            ? ['participants.user'] : ['messages.user', 'messages.citado.user', 'participants.user'];
+
         if ($request->filled('chat_id')) {
-            $chat = Chat::with(['messages.user', 'messages.citado.user', 'participants.user'])
-                ->find($request->chat_id);
+            $chat = Chat::with($relaciones)->find($request->chat_id);
 
             /*
              * SOLO QUIEN ESTA EN LA CONVERSACION.
@@ -258,7 +262,7 @@ class ChatController extends Controller
             // Abrirla es leerla: sus mensajes dejan de contar como nuevos.
             $this->marcarLeido($chat, (int) $request->user()?->user_id);
 
-            return $this->formatChatResponse($chat);
+            return $this->formatChatResponse($chat, $request);
         }
 
         // Sin chat_id, la pareja: ya validada por `MensajesDelChatRequest`.
@@ -278,7 +282,7 @@ class ChatController extends Controller
             ->whereHas('participants', function ($q) use ($recipientId) {
                 $q->where('user_id', $recipientId);
             })
-            ->with(['messages.user', 'messages.citado.user', 'participants.user'])
+            ->with($relaciones)
             ->first();
 
         if (! $chat) {
@@ -292,7 +296,7 @@ class ChatController extends Controller
 
         $this->marcarLeido($chat, (int) $request->user()?->user_id);
 
-        return $this->formatChatResponse($chat);
+        return $this->formatChatResponse($chat, $request);
     }
 
     public function updateMessage(MarcarMensajeRequest $request)
@@ -482,9 +486,19 @@ class ChatController extends Controller
     /**
      * Arma el JSON de salida para un chat dado
      */
-    protected function formatChatResponse(Chat $chat)
+    protected function formatChatResponse(Chat $chat, ?Request $request = null)
     {
-        return response()->json((new ChatResource($chat))->resolve());
+        if ($request === null || ! PaginaOpcional::pideTanda($request)) {
+            return response()->json(AvisoDelSistema::recordando(fn () => (new ChatResource($chat))->resolve()));
+        }
+
+        // Del más nuevo hacia atrás; cada tanda se entrega en el orden de siempre, del viejo al nuevo.
+        $pagina = AvisoDelSistema::recordando(fn () => PaginaOpcional::porCursor($request,
+            Message::where('chat_id', $chat->chat_id)->with(['user', 'citado.user'])->orderByDesc('id'),
+            fn (Message $m) => (new MensajeDelChatResource($m))->resolve()));
+        $pagina['data'] = array_reverse($pagina['data']);
+
+        return response()->json(Arr::except((new ChatResource($chat->setRelation('messages', collect())))->resolve(), 'messages') + $pagina);
     }
 
     public function getUserChats(ChatsDeUnaPersonaRequest $request)
@@ -507,7 +521,7 @@ class ChatController extends Controller
          */
         $negocioId = $request->filled('busines_id') ? (int) $request->busines_id : null;
 
-        $chats = Chat::whereHas('participants', function ($q) use ($request) {
+        $consulta = Chat::whereHas('participants', function ($q) use ($request) {
             $q->where('user_id', $request->user_id);
         })
             ->when($negocioId, fn ($q) => $q->where(
@@ -518,12 +532,22 @@ class ChatController extends Controller
                 'negocio:id,name',
                 // La relación ordena por id: sin reorder() salía el primer mensaje del chat.
                 'messages' => fn ($q) => $q->reorder()->latest('created_at')->orderByDesc('id')->limit(1),
-            ])
-            ->get()
-            // Los chats con actividad reciente van primero; los que no tienen
-            // ningún mensaje quedan al final.
-            ->sortByDesc(fn ($chat) => optional($chat->messages->first())->created_at)
-            ->values();
+            ]);
+
+        $meta = null;
+        if (PaginaOpcional::pideTanda($request)) {
+            // El mismo orden que abajo, pero en la base: así solo se arma la página pedida.
+            $consulta->orderByRaw('(SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = chats.id) DESC NULLS LAST')
+                ->orderByDesc('chats.id');
+            $meta = PaginaOpcional::metaDePagina(PaginaOpcional::numero($request), PaginaOpcional::tamano($request),
+                (clone $consulta)->toBase()->getCountForPagination());
+            $chats = $consulta->forPage($meta['page'], $meta['per_page'])->get();
+        } else {
+            $chats = $consulta->get()
+                // Los de actividad reciente primero; los que no tienen ningún mensaje, al final.
+                ->sortByDesc(fn ($chat) => optional($chat->messages->first())->created_at)
+                ->values();
+        }
 
         /*
          * CUÁNTOS SIN LEER, por conversación y en UNA consulta: los mensajes
@@ -556,15 +580,15 @@ class ChatController extends Controller
             ->unique('chat_id')
             ->keyBy('chat_id');
 
-        $formattedChats = $chats->map(
+        $formattedChats = AvisoDelSistema::recordando(fn () => $chats->map(
             fn ($chat) => (new ChatDeLaListaResource($chat))->resolve()
                 + ['unread_count' => (int) ($sinLeer[$chat->chat_id] ?? 0)]
                 + ['preorden_abierta' => self::preordenAbierta($abiertas->get($chat->chat_id))],
-        );
+        ));
 
         $this->recibos->listaEntregada($chats->pluck('chat_id')->map(fn ($id) => (int) $id)->all(), $yo);
 
-        return response()->json($formattedChats);
+        return response()->json($meta === null ? $formattedChats : ['data' => $formattedChats->values()->all(), 'meta' => $meta]);
     }
 
     // Confirmada espera el pago; pendiente del cliente la confirma la tienda; de la tienda, el cliente.
@@ -639,7 +663,9 @@ class ChatController extends Controller
     private function marcarLeido(Chat $chat, int $userId): void
     {
         $quien = $this->recibos->participanteDe($chat, $userId);
-        $ultimo = $chat->messages->max('message_id');
+        // Con cursor los mensajes no están cargados: el último se pregunta a la base.
+        $ultimo = $chat->relationLoaded('messages')
+            ? $chat->messages->max('message_id') : Message::where('chat_id', $chat->chat_id)->max('id');
         if ($quien !== null && $ultimo !== null) {
             $this->recibos->leido((int) $chat->chat_id, $quien, (int) $ultimo);
         }

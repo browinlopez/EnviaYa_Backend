@@ -19,6 +19,8 @@ use App\Services\Inventario\CantidadInvalida;
 use App\Services\Inventario\InventarioV3;
 use App\Services\Inventario\SinExistencias;
 use App\Services\Inventario\UnidadQueNoCambia;
+use App\Support\CategoriaDelNegocio;
+use App\Support\PaginaOpcional;
 use App\Support\ProductTypeSchema;
 use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
@@ -75,16 +77,27 @@ class ProductosDelNegocioController extends Controller
         $tipo = (int) ($request->attributes->get('negocio')->type ?? 0);
         $relacion = ProductTypeSchema::relation($tipo);
 
-        $filas = ProductBusiness::with(array_filter([
+        $consulta = ProductBusiness::with(array_filter([
             'product.category',
             'product.group',
             $relacion ? "product.{$relacion}" : null,
         ]))
             ->where('business_id', $businessId)
-            ->where('is_active', true)
-            ->get();
+            ->where('is_active', true);
+
+        $meta = null;
+        if (PaginaOpcional::pideTanda($request)) {
+            // Por nombre en la base, como el orden de abajo; solo las que tienen producto, como el filtro.
+            $consulta->whereHas('product')->orderBy(Product::select('name')->whereColumn('products.id', 'business_products.product_id'))
+                ->orderBy('business_products.id');
+            $meta = PaginaOpcional::metaDePagina(PaginaOpcional::numero($request), PaginaOpcional::tamano($request),
+                (clone $consulta)->toBase()->getCountForPagination());
+            $consulta->forPage($meta['page'], $meta['per_page']);
+        }
+        $filas = $consulta->get();
 
         $compartidos = $this->vecesVendido($filas->pluck('product_id')->map(fn ($i) => (int) $i)->all());
+        CategoriaDelNegocio::precargar($filas->map(fn (ProductBusiness $pb) => $pb->category_id ?: $pb->product?->category_id));
 
         $productos = $filas
             ->filter(fn (ProductBusiness $pb) => $pb->product !== null)
@@ -93,10 +106,10 @@ class ProductosDelNegocioController extends Controller
                 otrasTiendas: max(0, ($compartidos[$pb->product_id] ?? 1) - 1),
                 tipoDeNegocio: $tipo ?: null,
             ))->resolve())
-            ->sortBy('name')
+            ->when($meta === null, fn ($c) => $c->sortBy('name'))
             ->values();
 
-        return response()->json(['data' => $productos]);
+        return response()->json($meta === null ? ['data' => $productos] : ['data' => $productos, 'meta' => $meta]);
     }
 
     // Otra presentación de algo que solo vende este negocio; lo compartido lo agrupa el equipo.

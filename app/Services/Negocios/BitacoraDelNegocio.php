@@ -6,7 +6,9 @@ namespace App\Services\Negocios;
 
 use App\Models\Operacion\StoreCreditMovement;
 use App\Services\Devoluciones\RegistroDeLaDevolucion;
+use App\Support\PaginaOpcional;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -49,6 +51,8 @@ class BitacoraDelNegocio
     ];
 
     // Pedidos por POST que solo leen o calculan: no son cambios y llenaban la bitácora de ruido.
+    private const COLUMNAS = ['l.id', 'l.user_id', 'u.name as user_name', 'l.action', 'l.method', 'l.path', 'l.status', 'l.detail', 'l.created_at'];
+
     public const RUTAS_DE_LECTURA = [
         '/v1/chats/messages',
         '/v1/chats/user-chats',
@@ -160,10 +164,34 @@ class BitacoraDelNegocio
     /** @return array{data: list<array<string, mixed>>, total: int, pagina: int, por_pagina: int} */
     public static function de(int $negocioId, ?int $userId, int $pagina, int $porPagina, ?string $desde = null, ?string $hasta = null): array
     {
+        $base = self::consulta($negocioId, $userId, $desde, $hasta);
+        $filas = (clone $base)->orderByDesc('l.created_at')->orderByDesc('l.id')
+            ->forPage($pagina, $porPagina)
+            ->get(self::COLUMNAS);
+
+        return [
+            'data' => $filas->map(fn ($f) => self::fila($f))->all(),
+            'total' => (clone $base)->count(),
+            'pagina' => $pagina,
+            'por_pagina' => $porPagina,
+        ];
+    }
+
+    // La misma lista por cursor: la bitácora crece por arriba y con páginas las filas se corren.
+    /** @return array{data: list<array<string, mixed>>, meta: array<string, mixed>} */
+    public static function porCursor(Request $request, int $negocioId, ?int $userId, ?string $desde = null, ?string $hasta = null): array
+    {
+        return PaginaOpcional::porCursor($request,
+            self::consulta($negocioId, $userId, $desde, $hasta)->orderByDesc('l.created_at')->orderByDesc('l.id')->select(self::COLUMNAS),
+            fn ($f) => self::fila($f));
+    }
+
+    private static function consulta(int $negocioId, ?int $userId, ?string $desde, ?string $hasta): Builder
+    {
         // Los días son de Colombia: la hora va con su zona para que la base no la lea en otra.
         $dia = fn (string $fecha) => CarbonImmutable::createFromFormat('!Y-m-d', $fecha, 'America/Bogota');
 
-        $base = DB::table('business_staff_log as l')
+        return DB::table('business_staff_log as l')
             ->leftJoin('users as u', 'u.id', '=', 'l.user_id')
             ->where('l.business_id', $negocioId)
             ->when($userId, fn ($q) => $q->where('l.user_id', $userId))
@@ -172,17 +200,6 @@ class BitacoraDelNegocio
             // Lo que se anotó antes de dejar de anotar lecturas tampoco se muestra.
             ->whereNot(fn ($q) => $q->where('l.action', 'otra')->where('l.status', '<', 400)
                 ->whereIn('l.path', self::RUTAS_DE_LECTURA));
-
-        $filas = (clone $base)->orderByDesc('l.created_at')->orderByDesc('l.id')
-            ->forPage($pagina, $porPagina)
-            ->get(['l.id', 'l.user_id', 'u.name as user_name', 'l.action', 'l.method', 'l.path', 'l.status', 'l.detail', 'l.created_at']);
-
-        return [
-            'data' => $filas->map(fn ($f) => self::fila($f))->all(),
-            'total' => (clone $base)->count(),
-            'pagina' => $pagina,
-            'por_pagina' => $porPagina,
-        ];
     }
 
     /** @return array<string, mixed> */

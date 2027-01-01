@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Pedido;
 
 use App\Models\Order\OrdersSales;
+use App\Models\User;
 use App\Support\ProductTypeSchema;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -109,6 +110,8 @@ class PedidoDeLaAppResource extends JsonResource
             // Quién pagó cada descuento: el bono de VeciPa'Ya no es plata que pierda la tienda.
             'descuentos',
             'payments',
+            // `payments` publica `refund_status`, que sin esto buscaba la devolución pago por pago.
+            'payments.devoluciones',
             'pagoConSaldo',
             'domiciliary.user',
             /*
@@ -173,6 +176,13 @@ class PedidoDeLaAppResource extends JsonResource
             fn (string $r) => ! str_starts_with($r, 'buyer')
                 && ! str_starts_with($r, 'address'),
         ));
+    }
+
+    // Lo que se lee por pedido y no se puede precargar con `with`: el rol del comprador.
+    /** @param  iterable<OrdersSales>  $pedidos */
+    public static function precargar(iterable $pedidos): void
+    {
+        User::precargarRoles(collect($pedidos)->map(fn (OrdersSales $o) => $o->buyer?->user));
     }
 
     public function __construct(

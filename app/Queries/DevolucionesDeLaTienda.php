@@ -9,6 +9,7 @@ use App\Services\Devoluciones\LoDevolvible;
 use App\Services\Devoluciones\RegistroDeLaDevolucion;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 // Las devoluciones de la tienda, la más nueva primero; `pendientes` deja las que debe transferir.
@@ -22,9 +23,12 @@ class DevolucionesDeLaTienda
         $base = DB::table('returns as r')->where('r.business_id', $negocioId)->whereIn('r.status', CuentaDeLaDevolucion::HECHAS)
             ->when($pendientes, fn ($q) => $q->whereExists($this->porTransferirDe()));
 
+        $filas = (clone $base)->orderByDesc('r.id')->forPage($pagina, $porPagina)->get($this->columnas());
+        // Cómo va cada una, con los reembolsos de toda la página en una consulta.
+        $reembolsos = LoDevolvible::reembolsosDe($filas->map(fn ($r) => (int) $r->id)->all());
+
         return [
-            'data' => (clone $base)->orderByDesc('r.id')->forPage($pagina, $porPagina)->get($this->columnas())
-                ->map(fn ($r) => $this->ficha($r))->values()->all(),
+            'data' => $filas->map(fn ($r) => $this->ficha($r, $reembolsos->get((int) $r->id, collect())))->values()->all(),
             'total' => (clone $base)->count(),
             'pagina' => $pagina,
             'por_pagina' => $porPagina,
@@ -59,9 +63,10 @@ class DevolucionesDeLaTienda
     }
 
     /** @return array<string, mixed> */
-    private function ficha(object $r): array
+    private function ficha(object $r, ?Collection $reembolsos = null): array
     {
-        $comoVa = $this->devolvible->comoVa((int) $r->id, (string) $r->destination);
+        $comoVa = $reembolsos === null ? $this->devolvible->comoVa((int) $r->id, (string) $r->destination)
+            : $this->devolvible->comoVaCon($reembolsos, (string) $r->destination);
         $monto = round((float) $r->amount, 2);
 
         return [

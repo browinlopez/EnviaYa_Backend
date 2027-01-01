@@ -10,6 +10,7 @@ use App\Http\Requests\Negocio\Inventario\AjusteManual;
 use App\Http\Requests\Negocio\Inventario\FiltroDeExistencias;
 use App\Http\Requests\Negocio\Inventario\FiltroDeMovimientos;
 use App\Services\Inventario\KardexDelInventario;
+use App\Support\PaginaOpcional;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,12 +23,35 @@ class KardexDelNegocioController extends Controller
 
     public function existencias(FiltroDeExistencias $request): JsonResponse
     {
-        return response()->json($this->kardex->existencias($this->negocio($request), $request->validated()));
+        if (! PaginaOpcional::pideTanda($request)) {
+            return response()->json($this->kardex->existencias($this->negocio($request), $request->validated()));
+        }
+
+        $r = $this->kardex->existencias($this->negocio($request), $this->conPaginaComun($request, $request->validated()));
+
+        return response()->json(['data' => $r['existencias'], 'meta' => PaginaOpcional::metaDePagina($r['pagina'], $r['por_pagina'], $r['total']),
+            'totales' => $r['totales']]);
     }
 
     public function movimientos(FiltroDeMovimientos $request): JsonResponse
     {
-        return response()->json($this->kardex->movimientos($this->negocio($request), $request->validated()));
+        if (! PaginaOpcional::pideTanda($request)) {
+            return response()->json($this->kardex->movimientos($this->negocio($request), $request->validated()));
+        }
+
+        $r = $this->kardex->movimientos($this->negocio($request), $this->conPaginaComun($request, $request->validated()));
+
+        return response()->json(['data' => $r['movimientos'], 'meta' => PaginaOpcional::metaDePagina($r['pagina'], $r['por_pagina'], $r['total'])]);
+    }
+
+    // La forma común de paginar (`per_page`/`page`) traducida a la que ya entiende el kárdex.
+    /**
+     * @param  array<string, mixed>  $filtros
+     * @return array<string, mixed>
+     */
+    private function conPaginaComun(Request $request, array $filtros): array
+    {
+        return ['pagina' => PaginaOpcional::numero($request), 'por_pagina' => PaginaOpcional::tamano($request)] + $filtros;
     }
 
     public function ajustar(AjusteManual $request): JsonResponse
