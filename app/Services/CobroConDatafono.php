@@ -42,16 +42,14 @@ class CobroConDatafono
         private readonly AvisoDelDatafono $avisos,
     ) {}
 
-    // Los del domiciliario de la entrega viva; sin domiciliario (recoger en tienda), los de la tienda.
+    // Los que lleva el domiciliario de la entrega viva; sin domiciliario (recoger), los del Mostrador.
     /** @return Collection<int, BoldTerminal> */
     public function datafonosPara(OrdersSales $venta): Collection
     {
         $domiciliario = $this->domiciliarioVivo($venta);
         $consulta = BoldTerminal::where('business_id', $venta->business_id)->orderBy('id');
 
-        if ($domiciliario !== null) {
-            $consulta->whereHas('domiciliarios', fn ($q) => $q->where('couriers.id', $domiciliario));
-        }
+        $domiciliario !== null ? $consulta->loLleva($domiciliario) : $consulta->enElMostrador();
 
         return $consulta->get();
     }

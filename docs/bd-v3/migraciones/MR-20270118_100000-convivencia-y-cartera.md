@@ -22,7 +22,7 @@
 ## Compatibilidad y datos
 
 - **Código anterior:** compatible; no conoce las tablas ni la columna. Los dos módulos nacen apagados y el servidor no deja
-  prenderlos hasta la revisión del abogado (`ModulosDelConjunto::CATALOGO`, `en_revision`).
+  prenderlos hasta la revisión del abogado (`ModulosDelConjunto::CATALOGO`, `en_revision`). Revisados y liberados el 2026-12-31: nacen apagados, por conjunto.
 - **Bloqueos:** el `ALTER` agrega una columna sin valor por defecto: breve.
 - **Datos:** marca `owner_verified_at` en los censos ya revisados de propietarios.
 

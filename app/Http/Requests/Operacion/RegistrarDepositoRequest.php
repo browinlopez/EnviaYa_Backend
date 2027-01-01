@@ -25,4 +25,17 @@ class RegistrarDepositoRequest extends FormRequest
             'notes' => 'nullable|string|max:500',
         ];
     }
+
+    // Los mensajes de error dicen el campo en español y no su nombre en la base.
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'domiciliary_id' => 'domiciliario',
+            'amount' => 'monto',
+            'reference' => 'referencia',
+            'deposited_at' => 'fecha',
+            'notes' => 'notas',
+        ];
+    }
 }

@@ -140,32 +140,33 @@ it('si se volvió a efectivo y el cliente igual pagó en el datáfono, el pago v
     expect(DB::table('cash_movements')->where('sale_id', $id)->count())->toBe(0);
 });
 
-it('un datáfono sirve a dos domiciliarios, y quien lleva varios escoge con cuál cobrar', function () {
+it('quien lleva varios escoge con cuál cobrar, y el de otro domiciliario no le sirve', function () {
     $e = Pedidos::armar();
     $otro = Flota::otroDomi($e->negocio);
-    $compartido = Datafono::guardar($e->negocio->id, 'SERIAL-A', $e->domi, $otro);
+    $delOtro = Datafono::guardar($e->negocio->id, 'SERIAL-A', $otro);
+    Datafono::guardar($e->negocio->id, 'SERIAL-C', $e->domi);
     $propio = Datafono::guardar($e->negocio->id, 'SERIAL-B', $e->domi);
-    $ajeno = Datafono::guardar($e->negocio->id, 'SERIAL-C');
 
     $id = Datafono::enCamino($e);
     Flota::como($e->domi);
     $this->postJson("/v1/domiciliaries/pedidos/{$id}/cobro-datafono")->assertStatus(422)
         ->assertJsonPath('reason', 'escoger_datafono')->assertJsonCount(2, 'datafonos');
-    $this->postJson("/v1/domiciliaries/pedidos/{$id}/cobro-datafono", ['datafono_id' => $ajeno])->assertStatus(409);
+    $this->postJson("/v1/domiciliaries/pedidos/{$id}/cobro-datafono", ['datafono_id' => $delOtro])->assertStatus(409);
     $this->postJson("/v1/domiciliaries/pedidos/{$id}/cobro-datafono", ['datafono_id' => $propio])->assertCreated();
     expect(Datafono::$enviados[0]['terminal_serial'])->toBe('SERIAL-B');
 
-    // El otro domiciliario solo lleva el compartido: se usa ese sin preguntar.
+    // El otro domiciliario lleva uno solo: se usa ese sin preguntar.
     $suyo = Datafono::enCamino($e, $otro, 1);
     Flota::como($otro);
-    $this->postJson("/v1/domiciliaries/pedidos/{$suyo}/cobro-datafono")->assertCreated()->assertJsonPath('cobro.datafono.id', $compartido);
+    $this->postJson("/v1/domiciliaries/pedidos/{$suyo}/cobro-datafono")->assertCreated()->assertJsonPath('cobro.datafono.id', $delOtro);
     expect(Datafono::$enviados[1]['terminal_serial'])->toBe('SERIAL-A');
 });
 
 it('al aprobarse, al domiciliario de la entrega le llegan el evento y la push; a otro domiciliario no', function () {
     $e = Pedidos::armar();
     $otro = Flota::otroDomi($e->negocio);
-    Datafono::guardar($e->negocio->id, 'SERIAL-A', $e->domi, $otro);
+    Datafono::guardar($e->negocio->id, 'SERIAL-A', $e->domi);
+    Datafono::guardar($e->negocio->id, 'SERIAL-B', $otro);
     $id = Datafono::enCamino($e);
     $total = (float) DB::table('sales')->where('id', $id)->value('total');
     Flota::como($e->domi);

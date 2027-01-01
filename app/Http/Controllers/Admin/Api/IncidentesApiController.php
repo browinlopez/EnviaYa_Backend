@@ -13,6 +13,7 @@ use App\Support\FiltroDeFechas;
 use App\Support\PaginaOpcional;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class IncidentesApiController extends Controller
 {
@@ -57,6 +58,7 @@ class IncidentesApiController extends Controller
     {
         $datos = $request->validated();
         $datos['reported_by'] = $request->user()?->user_id;
+        $datos = self::horaDeColombia($datos);
 
         $i = SafetyIncident::create($datos);
 
@@ -72,7 +74,7 @@ class IncidentesApiController extends Controller
          * que un error de validacion. Las reglas no se repiten: se piden a
          * `IncidenteRequest` en modo parcial.
          */
-        $datos = $request->validate(IncidenteRequest::reglas(parcial: true));
+        $datos = self::horaDeColombia($request->validate(IncidenteRequest::reglas(parcial: true)));
 
         // Cerrar sin decir qué se hizo deja un registro que solo sirve para
         // contar cuántos hubo, y el módulo existe para que no se repitan.
@@ -92,6 +94,22 @@ class IncidentesApiController extends Controller
         $i->forceFill($datos)->save();
 
         return response()->json(['message' => 'Incidente actualizado.']);
+    }
+
+    // El panel manda UTC (ISO con «Z»): el cast la guardaba como hora de Colombia, 5 h corrida.
+    /**
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private static function horaDeColombia(array $datos): array
+    {
+        if (! empty($datos['occurred_at'])) {
+            // Sin zona se lee como hora de Colombia, que es lo que la persona escribió en el campo.
+            $datos['occurred_at'] = Carbon::parse((string) $datos['occurred_at'], 'America/Bogota')
+                ->setTimezone(config('app.timezone'));
+        }
+
+        return $datos;
     }
 
     /* ==================================================================

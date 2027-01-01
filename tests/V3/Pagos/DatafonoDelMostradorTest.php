@@ -110,10 +110,11 @@ it('con varios datáfonos, el Mostrador cobra con el suyo sin preguntar y respet
 it('el cierre separa lo del datáfono del Mostrador de lo de los domiciliarios, y cuadra', function () {
     $e = Pedidos::armar();
     $arroz = Surtido::oferta($e->negocio, 3500, 10);
-    $id = Datafono::guardar($e->negocio->id, 'SERIAL-A', $e->domi);
+    $id = Datafono::guardar($e->negocio->id, 'SERIAL-A');
     DB::table('bold_terminals')->where('id', $id)->update(['name' => 'El de la caja', 'en_mostrador' => true]);
+    $moto = Datafono::guardar($e->negocio->id, 'SERIAL-B', $e->domi);
 
-    // El mismo datáfono cobra en el Mostrador y en la puerta: es compartible.
+    // Cada datáfono en un solo lugar: el de la caja cobra en el Mostrador; el de la moto, en la puerta.
     Sanctum::actingAs($e->dueno);
     $venta = (int) ventaDeMostradorConDatafono($arroz->product_id)->assertCreated()->json('data.venta_id');
     Datafono::avisar(Datafono::aviso("MDT-{$venta}"))->assertOk();
@@ -138,8 +139,9 @@ it('el cierre separa lo del datáfono del Mostrador de lo de los domiciliarios, 
 
     $this->getJson('/v1/negocio/datafonos')->assertOk()
         ->assertJsonPath('guardados.0.en_mostrador', true)
-        ->assertJsonPath('guardados.0.cobrado_hoy_mostrador', 7000)
-        ->assertJsonPath('guardados.0.cobrado_hoy', fn ($v) => (float) $v === round(7000 + $enLaPuerta, 2));
+        ->assertJsonPath('guardados.0.cobrado_hoy_mostrador', 7000)->assertJsonPath('guardados.0.cobrado_hoy', 7000)
+        ->assertJsonPath('guardados.1.id', $moto)
+        ->assertJsonPath('guardados.1.cobrado_hoy', fn ($v) => (float) $v === $enLaPuerta);
 });
 
 it('el Administrador ve cuál es el del Mostrador, y quitarlo de la tienda lo desmarca', function () {
@@ -156,38 +158,94 @@ it('el Administrador ve cuál es el del Mostrador, y quitarlo de la tienda lo de
     expect($fila->deleted_at)->not->toBeNull()->and($fila->en_mostrador)->toBeFalse();
 });
 
-it('se le da un datáfono a todos los domiciliarios activos de una vez, y no a los que lleguen después', function () {
+it('un datáfono está en un solo lugar: dárselo a uno lo saca del Mostrador y de los demás', function () {
     $e = Pedidos::armar();
+    $arroz = Surtido::oferta($e->negocio, 3500, 10);
     $otro = Flota::otroDomi($e->negocio);
     $inactivo = Flota::otroDomi($e->negocio);
     DB::table('business_couriers')->where('courier_id', Flota::domiId($inactivo))->update(['status' => 0]);
     $id = Datafono::guardar($e->negocio->id, 'SERIAL-A');
+    DB::table('bold_terminals')->where('id', $id)->update(['en_mostrador' => true]);
     $otroDatafono = Datafono::guardar($e->negocio->id, 'SERIAL-B', $e->domi);
     Sanctum::actingAs($e->dueno);
 
-    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['todos' => true])->assertOk()
-        ->assertJsonPath('id', $id)->assertJsonCount(2, 'domiciliarios');
-    $llevan = DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->pluck('courier_id')->sort()->values()->all();
-    expect($llevan)->toBe(collect([Flota::domiId($e->domi), Flota::domiId($otro)])->sort()->values()->all())
-        // El otro datáfono que ya llevaba se queda.
+    // «Dárselo a todos» ya no existe, ni una lista de varios.
+    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['todos' => true])->assertStatus(422)
+        ->assertJsonPath('errors.todos.0', 'Un datáfono lo lleva un solo domiciliario a la vez.');
+    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['domiciliarios' => [Flota::domiId($e->domi), Flota::domiId($otro)]])
+        ->assertStatus(422);
+    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", [])->assertStatus(422);
+    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['domiciliarios' => [Flota::domiId($inactivo)]])
+        ->assertStatus(422)->assertJsonPath('message', 'Ese domiciliario no es de tu tienda.');
+
+    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['domiciliarios' => [Flota::domiId($e->domi)]])->assertOk()
+        ->assertJsonPath('domiciliarios', [['id' => Flota::domiId($e->domi), 'name' => $e->domi->name]]);
+    // Sale del Mostrador: no cobra ahí hasta que vuelva, aunque siga marcado como el suyo.
+    $this->getJson('/v1/negocio/ventas-mostrador/formas-de-pago')->assertOk()
+        ->assertJsonMissing(['forma' => 'datafono']);
+    ventaDeMostradorConDatafono($arroz->product_id, ['datafono_id' => $id])->assertStatus(422)
+        ->assertJsonPath('message', 'Ese datáfono lo lleva un domiciliario. Devuélvelo al mostrador para cobrar aquí.');
+
+    // Dárselo a otro se lo quita al primero; el otro datáfono que el primero llevaba se queda.
+    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['domiciliarios' => [Flota::domiId($otro)]])->assertOk();
+    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->pluck('courier_id')->all())
+        ->toBe([Flota::domiId($otro)])
         ->and(DB::table('courier_bold_terminal')->where('bold_terminal_id', $otroDatafono)->count())->toBe(1);
 
-    Flota::otroDomi($e->negocio);
-    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->count())->toBe(2);
-
-    // La lista exacta reemplaza a quienes lo llevan; vacía, no lo lleva nadie.
-    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['domiciliarios' => [Flota::domiId($otro)]])->assertOk()
-        ->assertJsonCount(1, 'domiciliarios');
-    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['domiciliarios' => [Flota::domiId($inactivo)]])
-        ->assertStatus(422)->assertJsonPath('message', 'Uno de esos domiciliarios no es de tu tienda.');
-    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", [])->assertStatus(422);
+    // Devolverlo al Mostrador: nadie lo lleva y el Mostrador vuelve a cobrar con él sin preguntar.
     $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['domiciliarios' => []])->assertOk()
-        ->assertJsonCount(0, 'domiciliarios');
+        ->assertJsonCount(0, 'domiciliarios')->assertJsonPath('en_mostrador', true);
+    $this->getJson('/v1/negocio/ventas-mostrador/formas-de-pago')->assertOk()
+        ->assertJsonPath('data.2.del_mostrador.id', $id);
 
     $bitacora = DB::table('business_staff_log')->where('business_id', $e->negocio->id)
         ->where('action', 'datafono_domiciliarios')->orderBy('id')->get();
     expect($bitacora)->toHaveCount(3)
-        ->and(json_decode((string) $bitacora[0]->detail, true)['todos'])->toBeTrue();
+        ->and(json_decode((string) $bitacora[1]->detail, true))->toEqual(['datafono' => $id, 'domiciliarios' => [Flota::domiId($otro)]]);
+});
+
+it('en el panel del domiciliario, darle un datáfono se lo quita al que lo tenía', function () {
+    $e = Pedidos::armar();
+    $otro = Flota::otroDomi($e->negocio);
+    $id = Datafono::guardar($e->negocio->id, 'SERIAL-A', $e->domi);
+    Sanctum::actingAs($e->dueno);
+
+    $this->putJson('/v1/negocio/domiciliarios/'.Flota::domiId($otro).'/datafonos', ['datafonos' => [$id]])->assertOk();
+    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->pluck('courier_id')->all())
+        ->toBe([Flota::domiId($otro)]);
+});
+
+it('marcarlo como el del Mostrador lo trae de vuelta del domiciliario', function () {
+    $e = Pedidos::armar();
+    $id = Datafono::guardar($e->negocio->id, 'SERIAL-A', $e->domi);
+    Sanctum::actingAs($e->dueno);
+
+    marcarDelMostrador($id)->assertOk()->assertJsonPath('guardados.0.en_mostrador', true)
+        ->assertJsonPath('guardados.0.domiciliarios', []);
+    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->count())->toBe(0);
+});
+
+it('uno repartido antes a varios domiciliarios se lee en el Mostrador, sin borrar nada', function () {
+    $e = Pedidos::armar();
+    $arroz = Surtido::oferta($e->negocio, 3500, 10);
+    $otro = Flota::otroDomi($e->negocio);
+    $id = Datafono::guardar($e->negocio->id, 'SERIAL-A', $e->domi, $otro);
+    DB::table('bold_terminals')->where('id', $id)->update(['en_mostrador' => true]);
+
+    Sanctum::actingAs($e->dueno);
+    $this->getJson('/v1/negocio/datafonos')->assertOk()->assertJsonPath('guardados.0.domiciliarios', []);
+    ventaDeMostradorConDatafono($arroz->product_id)->assertCreated()->assertJsonPath('data.datafono.id', $id);
+
+    Sanctum::actingAs(Personas::con(4));
+    $this->getJson("/v1/admin/businesses/{$e->negocio->id}/datafonos")->assertOk()->assertJsonPath('data.0.domiciliarios', []);
+    $this->getJson('/v1/admin/domiciliaries/'.Flota::domiId($e->domi).'/datafonos')->assertOk()->assertJsonPath('data', []);
+
+    // En la puerta ninguno de los dos cobra con él: no se sabe quién lo tiene.
+    $pedido = Datafono::enCamino($e);
+    Flota::como($e->domi);
+    $this->postJson("/v1/domiciliaries/pedidos/{$pedido}/cobro-datafono")->assertStatus(409)
+        ->assertJsonPath('message', 'El domiciliario de este pedido no lleva datáfono.');
+    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->count())->toBe(2);
 });
 
 it('una tienda no reparte el datáfono de otra', function () {
@@ -196,6 +254,6 @@ it('una tienda no reparte el datáfono de otra', function () {
     [$otroDueno] = Tiendas::conDueno();
 
     Sanctum::actingAs($otroDueno);
-    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['todos' => true])->assertNotFound();
+    $this->putJson("/v1/negocio/datafonos/{$id}/domiciliarios", ['domiciliarios' => []])->assertNotFound();
     expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->count())->toBe(0);
 });

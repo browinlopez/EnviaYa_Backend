@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Conjunto;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Conjunto\EditarComunicadoRequest;
 use App\Http\Requests\Conjunto\PublicarComunicadoRequest;
 use App\Services\Conjuntos\CarteleraDelConjunto;
 use Illuminate\Http\JsonResponse;
@@ -40,6 +41,24 @@ class CarteleraController extends Controller
                 : 'Publicado. Aún no hay vecinos confirmados que lo reciban.',
             'data' => CarteleraDelConjunto::paraElPanel($comunicado),
         ], 201);
+    }
+
+    public function editar(EditarComunicadoRequest $request, int $id): JsonResponse
+    {
+        try {
+            $comunicado = $this->cartelera->editar(
+                (int) $request->attributes->get('complex_id'), $id, (int) $request->user()->user_id, $request->validated(),
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return $comunicado
+            ? response()->json([
+                'message' => 'Comunicado corregido. Lo que ya llegó al teléfono no cambia; en la app ya se ve el nuevo.',
+                'data' => CarteleraDelConjunto::paraElPanel($comunicado),
+            ])
+            : response()->json(['message' => 'Ese comunicado no es de tu conjunto.'], 404);
     }
 
     public function retirar(Request $request, int $id): JsonResponse
