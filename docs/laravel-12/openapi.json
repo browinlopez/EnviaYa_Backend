@@ -34221,6 +34221,18 @@
                                     "borrador": {
                                         "type": "boolean"
                                     },
+                                    "recibida": {
+                                        "type": "boolean"
+                                    },
+                                    "referencia": {
+                                        "type": "string"
+                                    },
+                                    "actualizar_costo": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
                                     "notes": {
                                         "type": "string"
                                     },
@@ -34240,7 +34252,6 @@
                                     }
                                 },
                                 "required": [
-                                    "supplier_id",
                                     "lineas"
                                 ]
                             }

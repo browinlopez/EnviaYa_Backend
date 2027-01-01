@@ -15,13 +15,16 @@ final class ComprasDeLaTienda
     // Cómo se le pagó al proveedor; solo se anota, no mueve caja (la compra es registro interno).
     public const FORMAS_DE_PAGO = ['efectivo' => 'cash', 'transferencia' => 'bank_transfer', 'credito' => 'store_credit'];
 
+    // La compra sin proveedor cuelga de este, uno por tienda: la columna no admite vacío.
+    public const SIN_PROVEEDOR = 'Sin proveedor';
+
     public function __construct(private readonly InventarioV3 $inventario) {}
 
     /** @return list<array<string, mixed>> */
     public function proveedores(int $negocioId): array
     {
         return DB::table('suppliers as s')->join('business_suppliers as bs', 'bs.supplier_id', '=', 's.id')
-            ->where('bs.business_id', $negocioId)->where('bs.is_active', true)->orderBy('s.name')
+            ->where('bs.business_id', $negocioId)->where('bs.is_active', true)->where('s.name', '<>', self::SIN_PROVEEDOR)->orderBy('s.name')
             ->get(['s.id', 's.name', 's.phone', 's.email', 's.address', 's.notes'])
             ->map(fn ($f) => array_merge((array) $f, ['compras' => $this->comprasDe($negocioId, (int) $f->id)]))->values()->all();
     }
@@ -105,8 +108,9 @@ final class ComprasDeLaTienda
     /**
      * @param  list<array{products_id: int, cantidad: float, precio: float}>  $lineas
      */
-    public function crearCompra(int $negocioId, int $proveedorId, array $lineas, ?string $nota, bool $borrador, ?int $autor, ?string $formaDePago = null): int
+    public function crearCompra(int $negocioId, ?int $proveedorId, array $lineas, ?string $nota, bool $borrador, ?int $autor, ?string $formaDePago = null): int
     {
+        $proveedorId ??= $this->sinProveedor($negocioId);
         $this->proveedorDe($negocioId, $proveedorId);
 
         return DB::transaction(function () use ($negocioId, $proveedorId, $lineas, $nota, $borrador, $autor, $formaDePago) {
@@ -123,6 +127,36 @@ final class ComprasDeLaTienda
         });
     }
 
+    // «Llegó mercancía»: se anota y se recibe completa de una vez; la referencia evita repetirla.
+    /**
+     * @param  list<array{products_id: int, cantidad: float, precio: float}>  $lineas
+     * @param  list<int>  $actualizarCosto
+     * @return array{id: int, repetida: bool}
+     */
+    public function llegoMercancia(int $negocioId, ?int $proveedorId, array $lineas, ?string $nota, ?int $autor, ?string $formaDePago, string $referencia, array $actualizarCosto): array
+    {
+        return DB::transaction(function () use ($negocioId, $proveedorId, $lineas, $nota, $autor, $formaDePago, $referencia, $actualizarCosto) {
+            DB::select('SELECT pg_advisory_xact_lock(?, hashtext(?))', [$negocioId, "llego:{$referencia}"]);
+            $ya = DB::table('purchase_receipts')->where('business_id', $negocioId)->where('reference', $referencia)->value('purchase_order_id');
+            if ($ya !== null) {
+                return ['id' => (int) $ya, 'repetida' => true];
+            }
+
+            $id = $this->crearCompra($negocioId, $proveedorId, $lineas, $nota, false, $autor, $formaDePago);
+            $porProducto = [];
+            foreach ($lineas as $l) {
+                $porProducto[(int) $l['products_id']] = (float) $l['cantidad'];
+            }
+            $cantidades = [];
+            foreach (DB::table('purchase_order_items')->where('purchase_order_id', $id)->get(['id', 'product_id']) as $item) {
+                $cantidades[(int) $item->id] = $porProducto[(int) $item->product_id] ?? 0.0;
+            }
+            $this->recibir($negocioId, $id, $cantidades, $referencia, $actualizarCosto, $autor);
+
+            return ['id' => $id, 'repetida' => false];
+        });
+    }
+
     // Mientras no llegue nada se cambia todo; los renglones se reescriben enteros.
     /**
      * @param  array{supplier_id?: int, notes?: string|null, forma_de_pago?: string|null, lineas?: list<array{products_id: int, cantidad: float, precio: float}>}  $cambios
@@ -134,7 +168,9 @@ final class ComprasDeLaTienda
             if ($estado === null) {
                 throw new RuntimeException('no_existe');
             }
-            if (! in_array($estado, ['borrador', 'pedido'], true)) {
+            // El proveedor se puede poner después, aunque ya haya llegado: no cambia existencias.
+            $soloProveedor = array_keys($cambios) === ['supplier_id'];
+            if (! in_array($estado, ['borrador', 'pedido'], true) && ! ($soloProveedor && $estado !== 'cancelado')) {
                 throw new RuntimeException('no_editable');
             }
 
@@ -345,6 +381,18 @@ final class ComprasDeLaTienda
         }
 
         return (string) $estado;
+    }
+
+    private function sinProveedor(int $negocioId): int
+    {
+        $id = DB::table('suppliers as s')->join('business_suppliers as bs', 'bs.supplier_id', '=', 's.id')
+            ->where('bs.business_id', $negocioId)->where('s.name', self::SIN_PROVEEDOR)->value('s.id');
+        if ($id === null) {
+            return $this->guardarProveedor($negocioId, ['name' => self::SIN_PROVEEDOR]);
+        }
+        DB::table('business_suppliers')->where('business_id', $negocioId)->where('supplier_id', $id)->update(['is_active' => true]);
+
+        return (int) $id;
     }
 
     private function proveedorDe(int $negocioId, int $id): void
