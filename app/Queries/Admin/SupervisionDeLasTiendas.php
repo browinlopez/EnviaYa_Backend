@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Queries\Admin;
 
+use App\Services\Ventas\CajaAutomatica;
 use App\Support\UnidadDeVenta;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -112,17 +113,24 @@ final class SupervisionDeLasTiendas
             ->when($soloAbiertas, fn ($q) => $q->whereNull('s.closed_at'))
             ->orderByDesc('s.id')->limit(300)
             ->get(['s.id', 'b.id as business_id', 'b.name as negocio', 'r.name as caja', 'ua.name as abrio',
-                'uc.name as cerro', 's.opening_amount', 's.opened_at', 's.closed_at', 'c.expected_amount', 'c.counted_amount'])
-            ->map(fn ($s) => [
-                'id' => (int) $s->id, 'business_id' => (int) $s->business_id, 'negocio' => $s->negocio, 'caja' => $s->caja,
-                'abrio' => $s->abrio, 'cerro' => $s->cerro, 'base' => round((float) $s->opening_amount, 2),
-                'opened_at' => Carbon::parse($s->opened_at)->toIso8601String(),
-                'closed_at' => $s->closed_at ? Carbon::parse($s->closed_at)->toIso8601String() : null,
-                'esperado' => $s->expected_amount === null ? null : round((float) $s->expected_amount, 2),
-                'contado' => $s->counted_amount === null ? null : round((float) $s->counted_amount, 2),
-                'diferencia' => $s->expected_amount === null ? null
-                    : round((float) $s->counted_amount - (float) $s->expected_amount, 2),
-                'abierta_de_otro_dia' => $s->closed_at === null && Carbon::parse($s->opened_at)->lt($hoy),
-            ])->all();
+                'uc.name as cerro', 's.opening_amount', 's.opened_at', 's.closed_at', 'c.expected_amount', 'c.counted_amount',
+                'c.notes as nota_del_cierre'])
+            ->map(function ($s) use ($hoy) {
+                // La que se cerró sola al abrir el turno siguiente nadie la contó: su «contado» es lo esperado.
+                $sola = $s->nota_del_cierre === CajaAutomatica::NOTA_SIN_ARQUEO;
+                $contada = $s->expected_amount !== null && ! $sola;
+
+                return [
+                    'id' => (int) $s->id, 'business_id' => (int) $s->business_id, 'negocio' => $s->negocio, 'caja' => $s->caja,
+                    'abrio' => $s->abrio, 'cerro' => $sola ? null : $s->cerro, 'base' => round((float) $s->opening_amount, 2),
+                    'opened_at' => Carbon::parse($s->opened_at)->toIso8601String(),
+                    'closed_at' => $s->closed_at ? Carbon::parse($s->closed_at)->toIso8601String() : null,
+                    'esperado' => $s->expected_amount === null ? null : round((float) $s->expected_amount, 2),
+                    'contado' => $contada ? round((float) $s->counted_amount, 2) : null,
+                    'diferencia' => $contada ? round((float) $s->counted_amount - (float) $s->expected_amount, 2) : null,
+                    'cerrada_sola' => $sola,
+                    'abierta_de_otro_dia' => $s->closed_at === null && Carbon::parse($s->opened_at)->lt($hoy),
+                ];
+            })->all();
     }
 }

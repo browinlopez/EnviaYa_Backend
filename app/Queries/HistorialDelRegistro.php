@@ -12,7 +12,7 @@ final class HistorialDelRegistro
     private const VISTA = 'audit.audits_panel';
 
     /** Campos que guardan una persona: se muestran con su nombre y no con el número. */
-    private const PERSONAS = ['assigned_to', 'reviewed_by', 'reopened_by', 'user_id'];
+    private const PERSONAS = ['assigned_to', 'user_id'];
 
     /** Tope de filas: la ficha muestra la historia reciente, la completa está en Auditoría. */
     private const TOPE = 200;
@@ -61,6 +61,38 @@ final class HistorialDelRegistro
         })->values()->all();
     }
 
+    // Auditoría muestra «Responsable: Ana» y no un número: cambia ids de persona por su nombre.
+    /**
+     * @param  iterable<object>  $filas  con `old_values` y `new_values` en texto JSON
+     */
+    public static function nombrarPersonas(iterable $filas): void
+    {
+        $decodificadas = [];
+        foreach ($filas as $f) {
+            $decodificadas[] = ['fila' => $f,
+                'antes' => json_decode((string) ($f->old_values ?? '{}'), true) ?: [],
+                'despues' => json_decode((string) ($f->new_values ?? '{}'), true) ?: []];
+        }
+
+        $nombres = self::nombresDe($decodificadas);
+
+        foreach ($decodificadas as $d) {
+            foreach (['antes' => 'old_values', 'despues' => 'new_values'] as $lado => $columna) {
+                $valores = $d[$lado];
+                $cambio = false;
+                foreach ($valores as $campo => $v) {
+                    if (self::esPersona((string) $campo) && is_numeric($v)) {
+                        $valores[$campo] = self::legible((string) $campo, $v, $nombres);
+                        $cambio = true;
+                    }
+                }
+                if ($cambio) {
+                    $d['fila']->{$columna} = json_encode($valores, JSON_UNESCAPED_UNICODE);
+                }
+            }
+        }
+    }
+
     /**
      * @param  list<array{antes: array<string, mixed>, despues: array<string, mixed>}>  $filas
      * @return array<int, string>
@@ -70,9 +102,9 @@ final class HistorialDelRegistro
         $ids = [];
 
         foreach ($filas as $d) {
-            foreach (self::PERSONAS as $campo) {
-                foreach ([$d['antes'][$campo] ?? null, $d['despues'][$campo] ?? null] as $v) {
-                    if (is_numeric($v)) {
+            foreach ([$d['antes'], $d['despues']] as $valores) {
+                foreach ($valores as $campo => $v) {
+                    if (self::esPersona((string) $campo) && is_numeric($v)) {
                         $ids[] = (int) $v;
                     }
                 }
@@ -90,10 +122,16 @@ final class HistorialDelRegistro
     /** @param  array<int, string>  $nombres */
     private static function legible(string $campo, mixed $valor, array $nombres): mixed
     {
-        if (in_array($campo, self::PERSONAS, true) && is_numeric($valor)) {
+        if (self::esPersona($campo) && is_numeric($valor)) {
             return $nombres[(int) $valor] ?? '#'.$valor;
         }
 
         return $valor;
+    }
+
+    // `updated_by`, `reviewed_by`, `counted_by`…: todo «_by» guarda quién lo hizo.
+    private static function esPersona(string $campo): bool
+    {
+        return in_array($campo, self::PERSONAS, true) || str_ends_with($campo, '_by');
     }
 }

@@ -30,4 +30,15 @@ class ActualizarLiquidacionRequest extends FormRequest
             'notes' => 'sometimes|nullable|string|max:500',
         ];
     }
+
+    // Los mensajes de error dicen el campo en español y no su nombre en la base.
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'state' => 'estado',
+            'payment_reference' => 'referencia del pago',
+            'notes' => 'notas',
+        ];
+    }
 }

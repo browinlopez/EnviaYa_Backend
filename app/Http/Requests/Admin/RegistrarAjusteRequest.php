@@ -32,4 +32,14 @@ class RegistrarAjusteRequest extends FormRequest
             'reason.min' => 'Explica el motivo con al menos 10 caracteres.',
         ];
     }
+
+    // Los mensajes de error dicen el campo en español y no su nombre en la base.
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'amount' => 'monto',
+            'reason' => 'motivo',
+        ];
+    }
 }

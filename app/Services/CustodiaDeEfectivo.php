@@ -107,6 +107,15 @@ class CustodiaDeEfectivo
         }
 
         return DB::transaction(function () use ($deposito, $usuarioId, $nota) {
+            // Bloqueo por domiciliario: dos confirmaciones a la vez no pasan el tope viendo el mismo saldo.
+            $nombre = (string) DB::table('couriers as c')->join('users as u', 'u.id', '=', 'c.user_id')
+                ->where('c.id', $deposito->courier_id)->lockForUpdate()->value('u.name');
+            $estado = CashDeposit::whereKey($deposito->getKey())->lockForUpdate()->value('status');
+            if ($estado !== CashDeposit::PENDIENTE) {
+                throw new RuntimeException('Este depósito ya no está pendiente.');
+            }
+            self::exigirQueLoDebe($nombre, $this->saldo((int) $deposito->courier_id), (float) $deposito->amount);
+
             // La V3 solo acepta el apunte de un depósito ya confirmado: primero el depósito, luego el libro.
             $deposito->status = CashDeposit::CONFIRMADA;
             $deposito->confirmed_by = $usuarioId;
@@ -125,6 +134,20 @@ class CustodiaDeEfectivo
 
             return $deposito;
         });
+    }
+
+    // Un pago más grande que la deuda dejaba a VeciPa'Ya debiéndole al domiciliario (31-12).
+    public static function exigirQueLoDebe(string $nombre, float $saldo, float $monto): void
+    {
+        $quien = trim($nombre) !== '' ? trim($nombre) : 'Este domiciliario';
+
+        if ($saldo <= 0) {
+            throw new RuntimeException("{$quien} no debe nada ahora. No puedes registrar un pago.");
+        }
+
+        if ($monto > $saldo + 0.004) {
+            throw new RuntimeException("{$quien} solo debe $".number_format($saldo, 0, ',', '.').'. No puedes registrar más de eso.');
+        }
     }
 
     /**

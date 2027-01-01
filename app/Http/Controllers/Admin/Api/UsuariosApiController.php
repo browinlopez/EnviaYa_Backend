@@ -28,8 +28,14 @@ class UsuariosApiController extends Controller
         // La ficha trae quién verificó el correo: uno a mano no vale lo mismo que el enlace abierto.
         $q = AltasYCambiosDeUsuario::ficha(DB::table('users as u'));
 
-        if ($rol = (int) $request->query('rol')) {
+        // «administrador_tienda» es el rol 2 que entra por el equipo; el 2 solo, los dueños de verdad.
+        $pedido = (string) $request->query('rol');
+        $rol = $pedido === 'administrador_tienda' ? RolesDelUsuario::NEGOCIO : (int) $pedido;
+        if ($rol) {
             $q->whereRaw(RolesDelUsuario::sqlDelRol('u.id').' = ?', [$rol]);
+        }
+        if ($rol === RolesDelUsuario::NEGOCIO) {
+            $q->whereRaw(($pedido === 'administrador_tienda' ? '' : 'NOT ').RolesDelUsuario::sqlEsAdministradorDeTienda('u.id'));
         }
 
         // Por la fecha de alta: el resumen se arma sobre esta misma consulta y queda del periodo.
