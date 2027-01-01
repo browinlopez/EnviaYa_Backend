@@ -668,6 +668,8 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
             $table->string('audience');
+            $table->timestamp('edited_at')->nullable();
+            $table->bigInteger('edited_by')->nullable();
         });
 
         Schema::create('complex_area_bookings', function (Blueprint $table) {
@@ -2535,6 +2537,10 @@ return new class extends Migration
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
             $table->integer('state');
+            $table->timestamp('edited_at')->nullable();
+            $table->bigInteger('edited_by')->nullable();
+            $table->timestamp('withdrawn_at')->nullable();
+            $table->bigInteger('withdrawn_by')->nullable();
         });
 
         Schema::create('reasons', function (Blueprint $table) {
