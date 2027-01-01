@@ -20,13 +20,6 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * tres campos --`last_message`, `last_message_at`, `last_message_user_id`--
  * para pintar la vista previa de la lista, y NO lleva `messages`, que seria
  * traerse el historial completo de cada conversacion para dibujar una lista.
- *
- * OJO CON `participants`: va por `ParticipanteDeLaListaResource`, que publica
- * NUEVE campos --con correo, telefono y direccion-- mientras que
- * `ParticipanteDelChatResource`, el de la conversacion abierta, publica
- * cuatro. Esta medido y escrito en la cabecera de aquella clase; es un asunto
- * sin decidir, y es al reves de lo que uno esperaria: la LISTA lleva mas
- * datos personales que la conversacion.
  */
 class ChatDeLaListaResource extends JsonResource
 {
