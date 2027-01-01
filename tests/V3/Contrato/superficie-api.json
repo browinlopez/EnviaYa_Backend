@@ -274,6 +274,19 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/admin/businesses/opciones",
+        "nombre": null,
+        "middleware": [
+            "admin",
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "cuenta.habilitada",
+            "modulo:negocios"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/admin/businesses/owner-options",
         "nombre": null,
         "middleware": [

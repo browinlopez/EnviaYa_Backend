@@ -56,7 +56,7 @@ class CreditosDelNegocioController extends Controller
             ->orderBy('name')->orderBy('id')
             ->select(['id', 'name', 'email', 'phone']);
         $meta = null;
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             $meta = PaginaOpcional::metaDePagina(PaginaOpcional::numero($request), PaginaOpcional::tamano($request),
                 (clone $consulta)->toBase()->getCountForPagination());
             $consulta->forPage($meta['page'], $meta['per_page']);
@@ -177,7 +177,7 @@ class CreditosDelNegocioController extends Controller
 
         $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->first();
 
-        $paginado = PaginaOpcional::pide($request);
+        $paginado = PaginaOpcional::pideTanda($request);
         if (! $credito) {
             return response()->json(['cupo' => $this->creditos->cupo($negocioId, $userId)]
                 + ($paginado ? ['data' => [], 'meta' => ['per_page' => PaginaOpcional::tamano($request), 'next_cursor' => null, 'has_more' => false]]

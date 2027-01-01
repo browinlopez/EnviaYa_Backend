@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AnuncianteRequest;
 use App\Models\Marketing\AdCampaign;
 use App\Models\Marketing\Advertiser;
+use App\Support\PaginaOpcional;
 use App\Support\PeriodoDelListado;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,10 +27,10 @@ class AnunciantesApiController extends Controller
 
         PeriodoDelListado::aplicar($q, PeriodoDelListado::leer($request), 'advertisers.created_at');
 
-        $filas = $q->get([
+        [$filas, $meta] = PaginaOpcional::filas($request, $q->select([
             'advertisers.*',
             'b.name as business_name',
-        ]);
+        ]));
 
         // Cuántas campañas tiene cada uno, en una sola consulta.
         $campanas = DB::table('ad_campaigns')
@@ -37,13 +38,14 @@ class AnunciantesApiController extends Controller
             ->selectRaw('advertiser_id, COUNT(*) as total')
             ->pluck('total', 'advertiser_id');
 
-        return response()->json(
+        return response()->json(PaginaOpcional::lista(
             $filas->map(function ($a) use ($campanas) {
                 $a->campaigns_count = (int) ($campanas[$a->id] ?? 0);
 
                 return $a;
-            })
-        );
+            }),
+            $meta,
+        ));
     }
 
     public function storeAdvertiser(AnuncianteRequest $request)

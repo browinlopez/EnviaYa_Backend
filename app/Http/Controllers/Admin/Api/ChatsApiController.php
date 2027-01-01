@@ -13,6 +13,7 @@ use App\Models\Chat\Message;
 use App\Queries\ChatsDelPanel;
 use App\Queries\PreordenesDelPanel;
 use App\Services\Avisos;
+use App\Support\PaginaOpcional;
 use App\Support\RangoDeFechas;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +33,10 @@ class ChatsApiController extends Controller
      */
     public function chats(Request $request)
     {
-        return response()->json((new ChatsDelPanel)->listado(RangoDeFechas::delPanel($request)));
+        $panel = new ChatsDelPanel;
+        [$filas, $meta] = PaginaOpcional::filas($request, $panel->consulta(RangoDeFechas::delPanel($request)));
+
+        return response()->json(PaginaOpcional::lista($panel->completar($filas), $meta));
     }
 
     // Con `desde`/`hasta` manda el rango; `days` sigue sirviendo a quien no manda fechas.
@@ -50,13 +54,20 @@ class ChatsApiController extends Controller
         return response()->json($detalle);
     }
 
-    public function chatMessages($chatId)
+    public function chatMessages(Request $request, $chatId)
     {
         $chats = new ChatsDelPanel;
 
         abort_if(! $chats->existe($chatId), 404, 'La conversación no existe.');
 
-        return response()->json($chats->mensajes($chatId));
+        // Sin página, los últimos hasta el tope: una conversación larga no baja entera.
+        if (! PaginaOpcional::pide($request)) {
+            return response()->json($chats->ultimosMensajes($chatId, PaginaOpcional::TOPE));
+        }
+
+        [$filas, $meta] = PaginaOpcional::filas($request, $chats->consultaDeMensajes($chatId));
+
+        return response()->json(PaginaOpcional::lista($chats->conRol($filas), $meta));
     }
 
     // La app no muestra quién escribe, solo «yo» u «el otro»: sin la etiqueta parecería del otro lado.

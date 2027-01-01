@@ -74,7 +74,7 @@ class DevolucionesController extends Controller
     {
         $d = $request->validated();
         // La forma común de paginar (`per_page`/`page`); `pagina`/`por_pagina` siguen como antes.
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             [$pagina, $porPagina] = [PaginaOpcional::numero($request), PaginaOpcional::tamano($request)];
             $r = $lista->listar($this->negocio($request), (bool) ($d['pendientes'] ?? false), $pagina, $porPagina);
 

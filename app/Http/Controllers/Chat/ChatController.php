@@ -233,7 +233,7 @@ class ChatController extends Controller
     public function getMessages(MensajesDelChatRequest $request)
     {
         // Con cursor, los mensajes van aparte y por tandas: no se carga la conversación entera.
-        $relaciones = PaginaOpcional::pide($request)
+        $relaciones = PaginaOpcional::pideTanda($request)
             ? ['participants.user'] : ['messages.user', 'messages.citado.user', 'participants.user'];
 
         if ($request->filled('chat_id')) {
@@ -488,7 +488,7 @@ class ChatController extends Controller
      */
     protected function formatChatResponse(Chat $chat, ?Request $request = null)
     {
-        if ($request === null || ! PaginaOpcional::pide($request)) {
+        if ($request === null || ! PaginaOpcional::pideTanda($request)) {
             return response()->json(AvisoDelSistema::recordando(fn () => (new ChatResource($chat))->resolve()));
         }
 
@@ -535,7 +535,7 @@ class ChatController extends Controller
             ]);
 
         $meta = null;
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             // El mismo orden que abajo, pero en la base: así solo se arma la página pedida.
             $consulta->orderByRaw('(SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = chats.id) DESC NULLS LAST')
                 ->orderByDesc('chats.id');

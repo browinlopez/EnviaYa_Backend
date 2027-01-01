@@ -17,6 +17,7 @@ use App\Queries\VentasSinCorte;
 use App\Services\LiquidacionService;
 use App\Support\ErrorParaElCliente;
 use App\Support\FiltroDeFechas;
+use App\Support\PaginaOpcional;
 use App\Support\RangoDeFechas;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -60,8 +61,10 @@ class OperacionApiController extends Controller
         );
         $pagos = DB::table('payouts')->where('status', 'paid');
 
-        return response()->json([
-            'data' => $q->get(),
+        [$filas, $meta] = PaginaOpcional::filas($request, $q);
+
+        return response()->json(PaginaOpcional::conMeta([
+            'data' => $filas,
             'summary' => [
                 // Un borrador todavía no es deuda: se reporta aparte para no inflar lo que hay que girar.
                 'por_pagar' => round((float) $cortes()->where('status', 'approved')
@@ -75,7 +78,7 @@ class OperacionApiController extends Controller
                 'borradores' => $cortes()->where('status', 'draft')->count(),
 
             ],
-        ]);
+        ], $meta));
     }
 
     // Qué tiendas vendieron cada día y qué días quedaron sin corte, para generarlos de una vez.

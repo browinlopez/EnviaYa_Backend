@@ -86,7 +86,7 @@ class ProductosDelNegocioController extends Controller
             ->where('is_active', true);
 
         $meta = null;
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             // Por nombre en la base, como el orden de abajo; solo las que tienen producto, como el filtro.
             $consulta->whereHas('product')->orderBy(Product::select('name')->whereColumn('products.id', 'business_products.product_id'))
                 ->orderBy('business_products.id');

@@ -23,7 +23,7 @@ class KardexDelNegocioController extends Controller
 
     public function existencias(FiltroDeExistencias $request): JsonResponse
     {
-        if (! PaginaOpcional::pide($request)) {
+        if (! PaginaOpcional::pideTanda($request)) {
             return response()->json($this->kardex->existencias($this->negocio($request), $request->validated()));
         }
 
@@ -35,7 +35,7 @@ class KardexDelNegocioController extends Controller
 
     public function movimientos(FiltroDeMovimientos $request): JsonResponse
     {
-        if (! PaginaOpcional::pide($request)) {
+        if (! PaginaOpcional::pideTanda($request)) {
             return response()->json($this->kardex->movimientos($this->negocio($request), $request->validated()));
         }
 

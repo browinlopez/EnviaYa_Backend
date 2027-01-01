@@ -42,7 +42,7 @@ class NotificacionesController extends Controller
         $sinLeer = Notification::where('user_id', $yo)->where('status', 1)->whereRaw('is_read IS NOT TRUE')->count();
 
         // Con cursor, hacia atrás sin tope; el cursor no sabe comparar una fecha vacía (no hay ninguna).
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             return response()->json(PaginaOpcional::porCursor($request, $avisos->whereNotNull('notified_at'),
                 fn (Notification $a) => (new AvisoResource($a))->resolve()) + ['unread' => $sinLeer]);
         }

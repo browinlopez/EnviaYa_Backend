@@ -132,7 +132,7 @@ class PedidosDelDomiciliarioController extends Controller
             'por_tomar' => $porTomar->count(),
         ];
         // Por páginas, la misma lista en el mismo orden; el resumen sigue contando todo.
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             return response()->json(['message' => 'Pedidos del domiciliario'] + PaginaOpcional::deLista($request, $pedidos) + ['resumen' => $resumen]);
         }
 

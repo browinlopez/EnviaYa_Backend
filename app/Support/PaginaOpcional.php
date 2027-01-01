@@ -8,19 +8,33 @@ use Illuminate\Contracts\Database\Query\Builder as Consulta;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
-// Paginación a pedido: la app publicada no se actualiza hasta enero y sin parámetros nada cambia.
+// Paginación a pedido: sin parámetros, cada lista responde como siempre (la app no se actualiza).
 final class PaginaOpcional
 {
+    /** Filas máximas cuando el panel de la central no pide página. */
+    public const TOPE = 1000;
+
     public const POR_PAGINA = 25;
 
+    // La tienda y la app, hasta 100; el panel de la central, hasta 200.
     public const MAXIMO = 100;
 
-    /** Si el cliente pidió página o cursor. Sin eso, la respuesta de siempre. */
+    private const MAXIMO_POR_PAGINA = 200;
+
+    // Panel de la central (/v1/admin): `page` o `per_page` piden página.
     public static function pide(Request $request): bool
+    {
+        return $request->has('page') || $request->has('per_page');
+    }
+
+    // Tienda y app: solo `per_page` o `cursor`; `page` solo no cambia la respuesta de la app publicada.
+    public static function pideTanda(Request $request): bool
     {
         return $request->has('per_page') || $request->has('cursor');
     }
@@ -102,9 +116,50 @@ final class PaginaOpcional
     /** @return array<string, int|bool> */
     public static function metaDePagina(int $pagina, int $porPagina, int $total): array
     {
-        $ultima = max(1, (int) ceil($total / $porPagina));
+        $meta = self::metaDelPanel($pagina, $porPagina, $total);
 
-        return ['page' => $pagina, 'per_page' => $porPagina, 'total' => $total, 'last_page' => $ultima, 'has_more' => $pagina < $ultima];
+        return $meta + ['has_more' => $pagina < $meta['last_page']];
+    }
+
+    // Sin página, `meta` es null y las filas paran en `$tope` (null: sin tope).
+    /**
+     * @return array{0: Collection<int, mixed>, 1: array{page: int, per_page: int, total: int, last_page: int}|null}
+     */
+    public static function filas(Request $request, Builder|EloquentBuilder $q, ?int $tope = self::TOPE): array
+    {
+        if (! self::pide($request)) {
+            return [($tope === null ? $q : $q->limit($tope))->get(), null];
+        }
+
+        $porPagina = min(self::MAXIMO_POR_PAGINA, max(1, (int) $request->query('per_page', self::POR_PAGINA)));
+        $pagina = max(1, (int) $request->query('page', 1));
+        // Sobre una subconsulta: cuenta bien aunque la lista agrupe o traiga subconsultas.
+        $total = DB::query()->fromSub((clone $q)->reorder(), 'lista')->count();
+
+        return [$q->forPage($pagina, $porPagina)->get(), self::metaDelPanel($pagina, $porPagina, $total)];
+    }
+
+    // Las que salían como arreglo suelto lo siguen siendo sin página; con página, `{data, meta}`.
+    /** @param  Collection<int, mixed>  $filas */
+    public static function lista(Collection $filas, ?array $meta): mixed
+    {
+        return $meta === null ? $filas->values() : ['data' => $filas->values(), 'meta' => $meta];
+    }
+
+    // En las respuestas `{data, summary…}`, `meta` aparece solo cuando se pidió página.
+    /**
+     * @param  array<string, mixed>  $cuerpo
+     * @return array<string, mixed>
+     */
+    public static function conMeta(array $cuerpo, ?array $meta): array
+    {
+        return $meta === null ? $cuerpo : $cuerpo + ['meta' => $meta];
+    }
+
+    /** @return array{page: int, per_page: int, total: int, last_page: int} */
+    private static function metaDelPanel(int $pagina, int $porPagina, int $total): array
+    {
+        return ['page' => $pagina, 'per_page' => $porPagina, 'total' => $total, 'last_page' => max(1, (int) ceil($total / $porPagina))];
     }
 
     /**

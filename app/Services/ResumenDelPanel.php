@@ -11,9 +11,12 @@ use App\Models\Operacion\SafetyIncident;
 use App\Models\Order\OrdersSales;
 use App\Queries\PedidosComoAntes;
 use App\Queries\PedidosDelPanel;
+use App\Support\CifrasDeUnaVez;
 use App\Support\FiltroDeFechas;
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -87,10 +90,32 @@ class ResumenDelPanel
      */
     public function pedidosSinPagoAprobado(): int
     {
-        return $this->unaVez('sin_pago', fn () => PedidosComoAntes::tabla()
+        return $this->unaVez('sin_pago', fn () => $this->sinPagoAprobado()->count());
+    }
+
+    private function sinPagoAprobado(): Builder
+    {
+        return PedidosComoAntes::tabla()
             ->whereIn('o.state', OrdersSales::ACTIVOS)
-            ->whereNotExists(fn ($q) => (new PedidosDelPanel)->pagoAprobado($q))
-            ->count());
+            ->whereNotExists(fn ($q) => (new PedidosDelPanel)->pagoAprobado($q));
+    }
+
+    // Una sola ida a la base; deja anotados los compartidos para que los bloques no recuenten.
+    /**
+     * @param  array<string, Builder>  $otras  subconsultas de `CifrasDeUnaVez`
+     * @return array<string, int>
+     */
+    public function totalesDelTablero(array $otras): array
+    {
+        $c = array_map('intval', CifrasDeUnaVez::de([
+            'business' => CifrasDeUnaVez::contar(DB::table('businesses')),
+            'products' => CifrasDeUnaVez::contar(DB::table('products')),
+            'sin_pago' => CifrasDeUnaVez::contar($this->sinPagoAprobado()),
+        ] + $otras));
+
+        $this->yaContado += Arr::only($c, ['business', 'products', 'sin_pago']);
+
+        return $c;
     }
 
     /** Serie por día con el periodo anterior alineado al mismo índice. */
@@ -280,40 +305,46 @@ class ResumenDelPanel
         $hoy = Carbon::today()->toDateString();
         $aviso = Carbon::today()->addDays(DomiciliaryDocument::AVISO_DIAS)->toDateString();
 
-        $activos = DB::table('couriers')->where('status', 1)->count();
         $obligatorios = DomiciliaryDocument::enV3(DomiciliaryDocument::OBLIGATORIOS);
 
-        // Le faltan papeles a quien no tiene vigentes los cinco obligatorios.
-        $completos = DB::table('courier_documents')
-            ->where('status', 1)
-            ->whereIn('type', $obligatorios)
-            ->tap(fn ($q) => FiltroDeFechas::desde($q, 'expiration_date', $hoy))
-            ->groupBy('courier_id')
-            ->havingRaw('COUNT(DISTINCT type) = ?', [count($obligatorios)])
-            ->pluck('courier_id')
-            ->count();
-
-        return [
-            'expired' => DB::table('courier_documents')
+        $c = CifrasDeUnaVez::de([
+            'activos' => CifrasDeUnaVez::contar(DB::table('couriers')->where('status', 1)),
+            // Le faltan papeles a quien no tiene vigentes los cinco obligatorios.
+            'completos' => CifrasDeUnaVez::contarGrupos(DB::table('courier_documents')
+                ->select('courier_id')
                 ->where('status', 1)
-                ->tap(fn ($q) => FiltroDeFechas::antesDe($q, 'expiration_date', $hoy))
-                ->count(),
-            'expiring' => DB::table('courier_documents')
+                ->whereIn('type', $obligatorios)
+                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'expiration_date', $hoy))
+                ->groupBy('courier_id')
+                ->havingRaw('COUNT(DISTINCT type) = ?', [count($obligatorios)])),
+            'expired' => CifrasDeUnaVez::contar(DB::table('courier_documents')
+                ->where('status', 1)
+                ->tap(fn ($q) => FiltroDeFechas::antesDe($q, 'expiration_date', $hoy))),
+            'expiring' => CifrasDeUnaVez::contar(DB::table('courier_documents')
                 ->where('status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::desde($q, 'expiration_date', $hoy))
-                ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'expiration_date', $aviso))
-                ->count(),
+                ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'expiration_date', $aviso))),
+            'without_contract' => CifrasDeUnaVez::contar(DB::table('couriers')
+                ->where('status', 1)->whereNull('contract_signed_at')),
+            'incidents_open' => CifrasDeUnaVez::contar(DB::table('safety_incidents')
+                ->whereIn('status', [0, 1])),
+            'incidents_serious' => CifrasDeUnaVez::contar(DB::table('safety_incidents')
+                ->whereIn('status', [0, 1])->where('severity', SafetyIncident::GRAVEDADES_V3['grave'])),
+            'days_off' => CifrasDeUnaVez::sumar(DB::table('safety_incidents')
+                ->where('occurred_at', '>=', Carbon::now()->subDays(90)), 'days_off'),
+        ]);
+
+        $activos = (int) $c['activos'];
+
+        return [
+            'expired' => (int) $c['expired'],
+            'expiring' => (int) $c['expiring'],
             'couriers_active' => $activos,
-            'couriers_incomplete' => max(0, $activos - $completos),
-            'without_contract' => DB::table('couriers')
-                ->where('status', 1)->whereNull('contract_signed_at')->count(),
-            'incidents_open' => DB::table('safety_incidents')
-                ->whereIn('status', [0, 1])->count(),
-            'incidents_serious' => DB::table('safety_incidents')
-                ->whereIn('status', [0, 1])->where('severity', SafetyIncident::GRAVEDADES_V3['grave'])->count(),
-            'days_off' => (int) DB::table('safety_incidents')
-                ->where('occurred_at', '>=', Carbon::now()->subDays(90))
-                ->sum('days_off'),
+            'couriers_incomplete' => max(0, $activos - (int) $c['completos']),
+            'without_contract' => (int) $c['without_contract'],
+            'incidents_open' => (int) $c['incidents_open'],
+            'incidents_serious' => (int) $c['incidents_serious'],
+            'days_off' => (int) $c['days_off'],
         ];
     }
 
@@ -321,36 +352,45 @@ class ResumenDelPanel
 
     private function bloqueCalidad(bool $vePqrs, bool $veResenas): array
     {
-        $datos = [];
+        $cifras = [];
 
         if ($vePqrs) {
             $abiertas = DB::table('support_requests')->whereIn('status', [0, 1]);
 
-            $datos += [
-                'pqrs_open' => (clone $abiertas)->count(),
-                'pqrs_unassigned' => (clone $abiertas)->whereNull('assigned_to')->count(),
+            $cifras += [
+                'pqrs_open' => CifrasDeUnaVez::contar(clone $abiertas),
+                'pqrs_unassigned' => CifrasDeUnaVez::contar((clone $abiertas)->whereNull('assigned_to')),
                 // Fuera de plazo: es la única cifra de esta pantalla que
                 // significa que alguien está esperando de más ahora mismo.
-                'pqrs_overdue' => (clone $abiertas)
+                'pqrs_overdue' => CifrasDeUnaVez::contar((clone $abiertas)
                     ->whereNotNull('due_at')
-                    ->where('due_at', '<', Carbon::now())
-                    ->count(),
-                'pqrs_resolved_30d' => DB::table('support_requests')
+                    ->where('due_at', '<', Carbon::now())),
+                'pqrs_resolved_30d' => CifrasDeUnaVez::contar(DB::table('support_requests')
                     ->whereIn('status', [2, 3])
-                    ->where('resolved_at', '>=', Carbon::now()->subDays(30))
-                    ->count(),
+                    ->where('resolved_at', '>=', Carbon::now()->subDays(30))),
             ];
         }
 
         if ($veResenas) {
             $desde = Carbon::now()->subDays(30);
 
-            $negocios = DB::table('business_reviews')
-                ->where('created_at', '>=', $desde)->where('qualification', '<=', 2)->count();
-            $repartidores = DB::table('courier_reviews')
-                ->where('created_at', '>=', $desde)->where('qualification', '<=', 2)->count();
+            $cifras += [
+                'negocios' => CifrasDeUnaVez::contar(DB::table('business_reviews')
+                    ->where('created_at', '>=', $desde)->where('qualification', '<=', 2)),
+                'repartidores' => CifrasDeUnaVez::contar(DB::table('courier_reviews')
+                    ->where('created_at', '>=', $desde)->where('qualification', '<=', 2)),
+            ];
+        }
 
-            $datos['negative_reviews_30d'] = $negocios + $repartidores;
+        if (! $cifras) {
+            return [];
+        }
+
+        $c = array_map('intval', CifrasDeUnaVez::de($cifras));
+        $datos = Arr::only($c, ['pqrs_open', 'pqrs_unassigned', 'pqrs_overdue', 'pqrs_resolved_30d']);
+
+        if ($veResenas) {
+            $datos['negative_reviews_30d'] = $c['negocios'] + $c['repartidores'];
         }
 
         return $datos;
@@ -363,50 +403,54 @@ class ResumenDelPanel
         $hoy = Carbon::today()->toDateString();
         $desde = Carbon::today()->subDays(29)->toDateString();
 
-        $eventos = DB::table('banner_events')
+        $eventos = fn (string $tipo) => DB::table('banner_events')
             ->where('event_date', '>=', $desde)
-            ->selectRaw("SUM(CASE WHEN type = 'impression' THEN 1 ELSE 0 END) as impresiones")
-            ->selectRaw("SUM(CASE WHEN type = 'click' THEN 1 ELSE 0 END) as clics")
-            ->first();
+            ->selectRaw('SUM(CASE WHEN type = ? THEN 1 ELSE 0 END)', [$tipo]);
 
-        $impresiones = (int) ($eventos->impresiones ?? 0);
-        $clics = (int) ($eventos->clics ?? 0);
-
-        return [
+        $c = CifrasDeUnaVez::de([
+            'impresiones' => $eventos('impression'),
+            'clics' => $eventos('click'),
             // «Vivo hoy» es empezo hoy o antes Y termina hoy o despues. Como
             // rangos: ver `FiltroDeFechas`.
-            'campaigns_live' => DB::table('ad_campaigns')
+            'campaigns_live' => CifrasDeUnaVez::contar(DB::table('ad_campaigns')
                 ->where('status', 1)
                 ->tap(fn ($q) => FiltroDeFechas::hasta($q, 'starts_at', $hoy))
-                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
-                ->count(),
+                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))),
             // La misma regla con la que la app los entrega: incluye los avisos sin campaña.
-            'banners_live' => Banner::entregable()->count(),
+            'banners_live' => CifrasDeUnaVez::contar(Banner::entregable()),
             // Una pieza sin imagen se guarda bien y no se muestra: el fallo
             // más fácil de cometer y el más difícil de notar.
-            'banners_without_image' => DB::table('banners as b')
+            'banners_without_image' => CifrasDeUnaVez::contar(DB::table('banners as b')
                 ->where('b.status', 1)
                 ->whereNotExists(fn ($q) => $q->from('media_files as m')
                     ->whereColumn('m.entity_id', 'b.id')
-                    ->where('m.entity_type', 'banners'))
-                ->count(),
+                    ->where('m.entity_type', 'banners'))),
+            'coupons_expiring' => CifrasDeUnaVez::contar(DB::table('coupons')
+                ->where('status', 1)
+                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
+                ->tap(fn ($q) => FiltroDeFechas::hasta(
+                    $q, 'ends_at', Carbon::today()->addDays(7)
+                ))),
+            'featured_expiring' => CifrasDeUnaVez::contar(DB::table('featured_businesses')
+                ->where('status', 1)
+                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
+                ->tap(fn ($q) => FiltroDeFechas::hasta(
+                    $q, 'ends_at', Carbon::today()->addDays(7)
+                ))),
+        ]);
+
+        $impresiones = (int) $c['impresiones'];
+        $clics = (int) $c['clics'];
+
+        return [
+            'campaigns_live' => (int) $c['campaigns_live'],
+            'banners_live' => (int) $c['banners_live'],
+            'banners_without_image' => (int) $c['banners_without_image'],
             'impressions_30d' => $impresiones,
             'clicks_30d' => $clics,
             'ctr_30d' => $impresiones > 0 ? round($clics / $impresiones * 100, 2) : null,
-            'coupons_expiring' => DB::table('coupons')
-                ->where('status', 1)
-                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
-                ->tap(fn ($q) => FiltroDeFechas::hasta(
-                    $q, 'ends_at', Carbon::today()->addDays(7)
-                ))
-                ->count(),
-            'featured_expiring' => DB::table('featured_businesses')
-                ->where('status', 1)
-                ->tap(fn ($q) => FiltroDeFechas::desde($q, 'ends_at', $hoy))
-                ->tap(fn ($q) => FiltroDeFechas::hasta(
-                    $q, 'ends_at', Carbon::today()->addDays(7)
-                ))
-                ->count(),
+            'coupons_expiring' => (int) $c['coupons_expiring'],
+            'featured_expiring' => (int) $c['featured_expiring'],
         ];
     }
 
@@ -414,61 +458,70 @@ class ResumenDelPanel
 
     private function bloqueComercial(bool $veNegocios, bool $veProductos, bool $veConjuntos = false): array
     {
-        $datos = [];
+        $cifras = [];
 
         if ($veNegocios) {
-            $datos += [
-                // Ya contado para el tablero. Ver `negociosEnTotal()`.
-                'businesses_total' => $this->negociosEnTotal(),
-                'businesses_hidden' => DB::table('businesses')->where('is_active', false)->count(),
+            $cifras += [
+                'businesses_hidden' => CifrasDeUnaVez::contar(DB::table('businesses')->where('is_active', false)),
                 // Sin coordenadas no entra en el mapa de entregas; sin tipo no
                 // aparece en ningún carrusel de la app. Dos formas de estar
                 // dado de alta y ser invisible.
-                'without_location' => DB::table('businesses')
+                'without_location' => CifrasDeUnaVez::contar(DB::table('businesses')
                     ->where(fn ($q) => $q->whereNull('latitude')->orWhereNull('longitude')
-                        ->orWhere('latitude', 0)->orWhere('longitude', 0))
-                    ->count(),
-                'without_type' => DB::table('businesses')->whereNull('business_category_id')->count(),
-                'owners_without_business' => DB::table('owners as o')
+                        ->orWhere('latitude', 0)->orWhere('longitude', 0))),
+                'without_type' => CifrasDeUnaVez::contar(DB::table('businesses')->whereNull('business_category_id')),
+                'owners_without_business' => CifrasDeUnaVez::contar(DB::table('owners as o')
                     ->whereNotExists(fn ($q) => $q->from('business_owners as ob')
-                        ->whereColumn('ob.owner_id', 'o.id'))
-                    ->count(),
+                        ->whereColumn('ob.owner_id', 'o.id'))),
                 // El negocio sin dueño nadie lo administra: la tienda sale de la membresía activa.
-                'businesses_without_owner' => DB::table('businesses as b')
+                'businesses_without_owner' => CifrasDeUnaVez::contar(DB::table('businesses as b')
                     ->whereNotExists(fn ($q) => $q->from('business_memberships as m')
                         ->join('roles as r', 'r.id', '=', 'm.role_id')
                         ->where('r.scope', 'business')->where('r.name', 'owner')
                         ->where('m.is_active', true)
-                        ->whereColumn('m.business_id', 'b.id'))
-                    ->count(),
+                        ->whereColumn('m.business_id', 'b.id'))),
             ];
         }
 
         if ($veProductos) {
-            $datos += [
-                // Ya contado para el tablero. Ver `productosEnTotal()`.
-                'products_total' => $this->productosEnTotal(),
-                'products_no_image' => DB::table('products')
-                    ->where(fn ($q) => $q->whereNull('image')->orWhere('image', ''))
-                    ->count(),
-                'products_out_of_stock' => DB::table('business_products as pb')
+            $cifras += [
+                'products_no_image' => CifrasDeUnaVez::contar(DB::table('products')
+                    ->where(fn ($q) => $q->whereNull('image')->orWhere('image', ''))),
+                'products_out_of_stock' => CifrasDeUnaVez::contar(DB::table('business_products as pb')
                     ->leftJoin('v_inventory_availability as disp', 'disp.business_product_id', '=', 'pb.id')
                     ->where('pb.is_active', true)
-                    ->whereRaw('COALESCE(disp.sellable_available, 0) <= 0')
-                    ->count(),
-                'categories_unassigned' => DB::table('categories as c')
+                    ->whereRaw('COALESCE(disp.sellable_available, 0) <= 0')),
+                'categories_unassigned' => CifrasDeUnaVez::contar(DB::table('categories as c')
                     ->whereNotExists(fn ($q) => $q->from('category_business_categories as ccb')
-                        ->whereColumn('ccb.category_id', 'c.id'))
-                    ->count(),
+                        ->whereColumn('ccb.category_id', 'c.id'))),
             ];
         }
 
         // Sin administrador que los confirme, los residentes quedan esperando a la central.
         if ($veConjuntos) {
-            $datos['residents_pending'] = (int) DB::table('v_complex_active_residents')
+            $cifras['residents_pending'] = DB::table('v_complex_active_residents')
                 ->where('confirmation_status', 'pending')
-                ->selectRaw('COUNT(DISTINCT user_id) as total')
-                ->value('total');
+                ->selectRaw('COUNT(DISTINCT user_id)');
+        }
+
+        $c = $cifras ? array_map('intval', CifrasDeUnaVez::de($cifras)) : [];
+        $datos = [];
+
+        // El mismo orden de llaves de antes; los totales ya contados no vuelven a la base.
+        if ($veNegocios) {
+            $datos += ['businesses_total' => $this->negociosEnTotal()] + Arr::only($c, [
+                'businesses_hidden', 'without_location', 'without_type',
+                'owners_without_business', 'businesses_without_owner',
+            ]);
+        }
+
+        if ($veProductos) {
+            $datos += ['products_total' => $this->productosEnTotal()]
+                + Arr::only($c, ['products_no_image', 'products_out_of_stock', 'categories_unassigned']);
+        }
+
+        if ($veConjuntos) {
+            $datos['residents_pending'] = $c['residents_pending'];
         }
 
         return $datos;

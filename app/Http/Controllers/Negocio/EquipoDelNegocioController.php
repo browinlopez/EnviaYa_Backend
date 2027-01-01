@@ -145,7 +145,7 @@ class EquipoDelNegocioController extends Controller
     {
         $datos = $request->validated();
         // Con cursor, por tandas del más nuevo hacia atrás; `pagina`/`por_pagina` siguen como antes.
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             return response()->json(BitacoraDelNegocio::porCursor($request, (int) $request->attributes->get('busines_id'),
                 isset($datos['user_id']) ? (int) $datos['user_id'] : null, $datos['desde'] ?? null, $datos['hasta'] ?? null));
         }

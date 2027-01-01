@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Models\Business;
 use App\Services\Inventario\VentaConInventario;
 use App\Support\RangoDeFechas;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -57,13 +58,13 @@ class NegociosDelPanel
      * INVARIANTES, asi que `Collection<int, object>` NO acepta un
      * `Collection<int, stdClass>` aunque un stdClass sea un object. Es la
      * misma trampa que `TorreDeControlController::ultimaPosicion()`.
-     *
-     * @return Collection<int, stdClass>
      */
-    public function listado(?array $rango = null): Collection
+    public function consultaDelListado(?array $rango = null): Builder
     {
         return RangoDeFechas::recortar(DB::table('businesses as b'), $rango, 'b.created_at')
             ->orderBy('b.name')
+            // El id desempata dos tiendas con el mismo nombre entre páginas.
+            ->orderBy('b.id')
             ->leftJoin('organizations as org', 'org.id', '=', 'b.organization_id')
             ->leftJoin('municipalities as m', 'm.id', '=', 'b.municipality_id')
             ->leftJoin('departments as dp', 'dp.id', '=', 'm.department_id')
@@ -112,11 +113,32 @@ class NegociosDelPanel
             ->selectSub(
                 DB::table('users as ur')->select('ur.name')->whereColumn('ur.id', 'b.approval_reviewed_by'),
                 'approval_reviewed_by_name',
-            )
-            ->get();
+            );
     }
 
-    public function ficha(int|string $id): ?object
+    // Las ocultas salen con `state` 0: el selector deja elegirlas, como el listado.
+    /** @param  list<int>  $ids */
+    public function opciones(string $buscar, array $ids, int $limite): Collection
+    {
+        $como = '%'.addcslashes($buscar, '%_\\').'%';
+
+        return DB::table('businesses as b')
+            ->leftJoin('organizations as org', 'org.id', '=', 'b.organization_id')
+            ->leftJoin('business_categories as cb', 'cb.id', '=', 'b.business_category_id')
+            ->when($ids, fn ($q) => $q->whereIntegerInRaw('b.id', $ids))
+            ->when(! $ids && $buscar !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->where('b.name', 'ilike', $como)
+                ->orWhere('org.tax_id', 'ilike', $como)
+                ->orWhere('b.address', 'ilike', $como)))
+            ->orderBy('b.name')
+            ->limit($limite)
+            ->get([
+                'b.id as busines_id', 'b.name', 'org.tax_id as NIT', 'b.address',
+                'cb.name as type_name', 'b.logo', DB::raw('b.is_active::int as state'),
+            ]);
+    }
+
+    public function ficha(int|string $id): ?stdClass
     {
         $negocio = Business::with('municipality.department', 'category', 'owners', 'conjunto')->find($id);
 
@@ -144,7 +166,16 @@ class NegociosDelPanel
             'approval_rejection_reason' => $negocio->approval_rejection_reason,
             // Solo lectura: lo escoge la tienda en su panel; con el módulo apagado cuenta como sin.
             'vende_con_inventario' => app(VentaConInventario::class)->activa((int) $negocio->id),
-        ]);
+        ], (array) $this->vendido((int) $negocio->id));
+    }
+
+    // Las cifras del listado (`orders_count`, `revenue`): la tarjeta del pedido no baja la lista.
+    private function vendido(int $negocioId): object
+    {
+        return DB::table('sales')->where('sales.status', 'completed')->where('sales.business_id', $negocioId)
+            ->selectRaw('COUNT(*) as orders_count')
+            ->selectRaw('COALESCE(SUM('.VentasDelNegocio::IMPORTE_APP.'), 0) as revenue')
+            ->first();
     }
 
     public function departamentosConMunicipios(): Collection

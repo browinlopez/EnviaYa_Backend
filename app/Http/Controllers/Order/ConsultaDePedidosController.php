@@ -57,7 +57,7 @@ class ConsultaDePedidosController extends Controller
         $formatear = fn ($orders) => $orders->map(fn ($order) => (new PedidoDelCompradorResource($order))->resolve());
 
         // Por páginas, del más nuevo al más viejo: la primera página es lo que se está esperando.
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             $pagina = PaginaOpcional::porPaginas($request, $consulta->orderByDesc('sales.id'));
             $orders = $pagina['data'];
             OrdersSales::precargarResenas($orders);
@@ -179,7 +179,7 @@ class ConsultaDePedidosController extends Controller
 
         // Por páginas, los conteos del tablero salen de la base sobre todo lo filtrado, no de la página.
         $pagina = null;
-        if (PaginaOpcional::pide($request)) {
+        if (PaginaOpcional::pideTanda($request)) {
             $porEstado = (clone $orders)->withoutEagerLoads()->toBase()->reorder()
                 ->select(DB::raw("{$estado} as estado"), DB::raw('COUNT(*) as n'))->groupBy('estado')->pluck('n', 'estado');
             $pagina = PaginaOpcional::porPaginas($request, $orders);

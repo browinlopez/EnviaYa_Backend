@@ -1,18 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Property App\\Models\\Marketing\\Advertiser\:\:\$campaigns_count is not writable\.$#'
-			identifier: assign.propertyReadOnly
-			count: 1
-			path: app/Http/Controllers/Admin/Api/AnunciantesApiController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Operacion\\Pqrs\:\:\$overdue\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/Api/PqrsApiController.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Operacion\\LandingRequest\:\:\$overdue\.$#'
 			identifier: property.notFound
 			count: 1
@@ -119,12 +107,6 @@ parameters:
 			identifier: match.unhandled
 			count: 1
 			path: app/Services/MediaService.php
-
-		-
-			message: '#^Called ''count'' on Laravel collection, but could have been retrieved as a query\.$#'
-			identifier: larastan.noUnnecessaryCollectionCall
-			count: 1
-			path: app/Services/ResumenDelPanel.php
 
 		-
 			message: '#^Unsafe call to private method App\\Support\\ImporteDeLinea\:\:campo\(\) through static\:\:\.$#'
