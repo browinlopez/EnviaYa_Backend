@@ -15,6 +15,7 @@ use App\Queries\HistorialDelRegistro;
 use App\Services\FotosDeCasos;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Support\FiltroDeFechas;
+use App\Support\PaginaOpcional;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -48,14 +49,14 @@ class PqrsApiController extends Controller
         RangoDeFechas::recortar($q, $rango, 'support_requests.created_at');
         $pendientes = fn () => Pqrs::query();
 
-        $filas = $q->get([
+        [$filas, $meta] = PaginaOpcional::filas($request, $q->select([
             'support_requests.*',
             'u.name as user_name',
             'a.name as assignee_name',
             'b.name as business_name',
-        ]);
+        ]));
 
-        return response()->json([
+        return response()->json(PaginaOpcional::conMeta([
             'data' => $filas->each(fn ($p) => $p->overdue = $p->vencido()),
             'summary' => [
                 'abiertos' => $pendientes()->where('status', Pqrs::ABIERTO)->count(),
@@ -75,7 +76,7 @@ class PqrsApiController extends Controller
                     ))->count(),
                 'plazos' => Pqrs::PLAZOS,
             ],
-        ]);
+        ], $meta));
     }
 
     public function showPqrs($id)

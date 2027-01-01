@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\BannerRequest;
 use App\Http\Resources\Marketing\BannerResource;
 use App\Models\Marketing\Banner;
 use App\Services\MediaService;
+use App\Support\PaginaOpcional;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -34,12 +35,12 @@ class BannersApiController extends Controller
             $q->where('campaign_id', (int) $request->query('campaign_id'));
         }
 
-        $banners = $q->get();
+        [$banners, $meta] = PaginaOpcional::filas($request, $q);
         $imagenes = $this->imagenesDe($banners->pluck('id')->all());
 
-        return response()->json(
-            $banners->map(fn (Banner $b) => (new BannerResource($b, $imagenes))->resolve())
-        );
+        return response()->json(PaginaOpcional::lista(
+            $banners->map(fn (Banner $b) => (new BannerResource($b, $imagenes))->resolve()), $meta,
+        ));
     }
 
     public function showBanner($id)

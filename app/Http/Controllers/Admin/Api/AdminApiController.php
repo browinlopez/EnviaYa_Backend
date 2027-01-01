@@ -12,6 +12,7 @@ use App\Queries\VentasDeMostrador;
 use App\Services\Ajustes;
 use App\Services\Negocios\HorarioDelNegocio;
 use App\Services\ResumenDelPanel;
+use App\Support\CifrasDeUnaVez;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -62,39 +63,44 @@ class AdminApiController extends Controller
          * respuesta no cambia: eran la misma cifra con dos etiquetas, y la
          * sonda de consultas las veía salir dos veces cada una.
          */
-        $totales += [
-            'users' => DB::table('users')->count(),
-            'businesses' => $resumen->negociosEnTotal(),
-            'products' => $resumen->productosEnTotal(),
-            'active_orders' => PedidosComoAntes::tabla()->whereIn('o.state', OrdersSales::ACTIVOS)->count(),
-            'pending_payment' => $resumen->pedidosSinPagoAprobado(),
+        [$abierto, $ataduras] = HorarioDelNegocio::sqlDeAbierto();
+
+        // Los ocho conteos del tablero viajan juntos en una sola ida a la base.
+        $c = $resumen->totalesDelTablero([
+            'users' => CifrasDeUnaVez::contar(DB::table('users')),
+            'active_orders' => CifrasDeUnaVez::contar(PedidosComoAntes::tabla()->whereIn('o.state', OrdersSales::ACTIVOS)),
             // Pedidos que llevan más de un día sin llegar a entregado: la
             // señal más barata de que algo se atascó.
-            'stalled_orders' => PedidosComoAntes::tabla()
+            'stalled_orders' => CifrasDeUnaVez::contar(PedidosComoAntes::tabla()
                 ->whereIn('o.state', OrdersSales::ACTIVOS)
-                ->where('o.sale_date', '<', Carbon::now()->subDay())
-                ->count(),
+                ->where('o.sale_date', '<', Carbon::now()->subDay())),
+            // Aceptados, para llevar y sin nadie asignado pasado el tiempo fijado en Ajustes.
+            'waiting_courier' => CifrasDeUnaVez::contar(DB::table('sales as s')
+                ->where('s.channel', '<>', 'pos')
+                ->where('s.fulfillment_type', 'delivery')
+                ->where('s.status', 'confirmed')
+                ->whereNotNull('s.accepted_at')
+                ->where('s.accepted_at', '<', Carbon::now()->subMinutes((int) Ajustes::valor('operacion.minutos_sin_domiciliario')))
+                ->whereNotExists(fn ($q) => $q->from('delivery_assignments as a')
+                    ->whereColumn('a.sale_id', 's.id')->whereNull('a.ended_at'))),
+            // En pausa a mano justo cuando su horario dice que debería estar recibiendo pedidos.
+            'paused_in_hours' => CifrasDeUnaVez::contar(DB::table('businesses')
+                ->where('is_active', true)
+                ->where('approval_status', 'aprobado')
+                ->where('is_accepting_orders', false)
+                ->whereRaw($abierto, $ataduras)),
+        ]);
+
+        $totales += [
+            'users' => $c['users'],
+            'businesses' => $c['business'],
+            'products' => $c['products'],
+            'active_orders' => $c['active_orders'],
+            'pending_payment' => $c['sin_pago'],
+            'stalled_orders' => $c['stalled_orders'],
+            'waiting_courier' => $c['waiting_courier'],
+            'paused_in_hours' => $c['paused_in_hours'],
         ];
-
-        // Aceptados, para llevar y sin nadie asignado pasado el tiempo fijado en Ajustes.
-        $totales['waiting_courier'] = DB::table('sales as s')
-            ->where('s.channel', '<>', 'pos')
-            ->where('s.fulfillment_type', 'delivery')
-            ->where('s.status', 'confirmed')
-            ->whereNotNull('s.accepted_at')
-            ->where('s.accepted_at', '<', Carbon::now()->subMinutes((int) Ajustes::valor('operacion.minutos_sin_domiciliario')))
-            ->whereNotExists(fn ($q) => $q->from('delivery_assignments as a')
-                ->whereColumn('a.sale_id', 's.id')->whereNull('a.ended_at'))
-            ->count();
-
-        // En pausa a mano justo cuando su horario dice que debería estar recibiendo pedidos.
-        [$abierto, $ataduras] = HorarioDelNegocio::sqlDeAbierto();
-        $totales['paused_in_hours'] = DB::table('businesses')
-            ->where('is_active', true)
-            ->where('approval_status', 'aprobado')
-            ->where('is_accepting_orders', false)
-            ->whereRaw($abierto, $ataduras)
-            ->count();
 
         $panel = new PedidosDelPanel;
         $repartidores = $panel->resumenDomiciliarios();

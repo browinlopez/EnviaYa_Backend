@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\FiltrarCampanasRequest;
 use App\Http\Resources\Marketing\CampanaResource;
 use App\Models\Marketing\AdCampaign;
 use App\Models\Marketing\Banner;
+use App\Support\PaginaOpcional;
 use App\Support\RangoDeFechas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ class CampanasApiController extends Controller
         // Las que corrieron algún día del rango: una campaña es un periodo, no una fecha.
         RangoDeFechas::cruzar($q, RangoDeFechas::delPanel($request), 'starts_at', 'ends_at');
 
-        $campanas = $q->get();
+        [$campanas, $meta] = PaginaOpcional::filas($request, $q);
 
         // Métricas agregadas de los banners de cada campaña, de una vez.
         $metricas = DB::table('banners')
@@ -44,7 +45,7 @@ class CampanasApiController extends Controller
             ])
             ->keyBy('campaign_id');
 
-        return response()->json(
+        return response()->json(PaginaOpcional::lista(
             $campanas->map(function (AdCampaign $c) use ($metricas) {
                 $m = $metricas[$c->id] ?? null;
 
@@ -59,8 +60,9 @@ class CampanasApiController extends Controller
                     (int) ($m->impressions ?? 0),
                     (int) ($m->clicks ?? 0),
                 ))->resolve();
-            })
-        );
+            }),
+            $meta,
+        ));
     }
 
     public function storeCampaign(CampanaRequest $request)
