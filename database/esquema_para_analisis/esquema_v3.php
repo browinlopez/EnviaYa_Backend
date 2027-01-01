@@ -2536,11 +2536,11 @@ return new class extends Migration
             $table->bigInteger('created_by')->nullable();
             $table->timestamp('created_at');
             $table->timestamp('updated_at');
-            $table->integer('state');
             $table->timestamp('edited_at')->nullable();
             $table->bigInteger('edited_by')->nullable();
             $table->timestamp('withdrawn_at')->nullable();
             $table->bigInteger('withdrawn_by')->nullable();
+            $table->integer('state');
         });
 
         Schema::create('reasons', function (Blueprint $table) {
