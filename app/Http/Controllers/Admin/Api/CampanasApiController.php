@@ -19,7 +19,7 @@ class CampanasApiController extends Controller
 {
     public function campaigns(FiltrarCampanasRequest $request)
     {
-        $q = AdCampaign::with('advertiser:id,name')->orderByDesc('starts_at');
+        $q = AdCampaign::with('advertiser:id,name')->orderByDesc('starts_at')->orderByDesc('id');
 
         if ($request->filled('advertiser_id')) {
             $q->where('advertiser_id', (int) $request->query('advertiser_id'));

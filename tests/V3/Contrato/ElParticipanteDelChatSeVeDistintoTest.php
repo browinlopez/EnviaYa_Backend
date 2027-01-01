@@ -7,9 +7,10 @@ use App\Http\Resources\Chat\ParticipanteDelChatResource;
 use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\Sanctum;
 use Tests\V3\Identidad\Personas;
 
-// La lista de chats y la conversación publican al participante distinto: no se pueden unir.
+// Ni la lista ni la conversación entregan el correo, el teléfono o la dirección de nadie.
 function unChatConDosPersonasV3(): Chat
 {
     $comprador = Personas::con(1);
@@ -35,51 +36,29 @@ function unChatConDosPersonasV3(): Chat
     return $chat->load('participants.user');
 }
 
-it('la lista manda cinco campos mas del participante que la conversacion', function () {
-    $chat = unChatConDosPersonasV3();
+it('la lista solo dice quién es, y la conversación suma los recibos', function () {
+    $participante = unChatConDosPersonasV3()->participants->first();
     $req = Request::create('/v1/chats/user-chats', 'POST');
 
-    $participante = $chat->participants->first();
-
-    $enLaConversacion = (new ParticipanteDelChatResource($participante))->toArray($req);
-    $enLaLista = (new ParticipanteDeLaListaResource($participante))->toArray($req);
-
-    $soloEnLaLista = array_values(array_diff(
-        array_keys($enLaLista), array_keys($enLaConversacion),
-    ));
-    sort($soloEnLaLista);
-
-    expect($soloEnLaLista)->toBe([
-        'address', 'email', 'phone', 'qualification', 'state',
-    ]);
-
-    // Los recibos de la lista van en el chat, no repetidos en cada participante.
-    expect(array_values(array_diff(array_keys($enLaConversacion), array_keys($enLaLista))))->toBe(['entregado_hasta', 'leido_hasta']);
+    expect(array_keys((new ParticipanteDeLaListaResource($participante))->toArray($req)))
+        ->toBe(['user_id', 'name', 'role_id', 'joined_at']);
+    expect(array_keys((new ParticipanteDelChatResource($participante))->toArray($req)))
+        ->toBe(['user_id', 'name', 'role_id', 'joined_at', 'entregado_hasta', 'leido_hasta']);
 });
 
-it('los tres campos personales LLEVAN DATO, no son claves vacias', function () {
+it('pedir las conversaciones no entrega los datos de contacto de nadie', function () {
     $chat = unChatConDosPersonasV3();
-    $req = Request::create('/v1/chats/user-chats', 'POST');
+    $tendero = $chat->participants->firstWhere('role_id', 2)->user;
+    $comprador = $chat->participants->firstWhere('role_id', 1)->user;
+    Sanctum::actingAs($tendero);
 
-    $comprador = $chat->participants->first(
-        fn (ChatParticipant $p) => (int) $p->role_id === 1,
-    );
+    foreach ([[], ['per_page' => 20]] as $pagina) {
+        $respuesta = $this->postJson('/v1/chats/user-chats', ['user_id' => $tendero->user_id] + $pagina)->assertOk();
 
-    expect($comprador)->not->toBeNull();
-
-    $enLaLista = (new ParticipanteDeLaListaResource($comprador))->toArray($req);
-
-    expect($enLaLista['email'])->toBe('quien.compra@ejemplo.com');
-    expect($enLaLista['phone'])->toBe('3001234567');
-    expect($enLaLista['address'])->toBe('Carrera 1 # 2-3, apto 401');
-
-    // Y que la otra forma NO los manda, que es la contrapartida.
-    $enLaConversacion = (new ParticipanteDelChatResource($comprador))->toArray($req);
-
-    expect($enLaConversacion)->not->toHaveKey('email');
-    expect($enLaConversacion)->not->toHaveKey('phone');
-    expect($enLaConversacion)->not->toHaveKey('address');
-
-    // Lo que SÍ comparten: el nombre, que es lo que la pantalla pinta.
-    expect($enLaConversacion['name'])->toBe($enLaLista['name']);
+        expect($respuesta->getContent())
+            ->toContain($comprador->name)
+            ->not->toContain('quien.compra@ejemplo.com')
+            ->not->toContain('3001234567')
+            ->not->toContain('Carrera 1 # 2-3');
+    }
 });

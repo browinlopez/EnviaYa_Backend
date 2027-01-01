@@ -7,17 +7,7 @@ namespace App\Http\Resources\Chat;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/**
- * QUIEN ESTA EN UNA CONVERSACION: nombre y nada mas.
- *
- * Era el `map` de `ChatController::formatChatResponse()`. Cuatro campos:
- * `user_id`, `name`, `role_id` y `joined_at`.
- *
- * NO ES LA MISMA FORMA que `ParticipanteDeLaListaResource`, que sirve
- * `POST /chats/user-chats` y manda NUEVE —anade email, telefono, direccion,
- * calificacion y estado—. La diferencia esta medida y escrita en la cabecera
- * de esa otra clase, y no es un detalle de estilo.
- */
+// Lleva los recibos de cada persona; en la lista de chats van una sola vez, en el chat.
 class ParticipanteDelChatResource extends JsonResource
 {
     /** @return array<string, mixed> */

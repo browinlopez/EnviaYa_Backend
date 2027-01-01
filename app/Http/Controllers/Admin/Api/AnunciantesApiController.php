@@ -19,7 +19,8 @@ class AnunciantesApiController extends Controller
     {
         $q = Advertiser::sinRetirar()
             ->leftJoin('businesses as b', 'b.id', '=', 'advertisers.business_id')
-            ->orderBy('advertisers.name');
+            ->orderBy('advertisers.name')
+            ->orderBy('advertisers.id');
 
         if ($buscar = trim((string) $request->query('search', ''))) {
             $q->where('advertisers.name', 'like', "%{$buscar}%");

@@ -22,7 +22,8 @@ class IncidentesApiController extends Controller
         $q = SafetyIncident::query()
             ->leftJoin('couriers as d', 'd.id', '=', 'safety_incidents.courier_id')
             ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
-            ->orderByDesc('safety_incidents.occurred_at');
+            ->orderByDesc('safety_incidents.occurred_at')
+            ->orderByDesc('safety_incidents.id');
 
         if ($request->filled('state')) {
             $q->where('safety_incidents.status', (int) $request->query('state'));
