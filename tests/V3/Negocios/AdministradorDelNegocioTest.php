@@ -26,12 +26,13 @@ function administradorDe(User $dueno, array $tiendas): User
 }
 
 it('el administrador entra a la operación del día y no a lo sensible', function () {
-    [$dueno, $negocio] = Tiendas::conDueno();
+    [$dueno, $negocio] = Tiendas::conDueno(['address' => 'Carrera 7 # 12-30']);
     $admin = administradorDe($dueno, [$negocio->id]);
 
     Sanctum::actingAs($admin);
     $this->getJson('/v1/negocio/me')->assertOk()
         ->assertJsonPath('business_role', 'administrador')
+        ->assertJsonPath('businesses.0.address', 'Carrera 7 # 12-30')
         ->assertJsonPath('store_user_id', (int) $dueno->getKey())
         ->assertJsonPath('permissions.pedidos.view', true)
         ->assertJsonPath('permissions.dia.view', true)
