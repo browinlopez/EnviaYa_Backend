@@ -120,6 +120,22 @@ class LiquidacionService
         $liq->forceFill(['status' => 'approved', 'approved_at' => now()])->save();
     }
 
+    // Un solo paso para pagar el corte entero: si el giro falla, el corte sigue en borrador.
+    public function aprobarYGirarTodo(Settlement $liq, string $canal, string $referencia, ?string $clave = null): Payout
+    {
+        return DB::transaction(function () use ($liq, $canal, $referencia, $clave) {
+            $corte = Settlement::whereKey($liq->id)->lockForUpdate()->firstOrFail();
+
+            if (! $corte->editable()) {
+                throw new RuntimeException('Este corte ya no está en borrador: registra el giro aparte.');
+            }
+
+            $this->aprobar($corte);
+
+            return $this->girar($corte, $corte->pendiente(), $canal, $referencia, $clave);
+        });
+    }
+
     // Anular libera sus ventas, lo del mostrador y las devoluciones para el próximo corte.
     public function anular(Settlement $liq): void
     {

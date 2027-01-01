@@ -27,6 +27,7 @@ class ActualizarLiquidacionRequest extends FormRequest
         return [
             'state' => 'sometimes|integer|in:'.implode(',', Settlement::ESTADOS),
             'payment_reference' => 'sometimes|nullable|string|max:100',
+            'payment_channel' => 'sometimes|string|in:'.implode(',', array_keys(Settlement::CANALES_DE_GIRO)),
             'notes' => 'sometimes|nullable|string|max:500',
         ];
     }
@@ -38,6 +39,7 @@ class ActualizarLiquidacionRequest extends FormRequest
         return [
             'state' => 'estado',
             'payment_reference' => 'referencia del pago',
+            'payment_channel' => 'canal del giro',
             'notes' => 'notas',
         ];
     }

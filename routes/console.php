@@ -184,6 +184,12 @@ Schedule::command('conjuntos:podar-casos')
     ->timezone('America/Bogota')
     ->withoutOverlapping();
 
+// Los PQRS resueltos sin seguimiento nuevo en los días del ajuste se cierran solos.
+Schedule::command('pqrs:cerrar-resueltos')
+    ->dailyAt('07:05')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
 // ADR-008 §3: los avisos leídos de más de 90 días; después de la poda de ubicaciones.
 Schedule::command('avisos:podar')
     ->dailyAt('04:15')

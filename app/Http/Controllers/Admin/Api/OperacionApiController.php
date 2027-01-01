@@ -132,6 +132,7 @@ class OperacionApiController extends Controller
                 $nuevo === Settlement::APROBADA && $actual === Settlement::BORRADOR => $this->aprobar($s, $datos),
                 $nuevo === Settlement::ANULADA && $actual === Settlement::BORRADOR => $this->liquidaciones->anular($s),
                 $nuevo === Settlement::PAGADA && $actual === Settlement::APROBADA => $this->pagarTodo($s, $datos),
+                $nuevo === Settlement::PAGADA && $actual === Settlement::BORRADOR => $this->aprobarYPagarTodo($s, $datos),
                 default => throw new RuntimeException(self::yaNoCambia($actual)),
             };
         } catch (RuntimeException $e) {
@@ -275,7 +276,24 @@ class OperacionApiController extends Controller
             throw new RuntimeException('Para marcarla como pagada hace falta la referencia de la transferencia.');
         }
 
-        $this->liquidaciones->girar($s, $s->pendiente(), 'transferencia', $referencia, request()->header('Idempotency-Key'));
+        $this->liquidaciones->girar($s, $s->pendiente(), $datos['payment_channel'] ?? 'transferencia', $referencia, request()->header('Idempotency-Key'));
+    }
+
+    /** @param array<string, mixed> $datos */
+    private function aprobarYPagarTodo(Settlement $s, array $datos): void
+    {
+        $referencia = trim((string) ($datos['payment_reference'] ?? ''));
+
+        if ($referencia === '') {
+            throw new RuntimeException('Para aprobarla y girarla hace falta la referencia de la transferencia.');
+        }
+
+        DB::transaction(function () use ($s, $datos, $referencia) {
+            $this->anotar($s, $datos);
+            $this->liquidaciones->aprobarYGirarTodo(
+                $s, $datos['payment_channel'] ?? 'transferencia', $referencia, request()->header('Idempotency-Key'),
+            );
+        });
     }
 
     /** @param Builder<Settlement> $q */
