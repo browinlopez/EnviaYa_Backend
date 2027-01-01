@@ -6,7 +6,7 @@ namespace App\Http\Requests\Negocio\Inventario;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-// Una compra a un proveedor, con cantidades como las ve el tendero.
+// Una compra con cantidades como las ve el tendero; «llegó mercancía» la trae ya recibida.
 class CrearCompra extends FormRequest
 {
     // El negocio ya lo fijó el middleware `negocio`.
@@ -19,8 +19,12 @@ class CrearCompra extends FormRequest
     public function rules(): array
     {
         return [
-            'supplier_id' => 'required|integer',
+            'supplier_id' => 'nullable|integer',
             'borrador' => 'sometimes|boolean',
+            'recibida' => 'sometimes|boolean',
+            'referencia' => 'required_if_accepted:recibida|string|max:60',
+            'actualizar_costo' => 'sometimes|array|max:200',
+            'actualizar_costo.*' => 'integer',
             'notes' => 'nullable|string|max:300',
             'forma_de_pago' => 'nullable|in:efectivo,transferencia,credito',
             'lineas' => 'required|array|min:1|max:200',

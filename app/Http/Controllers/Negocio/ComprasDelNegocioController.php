@@ -63,7 +63,15 @@ class ComprasDelNegocioController extends Controller
     {
         return $this->enLaTienda($request, function ($n) use ($request) {
             $d = $request->validated();
-            $id = $this->compras->crearCompra($n, (int) $d['supplier_id'], $d['lineas'], $d['notes'] ?? null,
+            $proveedor = isset($d['supplier_id']) ? (int) $d['supplier_id'] : null;
+            if ((bool) ($d['recibida'] ?? false)) {
+                $r = $this->compras->llegoMercancia($n, $proveedor, $d['lineas'], $d['notes'] ?? null, $request->user()?->getKey(),
+                    $d['forma_de_pago'] ?? null, $d['referencia'], array_map('intval', $d['actualizar_costo'] ?? []));
+
+                return response()->json(['compra' => $this->compras->compra($n, $r['id']), 'repetida' => $r['repetida'],
+                    'message' => $r['repetida'] ? 'Esa mercancía ya estaba anotada.' : 'Listo: ya está en tus existencias.'], $r['repetida'] ? 200 : 201);
+            }
+            $id = $this->compras->crearCompra($n, $proveedor, $d['lineas'], $d['notes'] ?? null,
                 (bool) ($d['borrador'] ?? false), $request->user()?->getKey(), $d['forma_de_pago'] ?? null);
 
             return response()->json(['compra' => $this->compras->compra($n, $id), 'message' => 'Compra guardada.'], 201);
