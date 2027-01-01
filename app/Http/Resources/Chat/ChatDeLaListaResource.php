@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Resources\Chat;
 
 use App\Models\Chat\Chat;
+use App\Models\Chat\ChatParticipant;
+use App\Models\Chat\Message;
+use App\Models\User;
 use App\Support\AvisoDelSistema;
 use App\Support\CobroDeLaTarjeta;
 use Illuminate\Http\Request;
@@ -53,6 +56,29 @@ class ChatDeLaListaResource extends JsonResource
             'entregado_hasta' => (int) $otros->min('last_delivered_message_id'),
             'leido_hasta' => (int) $otros->min('last_read_message_id'),
             'participants' => ParticipanteDeLaListaResource::collection($chat->participants)->resolve(),
+            'contacto' => self::contacto($chat, $otros, (int) $request->user()?->getKey()),
         ];
+    }
+
+    // Con quién se habla aunque ya no figure entre los participantes: antes salía «Desconocido».
+    /**
+     * @param  iterable<ChatParticipant>  $otros
+     * @return array{user_id: int, name: string|null, role_id: int|null}|null
+     */
+    private static function contacto(Chat $chat, iterable $otros, int $yo): ?array
+    {
+        foreach ($otros as $p) {
+            if ($p->user !== null) {
+                return ['user_id' => (int) $p->user->user_id, 'name' => $p->user->name, 'role_id' => $p->role_id];
+            }
+        }
+
+        // Solo cuando falta: el último que escribió y no soy yo.
+        $suyo = Message::where('chat_id', $chat->chat_id)->where('user_id', '!=', $yo)
+            ->orderByDesc('id')->first(['user_id', 'role_id']);
+        $quien = $suyo === null ? null : User::find($suyo->user_id);
+
+        return $quien === null ? null
+            : ['user_id' => (int) $quien->user_id, 'name' => $quien->name, 'role_id' => $suyo->role_id];
     }
 }
