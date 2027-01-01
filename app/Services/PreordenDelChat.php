@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Events\MessageSent;
 use App\Exceptions\ProductoAgotado;
 use App\Models\Chat\Chat;
 use App\Models\Chat\ChatParticipant;
@@ -23,6 +24,7 @@ use App\Support\UnidadDeVenta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 // ADR-005 §4: la preorden vive en sus tablas; la tarjeta del chat es la copia que pinta la app.
 class PreordenDelChat
@@ -1291,6 +1293,7 @@ class PreordenDelChat
         }
 
         $this->copiarALaTarjeta($m, $fila, $t, $t['cancelada_por'] ?? null);
+        self::anunciarTarjeta((int) $m->getKey());
     }
 
     /** @param  array<string, mixed>  $t */
@@ -1306,6 +1309,24 @@ class PreordenDelChat
         $fila->fill(['status' => 'confirmed', 'sale_id' => $ventaId, 'confirmed_at' => $fila->confirmed_at ?? now()])->save();
         $this->anotar($fila, $fila->buyer_user_id, 'pagada', $antes, ['status' => self::PAGADA, 'order_id' => $ventaId]);
         $this->copiarALaTarjeta($m, $fila, $t);
+        self::anunciarTarjeta((int) $m->getKey());
+    }
+
+    // Con el chat abierto la tarjeta cambia sola al pagar; la app ignora el repetido si nada cambió.
+    private static function anunciarTarjeta(int $messageId): void
+    {
+        // Tras el commit: se relee la tarjeta final y no se anuncia un pago que se deshizo.
+        DB::afterCommit(function () use ($messageId): void {
+            $m = Message::find($messageId);
+            if ($m === null) {
+                return;
+            }
+            try {
+                broadcast(new MessageSent($m));
+            } catch (\Throwable $e) {
+                Log::warning('No se pudo anunciar la tarjeta de la preorden', ['error' => $e->getMessage()]);
+            }
+        });
     }
 
     private static function numero(mixed $valor): int|float
