@@ -25,4 +25,15 @@ class RegistrarGiroRequest extends FormRequest
             'channel' => 'sometimes|string|in:'.implode(',', array_keys(Settlement::CANALES_DE_GIRO)),
         ];
     }
+
+    // Los mensajes de error dicen el campo en español y no su nombre en la base.
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'amount' => 'monto',
+            'reference' => 'referencia',
+            'channel' => 'canal',
+        ];
+    }
 }

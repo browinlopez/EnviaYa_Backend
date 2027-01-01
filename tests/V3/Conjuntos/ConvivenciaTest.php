@@ -122,15 +122,17 @@ it('el celador recibe rechazo en todo y otro conjunto no lo encuentra', function
     $this->postJson('/v1/conjunto/convivencia', ['tower' => '99', 'apartment' => '101', 'category' => 'ruido', 'subject' => 'x', 'description' => 'x', 'happened_at' => now()->subHour()->toIso8601String()])->assertStatus(422);
 });
 
-it('Administración no los puede prender hasta que el abogado los apruebe', function () {
+it('nacen apagados y Administración los prende: el abogado ya los revisó', function () {
     $c = Conjunto::armar();
     Sanctum::actingAs(Personas::con(4));
-    foreach (['convivencia', 'cartera'] as $m) {
-        $this->putJson("/v1/admin/complexes/{$c->id}/modulos", ['module' => $m, 'enabled' => true])->assertStatus(409);
+    $ruta = "/v1/admin/complexes/{$c->id}/modulos";
+    $lista = collect($this->getJson($ruta)->assertOk()->json('data'));
+    expect($lista->where('locked', true)->all())->toBe([]);
+    foreach (['convivencia', 'cartera', 'recaudo', 'censo', 'asamblea'] as $m) {
         expect(app(ModulosDelConjunto::class)->prendido($c->id, $m))->toBeFalse();
+        $this->putJson($ruta, ['module' => $m, 'enabled' => true])->assertOk();
+        expect(app(ModulosDelConjunto::class)->prendido($c->id, $m))->toBeTrue();
     }
-    $lista = collect($this->getJson("/v1/admin/complexes/{$c->id}/modulos")->assertOk()->json('data'))->keyBy('module');
-    expect($lista['cartera']['locked'])->toBeTrue()->and($lista['censo']['locked'])->toBeFalse();
 });
 
 it('a los dos años de cerrado se borra; la copia de datos lo trae y al cerrar la cuenta se quita lo escrito', function () {

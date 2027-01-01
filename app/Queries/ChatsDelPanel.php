@@ -58,7 +58,8 @@ class ChatsDelPanel
 
         $participantes = DB::table('chat_participants as cp')
             ->leftJoin('users as u', 'u.id', '=', 'cp.user_id')
-            ->get(['cp.chat_id', 'u.id as user_id', 'u.name', DB::raw(RolesDelUsuario::sqlDelRol('u.id').' as rol')])
+            ->get(['cp.chat_id', 'u.id as user_id', 'u.name', DB::raw(RolesDelUsuario::sqlDelRol('u.id').' as rol'),
+                DB::raw(RolesDelUsuario::sqlEsAdministradorDeTienda('u.id').' as administra_tienda')])
             ->groupBy('chat_id');
 
         // El último mensaje de cada chat, sin N+1: se trae el máximo id por
@@ -76,14 +77,32 @@ class ChatsDelPanel
         return $chats->map(function ($c) use ($participantes, $ultimos) {
             $c->participants = ($participantes[$c->chat_id] ?? collect())->values();
             $contenido = $ultimos[$c->chat_id]->content ?? null;
-            // Una pre-orden es JSON: mostrarlo crudo en la lista no dice
-            // nada, así que se resume.
+            // Una pre-orden es JSON: crudo no dice nada, así que se resume con lo que pidió.
             $c->last_message = $contenido && str_starts_with(trim($contenido), '{')
-                ? '[Pre-orden]'
+                ? self::resumenDePreorden($contenido)
                 : $contenido;
 
             return $c;
         });
+    }
+
+    // «Preorden: Arroz blanco 500 g ×2, Leche…»: corto, para que quepa en la fila de la lista.
+    public static function resumenDePreorden(string $json): string
+    {
+        $items = json_decode($json, true)['items'] ?? null;
+        if (! is_array($items) || $items === []) {
+            return 'Preorden';
+        }
+
+        $partes = array_map(function ($i) {
+            $cantidad = (float) ($i['quantity'] ?? 1);
+            $cuanto = $cantidad == 1.0 ? '' : ' ×'.rtrim(rtrim(number_format($cantidad, 2, ',', ''), '0'), ',');
+
+            return trim((string) ($i['name'] ?? 'Producto')).$cuanto;
+        }, array_filter($items, 'is_array'));
+        $texto = 'Preorden: '.implode(', ', $partes);
+
+        return mb_strlen($texto) > 60 ? rtrim(mb_substr($texto, 0, 59)).'…' : $texto;
     }
 
     /** Si esa conversación existe. El 404 lo decide el controlador. */
@@ -103,7 +122,9 @@ class ChatsDelPanel
             ->leftJoin('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.chat_id', $chatId)
             ->orderBy('m.id')
-            ->get(['m.id as message_id', 'm.chat_id', 'm.user_id', 'm.role_id', 'm.content', 'm.created_at', 'u.name as user_name'])
+            ->get(['m.id as message_id', 'm.chat_id', 'm.user_id', 'm.role_id', 'm.content', 'm.created_at', 'u.name as user_name',
+                // El mensaje guarda el rol 2 también para el equipo: quien no es dueño se dice aparte.
+                DB::raw(RolesDelUsuario::sqlEsAdministradorDeTienda('m.user_id').' as administra_tienda')])
             // `role_id` es el id del catálogo V3; el panel sigue leyendo el número de rol de la app.
             ->each(fn ($m) => $m->role_id = app(RolesDelUsuario::class)->rolDeLaV3((int) $m->role_id));
     }

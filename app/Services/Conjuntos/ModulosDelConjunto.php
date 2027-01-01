@@ -33,7 +33,7 @@ final class ModulosDelConjunto
 
     public const NO_HABILITADO = 'Este módulo no lo tiene habilitado tu conjunto.';
 
-    // Los de `en_revision` no se prenden hasta que el abogado los apruebe: quitar la marca los libera.
+    // Con `'en_revision' => true` un módulo no se puede prender hasta que el abogado lo apruebe.
     /** @var array<string, array{nombre: string, de_fabrica: bool, en_revision?: bool, necesita?: string}> */
     public const CATALOGO = [
         self::PAQUETES => ['nombre' => 'Paquetes en portería', 'de_fabrica' => true],
@@ -42,13 +42,13 @@ final class ModulosDelConjunto
         self::PQRS => ['nombre' => 'PQRS', 'de_fabrica' => false],
         self::MUDANZAS => ['nombre' => 'Mudanzas', 'de_fabrica' => false],
         self::CENSO => ['nombre' => 'Censo', 'de_fabrica' => false],
-        self::CONVIVENCIA => ['nombre' => 'Convivencia', 'de_fabrica' => false, 'en_revision' => true],
-        self::CARTERA => ['nombre' => 'Cartera', 'de_fabrica' => false, 'en_revision' => true],
+        self::CONVIVENCIA => ['nombre' => 'Convivencia', 'de_fabrica' => false, 'en_revision' => false],
+        self::CARTERA => ['nombre' => 'Cartera', 'de_fabrica' => false, 'en_revision' => false],
         // Sin la cartera no hay saldo que baje.
-        self::RECAUDO => ['nombre' => 'Recaudo', 'de_fabrica' => false, 'en_revision' => true, 'necesita' => self::CARTERA],
+        self::RECAUDO => ['nombre' => 'Recaudo', 'de_fabrica' => false, 'en_revision' => false, 'necesita' => self::CARTERA],
         self::CONTABILIDAD => ['nombre' => 'Contabilidad', 'de_fabrica' => false],
         // Sin el censo no se sabe quién es dueño.
-        self::ASAMBLEA => ['nombre' => 'Asamblea', 'de_fabrica' => false, 'en_revision' => true, 'necesita' => self::CENSO],
+        self::ASAMBLEA => ['nombre' => 'Asamblea', 'de_fabrica' => false, 'en_revision' => false, 'necesita' => self::CENSO],
     ];
 
     /** @return array<string, bool> */

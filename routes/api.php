@@ -929,6 +929,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('cartelera', [CarteleraController::class, 'index'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno']);
         Route::post('cartelera', [CarteleraController::class, 'publicar'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno', 'throttle:10,1']);
         Route::post('cartelera/{id}/retirar', [CarteleraController::class, 'retirar'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno'])->whereNumber('id');
+        Route::put('cartelera/{id}', [CarteleraController::class, 'editar'])->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno', 'throttle:20,1'])->whereNumber('id');
 
         Route::prefix('cartelera/programados')->middleware(['modulo.conjunto:cartelera', 'conjunto:dueno'])->controller(AvisosProgramadosController::class)->group(function () {
             Route::get('/', 'index');
@@ -1976,6 +1977,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('cartelera', [OperacionDelConjuntoApiController::class, 'cartelera'])->middleware('modulo:conjuntos');
             Route::post('cartelera/{comunicado}/retirar', [OperacionDelConjuntoApiController::class, 'retirarComunicado'])
                 ->whereNumber('comunicado')->middleware('modulo:conjuntos,gestionar');
+            Route::put('cartelera/{comunicado}', [OperacionDelConjuntoApiController::class, 'editarComunicado'])
+                ->whereNumber('comunicado')->middleware('modulo:conjuntos,gestionar');
             Route::get('paquetes', [OperacionDelConjuntoApiController::class, 'paquetes'])->middleware('modulo:conjuntos');
             Route::get('zonas', [OperacionDelConjuntoApiController::class, 'zonas'])->middleware('modulo:conjuntos');
             Route::get('zonas/reservas', [OperacionDelConjuntoApiController::class, 'reservas'])->middleware('modulo:conjuntos');
@@ -2233,6 +2236,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::put('push/{id}', [MarketingApiController::class, 'updatePushCampaign'])->middleware('modulo:marketing.notificaciones,gestionar');
             Route::post('push/{id}/send', [MarketingApiController::class, 'sendPushCampaign'])->middleware('modulo:marketing.notificaciones,gestionar');
             Route::post('push/{id}/cancel', [MarketingApiController::class, 'cancelPushCampaign'])->middleware('modulo:marketing.notificaciones,gestionar');
+            Route::post('push/{id}/withdraw', [MarketingApiController::class, 'withdrawPushCampaign'])->middleware('modulo:marketing.notificaciones,gestionar');
         });
     });
 });

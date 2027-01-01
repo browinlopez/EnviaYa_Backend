@@ -154,6 +154,11 @@ class PqrsApiController extends Controller
             ], 422);
         }
 
+        // Darle responsable a un caso nuevo es empezar a atenderlo: no hace falta otro clic.
+        if (! array_key_exists('state', $datos) && $p->state === Pqrs::ABIERTO && ($datos['assigned_to'] ?? null) !== null) {
+            $datos['state'] = Pqrs::EN_GESTION;
+        }
+
         if ($nuevoEstado >= Pqrs::RESUELTO && $p->state < Pqrs::RESUELTO) {
             $datos['resolved_at'] = now();
         }
@@ -165,16 +170,23 @@ class PqrsApiController extends Controller
 
     public function addPqrsNote(AnotarEnPqrsRequest $request, $id)
     {
-        Pqrs::findOr($id, fn () => abort(404, 'El PQRS no existe.'));
+        $p = Pqrs::findOr($id, fn () => abort(404, 'El PQRS no existe.'));
 
         $datos = $request->validated();
 
-        PqrsNote::create([
-            'pqrs_id' => $id,
-            'user_id' => $request->user()?->user_id,
-            'note' => $datos['note'],
-            'is_internal' => $datos['is_internal'] ?? false,
-        ]);
+        DB::transaction(function () use ($p, $id, $datos, $request) {
+            PqrsNote::create([
+                'pqrs_id' => $id,
+                'user_id' => $request->user()?->user_id,
+                'note' => $datos['note'],
+                'is_internal' => $datos['is_internal'] ?? false,
+            ]);
+
+            // El primer seguimiento de un caso nuevo ya es gestión: pasa solo a «En gestión».
+            if ($p->state === Pqrs::ABIERTO) {
+                $p->forceFill(['state' => Pqrs::EN_GESTION])->save();
+            }
+        });
 
         return response()->json(['message' => 'Seguimiento agregado.'], 201);
     }

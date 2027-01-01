@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Queries\HistorialDelRegistro;
 use App\Support\ListadoPaginado;
 use App\Support\RangoDeFechas;
 use Carbon\Carbon;
@@ -58,7 +59,7 @@ class AuditoriaApiController extends Controller
             $q->where('a.created_at', '>=', Carbon::now()->subDays($dias));
         }
 
-        return response()->json(ListadoPaginado::responder(
+        $respuesta = ListadoPaginado::responder(
             $request,
             $q,
             buscables: ['u.name', 'u.email', 'a.auditable_type', 'a.url'],
@@ -71,7 +72,10 @@ class AuditoriaApiController extends Controller
             ordenPorDefecto: 'id',
             resumen: fn ($f) => $this->resumenDeAuditoria($f),
             columnaDelPeriodo: 'a.created_at',
-        ));
+        );
+        HistorialDelRegistro::nombrarPersonas($respuesta['data']);
+
+        return response()->json($respuesta);
     }
 
     private function tablaDeLectura(): string

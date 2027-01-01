@@ -130,7 +130,7 @@ class DatafonosDeLaTienda
         return $this->uno($datafono);
     }
 
-    // Solo toca los datáfonos de esta tienda: los que el domiciliario lleve de otra se quedan.
+    // Solo toca los de esta tienda; cada uno que recibe se le quita a quien lo tuviera (un solo lugar).
     /**
      * @param  list<int>  $ids
      * @return list<array<string, mixed>>|null null si el domiciliario no es de la tienda
@@ -152,6 +152,7 @@ class DatafonosDeLaTienda
 
         DB::transaction(function () use ($domiciliario, $ids, $deLaTienda) {
             DB::table('courier_bold_terminal')->where('courier_id', $domiciliario)->whereIn('bold_terminal_id', $deLaTienda)->delete();
+            DB::table('courier_bold_terminal')->whereIn('bold_terminal_id', $ids)->delete();
             DB::table('courier_bold_terminal')->insert(array_map(
                 fn (int $id) => ['courier_id' => $domiciliario, 'bold_terminal_id' => $id], array_values(array_unique($ids))));
         });
@@ -163,9 +164,8 @@ class DatafonosDeLaTienda
     /** @return list<array<string, mixed>> */
     public function deDomiciliario(int $domiciliario): array
     {
-        return BoldTerminal::query()->join('courier_bold_terminal as cb', 'cb.bold_terminal_id', '=', 'bold_terminals.id')
-            ->leftJoin('businesses as b', 'b.id', '=', 'bold_terminals.business_id')
-            ->where('cb.courier_id', $domiciliario)->orderBy('bold_terminals.id')
+        return BoldTerminal::query()->loLleva($domiciliario)
+            ->leftJoin('businesses as b', 'b.id', '=', 'bold_terminals.business_id')->orderBy('bold_terminals.id')
             ->get(['bold_terminals.*', 'b.name as business_name'])
             ->map(fn (BoldTerminal $d) => $d->forma() + ['business_id' => (int) $d->business_id,
                 'business_name' => $d->getAttribute('business_name'), 'created_at' => $d->created_at?->toIso8601String()])
@@ -189,7 +189,7 @@ class DatafonosDeLaTienda
             'created_at' => $d->created_at?->toIso8601String()])->values()->all();
     }
 
-    // Uno solo por tienda: marcar otro desmarca el anterior, y sigue sirviendo a los domiciliarios.
+    // Uno solo por tienda: marcar otro desmarca el anterior; marcarlo lo trae de vuelta al Mostrador.
     /** @return array{antes: int|null, ahora: int|null} */
     public function marcarMostrador(int $negocio, int $id, bool $enMostrador): array
     {
@@ -209,6 +209,9 @@ class DatafonosDeLaTienda
                     $datafono->forceFill(['en_mostrador' => true])->save();
                 }
             });
+            if ($enMostrador) {
+                DB::table('courier_bold_terminal')->where('bold_terminal_id', $datafono->id)->delete();
+            }
             $ahora = $enMostrador ? (int) $datafono->id : null;
 
             if ($antes !== $ahora) {
@@ -220,31 +223,30 @@ class DatafonosDeLaTienda
         });
     }
 
-    // Quien llevará este datáfono: la lista exacta, o todos los activos de hoy; los de mañana no.
-    /**
-     * @param  list<int>|null  $domiciliarios  null es «todos»
-     * @return array<string, mixed>
-     */
-    public function repartir(int $negocio, int $id, ?array $domiciliarios): array
+    // Es un solo aparato: lo lleva un domiciliario (sale del Mostrador) o vuelve al Mostrador (null).
+    /** @return array<string, mixed> */
+    public function repartir(int $negocio, int $id, ?int $domiciliario): array
     {
         $datafono = BoldTerminal::where('business_id', $negocio)->findOrFail($id);
-        $activos = DB::table('business_couriers')->where('business_id', $negocio)->where('status', 1)
-            ->pluck('courier_id')->map(fn ($c) => (int) $c)->all();
-        $ids = array_values(array_unique($domiciliarios ?? $activos));
+        $suyo = $domiciliario === null || DB::table('business_couriers')->where('business_id', $negocio)
+            ->where('courier_id', $domiciliario)->where('status', 1)->exists();
 
-        if (array_diff($ids, $activos) !== []) {
-            throw new RuntimeException('Uno de esos domiciliarios no es de tu tienda.');
+        if (! $suyo) {
+            throw new RuntimeException('Ese domiciliario no es de tu tienda.');
         }
 
-        $antes = array_column($this->quienesLlevan([$datafono->id])[$datafono->id] ?? [], 'id');
+        // El rastro guarda todos los que tenía, también los de un reparto de antes a varios.
+        $antes = DB::table('courier_bold_terminal')->where('bold_terminal_id', $datafono->id)->orderBy('courier_id')
+            ->pluck('courier_id')->map(fn ($c) => (int) $c)->all();
+        $ahora = $domiciliario === null ? [] : [$domiciliario];
 
-        DB::transaction(function () use ($datafono, $ids, $antes) {
+        DB::transaction(function () use ($datafono, $ahora, $antes) {
             // Solo cambia este datáfono: los demás que lleve cada domiciliario se quedan.
             DB::table('courier_bold_terminal')->where('bold_terminal_id', $datafono->id)->delete();
             DB::table('courier_bold_terminal')->insert(array_map(
-                fn (int $c) => ['courier_id' => $c, 'bold_terminal_id' => $datafono->id], $ids));
+                fn (int $c) => ['courier_id' => $c, 'bold_terminal_id' => $datafono->id], $ahora));
             RastroEnAuditoria::anotar(BoldTerminal::class, (int) $datafono->id, 'repartido_a_domiciliarios',
-                ['domiciliarios' => $antes], ['domiciliarios' => $ids]);
+                ['domiciliarios' => $antes], ['domiciliarios' => $ahora]);
         });
 
         return $this->uno($datafono);
@@ -288,6 +290,7 @@ class DatafonosDeLaTienda
             'en_mostrador' => (bool) $d->en_mostrador];
     }
 
+    // Quien lo lleva, o nadie (en el Mostrador); con varios de antes, tampoco: así lo lee el cobro.
     /**
      * @param  list<int>  $ids
      * @return array<int, list<array{id: int, name: string}>>
@@ -298,6 +301,7 @@ class DatafonosDeLaTienda
             ->join('users as u', 'u.id', '=', 'c.user_id')->whereIn('cb.bold_terminal_id', $ids)
             ->orderBy('u.name')->get(['cb.bold_terminal_id', 'c.id', 'u.name'])
             ->groupBy('bold_terminal_id')
+            ->filter(fn ($filas) => $filas->count() === 1)
             ->map(fn ($filas) => $filas->map(fn ($q) => ['id' => (int) $q->id, 'name' => (string) $q->name])->values()->all())
             ->all();
     }
