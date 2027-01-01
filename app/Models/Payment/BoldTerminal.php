@@ -7,10 +7,11 @@ namespace App\Models\Payment;
 use App\Models\Audit\Audit;
 use App\Models\Domiciliary;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-// Un datáfono Bold que VeciPa'Ya le asigna a una tienda; lo pueden llevar varios domiciliarios.
+// Un datáfono Bold que VeciPa'Ya asigna a una tienda: está en el Mostrador o con un domiciliario.
 /**
  * @property int $id
  * @property int $business_id
@@ -36,6 +37,20 @@ class BoldTerminal extends Audit
     public function domiciliarios(): BelongsToMany
     {
         return $this->belongsToMany(Domiciliary::class, 'courier_bold_terminal', 'bold_terminal_id', 'courier_id');
+    }
+
+    // Varios domiciliarios (repartos de antes) no dicen quién lo tiene: cuenta como en el Mostrador.
+    /** @param Builder<self> $q */
+    public function scopeEnElMostrador(Builder $q): void
+    {
+        $q->whereRaw('(SELECT count(*) FROM courier_bold_terminal cb WHERE cb.bold_terminal_id = '.$q->qualifyColumn('id').') <> 1');
+    }
+
+    /** @param Builder<self> $q */
+    public function scopeLoLleva(Builder $q, int $domiciliario): void
+    {
+        $q->whereRaw('(SELECT count(*) FROM courier_bold_terminal cb WHERE cb.bold_terminal_id = '.$q->qualifyColumn('id').') = 1')
+            ->whereHas('domiciliarios', fn ($d) => $d->where('couriers.id', $domiciliario));
     }
 
     public function nombre(): string

@@ -32,7 +32,7 @@ it('la tienda ve solo los suyos, sin los de la cuenta de Bold, y no los agrega n
     expect(DB::table('bold_terminals')->where('business_id', $e->negocio->id)->whereNull('deleted_at')->count())->toBe(1);
 });
 
-it('la tienda le pone nombre a su datáfono y lo reparte entre sus domiciliarios', function () {
+it('la tienda le pone nombre a su datáfono y se lo da a un domiciliario a la vez', function () {
     $e = Pedidos::armar();
     $otro = Flota::otroDomi($e->negocio);
     $id = Datafono::guardar($e->negocio->id, 'SERIAL-C');
@@ -49,10 +49,12 @@ it('la tienda le pone nombre a su datáfono y lo reparte entre sus domiciliarios
         $this->putJson('/v1/negocio/domiciliarios/'.Flota::domiId($domi).'/datafonos', ['datafonos' => [$id]])->assertOk()
             ->assertJsonPath('datafonos.0.id', $id);
     }
-    $this->getJson('/v1/negocio/datafonos')->assertOk()->assertJsonCount(2, 'guardados.0.domiciliarios');
+    // Lo lleva uno solo: el último que lo recibió.
+    $this->getJson('/v1/negocio/datafonos')->assertOk()
+        ->assertJsonPath('guardados.0.domiciliarios', [['id' => Flota::domiId($otro), 'name' => $otro->name]]);
 
     $this->putJson('/v1/negocio/domiciliarios/'.Flota::domiId($otro).'/datafonos', ['datafonos' => []])->assertOk();
-    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->count())->toBe(1);
+    expect(DB::table('courier_bold_terminal')->where('bold_terminal_id', $id)->count())->toBe(0);
 });
 
 it('una tienda no nombra ni reparte los datáfonos de otra', function () {

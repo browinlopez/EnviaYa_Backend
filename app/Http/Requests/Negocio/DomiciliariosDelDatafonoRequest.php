@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Requests\Negocio;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
 
-// Quién lleva un datáfono: la lista exacta, o `todos` para dárselo de una vez a los activos.
+// Quién lleva un datáfono: un solo domiciliario, o la lista vacía para devolverlo al Mostrador.
 class DomiciliariosDelDatafonoRequest extends FormRequest
 {
+    public const UNO_SOLO = 'Un datáfono lo lleva un solo domiciliario a la vez.';
+
     public function authorize(): bool
     {
         return true;
@@ -19,26 +20,28 @@ class DomiciliariosDelDatafonoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'todos' => ['sometimes', 'boolean'],
-            'domiciliarios' => ['sometimes', 'array', 'max:200'],
-            'domiciliarios.*' => ['integer', 'distinct', 'min:1'],
+            // «Dárselo a todos» ya no va: es un solo aparato y está en un solo lugar.
+            'todos' => ['prohibited'],
+            'domiciliarios' => ['present', 'array', 'max:1'],
+            'domiciliarios.*' => ['integer', 'min:1'],
         ];
     }
 
-    // La lista vacía vale (se lo quita a todos); lo que no vale es no decir a quién.
-    /** @return list<callable> */
-    public function after(): array
+    /** @return array<string, string> */
+    public function messages(): array
     {
-        return [function (Validator $v) {
-            if (! $this->boolean('todos') && ! $this->has('domiciliarios')) {
-                $v->errors()->add('domiciliarios', 'Escoge a qué domiciliarios dárselo.');
-            }
-        }];
+        return [
+            'todos.prohibited' => self::UNO_SOLO,
+            'domiciliarios.max' => self::UNO_SOLO,
+            'domiciliarios.present' => 'Escoge a qué domiciliario dárselo, o devuélvelo al mostrador.',
+        ];
     }
 
-    /** @return list<int>|null null es «todos los activos» */
-    public function domiciliarios(): ?array
+    // null es «en el Mostrador».
+    public function domiciliario(): ?int
     {
-        return $this->boolean('todos') ? null : array_map('intval', (array) $this->validated('domiciliarios', []));
+        $lista = (array) $this->validated('domiciliarios', []);
+
+        return $lista === [] ? null : (int) $lista[0];
     }
 }
