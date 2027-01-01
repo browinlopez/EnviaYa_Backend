@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\EntrarRequest;
 use App\Http\Resources\Usuario\UsuarioResource;
 use App\Models\User;
+use App\Services\NegocioDelUsuario;
 use App\Services\Totp;
 use App\Support\Espera;
 use Illuminate\Http\Request;
@@ -117,11 +118,12 @@ class AuthController extends Controller
         ]);
 
         self::conSusRelaciones($user);
+        $dejo = $user->rol === null ? app(NegocioDelUsuario::class)->tiendaQueDejo((int) $user->getKey()) : null;
 
         return response()->json([
             'user' => new UsuarioResource($user),
             'token' => $token,
-        ]);
+        ] + ($dejo === null ? [] : ['tienda_que_dejo' => $dejo]));
     }
 
     /**

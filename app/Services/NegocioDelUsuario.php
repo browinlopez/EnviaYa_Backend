@@ -121,6 +121,23 @@ class NegocioDelUsuario
         return $porNegocio;
     }
 
+    // Al administrador que el dueño desactivó, el login le dice de qué tienda, no «es del panel».
+    public function tiendaQueDejo(int $userId): ?string
+    {
+        if ($this->rolesPorNegocio($userId) !== []) {
+            return null;
+        }
+
+        $nombre = DB::table('business_memberships as m')
+            ->join('businesses as b', 'b.id', '=', 'm.business_id')
+            ->where('m.user_id', $userId)->where('m.is_active', false)
+            ->where('m.role_id', app(RolesDelUsuario::class)->idDelRol('business', 'manager'))
+            ->orderByDesc('m.id')
+            ->value('b.name');
+
+        return $nombre === null ? null : (string) $nombre;
+    }
+
     private function membresias(int $userId): Builder
     {
         return DB::table('business_memberships as m')
