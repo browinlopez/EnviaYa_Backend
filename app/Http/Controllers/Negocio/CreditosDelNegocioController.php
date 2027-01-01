@@ -46,6 +46,7 @@ class CreditosDelNegocioController extends Controller
         $negocioId = (int) $request->attributes->get('busines_id');
 
         $afiliados = BusinessUserAffiliation::where('business_id', $negocioId)->pluck('user_id');
+        $empleados = BusinessUserAffiliation::where('business_id', $negocioId)->where('is_employee', true)->pluck('user_id');
         $conCupo = StoreCredit::where('business_id', $negocioId)->pluck('user_id');
         $saldos = $this->saldos->deLaTienda($negocioId);
 
@@ -54,12 +55,13 @@ class CreditosDelNegocioController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'phone']);
 
-        $clientes = $usuarios->map(function (User $u) use ($negocioId, $afiliados, $saldos) {
+        $clientes = $usuarios->map(function (User $u) use ($negocioId, $afiliados, $saldos, $empleados) {
             return (new ClienteConCreditoResource(
                 $u,
                 cupo: $this->creditos->cupo($negocioId, (int) $u->user_id),
                 afiliado: $afiliados->contains($u->user_id),
                 saldoAFavor: $saldos[(int) $u->user_id] ?? 0.0,
+                esEmpleado: $empleados->contains($u->user_id),
             ))->resolve();
         })->values();
 

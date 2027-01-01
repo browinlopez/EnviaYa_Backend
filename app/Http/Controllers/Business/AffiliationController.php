@@ -15,6 +15,7 @@ use App\Models\Business;
 use App\Models\Business\BusinessUserAffiliation;
 use App\Models\User;
 use App\Services\AfiliacionPorUbicacion;
+use App\Services\Equipo\EmpleadoComoCliente;
 use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,10 @@ class AffiliationController extends Controller
 {
     use ComprobarPertenencia;
 
-    public function __construct(private readonly AfiliacionPorUbicacion $ubicacion) {}
+    public function __construct(
+        private readonly AfiliacionPorUbicacion $ubicacion,
+        private readonly EmpleadoComoCliente $empleados,
+    ) {}
 
     /** @return array<string, mixed> */
     private function decidirAfiliacion(Request $request, ?int $addressId): array
@@ -74,10 +78,25 @@ class AffiliationController extends Controller
             ->where('business_id', $businessId)
             ->first();
 
+        $esEmpleado = $this->empleados->esEmpleado((int) $userId, (int) $businessId);
+
+        if ($affiliation && $esEmpleado) {
+            return response()->json([
+                'message' => 'Es de tu equipo y por eso es cliente de tu negocio. Para quitarlo, sácalo del equipo.',
+            ], 422);
+        }
+
         if ($affiliation) {
             $affiliation->delete();
 
             return response()->json(['message' => 'Usuario desafiliado']);
+        }
+
+        // El empleado se afilia sin dirección y sin contar para el tope (ADR-011).
+        if ($esEmpleado) {
+            $this->empleados->vincular((int) $userId, (int) $businessId);
+
+            return response()->json(['message' => 'Usuario afiliado']);
         }
 
         $decision = $this->decidirAfiliacion($request, null);
@@ -128,8 +147,11 @@ class AffiliationController extends Controller
 
         $user = User::with(['buyer'])
             ->whereRaw("RIGHT({$limpio}, ".self::LARGO_DEL_MOVIL.') = ?', [$ultimos])
-            ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
-            ->whereHas('buyer') // Solo los que tienen relación con comprador
+            // Comprador con su ficha, o alguien del equipo de la tienda de la sesión (ADR-011).
+            ->where(fn ($q) => $q->where(fn ($c) => $c
+                ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
+                ->whereHas('buyer'))
+                ->orWhereIn('users.id', $this->empleados->idsDeEmpleados((int) $request->attributes->get('busines_id'))))
             ->first();
 
         if (! $user) {
@@ -227,6 +249,12 @@ class AffiliationController extends Controller
             ], 404);
         }
 
+        if ($this->empleados->esEmpleado((int) $request->user_id, (int) $request->busines_id)) {
+            return response()->json([
+                'message' => 'Es del equipo de este negocio y por eso es su cliente. Para quitarlo, hay que sacarlo del equipo.',
+            ], 422);
+        }
+
         $affiliation->delete();
 
         return response()->json([
@@ -265,6 +293,7 @@ class AffiliationController extends Controller
         $formatted = $affiliations->map(function ($aff) {
             return [
                 'affiliation_id' => $aff->id,
+                'es_empleado' => (bool) $aff->is_employee,
                 'user' => [
                     'user_id' => $aff->user->user_id,
                     'name' => $aff->user->name,

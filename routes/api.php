@@ -140,6 +140,7 @@ use App\Http\Controllers\Negocio\CierreDelDiaController;
 use App\Http\Controllers\Negocio\CierresDelNegocioController;
 use App\Http\Controllers\Negocio\ClientesDelNegocioController;
 use App\Http\Controllers\Negocio\CobroConDatafonoDelNegocioController;
+use App\Http\Controllers\Negocio\CompraDelEmpleadoController;
 use App\Http\Controllers\Negocio\ComprasDelNegocioController;
 use App\Http\Controllers\Negocio\ConjuntosParaLaTiendaController;
 use App\Http\Controllers\Negocio\ConteoDelNegocioController;
@@ -151,6 +152,7 @@ use App\Http\Controllers\Negocio\DesempenoDeDomiciliariosController;
 use App\Http\Controllers\Negocio\DevolucionesController;
 use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
+use App\Http\Controllers\Negocio\EmpleadoComoClienteController;
 use App\Http\Controllers\Negocio\EntregasAlDuenoController;
 use App\Http\Controllers\Negocio\EquipoDelNegocioController;
 use App\Http\Controllers\Negocio\FichaDelDomiciliarioController;
@@ -771,6 +773,15 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
     Route::get('saldo-a-favor', [MiSaldoAFavorController::class, 'index']);
     Route::get('saldo-a-favor/tienda/{negocioId}', [MiSaldoAFavorController::class, 'enTienda'])->whereNumber('negocioId');
 
+    // ADR-011: sin `negocio` ni `como-la-tienda`, porque compra el empleado y no la tienda.
+    Route::prefix('mi-tienda')->middleware('clave.propia')->controller(CompraDelEmpleadoController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::get('{negocio}/catalogo', 'catalogo')->whereNumber('negocio');
+        Route::post('{negocio}/cotizar', 'cotizar')->whereNumber('negocio');
+        Route::post('{negocio}/pedidos', 'pedir')->whereNumber('negocio')->middleware('idempotente');
+        Route::get('{negocio}/pedidos', 'compras')->whereNumber('negocio');
+    });
+
     Route::prefix('favorites')->group(function () {
         Route::post('toggle', [FavoriteController::class, 'toggleFavorite'])->middleware('sesion:cuenta,rechazar,user_id');
         Route::post('index', [FavoriteController::class, 'myFavorites'])->middleware('sesion:cuenta,rechazar,user_id');
@@ -1369,6 +1380,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
          */
         Route::delete('domiciliarios/{id}', [AltaDeDomiciliarioController::class, 'desvincular'])
             ->whereNumber('id')->middleware('modulo-tienda:domiciliarios');
+        // Lo que compra en la tienda, su cupo y lo que debe (ADR-011).
+        Route::get('domiciliarios/{id}/cliente', [EmpleadoComoClienteController::class, 'delDomiciliario'])
+            ->whereNumber('id')->middleware('modulo-tienda:domiciliarios');
 
         /*
          * LA FICHA DE UNO. Solo lectura y recortada a esta tienda: entregas y
@@ -1442,6 +1456,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
             Route::get('equipo', [EquipoDelNegocioController::class, 'index']);
             Route::post('equipo', [EquipoDelNegocioController::class, 'crear'])->middleware('throttle:10,1');
             Route::get('equipo/bitacora', [EquipoDelNegocioController::class, 'bitacora']);
+            Route::get('equipo/{userId}/cliente', [EmpleadoComoClienteController::class, 'delEquipo'])->whereNumber('userId');
             Route::put('equipo/{userId}', [EquipoDelNegocioController::class, 'asignar'])->whereNumber('userId');
             Route::put('equipo/{userId}/permisos', [EquipoDelNegocioController::class, 'permisos'])->whereNumber('userId');
             Route::post('equipo/{userId}/clave', [EquipoDelNegocioController::class, 'clave'])

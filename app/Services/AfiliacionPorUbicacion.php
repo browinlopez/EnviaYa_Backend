@@ -62,8 +62,10 @@ class AfiliacionPorUbicacion
                 : 'Tu negocio no llega a ninguna dirección de este cliente, por eso no se puede afiliar.');
         }
 
+        // Donde trabaja no cuenta para el tope (ADR-011): ahí compra como empleado, no como vecino.
         $otras = BusinessUserAffiliation::where('user_id', $userId)
             ->where('business_id', '<>', $negocio->getKey())
+            ->where('is_employee', false)
             ->whereHas('business', fn ($q) => $q->where('business_category_id', $tipo))
             ->with('business:id,latitude,longitude')
             ->get()
@@ -93,6 +95,7 @@ class AfiliacionPorUbicacion
 
         $todas = BusinessUserAffiliation::where('user_id', $userId)
             ->where('business_id', '<>', $negocio->getKey())
+            ->where('is_employee', false)
             ->whereHas('business', fn ($q) => $q->where('business_category_id', $tipo))
             ->count();
 

@@ -257,6 +257,8 @@ class PedidoDeLaAppResource extends JsonResource
             'delivery_type' => $order->pickup ? 'pickup' : 'delivery',
             'pickup' => (bool) $order->pickup,
             'pickup_time' => $order->pickup_time,
+            // Lo compró alguien del equipo de la tienda (ADR-011): la tienda le pone «Empleado».
+            'pedido_de_empleado' => (bool) $order->is_employee_purchase,
             'dispatched_at' => $order->dispatched_at,
             'promised_minutes' => $order->promised_minutes,
             'delivery_minutes' => $order->delivery_minutes,

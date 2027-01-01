@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\AfiliacionPorUbicacion;
 use App\Services\CreditoDeTienda;
 use App\Services\Devoluciones\SaldoAFavor;
+use App\Services\Equipo\EmpleadoComoCliente;
 use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,7 @@ class ClientesDelNegocioController extends Controller
         private readonly CreditoDeTienda $creditos,
         private readonly AfiliacionPorUbicacion $ubicacion,
         private readonly SaldoAFavor $saldos,
+        private readonly EmpleadoComoCliente $empleados,
     ) {}
 
     // Lo que la tienda le debe al cliente por devoluciones; sin cuenta, cero y sin movimientos.
@@ -70,9 +72,11 @@ class ClientesDelNegocioController extends Controller
 
         /* Por dígitos: en la base los teléfonos están con espacios y sin ellos. */
         $usuario = User::conTelefono($datos['telefono'])
-            // Rol 1 y con ficha de comprador: es a quien se le puede vender.
-            ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
-            ->whereHas('buyer')
+            // Rol 1 con ficha de comprador, o alguien del equipo de esta tienda (ADR-011).
+            ->where(fn ($q) => $q->where(fn ($c) => $c
+                ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
+                ->whereHas('buyer'))
+                ->orWhereIn('users.id', $this->empleados->idsDeEmpleados($negocioId)))
             ->first(['id', 'name', 'email', 'phone']);
 
         if (! $usuario) {
@@ -92,6 +96,7 @@ class ClientesDelNegocioController extends Controller
                     ->where('user_id', $usuario->user_id)
                     ->exists(),
                 'saldo_a_favor' => $this->saldos->saldo($negocioId, (int) $usuario->user_id),
+                'es_empleado' => $this->empleados->esEmpleado((int) $usuario->user_id, $negocioId),
             ],
         ]);
     }
@@ -100,6 +105,13 @@ class ClientesDelNegocioController extends Controller
     public function afiliar(Request $request, int $userId)
     {
         $negocioId = (int) $request->attributes->get('busines_id');
+
+        // El empleado ya es cliente de su tienda: no pide dirección ni cuenta para el tope.
+        if ($this->empleados->esEmpleado($userId, $negocioId)) {
+            $this->empleados->vincular($userId, $negocioId);
+
+            return response()->json(['message' => 'Ya es cliente de tu negocio.'], 201);
+        }
 
         $existe = User::whereKey($userId)
             ->whereRaw(RolesDelUsuario::sqlDelRol('users.id').' = ?', [RolesDelUsuario::COMPRADOR])
@@ -143,6 +155,12 @@ class ClientesDelNegocioController extends Controller
     public function desafiliar(Request $request, int $userId)
     {
         $negocioId = (int) $request->attributes->get('busines_id');
+
+        if ($this->empleados->esEmpleado($userId, $negocioId)) {
+            return response()->json([
+                'message' => 'Es de tu equipo y por eso es cliente de tu negocio. Para quitarlo, sácalo del equipo.',
+            ], 422);
+        }
 
         BusinessUserAffiliation::where('business_id', $negocioId)
             ->where('user_id', $userId)

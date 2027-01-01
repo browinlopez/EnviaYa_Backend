@@ -56,6 +56,7 @@ class ArmadoDelPedido
         Collection $surtido,
         string $canal = 'app',
         float $conSaldo = 0.0,
+        bool $deEmpleado = false,
     ): OrdersSales {
         // Congela la comisión del conjunto si está activa; el conjunto se guarda siempre, para reportes.
         $comision = $this->conjunto->para($direccion?->complex_id, (float) $cifras['tarifaBase']);
@@ -77,6 +78,7 @@ class ArmadoDelPedido
             'platform_fee' => round((float) $cifras['platformFee'], 2),
             'delivery_subsidy' => round((float) $cifras['rebajaDomicilio'], 2),
             'same_complex_delivery' => (bool) ($cifras['mismoConjunto'] ?? false),
+            'is_employee_purchase' => $deEmpleado,
         ]);
 
         foreach ($lineas as $p) {

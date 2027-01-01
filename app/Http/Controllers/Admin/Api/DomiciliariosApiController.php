@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Queries\PedidosComoAntes;
 use App\Queries\PedidosDelPanel;
 use App\Services\ContratoService;
+use App\Services\Equipo\EmpleadoComoCliente;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\MediaService;
 use App\Services\VinculosDelRol;
@@ -82,6 +83,7 @@ class DomiciliariosApiController extends Controller
                     ['status' => 1],
                 );
             }
+            app(EmpleadoComoCliente::class)->sincronizarDomiciliario($courierId);
 
             return $courierId;
         });
@@ -346,6 +348,7 @@ class DomiciliariosApiController extends Controller
                         ['status' => 1],
                     );
                 }
+                app(EmpleadoComoCliente::class)->sincronizarDomiciliario((int) $id);
             });
         }
 

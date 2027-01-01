@@ -38,6 +38,7 @@ class ClienteConCreditoResource extends JsonResource
         private readonly array $cupo,
         private readonly bool $afiliado,
         private readonly float $saldoAFavor = 0.0,
+        private readonly bool $esEmpleado = false,
     ) {
         parent::__construct($usuario);
     }
@@ -57,6 +58,8 @@ class ClienteConCreditoResource extends JsonResource
             'usado' => $this->cupo['usado'],
             'disponible' => $this->cupo['disponible'],
             'saldo_a_favor' => $this->saldoAFavor,
+            // Del equipo de la tienda (ADR-011): el Mostrador y el Fiado lo marcan «Empleado».
+            'es_empleado' => $this->esEmpleado,
         ];
     }
 }

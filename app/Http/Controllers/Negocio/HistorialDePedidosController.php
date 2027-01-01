@@ -135,6 +135,7 @@ class HistorialDePedidosController extends Controller
                 'state' => (int) $p->state,
                 'buyer' => ['user' => ['name' => $p->buyer?->user?->name]],
                 'domiciliary' => ['user' => ['name' => $p->domiciliary?->user?->name]],
+                'pedido_de_empleado' => (bool) $p->is_employee_purchase,
                 // El total solo cambia si salió plata; lo que quedó a saldo a favor se dice aparte.
                 'devuelto_plata' => $devuelto[(int) $p->id]['plata'] ?? 0.0,
                 'devuelto_saldo' => $devuelto[(int) $p->id]['saldo'] ?? 0.0,
