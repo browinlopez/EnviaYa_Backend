@@ -10,7 +10,7 @@ use App\Services\Ajustes;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
-// Un caso resuelto que nadie volvió a tocar se cierra solo: el equipo no tiene que volver a abrirlo.
+// Un caso resuelto que nadie volvió a tocar se cierra solo, sin que el equipo lo abra otra vez.
 class CerrarPqrsResueltos extends Command
 {
     protected $signature = 'pqrs:cerrar-resueltos

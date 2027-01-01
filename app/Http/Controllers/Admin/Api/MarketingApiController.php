@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CampanaPushRequest;
+use App\Http\Requests\Admin\CorregirCampanaEnviadaRequest;
 use App\Http\Requests\Admin\VistaPreviaDePushRequest;
 use App\Models\DeviceToken;
 use App\Models\Marketing\AdCampaign;
@@ -247,8 +248,8 @@ class MarketingApiController extends Controller
             return response()->json(['message' => 'Esta notificación ya se retiró de la app.'], 422);
         }
 
-        $reglas = CampanaPushRequest::reglas();
-        $datos = $request->validate(['title' => $reglas['title'], 'body' => $reglas['body']]);
+        // Se pide aquí y no en la firma: la misma ruta recibe también las que no han salido.
+        $datos = app(CorregirCampanaEnviadaRequest::class)->validated();
 
         $avisos = $enviada->corregir($p, trim($datos['title']), trim($datos['body']), $request->user()?->user_id);
 
