@@ -8327,6 +8327,21 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/negocio/creditos/equipo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:creditos",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/negocio/creditos/{userId}",
         "nombre": null,

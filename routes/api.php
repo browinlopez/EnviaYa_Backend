@@ -149,6 +149,7 @@ use App\Http\Controllers\Negocio\CuadreDeCajaController;
 use App\Http\Controllers\Negocio\CuantoTeQuedaController;
 use App\Http\Controllers\Negocio\DatafonosDelNegocioController;
 use App\Http\Controllers\Negocio\DesempenoDeDomiciliariosController;
+use App\Http\Controllers\Negocio\DeudaDelEquipoController;
 use App\Http\Controllers\Negocio\DevolucionesController;
 use App\Http\Controllers\Negocio\DocumentosDelDomiciliarioController;
 use App\Http\Controllers\Negocio\EfectivoDeLaTiendaController;
@@ -1445,6 +1446,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::get('clientes/{userId}/saldo-a-favor', [ClientesDelNegocioController::class, 'saldoAFavor'])->whereNumber('userId');
 
         Route::get('creditos', [CreditosDelNegocioController::class, 'index'])->middleware('modulo-tienda:creditos');
+        // Lo que le debe el equipo, con quien ya salió y todavía debe (ADR-011).
+        Route::get('creditos/equipo', DeudaDelEquipoController::class)->middleware('modulo-tienda:creditos');
         Route::put('creditos/{userId}', [CreditosDelNegocioController::class, 'asignar'])->whereNumber('userId')->middleware(['dueno', 'modulo-tienda:creditos']);
         Route::post('creditos/{userId}/abonos', [CreditosDelNegocioController::class, 'abonar'])->whereNumber('userId')->middleware('idempotente')->middleware('modulo-tienda:creditos');
         Route::get('creditos/{userId}/movimientos', [CreditosDelNegocioController::class, 'movimientos'])->whereNumber('userId')->middleware('modulo-tienda:creditos');
