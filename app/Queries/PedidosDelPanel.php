@@ -74,10 +74,16 @@ class PedidosDelPanel
                 'o.domiciliary_id', 'du.name as domiciliary_name',
                 'o.address',
             ])
-            // Del registro de pagos: así la lista de pedidos y la de pagos no se contradicen.
+            // Pagado es cobrado completo: con saldo a favor y el resto en efectivo, falta ese efectivo.
+            ->selectRaw(
+                '(SELECT COALESCE(SUM(pg.amount), 0) FROM payments pg WHERE pg.sale_id = o."orderSales_id"'
+                .' AND pg.status IN ('.implode(', ', array_fill(0, count(Payment::COBRADOS), '?')).')) as cobrado',
+                Payment::COBRADOS,
+            )
             ->selectRaw(
                 '(EXISTS (SELECT 1 FROM payments pg WHERE pg.sale_id = o."orderSales_id"'
-                .' AND pg.status IN ('.implode(', ', array_fill(0, count(Payment::COBRADOS), '?')).')))::int as paid',
+                .' AND pg.status IN ('.implode(', ', array_fill(0, count(Payment::COBRADOS), '?')).')'
+                .' HAVING SUM(pg.amount) >= o.total - 0.5))::int as paid',
                 Payment::COBRADOS,
             )
             // La tarjeta del tablero resume «2 productos · Queso y 1 más», igual que la app del tendero.

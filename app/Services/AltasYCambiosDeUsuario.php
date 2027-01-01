@@ -286,6 +286,7 @@ class AltasYCambiosDeUsuario
             ->select([
                 'u.id as user_id', 'u.name', 'u.email', 'u.phone', 'u.address',
                 DB::raw(RolesDelUsuario::sqlDelRol('u.id').' as rol'),
+                DB::raw(RolesDelUsuario::sqlEsAdministradorDeTienda('u.id').' as administra_tienda'),
                 'u.qualification', 'u.status as state', 'u.email_verified_at',
                 'u.email_verified_by', 'vb.name as email_verified_by_name', 'u.created_at',
                 // Solo si lo tiene, nunca el secreto: Tecnología ve quién falta por activarlo.
@@ -342,20 +343,25 @@ class AltasYCambiosDeUsuario
     public function resumenDeUsuarios($q): array
     {
         // El rol ya no es columna: cada `u.rol` se cambia por su cálculo sobre los roles V3.
-        $r = ListadoPaginado::soloAgregados($q, str_replace('u.rol', RolesDelUsuario::sqlDelRol('u.id'), '
+        $sql = str_replace(
+            ['u.rol', 'u.equipo'],
+            [RolesDelUsuario::sqlDelRol('u.id'), RolesDelUsuario::sqlEsAdministradorDeTienda('u.id')], '
             COUNT(*) as total,
             SUM(CASE WHEN u.rol = 1 THEN 1 ELSE 0 END) as compradores,
-            SUM(CASE WHEN u.rol = 2 THEN 1 ELSE 0 END) as tenderos,
+            SUM(CASE WHEN u.rol = 2 AND NOT u.equipo THEN 1 ELSE 0 END) as tenderos,
+            SUM(CASE WHEN u.rol = 2 AND u.equipo THEN 1 ELSE 0 END) as administradores_tienda,
             SUM(CASE WHEN u.rol = 3 THEN 1 ELSE 0 END) as domiciliarios,
             SUM(CASE WHEN u.rol = 4 THEN 1 ELSE 0 END) as personal,
             SUM(CASE WHEN u.email_verified_at IS NULL THEN 1 ELSE 0 END) as sin_verificar,
             SUM(CASE WHEN u.email_verified_by IS NOT NULL THEN 1 ELSE 0 END) as verificados_a_mano
-        '));
+        ');
+        $r = ListadoPaginado::soloAgregados($q, $sql);
 
         return [
             'total' => (int) ($r->total ?? 0),
             'compradores' => (int) ($r->compradores ?? 0),
             'tenderos' => (int) ($r->tenderos ?? 0),
+            'administradoresDeTienda' => (int) ($r->administradores_tienda ?? 0),
             'domiciliarios' => (int) ($r->domiciliarios ?? 0),
             'personal' => (int) ($r->personal ?? 0),
             'sinVerificar' => (int) ($r->sin_verificar ?? 0),

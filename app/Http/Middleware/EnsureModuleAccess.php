@@ -73,7 +73,9 @@ class EnsureModuleAccess
      */
     private function explicar(Area $area, string $modulo, string $alcance, string $nivel): string
     {
-        if ($alcance !== 'gestionar') {
+        // Para escribir sin poder siquiera ver, decir «puede consultar» sería falso.
+        $puedeVer = collect(explode('|', $modulo))->contains(fn (string $m) => $area->puedeVer($m, $nivel));
+        if ($alcance !== 'gestionar' || ! $puedeVer) {
             return "Tu área ({$area->name}) no tiene acceso a esta sección.";
         }
 

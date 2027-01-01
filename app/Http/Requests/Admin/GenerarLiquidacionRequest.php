@@ -30,4 +30,16 @@ class GenerarLiquidacionRequest extends FormRequest
             'period_end' => 'required|date|after_or_equal:period_start',
         ];
     }
+
+    // Los mensajes de error dicen el campo en español y no su nombre en la base.
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'type' => 'tipo',
+            'target_id' => 'negocio o domiciliario',
+            'period_start' => 'fecha de inicio',
+            'period_end' => 'fecha de fin',
+        ];
+    }
 }
