@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Negocios;
 
+use App\Http\Middleware\ClaveProvisional;
 use App\Models\User;
 use App\Services\Inventario\DuenosDeLaTienda;
 use App\Services\NegocioDelUsuario;
@@ -108,10 +109,20 @@ class AdministradorDeLaTienda
         return $datos;
     }
 
+    private static function porClaveProvisional(Response $respuesta): bool
+    {
+        return $respuesta->getStatusCode() === 403 && $respuesta instanceof JsonResponse
+            && ($respuesta->getData(true)['reason'] ?? null) === ClaveProvisional::RAZON;
+    }
+
     /** Anota en la bitácora lo que cambió el administrador; una lectura no se anota. */
     public function anotar(Request $request, Response $respuesta, int $negocioId): void
     {
         if (! self::esAdministrador($request) || $request->isMethodSafe()) {
+            return;
+        }
+        // Con la clave provisional la app aún no deja operar: lo que carga por detrás no es un intento.
+        if (self::porClaveProvisional($respuesta)) {
             return;
         }
 

@@ -60,3 +60,20 @@ it('una administradora que solo mira el chat no deja renglones en la bitácora',
 
     expect(DB::table('business_staff_log')->where('business_id', $e->negocio->id)->count())->toBe($antes);
 });
+
+it('lo que la app carga mientras la administradora tiene la clave provisional no es un intento', function () {
+    $e = Pedidos::armar();
+    Sanctum::actingAs($e->dueno);
+    $id = $this->postJson('/v1/negocio/equipo', [
+        'name' => 'Admin Nueva', 'email' => 'nueva-'.uniqid().'@pruebas.vecipaya.com',
+        'password' => 'ClaveSegura123', 'tiendas' => [$e->negocio->id],
+    ])->assertCreated()->json('user_id');
+    $antes = DB::table('business_staff_log')->where('business_id', $e->negocio->id)->count();
+
+    Sanctum::actingAs(User::findOrFail($id));
+    $this->withHeader('X-Negocio', (string) $e->negocio->id)
+        ->postJson('/v1/chats/user-chats', ['user_id' => $id])
+        ->assertForbidden()->assertJsonPath('reason', 'must_change_password');
+
+    expect(DB::table('business_staff_log')->where('business_id', $e->negocio->id)->count())->toBe($antes);
+});

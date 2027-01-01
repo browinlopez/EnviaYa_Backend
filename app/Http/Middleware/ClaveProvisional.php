@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
 // Al celador o administrador de tienda no se le atiende con la clave que otro le dio.
 class ClaveProvisional
 {
+    public const RAZON = 'must_change_password';
+
     // El panel las necesita para llevar a la persona a «Crea tu clave».
     private const EXENTAS = ['v1/conjunto/me', 'v1/negocio/me'];
 
@@ -31,7 +33,7 @@ class ClaveProvisional
 
         return response()->json([
             'message' => 'Antes de seguir, crea tu propia clave.',
-            'reason' => 'must_change_password',
+            'reason' => self::RAZON,
         ], 403);
     }
 
