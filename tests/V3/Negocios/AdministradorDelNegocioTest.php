@@ -229,3 +229,17 @@ it('la marca de clave provisional no bloquea al dueño de la tienda', function (
     Sanctum::actingAs(User::findOrFail($dueno->getKey()));
     $this->getJson('/v1/negocio/pedidos')->assertOk();
 });
+
+it('el administrador desactivado que entra sabe de qué tienda salió', function () {
+    [$dueno, $negocio] = Tiendas::conDueno(['name' => 'Tienda Doña Marta']);
+    $admin = administradorDe($dueno, [$negocio->id]);
+
+    $this->postJson('/v1/login', ['email' => $admin->email, 'password' => 'ClaveSegura123'])
+        ->assertOk()->assertJsonMissingPath('tienda_que_dejo');
+
+    Sanctum::actingAs($dueno);
+    $this->putJson("/v1/negocio/equipo/{$admin->id}", ['tiendas' => []])->assertOk();
+
+    $this->postJson('/v1/login', ['email' => $admin->email, 'password' => 'ClaveSegura123'])
+        ->assertOk()->assertJsonPath('user.rol', null)->assertJsonPath('tienda_que_dejo', 'Tienda Doña Marta');
+});
