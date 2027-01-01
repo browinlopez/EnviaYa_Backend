@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Operacion\CashDeposit;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Models\Payment\Payment;
+use App\Queries\CifrasDeLaTienda;
 use App\Queries\CobradoConDatafono;
 use App\Queries\DevolucionesDeLaTienda;
 use App\Queries\DevueltoPorVenta;
@@ -206,6 +207,8 @@ class CierreDelDia
                 'total' => round((float) $conDomicilioGratis->sum('delivery_subsidy'), 2),
                 'texto' => "Domicilios gratis: los paga VeciPa'Ya, no tocan tu caja",
             ],
+            // Las cifras del día con la definición de todas las pantallas: `ventas` es su `vendido`.
+            'cifras' => CifrasDeLaTienda::de($negocio, $desde, $hasta),
         ];
     }
 

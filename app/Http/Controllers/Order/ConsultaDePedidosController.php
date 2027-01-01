@@ -18,14 +18,12 @@ use App\Models\Business;
 use App\Models\Buyer\Buyer;
 use App\Models\Order\OrderGeolocation;
 use App\Models\Order\OrdersSales;
-use App\Models\Payment\Payment;
 use App\Models\User;
+use App\Queries\CifrasDeLaTienda;
 use App\Queries\NovedadesDelTablero;
 use App\Queries\PlataDelDia;
 use App\Queries\VentasDelNegocio;
-use App\Services\CreditoDeTienda;
 use App\Services\CuadreDeCaja;
-use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use App\Support\PaginaOpcional;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +77,9 @@ class ConsultaDePedidosController extends Controller
 
     // Lo que el cliente pagó de lo que debía: entra el día del abono (decisión del 2026-12-30).
     public const ABONOS_AL_FIADO = 'Abonos al fiado';
+
+    // Lo pagado con saldo a favor: la tienda ya tenía esa plata desde la devolución.
+    public const CON_SALDO_A_FAVOR = 'Con saldo a favor';
 
     public function ordersBusiness(PedidosDelNegocioRequest $request)
     {
@@ -232,257 +233,77 @@ class ConsultaDePedidosController extends Controller
             return $no;
         }
 
-        $business_id = $request->business_id;
+        $negocio = (int) $request->business_id;
 
-        /*
-         * UNA VENTA ES LA DE `VentasDelNegocio`: el pedido de la app
-         * ENTREGADO y con el pago confirmado, por lo que se cobró de
-         * productos (sin el domicilio, que es del domiciliario), más la venta
-         * del MOSTRADOR cobrada. Es la misma cifra que la cabecera de
-         * Pedidos, Cuánto te queda y el Resumen económico.
-         *
-         * Antes contaba también lo pagado en línea sin entregar y sumaba el
-         * total con el domicilio: «hoy» decía una cifra y Pedidos otra. Un
-         * cancelado tampoco cuenta, aunque se hubiera pagado.
-         */
-        $incomeOrders = fn () => OrdersSales::query()->withoutEagerLoads()
-            ->where('sales.business_id', $business_id)
-            ->confirmados()
-            ->where('sales.status', 'completed');
-        $importe = DB::raw(VentasDelNegocio::IMPORTE_APP);
-        $mostrador = fn ($desde, $hasta) => VentasDelNegocio::delMostrador((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta));
-        // Lo vendido entre dos momentos: la app y el mostrador.
-        $vendido = fn ($desde, $hasta) => (float) $incomeOrders()->whereBetween('sales.created_at', [$desde, $hasta])->sum($importe)
-            + (float) $mostrador($desde, $hasta)->sum('sales.total');
-        // Cuántas ventas: los pedidos entregados y las del mostrador.
-        $cuantas = fn ($desde, $hasta) => $incomeOrders()->whereBetween('sales.created_at', [$desde, $hasta])->count()
-            + $mostrador($desde, $hasta)->count();
-        // Decisión del dueño (2026-12-30): lo fiado no es ingreso; el abono sí, el día que se paga.
-        $appCobrada = fn () => VentasDelNegocio::sinFiado($incomeOrders());
-        $mostradorCobrado = fn ($desde, $hasta) => VentasDelNegocio::sinFiado($mostrador($desde, $hasta));
-        $abonos = fn ($desde, $hasta) => VentasDelNegocio::abonos((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta));
-        // Lo que entró: lo cobrado de la app y del mostrador, más los abonos al fiado.
-        $entro = fn ($desde, $hasta) => (float) $appCobrada()->whereBetween('sales.created_at', [$desde, $hasta])->sum($importe)
-            + (float) $mostradorCobrado($desde, $hasta)->sum('sales.total')
-            + VentasDelNegocio::abonado((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta));
+        // Una sola definición (`CifrasDeLaTienda`): la misma del Cierre, Tu plata y el Historial.
+        $cifras = fn ($desde, $hasta) => CifrasDeLaTienda::de($negocio, Carbon::parse($desde), Carbon::parse($hasta));
+        $cuantas = fn (array $c) => (int) $c['pedidos'] + (int) $c['ventas_mostrador'];
+        // El ticket es de lo vendido (ya sin lo devuelto), fiado incluido: no se mezcla con lo que entró.
+        $ticket = fn (array $c) => $cuantas($c) ? round((float) $c['vendido'] / $cuantas($c), 2) : 0.0;
+        // Cómo entró: los bolsillos suman `entro`; lo devuelto sale del bolsillo por donde salió.
+        $porMedioDe = fn (array $c) => collect([
+            'Efectivo' => $c['por_forma']['efectivo']['total'] - $c['devuelto']['caja'],
+            'Pagado en la app' => $c['por_forma']['digital']['app'] - $c['devuelto']['fuera_de_caja_app'],
+            'QR o transferencia en el mostrador' => $c['por_forma']['digital']['mostrador'] - $c['devuelto']['fuera_de_caja_mostrador'],
+            self::LO_PUSO_VECIPAYA => $c['por_forma']['puso_vecipaya']['total'],
+            self::CON_SALDO_A_FAVOR => $c['por_forma']['saldo_a_favor']['total'],
+            self::ABONOS_AL_FIADO => $c['abonos'],
+        ])->map(fn ($t) => round((float) $t, 2))->filter(fn ($t) => abs($t) >= 0.01)->sortDesc()
+            ->map(fn ($total, $medio) => ['medio' => $medio, 'total' => $total])->values()->all();
 
-        // Lo mismo que `$entro` por día o semana: tres consultas para todo el tramo, no tres por cada uno.
-        $entroPorTramo = function (string $tramo, Carbon $desde, Carbon $hasta) use ($appCobrada, $mostradorCobrado, $business_id) {
-            $zona = (string) config('app.timezone');
-            $cubeta = fn (string $columna) => DB::raw("to_char(date_trunc('{$tramo}', {$columna} AT TIME ZONE '{$zona}'), 'YYYY-MM-DD') as tramo");
-            $app = $appCobrada()->whereBetween('sales.created_at', [$desde, $hasta])
-                ->select($cubeta('sales.created_at'), DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.') as total'))
-                ->groupBy('tramo')->toBase()->pluck('total', 'tramo');
-            $mostrador = $mostradorCobrado($desde, $hasta)
-                ->select($cubeta('sales.created_at'), DB::raw('SUM(sales.total) as total'))->groupBy('tramo')->pluck('total', 'tramo');
-            $abonos = VentasDelNegocio::abonos((int) $business_id, $desde, $hasta)
-                ->select($cubeta('m.created_at'), DB::raw('SUM(m.amount) as total'))->groupBy('tramo')->pluck('total', 'tramo');
-
-            return fn (string $dia) => (float) ($app[$dia] ?? 0) + (float) ($mostrador[$dia] ?? 0)
-                + round(-1 * (float) ($abonos[$dia] ?? 0), 2);
-        };
-
-        $daysOfWeek = [
-            2 => 'Lunes',
-            3 => 'Martes',
-            4 => 'Miércoles',
-            5 => 'Jueves',
-            6 => 'Viernes',
-            7 => 'Sábado',
-            1 => 'Domingo',
-        ];
-
-        /*
-         * El día de la semana, sin atarse a MySQL.
-         *
-         * `DAYOFWEEK()` no existe en SQLite, que es sobre lo que corre la
-         * suite: esta pantalla no se podía probar y por eso llevaba sin
-         * prueba desde que se escribió. Las dos expresiones numeran igual
-         * —1 es domingo y 7 sábado—, así que `$daysOfWeek` no cambia.
-         */
-        // DAYOFWEEK de MySQL (domingo = 1) en PostgreSQL, a la hora de la tienda.
-        $diaDeLaSemana = "(EXTRACT(DOW FROM sales.created_at AT TIME ZONE '".config('app.timezone')."')::int + 1)";
-
-        // Ingresos por día de la semana para un rango dado
-        $incomeByDay = function ($start, $end) use ($appCobrada, $mostradorCobrado, $abonos, $daysOfWeek, $diaDeLaSemana) {
-            $rows = $appCobrada()
-                ->select(
-                    DB::raw("$diaDeLaSemana as weekday"),
-                    DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.') as total_income')
-                )
-                ->whereBetween('sales.created_at', [$start, $end])
-                ->groupBy('weekday')
-                ->get()
-                ->keyBy('weekday');
-
-            // Las del mostrador, por el mismo día de la semana (1 = domingo).
-            $delMostrador = $mostradorCobrado($start, $end)
-                ->get(['sales.created_at as vendida_at', 'sales.total'])
-                ->groupBy(fn ($v) => Carbon::parse($v->vendida_at)->setTimezone(config('app.timezone'))->dayOfWeek + 1)
-                ->map(fn ($g) => (float) $g->sum('total'));
-            // Cada abono va al día en que el cliente lo pagó.
-            $abonado = $abonos($start, $end)->get()
-                ->groupBy(fn ($a) => Carbon::parse($a->created_at)->setTimezone(config('app.timezone'))->dayOfWeek + 1)
-                ->map(fn ($g) => (float) $g->sum('abono'));
-
-            $out = [];
-            foreach ($daysOfWeek as $key => $day) {
-                $out[$day] = (float) ($rows[$key]->total_income ?? 0) + (float) ($delMostrador[$key] ?? 0)
-                    + (float) ($abonado[$key] ?? 0);
-            }
-
-            return $out;
-        };
+        $daysOfWeek = [2 => 'Lunes', 3 => 'Martes', 4 => 'Miércoles', 5 => 'Jueves', 6 => 'Viernes', 7 => 'Sábado', 1 => 'Domingo'];
 
         $currentWeekStart = now()->startOfWeek();
         $currentWeekEnd = (clone $currentWeekStart)->endOfWeek();
         $previousWeekStart = (clone $currentWeekStart)->subWeek();
         $previousWeekEnd = (clone $previousWeekStart)->endOfWeek();
 
-        $weeklyIncome = $incomeByDay($currentWeekStart, $currentWeekEnd);
-        $previousWeeklyIncome = $incomeByDay($previousWeekStart, $previousWeekEnd);
+        // Ocho semanas día por día en una pasada: de ahí salen la gráfica, las semanas y sus totales.
+        $dias = collect(CifrasDeLaTienda::porDia($negocio, (clone $currentWeekStart)->subWeeks(7), $currentWeekEnd));
+        $porDiaDeLaSemana = function (Carbon $inicio) use ($dias, $daysOfWeek) {
+            $out = [];
+            foreach ($daysOfWeek as $key => $day) {
+                $fecha = (clone $inicio)->addDays($key === 1 ? 6 : $key - 2)->toDateString();
+                $out[$day] = (float) ($dias[$fecha]['entro'] ?? 0);
+            }
 
-        $currentWeekTotal = array_sum($weeklyIncome);
-        $previousWeekTotal = array_sum($previousWeeklyIncome);
-
-        $difference = $currentWeekTotal - $previousWeekTotal;
-        $percentageChange = $previousWeekTotal > 0
-            ? ($difference / $previousWeekTotal) * 100
-            : 100;
-
-        /*
-         * CÓMO LE PAGARON ESTA SEMANA.
-         *
-         * No es una curiosidad: al tendero le cambia la semana que el 60 %
-         * entre en efectivo —plata que ya tiene en el cajón— o por la app
-         * —plata que le liquidan después—. Y el fiado es el que decide si
-         * puede seguir fiando. El panel enseñaba el total y no de dónde
-         * salía.
-         *
-         * Se agrupa en TRES y no en los siete métodos que existen, porque
-         * son tres bolsillos distintos y los siete no: el 1 es efectivo —ya
-         * está en el cajón—, el 7 es el crédito de la tienda —todavía se lo
-         * deben— y del 2 al 6 son tarjetas, QR y transferencias, que para
-         * el tendero son lo mismo: plata que le liquida la plataforma.
-         */
-        $bolsillo = fn (int $metodo) => match (true) {
-            $metodo === 1 => 'Efectivo',
-            $metodo === CreditoDeTienda::METODO => 'Fiado',
-            default => 'Pagado en la app',
+            return $out;
         };
 
-        /*
-         * Y SE DESGLOSA PARA CADA PERIODO QUE LA PANTALLA SABE ENSEÑAR.
-         *
-         * Era una sola consulta, la de la semana, y la pantalla de Ganancias
-         * la ponía debajo de los tres botones --Hoy, Semana, Mes-- cambiando
-         * el pie para que dijera cuál estaba mirando. El pie cambiaba; las
-         * cifras no.
-         *
-         * Se veía en una captura cualquiera: «Desde el primero del mes:
-         * $1.149.900» arriba y «Efectivo $0 · En la app $0 · Fiado $0»
-         * justo debajo, con el pie diciendo «Mes». Un millón largo que no
-         * salió de ningún bolsillo. En una pantalla de dinero una etiqueta
-         * que no cuadra con su cifra hace dudar de las dos, y la de arriba
-         * era la buena.
-         *
-         * Son tres `GROUP BY` sobre una tabla que ya se está recorriendo seis
-         * veces en esta misma respuesta, así que el coste es el que ya había.
-         */
-        /*
-         * El mostrador entra en los mismos bolsillos: lo cobrado en efectivo
-         * está en el cajón como el efectivo de la app; el QR y la
-         * transferencia del mostrador van aparte, porque no los liquida la
-         * app como un pedido (el QR lo paga la pasarela; la transferencia
-         * llega directo).
-         */
-        $bolsilloDelMostrador = fn (string $forma) => $forma === 'efectivo' ? 'Efectivo' : 'QR o transferencia en el mostrador';
-        // El pago vigente y no todos los aprobados: con dos aprobados la venta contaba doble.
-        $vigente = DB::raw(Payment::vigenteSql('sales.id'));
-        $porMedioEntre = fn ($desde, $hasta) => $appCobrada()
-            ->leftJoin('payments as p', 'p.id', '=', $vigente)
-            ->whereBetween('sales.created_at', [$desde, $hasta])
-            // Lo que de verdad pagó el cliente; el bono y los cupones de VeciPa'Ya los repone el corte.
-            ->select('p.payment_method_id as methods_id',
-                DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.' - '.VentasDelNegocio::BONO_SQL.' - '.VentasDelNegocio::OTROS_DE_VECIPAYA_SQL.') as total'),
-                DB::raw('SUM('.VentasDelNegocio::BONO_SQL.' + '.VentasDelNegocio::OTROS_DE_VECIPAYA_SQL.') as de_vecipaya'))
-            ->groupBy('p.payment_method_id')
-            ->toBase()
-            ->get()
-            ->flatMap(fn ($f) => [
-                ['medio' => $bolsillo((int) $f->methods_id), 'total' => (float) $f->total],
-                ['medio' => self::LO_PUSO_VECIPAYA, 'total' => (float) $f->de_vecipaya],
-            ])
-            // El mostrador sin pago cuenta como efectivo, igual que el Cierre del día.
-            ->concat($mostradorCobrado($desde, $hasta)
-                ->leftJoin('payments as p', 'p.id', '=', $vigente)
-                ->leftJoin('payment_methods as pm', 'pm.id', '=', 'p.payment_method_id')
-                ->select(DB::raw("CASE WHEN pm.code IS NULL OR pm.code = 'cash' THEN 'efectivo' ELSE pm.code END as forma_de_pago"),
-                    DB::raw('SUM(sales.total) as total'))
-                ->groupBy('pm.code')
-                ->get()
-                ->map(fn ($f) => ['medio' => $bolsilloDelMostrador((string) $f->forma_de_pago), 'total' => (float) $f->total]))
-            ->push(['medio' => self::ABONOS_AL_FIADO, 'total' => VentasDelNegocio::abonado((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta))])
-            ->groupBy('medio')
-            ->map(fn ($g) => (float) $g->sum('total'))
-            ->filter(fn ($total) => $total > 0)
-            ->sortDesc()
-            ->map(fn ($total, $medio) => ['medio' => $medio, 'total' => $total])
-            ->values()
-            ->all();
+        $weeklyIncome = $porDiaDeLaSemana($currentWeekStart);
+        $previousWeeklyIncome = $porDiaDeLaSemana($previousWeekStart);
+        $currentWeekTotal = round(array_sum($weeklyIncome), 2);
+        $previousWeekTotal = round(array_sum($previousWeeklyIncome), 2);
+        $difference = $currentWeekTotal - $previousWeekTotal;
+        $percentageChange = $previousWeekTotal > 0 ? ($difference / $previousWeekTotal) * 100 : 100;
 
-        $porMedio = $porMedioEntre($currentWeekStart, $currentWeekEnd);
-
-        $month_start = now()->startOfMonth();
-        $month_end = (clone $month_start)->endOfMonth();
-
-        $monthlyIncome = $entro($month_start, $month_end);
-
-        $totalIncome = $entro(Carbon::createFromTimestamp(0), now()->endOfDay());
-
-        /* Lo que la pantalla del panel necesita además de los totales: cuántas
-           ventas fueron, el ticket promedio, lo de hoy y la tendencia. */
-        $cuantasSemana = $cuantas($currentWeekStart, $currentWeekEnd);
-        $inicioDeHoy = now()->startOfDay();
-        $finDeHoy = now()->endOfDay();
-        $abonoDeHoy = VentasDelNegocio::abonado((int) $business_id, $inicioDeHoy, $finDeHoy);
-
-        $porSemana = $entroPorTramo('week', (clone $currentWeekStart)->subWeeks(7), $currentWeekEnd);
-        $ultimasSemanas = collect(range(7, 0))->map(function ($atras) use ($porSemana, $currentWeekStart) {
+        $ultimasSemanas = collect(range(7, 0))->map(function ($atras) use ($dias, $currentWeekStart) {
             $inicio = (clone $currentWeekStart)->subWeeks($atras);
+            $fin = (clone $inicio)->addDays(6)->toDateString();
 
             return [
                 'inicio' => $inicio->toDateString(),
-                'total' => $porSemana($inicio->toDateString()),
+                'total' => round((float) $dias->filter(fn ($c, $dia) => $dia >= $inicio->toDateString() && $dia <= $fin)->sum('entro'), 2),
             ];
         })->values()->all();
 
-        /*
-         * ────────────────────────────────────────────────────────────────
-         * EL RANGO QUE ELIGE EL TENDERO, cuando lo elige.
-         *
-         * Dia, semana y mes son los de siempre y los decide el servidor.
-         * Esto responde a una pregunta concreta --«¿cuanto hice del 3 al
-         * 9?»-- y por eso solo viaja si se pide: sin fechas, `rango` es
-         * `null` y la respuesta es exactamente la de antes.
-         *
-         * SE REUSAN LAS MISMAS PIEZAS que los otros periodos --`incomeOrders`
-         * y `bolsillo`-- para que la cifra de un rango de siete dias que
-         * caiga justo en la semana sea LA MISMA que la de «Semana». Con dos
-         * consultas distintas acabarian discrepando en los bordes, y nadie
-         * sabria cual creer.
-         *
-         * CON EL MISMO TOPE DE 92 DIAS que el historial, y por lo mismo: sin
-         * el, una fecha de hace cinco anios hace recorrer la tabla entera.
-         * ────────────────────────────────────────────────────────────────
-         */
+        $month_start = now()->startOfMonth();
+        $month_end = (clone $month_start)->endOfMonth();
+        $inicioDeHoy = now()->startOfDay();
+        $finDeHoy = now()->endOfDay();
+
+        $deHoy = $cifras($inicioDeHoy, $finDeHoy);
+        $deLaSemana = $cifras($currentWeekStart, $currentWeekEnd);
+        $delMes = $cifras($month_start, $month_end);
+
+        // El rango que elige el dueño: sin fechas es null; tope de 92 días, como el historial.
         $rango = null;
 
         if ($request->filled('desde') && $request->filled('hasta')) {
             $desde = Carbon::parse($request->desde)->startOfDay();
             $hasta = Carbon::parse($request->hasta)->endOfDay();
 
-            // Al reves se corrige: es un error de dedo, no una consulta vacia.
+            // Al revés se corrige: es un error de dedo, no una consulta vacía.
             if ($desde->gt($hasta)) {
                 [$desde, $hasta] = [$hasta->copy()->startOfDay(), $desde->copy()->endOfDay()];
             }
@@ -491,79 +312,54 @@ class ConsultaDePedidosController extends Controller
                 $desde = $hasta->copy()->subDays(92)->startOfDay();
             }
 
-            $delRango = VentasDelNegocio::entre((int) $business_id, $desde, $hasta);
-            $porDia = $desde->diffInDays($hasta) <= 31 ? $entroPorTramo('day', $desde, $hasta) : fn () => 0.0;
+            $delRango = $cifras($desde, $hasta);
 
             $rango = [
                 'desde' => $desde->toDateString(),
                 'hasta' => $hasta->toDateString(),
-                'total' => $entro($desde, $hasta),
-                'ventas' => $delRango['cuantas'],
-                'ticket_promedio' => $delRango['ticket_promedio'],
-                'por_medio' => $porMedioEntre($desde, $hasta),
-                /*
-                 * DIA A DIA, pero solo si el rango cabe en una pantalla.
-                 *
-                 * Con treinta y un dias salen treinta y una barras de ocho
-                 * pixeles: una mancha. Pasado el mes se manda vacio y la
-                 * pantalla ensena las cifras sin grafica, que es lo honesto.
-                 */
+                'total' => (float) $delRango['entro'],
+                'ventas' => $cuantas($delRango),
+                'ticket_promedio' => $ticket($delRango),
+                'por_medio' => $porMedioDe($delRango),
+                'cifras' => $delRango,
+                // Día a día solo si cabe en una pantalla: pasado el mes, treinta barras son una mancha.
                 'dia_a_dia' => $desde->diffInDays($hasta) <= 31
-                    ? collect(range(0, (int) $desde->diffInDays($hasta)))
-                        ->map(function ($i) use ($desde, $porDia) {
-                            $dia = $desde->copy()->addDays($i);
-
-                            return [
-                                'dia' => $dia->toDateString(),
-                                'total' => $porDia($dia->toDateString()),
-                            ];
-                        })
-                        ->all()
+                    ? collect(CifrasDeLaTienda::porDia($negocio, $desde, $hasta))
+                        ->map(fn ($c, $dia) => ['dia' => $dia, 'total' => (float) $c['entro']])->values()->all()
                     : [],
             ];
         }
 
-        $desgloseDeHoy = VentasDelNegocio::desglose((int) $business_id, $inicioDeHoy, $finDeHoy);
-
         return response()->json([
-            'business_id' => $business_id,
+            'business_id' => $request->business_id,
             'rango' => $rango,
 
             'week_start' => $currentWeekStart->toDateString(),
             'week_end' => $currentWeekEnd->toDateString(),
-            // Las de la semana pasada: el panel enseñaba las de ESTA bajo el
-            // rótulo «Semana pasada» porque no tenía otras.
             'previous_week_start' => $previousWeekStart->toDateString(),
             'previous_week_end' => $previousWeekEnd->toDateString(),
 
-            /* LA SEMANA PASADA A ESTA MISMA ALTURA: de su lunes hasta el mismo
-               día y hora de hoy. Comparar el miércoles contra una semana
-               entera siempre da «vas peor»; contra esto, la comparación es
-               justa. */
-            'previous_week_to_date' => $entro($previousWeekStart, now()->subWeek()),
+            // La semana pasada a esta misma altura: el miércoles contra una semana entera siempre pierde.
+            'previous_week_to_date' => (float) $cifras($previousWeekStart, now()->subWeek())['entro'],
 
-            'ventas_semana' => $cuantasSemana,
-            // El ticket es de lo vendido, fiado incluido: no se mezcla con lo que entró.
-            'ticket_promedio' => $cuantasSemana ? round($vendido($currentWeekStart, $currentWeekEnd) / $cuantasSemana, 2) : 0.0,
-            // Lo que entró hoy, la app y el mostrador juntos: sin lo fiado y con los abonos.
-            'hoy' => $entro($inicioDeHoy, $finDeHoy),
-            'ventas_hoy' => $cuantas($inicioDeHoy, $finDeHoy),
+            'ventas_semana' => $cuantas($deLaSemana),
+            'ticket_promedio' => $ticket($deLaSemana),
+            // Lo que entró hoy, la app y el mostrador: sin lo fiado, con los abonos y sin lo devuelto.
+            'hoy' => (float) $deHoy['entro'],
+            'ventas_hoy' => $cuantas($deHoy),
             // De eso, lo que entró en la tienda: ya está DENTRO de `hoy`. Los abonos se pagan en la tienda.
-            'hoy_mostrador' => (float) $mostradorCobrado($inicioDeHoy, $finDeHoy)->sum('sales.total') + $abonoDeHoy,
-            // De `hoy_mostrador`, lo abonado al fiado: el panel y la app lo pueden decir aparte.
-            'hoy_abonos' => $abonoDeHoy,
+            'hoy_mostrador' => (float) $deHoy['entro_mostrador'],
+            'hoy_abonos' => (float) $deHoy['abonos'],
             // De `hoy`, lo que puso VeciPa'Ya (bono de bienvenida y sus cupones): se le paga a la tienda.
-            'hoy_puso_vecipaya' => $desgloseDeHoy['puso_vecipaya'],
+            'hoy_puso_vecipaya' => (float) $deHoy['por_forma']['puso_vecipaya']['total'],
             // Lo devuelto hoy, como lo resta el Cierre: «Ventas hoy» debe dar lo mismo en las dos pantallas.
-            'hoy_devuelto' => app(DevolucionesDelPeriodo::class)->de((int) $business_id, $inicioDeHoy, $finDeHoy)['resta_a_tus_ventas'],
+            'hoy_devuelto' => (float) $deHoy['devoluciones'],
             // Lo vendido en efectivo se esconde hasta contar la caja, como en el Cierre: el conteo es a ciegas.
-            'hoy_efectivo' => round($desgloseDeHoy['formas_de_pago']['efectivo'] + $desgloseDeHoy['formas_de_pago']['mostrador_efectivo'], 2),
-            'hoy_caja_contada' => app(CuadreDeCaja::class)->conteos((int) $business_id, $inicioDeHoy) !== [],
+            'hoy_efectivo' => (float) $deHoy['efectivo_neto'],
+            'hoy_caja_contada' => app(CuadreDeCaja::class)->conteos($negocio, $inicioDeHoy) !== [],
             'ultimas_semanas' => $ultimasSemanas,
 
             'weekly_income' => $weeklyIncome,
-            // Semana anterior desglosada por día (antes solo venía el total
-            // y la línea comparativa del chart no tenía datos)
             'previous_weekly_income' => $previousWeeklyIncome,
 
             'current_week_income' => (float) $currentWeekTotal,
@@ -573,16 +369,18 @@ class ConsultaDePedidosController extends Controller
 
             'month_start' => $month_start->toDateString(),
             'month_end' => $month_end->toDateString(),
-            'monthly_income' => (float) $monthlyIncome,
+            'monthly_income' => (float) $delMes['entro'],
 
-            'total_income' => (float) $totalIncome,
+            'total_income' => (float) $cifras(Carbon::createFromTimestamp(0), $finDeHoy)['entro'],
 
-            // Cómo le pagaron esta semana, de mayor a menor.
-            'por_medio' => $porMedio,
-            // Y los otros dos periodos de la pantalla de Ganancias, para que
-            // el desglose diga lo mismo que la cifra que tiene encima.
-            'por_medio_hoy' => $porMedioEntre(now()->startOfDay(), now()->endOfDay()),
-            'por_medio_mes' => $porMedioEntre($month_start, $month_end),
+            // Cómo le pagaron en cada periodo de la pantalla, de mayor a menor.
+            'por_medio' => $porMedioDe($deLaSemana),
+            'por_medio_hoy' => $porMedioDe($deHoy),
+            'por_medio_mes' => $porMedioDe($delMes),
+            // Las cifras completas de cada periodo, con la misma definición que el Cierre del día.
+            'cifras_hoy' => $deHoy,
+            'cifras_semana' => $deLaSemana,
+            'cifras_mes' => $delMes,
         ]);
     }
 
