@@ -18,6 +18,7 @@ use App\Models\Order\OrdersSalesDetail;
 use App\Models\Payment\BoldTerminal;
 use App\Models\Payment\Payment;
 use App\Models\Product\ProductBusiness;
+use App\Queries\CifrasDeLaTienda;
 use App\Queries\DevueltoPorVenta;
 use App\Services\Ajustes;
 use App\Services\BoldDatafono;
@@ -551,6 +552,7 @@ class VentaDeMostradorController extends Controller
             ->where('status', 'completed')
             ->whereBetween('created_at', [$dia->copy()->startOfDay(), $dia->copy()->endOfDay()]);
         $total = round((float) (clone $base)->sum('total'), 2);
+        $devueltoHoy = CifrasDeLaTienda::devueltoDelMostrador($negocioId, $dia->copy()->startOfDay(), $dia->copy()->endOfDay());
         $consulta = (clone $base)->with(['details', 'buyer.user:id,name'])->orderByDesc('created_at')->orderByDesc('id');
 
         $paginas = null;
@@ -571,6 +573,9 @@ class VentaDeMostradorController extends Controller
             'data' => [
                 'fecha' => $dia->toDateString(),
                 'total' => $total,
+                // Lo devuelto hoy de ventas del Mostrador: «Hoy llevas» va ya sin eso.
+                'devuelto' => $devueltoHoy,
+                'total_neto' => round($total - $devueltoHoy, 2),
                 'ventas' => $ventas->map(fn (OrdersSales $v) => $this->forma($v) + [
                     'devuelto_plata' => $devuelto[(int) $v->id]['plata'] ?? 0.0,
                     'devuelto_saldo' => $devuelto[(int) $v->id]['saldo'] ?? 0.0,

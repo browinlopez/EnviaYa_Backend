@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Negocio\HistorialDePedidosRequest;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
+use App\Queries\CifrasDeLaTienda;
 use App\Queries\DevueltoPorVenta;
 use App\Queries\PlataDelDia;
 use App\Queries\VentasDelNegocio;
@@ -202,6 +203,8 @@ class HistorialDePedidosController extends Controller
                 'a_tiempo' => $this->aTiempo((clone $entregados)),
             ],
             'pedidos' => $pedidos,
+            // Las cifras del periodo sin filtros, con la definición del Cierre y de Tu plata.
+            'cifras' => CifrasDeLaTienda::de($businessId, $desde, $hasta),
         ]);
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Negocio\GastoDelNegocio;
+use App\Queries\CifrasDeLaTienda;
 use App\Queries\VentasDelNegocio;
 use App\Services\Devoluciones\DevolucionesDelPeriodo;
 use Carbon\CarbonImmutable;
@@ -120,6 +121,8 @@ class CuentaDelNegocio
             // Lo que regaló la tienda con sus promociones: ya está restado de `ventas`.
             'promociones_tienda' => $desglose['promociones_tienda'],
             'formas_de_pago' => $desglose['formas_de_pago'],
+            // Las cifras con la definición de todas las pantallas: `ventas` es su `vendido`.
+            'cifras' => CifrasDeLaTienda::de($negocio, $desde, $hasta),
         ];
     }
 
