@@ -129,6 +129,8 @@ class MiNegocioController extends Controller
                 // ese negocio («otra droguería», «la carta»).
                 'type' => (int) ($b->type ?? 1),
                 'logo' => $b->logo,
+                // El administrador no tiene `owner.businesses`: sin esto su inicio decía «Sin dirección».
+                'address' => $b->address,
                 'state' => (int) $b->state,
                 // Para que el selector de local pueda marcar el que está en
                 // pausa: con dos tiendas, apagar una y olvidarlo es fácil.
