@@ -10,6 +10,7 @@ use App\Queries\DevueltoPorVenta;
 use App\Services\CreditoDeTienda;
 use App\Support\Pesos;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 // Lo que el panel ve de una venta para devolverla y lo que contesta cuando ya se devolvió.
@@ -96,7 +97,24 @@ class LoDevolvible
     // Por dónde va la plata de una devolución, con las palabras del panel.
     public function comoVa(int $devolucionId, string $destino): string
     {
-        $refunds = DB::table('payment_refunds')->where('return_id', $devolucionId)->get(['status', 'provider_refund_id']);
+        return $this->comoVaCon(self::reembolsosDe([$devolucionId])->get($devolucionId, collect()), $destino);
+    }
+
+    /**
+     * Los reembolsos de varias devoluciones en una consulta, por devolución y en el orden en que se hicieron.
+     *
+     * @param  list<int>  $devoluciones
+     * @return Collection<int, Collection<int, object>>
+     */
+    public static function reembolsosDe(array $devoluciones): Collection
+    {
+        return $devoluciones === [] ? collect() : DB::table('payment_refunds')->whereIn('return_id', $devoluciones)
+            ->orderBy('id')->get(['return_id', 'status', 'provider_refund_id'])->groupBy(fn ($r) => (int) $r->return_id);
+    }
+
+    /** @param  Collection<int, object>  $refunds  los de `reembolsosDe()` para esta devolución */
+    public function comoVaCon(Collection $refunds, string $destino): string
+    {
         $marca = (string) ($refunds->first()->provider_refund_id ?? '');
 
         return match (true) {

@@ -26,6 +26,8 @@ use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
 use App\Services\CuadreDeCaja;
 use App\Services\Devoluciones\DevolucionesDelPeriodo;
+use App\Support\PaginaOpcional;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -50,20 +52,26 @@ class ConsultaDePedidosController extends Controller
             ], 404);
         }
 
-        $orders = OrdersSales::where('sales.buyer_id', $buyer->id)
+        $consulta = OrdersSales::where('sales.buyer_id', $buyer->id)
             ->confirmados()
-            ->orderBy('sales.id')
-            ->with('details.product.category', 'business.municipality', 'promotions', 'payments', 'pagoConSaldo', 'address.municipality.department.country', 'address.department', 'address.alias', 'domiciliary.user')
-            ->get();
-        OrdersSales::precargarResenas($orders);
+            ->with('details.product.category', 'business.municipality', 'promotions', 'payments', 'pagoConSaldo', 'address.municipality.department.country', 'address.department', 'address.alias', 'domiciliary.user');
+        $formatear = fn ($orders) => $orders->map(fn ($order) => (new PedidoDelCompradorResource($order))->resolve());
 
-        $formattedOrders = $orders->map(
-            fn ($order) => (new PedidoDelCompradorResource($order))->resolve(),
-        );
+        // Por páginas, del más nuevo al más viejo: la primera página es lo que se está esperando.
+        if (PaginaOpcional::pide($request)) {
+            $pagina = PaginaOpcional::porPaginas($request, $consulta->orderByDesc('sales.id'));
+            $orders = new EloquentCollection($pagina['data']);
+            OrdersSales::precargarResenas($orders);
+
+            return response()->json(['message' => 'Órdenes encontradas', 'data' => $formatear($orders)->values()->all(), 'meta' => $pagina['meta']]);
+        }
+
+        $orders = $consulta->orderBy('sales.id')->get();
+        OrdersSales::precargarResenas($orders);
 
         return response()->json([
             'message' => 'Órdenes encontradas',
-            'orders' => $formattedOrders,
+            'orders' => $formatear($orders),
         ]);
     }
 
@@ -168,13 +176,24 @@ class ConsultaDePedidosController extends Controller
             // La lista la declara el presentador, que es quien las lee: esta
             // copia se habia quedado sin `domiciliary.user` y cargaba el
             // repartidor de uno en uno.
-            ->with(PedidoDeLaAppResource::relaciones())
-            ->get();
+            ->with(PedidoDeLaAppResource::relaciones());
+
+        // Por páginas, los conteos del tablero salen de la base sobre todo lo filtrado, no de la página.
+        $pagina = null;
+        if (PaginaOpcional::pide($request)) {
+            $porEstado = (clone $orders)->withoutEagerLoads()->toBase()->reorder()
+                ->select(DB::raw("{$estado} as estado"), DB::raw('COUNT(*) as n'))->groupBy('estado')->pluck('n', 'estado');
+            $pagina = PaginaOpcional::porPaginas($request, $orders);
+            $orders = new EloquentCollection($pagina['data']);
+        } else {
+            $orders = $orders->get();
+        }
 
         // Datos del business, solo una vez
         $businessData = (new NegocioDelPedidoResource($business))->resolve();
 
         $novedades = NovedadesDelTablero::de($orders);
+        PedidoDeLaAppResource::precargar($orders);
         $formattedOrders = $orders->map(
             fn ($order) => (new PedidoDeLaAppResource($order))->resolve() + ['novedad' => $novedades[(int) $order->id] ?? null]
         );
@@ -183,14 +202,18 @@ class ConsultaDePedidosController extends Controller
         $finDelTablero = ($hasta ?? now()->addDay()->startOfDay())->copy()->subSecond();
         $plata = PlataDelDia::filas((int) $business->id, $desde ?? now()->startOfDay(), $finDelTablero)->where('origen', 'app');
 
+        $cuantos = fn (array $estados) => $pagina === null
+            ? $orders->filter(fn ($o) => in_array($o->state, $estados, true))->count()
+            : (int) collect($estados)->sum(fn ($e) => (int) ($porEstado[$e] ?? 0));
+
         return response()->json([
             'message' => 'Órdenes del negocio encontradas',
             'business' => $businessData,  // incluimos business una sola vez
-            'orders' => $formattedOrders,
+        ] + ($pagina === null ? ['orders' => $formattedOrders] : ['data' => $formattedOrders->values()->all(), 'meta' => $pagina['meta']]) + [
             'totales' => [
                 // Los aceptados del tablero y los cancelados aparte: los nuevos no suman a ninguno.
-                'aceptados' => $orders->filter(fn ($o) => in_array($o->state, VentasDelNegocio::ACEPTADOS, true))->count(),
-                'cancelados' => $orders->filter(fn ($o) => $o->state === OrdersSales::CANCELADO)->count(),
+                'aceptados' => $cuantos(VentasDelNegocio::ACEPTADOS),
+                'cancelados' => $cuantos([OrdersSales::CANCELADO]),
                 'entregados' => (int) $plata->sum('n'),
                 'vendido' => round((float) $plata->sum('vendido'), 2),
                 'cobrado' => round((float) $plata->sum('cobrado'), 2),
@@ -243,6 +266,22 @@ class ConsultaDePedidosController extends Controller
         $entro = fn ($desde, $hasta) => (float) $appCobrada()->whereBetween('sales.created_at', [$desde, $hasta])->sum($importe)
             + (float) $mostradorCobrado($desde, $hasta)->sum('sales.total')
             + VentasDelNegocio::abonado((int) $business_id, Carbon::parse($desde), Carbon::parse($hasta));
+
+        // Lo mismo que `$entro`, por día o por semana: tres consultas para todo el tramo y no tres por cada uno.
+        $entroPorTramo = function (string $tramo, Carbon $desde, Carbon $hasta) use ($appCobrada, $mostradorCobrado, $business_id) {
+            $zona = (string) config('app.timezone');
+            $cubeta = fn (string $columna) => DB::raw("to_char(date_trunc('{$tramo}', {$columna} AT TIME ZONE '{$zona}'), 'YYYY-MM-DD') as tramo");
+            $app = $appCobrada()->whereBetween('sales.created_at', [$desde, $hasta])
+                ->select($cubeta('sales.created_at'), DB::raw('SUM('.VentasDelNegocio::IMPORTE_APP.') as total'))
+                ->groupBy('tramo')->toBase()->pluck('total', 'tramo');
+            $mostrador = $mostradorCobrado($desde, $hasta)
+                ->select($cubeta('sales.created_at'), DB::raw('SUM(sales.total) as total'))->groupBy('tramo')->pluck('total', 'tramo');
+            $abonos = VentasDelNegocio::abonos((int) $business_id, $desde, $hasta)
+                ->select($cubeta('m.created_at'), DB::raw('SUM(m.amount) as total'))->groupBy('tramo')->pluck('total', 'tramo');
+
+            return fn (string $dia) => (float) ($app[$dia] ?? 0) + (float) ($mostrador[$dia] ?? 0)
+                + round(-1 * (float) ($abonos[$dia] ?? 0), 2);
+        };
 
         $daysOfWeek = [
             2 => 'Lunes',
@@ -409,13 +448,13 @@ class ConsultaDePedidosController extends Controller
         $finDeHoy = now()->endOfDay();
         $abonoDeHoy = VentasDelNegocio::abonado((int) $business_id, $inicioDeHoy, $finDeHoy);
 
-        $ultimasSemanas = collect(range(7, 0))->map(function ($atras) use ($entro, $currentWeekStart) {
+        $porSemana = $entroPorTramo('week', (clone $currentWeekStart)->subWeeks(7), $currentWeekEnd);
+        $ultimasSemanas = collect(range(7, 0))->map(function ($atras) use ($porSemana, $currentWeekStart) {
             $inicio = (clone $currentWeekStart)->subWeeks($atras);
-            $fin = (clone $inicio)->endOfWeek();
 
             return [
                 'inicio' => $inicio->toDateString(),
-                'total' => $entro($inicio, $fin),
+                'total' => $porSemana($inicio->toDateString()),
             ];
         })->values()->all();
 
@@ -454,6 +493,7 @@ class ConsultaDePedidosController extends Controller
             }
 
             $delRango = VentasDelNegocio::entre((int) $business_id, $desde, $hasta);
+            $porDia = $desde->diffInDays($hasta) <= 31 ? $entroPorTramo('day', $desde, $hasta) : fn () => 0.0;
 
             $rango = [
                 'desde' => $desde->toDateString(),
@@ -471,12 +511,12 @@ class ConsultaDePedidosController extends Controller
                  */
                 'dia_a_dia' => $desde->diffInDays($hasta) <= 31
                     ? collect(range(0, (int) $desde->diffInDays($hasta)))
-                        ->map(function ($i) use ($desde, $entro) {
+                        ->map(function ($i) use ($desde, $porDia) {
                             $dia = $desde->copy()->addDays($i);
 
                             return [
                                 'dia' => $dia->toDateString(),
-                                'total' => $entro($dia->copy()->startOfDay(), $dia->copy()->endOfDay()),
+                                'total' => $porDia($dia->toDateString()),
                             ];
                         })
                         ->all()

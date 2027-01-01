@@ -16,6 +16,7 @@ use App\Services\CreditoDeTienda;
 use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\MediaService;
 use App\Support\ErrorParaElCliente;
+use App\Support\PaginaOpcional;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -51,24 +52,35 @@ class CreditosDelNegocioController extends Controller
         $saldos = $this->saldos->deLaTienda($negocioId);
 
         // Quien tiene saldo a favor también es cliente de la tienda, aunque no esté afiliado.
-        $usuarios = User::whereIn('id', $afiliados->merge($conCupo)->merge(array_keys($saldos))->unique()->values())
-            ->orderBy('name')
-            ->get(['id', 'name', 'email', 'phone']);
+        $consulta = User::whereIn('id', $afiliados->merge($conCupo)->merge(array_keys($saldos))->unique()->values())
+            ->orderBy('name')->orderBy('id')
+            ->select(['id', 'name', 'email', 'phone']);
+        $meta = null;
+        if (PaginaOpcional::pide($request)) {
+            $meta = PaginaOpcional::metaDePagina(PaginaOpcional::numero($request), PaginaOpcional::tamano($request),
+                (clone $consulta)->toBase()->getCountForPagination());
+            $consulta->forPage($meta['page'], $meta['per_page']);
+        }
+        $usuarios = $consulta->get();
+        // Los cupos de todos en una consulta: antes era una por cliente.
+        $cupos = $this->creditos->cuposDe($negocioId, $usuarios->map(fn (User $u) => (int) $u->user_id)->all());
+        $sinCupo = ['limite' => 0.0, 'usado' => 0.0, 'disponible' => 0.0];
 
-        $clientes = $usuarios->map(function (User $u) use ($negocioId, $afiliados, $saldos, $empleados) {
+        $clientes = $usuarios->map(function (User $u) use ($afiliados, $saldos, $empleados, $cupos, $sinCupo) {
             return (new ClienteConCreditoResource(
                 $u,
-                cupo: $this->creditos->cupo($negocioId, (int) $u->user_id),
+                cupo: $cupos[(int) $u->user_id] ?? $sinCupo,
                 afiliado: $afiliados->contains($u->user_id),
                 saldoAFavor: $saldos[(int) $u->user_id] ?? 0.0,
                 esEmpleado: $empleados->contains($u->user_id),
             ))->resolve();
         })->values();
 
-        return response()->json([
-            'resumen' => $this->creditos->resumenDeLaTienda($negocioId),
-            'clientes' => $clientes,
-        ]);
+        $resumen = $this->creditos->resumenDeLaTienda($negocioId);
+
+        return response()->json($meta === null
+            ? ['resumen' => $resumen, 'clientes' => $clientes]
+            : ['resumen' => $resumen, 'data' => $clientes->all(), 'meta' => $meta]);
     }
 
     /** Fijar (o cambiar) el cupo de un cliente. Cero lo deja sin crédito. */
@@ -165,17 +177,18 @@ class CreditosDelNegocioController extends Controller
 
         $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->first();
 
+        $paginado = PaginaOpcional::pide($request);
         if (! $credito) {
-            return response()->json([
-                'cupo' => $this->creditos->cupo($negocioId, $userId),
-                'movimientos' => [],
-            ]);
+            return response()->json(['cupo' => $this->creditos->cupo($negocioId, $userId)]
+                + ($paginado ? ['data' => [], 'meta' => ['per_page' => PaginaOpcional::tamano($request), 'next_cursor' => null, 'has_more' => false]]
+                    : ['movimientos' => []]));
         }
 
-        $movimientos = StoreCreditMovement::where('store_credit_id', $credito->id)
-            ->orderByDesc('id')
-            ->limit(100)
-            ->get(['id', 'type', 'amount', 'sale_id', 'notes', 'receipt_media_id', 'created_at']);
+        $consulta = StoreCreditMovement::where('store_credit_id', $credito->id)->orderByDesc('id')
+            ->select(['id', 'type', 'amount', 'sale_id', 'notes', 'receipt_media_id', 'created_at']);
+        // Con cursor se llega hasta el primero; sin él, los cien últimos de siempre.
+        $pagina = $paginado ? PaginaOpcional::porCursor($request, $consulta) : null;
+        $movimientos = $pagina ? collect($pagina['data']) : $consulta->limit(100)->get();
 
         // Los comprobantes de una vez, no uno por movimiento.
         $archivos = DB::table('media_files')
@@ -183,23 +196,25 @@ class CreditosDelNegocioController extends Controller
             ->get(['id', 'object_key', 'original_name', 'mime_type'])
             ->keyBy('id');
 
-        return response()->json([
-            'cupo' => $this->creditos->cupo($negocioId, $userId),
-            'movimientos' => $movimientos->map(fn ($m) => [
-                'id' => $m->id,
-                'tipo' => $m->tipoDeAntes(),
-                'valor' => (float) $m->amount,
-                'order_id' => $m->sale_id,
-                'nota' => $m->notes,
-                'fecha' => $m->created_at?->toIso8601String(),
-                /* Sin enlace del bucket: el archivo se pide a
+        $filas = $movimientos->map(fn ($m) => [
+            'id' => $m->id,
+            'tipo' => $m->tipoDeAntes(),
+            'valor' => (float) $m->amount,
+            'order_id' => $m->sale_id,
+            'nota' => $m->notes,
+            'fecha' => $m->created_at?->toIso8601String(),
+            /* Sin enlace del bucket: el archivo se pide a
                    `movimientos/{id}/comprobante`, con la sesión del tendero. */
-                'comprobante' => ($f = $archivos->get($m->receipt_media_id)) ? [
-                    'nombre' => $f->original_name ?: basename($f->object_key),
-                    'es_pdf' => $f->mime_type === 'application/pdf',
-                ] : null,
-            ]),
+            'comprobante' => ($f = $archivos->get($m->receipt_media_id)) ? [
+                'nombre' => $f->original_name ?: basename($f->object_key),
+                'es_pdf' => $f->mime_type === 'application/pdf',
+            ] : null,
         ]);
+        $cupo = $this->creditos->cupo($negocioId, $userId);
+
+        return response()->json($pagina
+            ? ['cupo' => $cupo, 'data' => $filas->all(), 'meta' => $pagina['meta']]
+            : ['cupo' => $cupo, 'movimientos' => $filas]);
     }
 
     /** El comprobante de un abono, para verlo en el panel. Solo de esta tienda. */

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Domiciliary;
 use App\Models\Operacion\DomiciliaryDocument;
+use Illuminate\Support\Collection;
 
 // Lo que le falta para repartir a quien dio de alta una tienda; a los del equipo no se les exige.
 class PapelesDelDomiciliario
@@ -39,17 +40,38 @@ class PapelesDelDomiciliario
     /** Las claves de lo que falta: 'cedula', 'licencia', 'soat'. */
     public function faltantes(Domiciliary $d): array
     {
-        if (! $this->leAplica($d)) {
-            return [];
-        }
+        return $this->faltantesDeVarios(collect([$d]))[(int) $d->id] ?? [];
+    }
 
-        // El acuerdo no cuenta: ya no se firma en la app (decisión del 2026-12-24).
-        $faltan = [];
-
-        $vigentes = DomiciliaryDocument::where('courier_id', $d->id)
+    /**
+     * Lo mismo para toda una flota, con los papeles de todos en una consulta.
+     *
+     * @param  iterable<Domiciliary>  $domiciliarios
+     * @return array<int, list<string>> id del domiciliario => claves que le faltan
+     */
+    public function faltantesDeVarios(iterable $domiciliarios): array
+    {
+        $aplican = collect($domiciliarios)->filter(fn (Domiciliary $d) => $this->leAplica($d));
+        $papeles = $aplican->isEmpty() ? collect() : DomiciliaryDocument::whereIn('courier_id', $aplican->map(fn ($d) => (int) $d->id)->all())
             ->where('status', 1)
             ->whereIn('type', DomiciliaryDocument::enV3(self::REQUERIDOS))
             ->get()
+            ->groupBy(fn ($doc) => (int) $doc->courier_id);
+
+        return collect($domiciliarios)->mapWithKeys(fn (Domiciliary $d) => [(int) $d->id => $this->leAplica($d)
+            ? $this->faltanSegun($papeles->get((int) $d->id, collect())) : []])->all();
+    }
+
+    /**
+     * @param  Collection<int, DomiciliaryDocument>  $papeles
+     * @return list<string>
+     */
+    private function faltanSegun(Collection $papeles): array
+    {
+        // El acuerdo no cuenta: ya no se firma en la app (decisión del 2026-12-24).
+        $faltan = [];
+
+        $vigentes = $papeles
             ->filter(fn ($doc) => in_array($doc->situacion(), ['vigente', 'por_vencer', 'sin_vencimiento'], true))
             ->pluck('type')
             ->all();

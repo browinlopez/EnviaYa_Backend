@@ -37,8 +37,25 @@ class CreditoDeTienda
     /** @return array{limite: float, usado: float, disponible: float} */
     public function cupo(int $negocioId, int $userId): array
     {
-        $saldo = DB::table('v_store_credit_balances')->where('business_id', $negocioId)->where('user_id', $userId)->first();
+        return self::comoCupo(DB::table('v_store_credit_balances')->where('business_id', $negocioId)->where('user_id', $userId)->first());
+    }
 
+    /**
+     * El cupo de cada cliente de la tienda en una consulta; quien no tiene cupo no sale (vale cero).
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array{limite: float, usado: float, disponible: float}>
+     */
+    public function cuposDe(int $negocioId, array $userIds): array
+    {
+        return $userIds === [] ? [] : DB::table('v_store_credit_balances')->where('business_id', $negocioId)
+            ->whereIn('user_id', $userIds)->get()
+            ->mapWithKeys(fn ($f) => [(int) $f->user_id => self::comoCupo($f)])->all();
+    }
+
+    /** @return array{limite: float, usado: float, disponible: float} */
+    private static function comoCupo(?object $saldo): array
+    {
         if ($saldo === null) {
             return ['limite' => 0.0, 'usado' => 0.0, 'disponible' => 0.0];
         }

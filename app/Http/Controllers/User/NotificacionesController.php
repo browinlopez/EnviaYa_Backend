@@ -10,6 +10,7 @@ use App\Http\Requests\User\MarcarAvisoLeidoRequest;
 use App\Http\Resources\Usuario\AvisoResource;
 use App\Models\Notification;
 use App\Services\AvisosAtendidos;
+use App\Support\PaginaOpcional;
 use Illuminate\Http\Request;
 
 class NotificacionesController extends Controller
@@ -36,14 +37,19 @@ class NotificacionesController extends Controller
         $avisos = Notification::where('user_id', $yo)
             ->where('status', 1)
             ->orderByDesc('notified_at')
-            ->orderByDesc('id')
-            ->limit(50)
-            ->get();
+            ->orderByDesc('id');
+        // El número que va en la burbuja de la campana.
+        $sinLeer = Notification::where('user_id', $yo)->where('status', 1)->whereRaw('is_read IS NOT TRUE')->count();
+
+        // Con cursor, hacia atrás sin tope; el cursor no sabe comparar una fecha vacía (no hay ninguna).
+        if (PaginaOpcional::pide($request)) {
+            return response()->json(PaginaOpcional::porCursor($request, $avisos->whereNotNull('notified_at'),
+                fn (Notification $a) => (new AvisoResource($a))->resolve()) + ['unread' => $sinLeer]);
+        }
 
         return response()->json([
-            'notifications' => AvisoResource::collection($avisos)->resolve(),
-            // El número que va en la burbuja de la campana.
-            'unread' => Notification::where('user_id', $yo)->where('status', 1)->whereRaw('is_read IS NOT TRUE')->count(),
+            'notifications' => AvisoResource::collection($avisos->limit(50)->get())->resolve(),
+            'unread' => $sinLeer,
         ]);
     }
 

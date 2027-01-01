@@ -21,6 +21,7 @@ use App\Services\Negocios\AdministradorDeLaTienda;
 use App\Services\Negocios\BitacoraDelNegocio;
 use App\Services\NovedadesDeEntrega;
 use App\Support\ErrorParaElCliente;
+use App\Support\PaginaOpcional;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -72,6 +73,13 @@ class DevolucionesController extends Controller
     public function index(DevolucionesDeLaTiendaRequest $request, DevolucionesDeLaTienda $lista): JsonResponse
     {
         $d = $request->validated();
+        // La forma común de paginar (`per_page`/`page`); `pagina`/`por_pagina` siguen como antes.
+        if (PaginaOpcional::pide($request)) {
+            [$pagina, $porPagina] = [PaginaOpcional::numero($request), PaginaOpcional::tamano($request)];
+            $r = $lista->listar($this->negocio($request), (bool) ($d['pendientes'] ?? false), $pagina, $porPagina);
+
+            return response()->json(['data' => $r['data'], 'meta' => PaginaOpcional::metaDePagina($pagina, $porPagina, $r['total'])]);
+        }
 
         return response()->json($lista->listar($this->negocio($request), (bool) ($d['pendientes'] ?? false),
             (int) ($d['pagina'] ?? 1), (int) ($d['por_pagina'] ?? 50)));

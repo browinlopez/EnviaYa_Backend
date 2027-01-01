@@ -71,13 +71,16 @@ class DomiciliaryController extends Controller
             : null;
 
         $papeles = app(PapelesDelDomiciliario::class);
+        // Los papeles y el efectivo de toda la flota en dos consultas, no dos por domiciliario.
+        $faltantes = $papeles->faltantesDeVarios($business->domiciliaries);
+        $saldos = $custodia->saldosDe($business->domiciliaries->map(fn ($d) => (int) $d->domiciliary_id)->all());
 
-        $domiciliaries = $business->domiciliaries->map(function ($domiciliary) use ($maxSimultaneos, $custodia, $tope, $papeles) {
+        $domiciliaries = $business->domiciliaries->map(function ($domiciliary) use ($maxSimultaneos, $tope, $papeles, $faltantes, $saldos) {
             $enCurso = (int) ($domiciliary->active_orders ?? 0);
             $disponible = (bool) $domiciliary->available;
             // Lo que le falta para repartir, si lo dio de alta una tienda.
-            $faltan = $papeles->faltantes($domiciliary);
-            $efectivo = round($custodia->saldo($domiciliary->domiciliary_id), 2);
+            $faltan = $faltantes[(int) $domiciliary->id] ?? [];
+            $efectivo = round($saldos[(int) $domiciliary->domiciliary_id] ?? 0.0, 2);
 
             return (new DomiciliarioDeLaFlotaResource(
                 $domiciliary,

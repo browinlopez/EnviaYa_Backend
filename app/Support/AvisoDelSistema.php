@@ -17,6 +17,9 @@ final class AvisoDelSistema
     // Con más productos el aviso se vuelve un párrafo: bastan dos para reconocer el pedido.
     private const PRODUCTOS_A_LA_VISTA = 2;
 
+    /** @var array<string, mixed>|null */
+    private static ?array $recuerdo = null;
+
     /** @param array<string, mixed> $tarjeta */
     public static function sinPagar(array $tarjeta): string
     {
@@ -27,6 +30,28 @@ final class AvisoDelSistema
     public static function sinRespuesta(array $tarjeta): string
     {
         return 'El pedido'.self::deCual($tarjeta).' '.self::SIN_RESPUESTA;
+    }
+
+    /**
+     * Mientras se arma una lista, el comprador y su nombre se preguntan una vez por chat.
+     *
+     * Solo dentro de `$armar`: fuera, en un proceso que vive mucho (la cola), un dato
+     * guardado se quedaría viejo.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $armar
+     * @return T
+     */
+    public static function recordando(callable $armar): mixed
+    {
+        $antes = self::$recuerdo;
+        self::$recuerdo ??= [];
+        try {
+            return $armar();
+        } finally {
+            self::$recuerdo = $antes;
+        }
     }
 
     // Reconoce también los de antes, que no decían de cuál pedido eran.
@@ -47,6 +72,15 @@ final class AvisoDelSistema
         return $comprador === null || $comprador === $lector ? $contenido : self::paraLaTienda($contenido, $chatId);
     }
 
+    private static function recordado(string $clave, callable $calcular): mixed
+    {
+        if (self::$recuerdo === null) {
+            return $calcular();
+        }
+
+        return array_key_exists($clave, self::$recuerdo) ? self::$recuerdo[$clave] : (self::$recuerdo[$clave] = $calcular());
+    }
+
     // «El pedido de Pedro de $7.000 (Arroz ×2) se anuló: pasó 1 hora sin pagar.»
     public static function paraLaTienda(?string $contenido, int $chatId): ?string
     {
@@ -56,7 +90,8 @@ final class AvisoDelSistema
         }
 
         $comprador = self::comprador($chatId);
-        $nombre = $comprador === null ? '' : trim((string) DB::table('users')->where('id', $comprador)->value('name'));
+        $nombre = $comprador === null ? '' : self::recordado("nombre:{$comprador}",
+            fn () => trim((string) DB::table('users')->where('id', $comprador)->value('name')));
         $de = $nombre === '' ? '' : ' de '.explode(' ', $nombre)[0];
         $porQue = $partes['sin_pagar'] ? 'pasó 1 hora sin pagar.' : 'nadie respondió en 2 horas.';
 
@@ -78,7 +113,8 @@ final class AvisoDelSistema
     // El chat es de un comprador con una tienda: su preorden dice quién es el comprador.
     private static function comprador(int $chatId): ?int
     {
-        $id = Preorden::where('chat_id', $chatId)->orderByDesc('id')->value('buyer_user_id');
+        $id = self::recordado("comprador:{$chatId}",
+            fn () => Preorden::where('chat_id', $chatId)->orderByDesc('id')->value('buyer_user_id'));
 
         return $id === null ? null : (int) $id;
     }

@@ -90,6 +90,37 @@ class RolesDelUsuario
         )));
     }
 
+    /**
+     * Los roles de varias personas en una consulta: la lista de pedidos leía el rol de cada comprador.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, list<string>> id => roles como «ámbito:nombre»
+     */
+    public function rolesDeVarios(array $userIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $userIds)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $marcas = implode(',', array_fill(0, count($ids), '?'));
+        $partes = [];
+        $ligados = [];
+        foreach (self::TABLA as $ambito => $tabla) {
+            $activa = $ambito === 'platform' ? '' : ' AND m.is_active';
+            $partes[] = "SELECT m.user_id, '{$ambito}' AS scope, r.name FROM {$tabla} m"
+                ." JOIN roles r ON r.id = m.role_id WHERE m.user_id IN ({$marcas}){$activa}";
+            array_push($ligados, ...$ids);
+        }
+
+        $roles = array_fill_keys($ids, []);
+        foreach (DB::select(implode(' UNION ALL ', $partes), $ligados) as $f) {
+            $roles[(int) $f->user_id][] = $f->scope.':'.$f->name;
+        }
+
+        return array_map(fn (array $r) => array_values(array_unique($r)), $roles);
+    }
+
     public function rolDe(int $userId): ?int
     {
         return self::elegir($this->rolesDe($userId));
