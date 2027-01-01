@@ -61,6 +61,8 @@ class PushCampaign extends Model
         'segment' => 'array',
         'scheduled_at' => 'datetime',
         'sent_at' => 'datetime',
+        'edited_at' => 'datetime',
+        'withdrawn_at' => 'datetime',
         'recipients_count' => 'integer',
         'status' => 'integer',
         'created_by' => 'integer',
@@ -85,13 +87,7 @@ class PushCampaign extends Model
         return $date->format(DateTimeInterface::ATOM);
     }
 
-    /**
-     * Una campaña ya enviada no se toca.
-     *
-     * Editar el texto de algo que la gente ya recibió en el teléfono deja el
-     * registro contando una historia distinta de la que ocurrió, y es la clase
-     * de diferencia que solo aparece cuando alguien reclama.
-     */
+    // Antes de salir se cambia todo; ya enviada solo el texto, con CampanaYaEnviada.
     public function editable(): bool
     {
         return in_array($this->state, [self::BORRADOR, self::PROGRAMADA], true)

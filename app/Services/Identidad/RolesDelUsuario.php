@@ -182,6 +182,16 @@ class RolesDelUsuario
         return "(SELECT CASE MIN(x.p){$final} END FROM (".implode(' UNION ALL ', $partes).') x)';
     }
 
+    // Del equipo de una tienda y dueño de ninguna: el panel la llama «Administrador de tienda».
+    public static function sqlEsAdministradorDeTienda(string $columnaId): string
+    {
+        self::columnaValida($columnaId);
+        $con = fn (string $rol) => 'EXISTS (SELECT 1 FROM business_memberships m JOIN roles r ON r.id = m.role_id'
+            ." WHERE m.user_id = {$columnaId} AND m.is_active AND r.scope = 'business' AND r.name = '{$rol}')";
+
+        return '('.$con('manager').' AND NOT '.$con('owner').')';
+    }
+
     /** @param  array{nivel?: ?string, business_id?: ?int, complex_id?: ?int}  $ambito */
     public function asignar(User|int $usuario, int $rol, array $ambito = []): void
     {

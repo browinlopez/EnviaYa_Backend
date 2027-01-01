@@ -265,11 +265,12 @@ it('recuerda la cuota a quien debe y no a quien está al día; el saldo solo si 
     expect($enviar('2027-03-05 11:00:00'))->toBe([['cartera_actualizada', [(int) $ana->getKey()]]]);
 });
 
-it('necesita la cartera prendida y nace bloqueado hasta el abogado', function () {
+it('no se prende sin la cartera', function () {
     $c = conRecaudo();
     app(ModulosDelConjunto::class)->cambiar($c->id, 'cartera', false, (int) $c->dueno->getKey());
     Sanctum::actingAs($c->dueno);
     $this->getJson('/v1/conjunto/recaudo')->assertForbidden();
     Sanctum::actingAs(Personas::con(4));
-    $this->putJson("/v1/admin/complexes/{$c->id}/modulos", ['module' => 'recaudo', 'enabled' => true])->assertStatus(409);
+    $this->putJson("/v1/admin/complexes/{$c->id}/modulos", ['module' => 'recaudo', 'enabled' => true])
+        ->assertStatus(409)->assertJsonPath('message', 'Prende primero Cartera.');
 });

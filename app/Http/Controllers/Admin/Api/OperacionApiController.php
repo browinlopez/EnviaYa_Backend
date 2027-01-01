@@ -132,16 +132,26 @@ class OperacionApiController extends Controller
                 $nuevo === Settlement::APROBADA && $actual === Settlement::BORRADOR => $this->aprobar($s, $datos),
                 $nuevo === Settlement::ANULADA && $actual === Settlement::BORRADOR => $this->liquidaciones->anular($s),
                 $nuevo === Settlement::PAGADA && $actual === Settlement::APROBADA => $this->pagarTodo($s, $datos),
-                $nuevo === Settlement::ANULADA => throw new RuntimeException(
-                    'Una liquidación aprobada ya no se anula: corrige la diferencia en el siguiente corte.'),
-                default => throw new RuntimeException(
-                    'Una liquidación aprobada no vuelve a borrador. Anúlala y genera una nueva.'),
+                $nuevo === Settlement::PAGADA && $actual === Settlement::BORRADOR => $this->aprobarYPagarTodo($s, $datos),
+                default => throw new RuntimeException(self::yaNoCambia($actual)),
             };
         } catch (RuntimeException $e) {
             return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);
         }
 
         return response()->json(['message' => 'Liquidación actualizada.']);
+    }
+
+    // Aprobada o pagada no se anula ni se devuelve: lo que esté mal se corrige en el corte siguiente.
+    private static function yaNoCambia(int $actual): string
+    {
+        return match ($actual) {
+            Settlement::ANULADA => 'Esta liquidación está anulada y ya no cambia.',
+            Settlement::PAGADA => 'Esta liquidación ya está pagada y no cambia de estado: '
+                .'corrige la diferencia en el siguiente corte.',
+            default => 'Esta liquidación ya está aprobada: no se anula ni vuelve a borrador. '
+                .'Corrige la diferencia en el siguiente corte.',
+        };
     }
 
     // La V3 no borra cortes: el borrador se anula y suelta sus ventas para el próximo.
@@ -151,7 +161,7 @@ class OperacionApiController extends Controller
 
         if (! $s->editable()) {
             return response()->json([
-                'message' => 'Solo se puede eliminar una liquidación en borrador. Si ya se aprobó, anúlala.',
+                'message' => 'Solo se puede eliminar una liquidación en borrador. '.self::yaNoCambia($s->estadoDeAntes()),
             ], 422);
         }
 
@@ -266,7 +276,24 @@ class OperacionApiController extends Controller
             throw new RuntimeException('Para marcarla como pagada hace falta la referencia de la transferencia.');
         }
 
-        $this->liquidaciones->girar($s, $s->pendiente(), 'transferencia', $referencia, request()->header('Idempotency-Key'));
+        $this->liquidaciones->girar($s, $s->pendiente(), $datos['payment_channel'] ?? 'transferencia', $referencia, request()->header('Idempotency-Key'));
+    }
+
+    /** @param array<string, mixed> $datos */
+    private function aprobarYPagarTodo(Settlement $s, array $datos): void
+    {
+        $referencia = trim((string) ($datos['payment_reference'] ?? ''));
+
+        if ($referencia === '') {
+            throw new RuntimeException('Para aprobarla y girarla hace falta la referencia de la transferencia.');
+        }
+
+        DB::transaction(function () use ($s, $datos, $referencia) {
+            $this->anotar($s, $datos);
+            $this->liquidaciones->aprobarYGirarTodo(
+                $s, $datos['payment_channel'] ?? 'transferencia', $referencia, request()->header('Idempotency-Key'),
+            );
+        });
     }
 
     /** @param Builder<Settlement> $q */

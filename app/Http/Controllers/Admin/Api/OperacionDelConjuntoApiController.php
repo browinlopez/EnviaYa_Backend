@@ -31,6 +31,11 @@ class OperacionDelConjuntoApiController extends Controller
         return $this->comoAdministrador($request, $id, [CarteleraController::class, 'retirar'], ['id' => $comunicado]);
     }
 
+    public function editarComunicado(Request $request, int $id, int $comunicado): Response
+    {
+        return $this->comoAdministrador($request, $id, [CarteleraController::class, 'editar'], ['id' => $comunicado]);
+    }
+
     public function paquetes(Request $request, int $id): Response
     {
         return $this->comoAdministrador($request, $id, [PaquetesController::class, 'index']);

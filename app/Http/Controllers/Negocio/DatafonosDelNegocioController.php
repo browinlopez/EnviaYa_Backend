@@ -58,7 +58,7 @@ class DatafonosDelNegocioController extends Controller
         $negocio = $this->negocio($request);
 
         try {
-            $datafono = $this->datafonos->repartir($negocio, $id, $request->domiciliarios());
+            $datafono = $this->datafonos->repartir($negocio, $id, $request->domiciliario());
         } catch (ModelNotFoundException $e) {
             // También es RuntimeException: sin esto el datáfono de otra tienda saldría como un 422.
             throw $e;
@@ -66,8 +66,7 @@ class DatafonosDelNegocioController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        $this->anotar($request, $negocio, ['datafono' => $id, 'todos' => $request->boolean('todos'),
-            'domiciliarios' => array_column($datafono['domiciliarios'], 'id')]);
+        $this->anotar($request, $negocio, ['datafono' => $id, 'domiciliarios' => array_column($datafono['domiciliarios'], 'id')]);
 
         return response()->json($datafono);
     }

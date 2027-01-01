@@ -17,7 +17,7 @@ class ComplexAnnouncement extends Model
     ];
 
     protected $casts = [
-        'is_important' => 'boolean', 'ends_at' => 'datetime', 'withdrawn_at' => 'datetime',
+        'is_important' => 'boolean', 'ends_at' => 'datetime', 'withdrawn_at' => 'datetime', 'edited_at' => 'datetime',
         'recipients_count' => 'integer',
     ];
 }
