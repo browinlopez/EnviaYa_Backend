@@ -16,6 +16,7 @@ use App\Models\Marketing\FeaturedBusiness;
 use App\Models\Marketing\PushCampaign;
 use App\Models\Order\DescuentoDeLaVenta;
 use App\Queries\DestinatariosDePush;
+use App\Services\Push\CampanaYaEnviada;
 use App\Services\Push\EnvioDeCampana;
 use App\Services\Push\Notificador;
 use App\Support\FiltroDeFechas;
@@ -214,9 +215,13 @@ class MarketingApiController extends Controller
         return response()->json(['message' => 'Notificación creada.', 'id' => $p->id], 201);
     }
 
-    public function updatePushCampaign(Request $request, $id)
+    public function updatePushCampaign(Request $request, $id, CampanaYaEnviada $enviada)
     {
         $p = PushCampaign::findOr($id, fn () => abort(404, 'La notificación no existe.'));
+
+        if ($p->sent_at !== null) {
+            return $this->corregirLaEnviada($request, $p, $enviada);
+        }
 
         if (! $p->editable()) {
             return response()->json([
@@ -233,6 +238,43 @@ class MarketingApiController extends Controller
         $p->update($request->validate(CampanaPushRequest::reglas(parcial: true)));
 
         return response()->json(['message' => 'Notificación actualizada.']);
+    }
+
+    // Enviada: solo título y texto; el segmento, la hora y el alcance quedan como salieron.
+    private function corregirLaEnviada(Request $request, PushCampaign $p, CampanaYaEnviada $enviada)
+    {
+        if ($p->withdrawn_at !== null) {
+            return response()->json(['message' => 'Esta notificación ya se retiró de la app.'], 422);
+        }
+
+        $reglas = CampanaPushRequest::reglas();
+        $datos = $request->validate(['title' => $reglas['title'], 'body' => $reglas['body']]);
+
+        $avisos = $enviada->corregir($p, trim($datos['title']), trim($datos['body']), $request->user()?->user_id);
+
+        return response()->json([
+            'message' => 'Notificación corregida en los avisos de la app. Lo que ya llegó al teléfono no cambia.',
+            'corrected' => $avisos,
+            'data' => $p->fresh(),
+        ]);
+    }
+
+    // Saca la enviada de la campana de la app; la campaña y sus avisos quedan guardados.
+    public function withdrawPushCampaign(Request $request, $id, CampanaYaEnviada $enviada)
+    {
+        $p = PushCampaign::findOr($id, fn () => abort(404, 'La notificación no existe.'));
+
+        if ($p->sent_at === null) {
+            return response()->json(['message' => 'Aún no se ha enviado: cancélala en vez de retirarla.'], 422);
+        }
+
+        $avisos = $enviada->retirar($p, $request->user()?->user_id);
+
+        return response()->json([
+            'message' => 'Retirada de la app. Lo que ya llegó al teléfono no se puede quitar.',
+            'withdrawn' => $avisos,
+            'data' => $p->fresh(),
+        ]);
     }
 
     /**

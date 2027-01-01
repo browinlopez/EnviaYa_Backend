@@ -7,8 +7,10 @@ namespace App\Services\Conjuntos;
 use App\Jobs\AvisarAlConjunto;
 use App\Models\Conjunto\ComplexAnnouncement;
 use App\Services\Ajustes;
+use App\Support\RastroEnAuditoria;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -16,6 +18,8 @@ use RuntimeException;
 final class CarteleraDelConjunto
 {
     public const TOPE_DE_LISTA = 100;
+
+    public const TIPO_DE_AVISO = 'comunicado_conjunto';
 
     public const TODOS = 'todos';
 
@@ -72,12 +76,50 @@ final class CarteleraDelConjunto
         ]);
 
         if ($vecinos !== []) {
-            AvisarAlConjunto::dispatch($vecinos, 'comunicado_conjunto', $comunicado->title.': '.Str::limit($comunicado->body, 140), [
+            AvisarAlConjunto::dispatch($vecinos, self::TIPO_DE_AVISO, self::textoDelAviso($comunicado), [
                 'complex_id' => $complexId, 'announcement_id' => (int) $comunicado->id,
             ])->afterCommit();
         }
 
         return $comunicado;
+    }
+
+    // Corrige el texto sin volver a avisar: a quién le llega y la torre no cambian.
+    /** @param array<string, mixed> $datos */
+    public function editar(int $complexId, int $id, int $porQuien, array $datos): ?ComplexAnnouncement
+    {
+        return DB::transaction(function () use ($complexId, $id, $porQuien, $datos) {
+            $comunicado = ComplexAnnouncement::where('complex_id', $complexId)->whereKey($id)->lockForUpdate()->first();
+            if ($comunicado === null) {
+                return null;
+            }
+            if ($comunicado->withdrawn_at !== null) {
+                throw new RuntimeException('Ese comunicado ya se retiró: publica uno nuevo.');
+            }
+
+            $campos = ['title', 'body', 'is_important', 'ends_at'];
+            $antes = Arr::only(self::paraElPanel($comunicado), $campos);
+            $comunicado->fill([
+                'title' => trim((string) $datos['title']),
+                'body' => trim((string) $datos['body']),
+                'is_important' => (bool) ($datos['is_important'] ?? $comunicado->is_important),
+                'ends_at' => array_key_exists('ends_at', $datos) ? $datos['ends_at'] : $comunicado->ends_at,
+            ]);
+            if (! $comunicado->isDirty()) {
+                return $comunicado;
+            }
+
+            $comunicado->forceFill(['edited_at' => now(), 'edited_by' => $porQuien])->save();
+            // La campana de cada vecino muestra el texto nuevo; el push que ya sonó no se repite.
+            DB::table('notifications')->where('type', self::TIPO_DE_AVISO)
+                ->where('data->announcement_id', (string) $comunicado->id)
+                ->update(['message' => self::textoDelAviso($comunicado)]);
+
+            RastroEnAuditoria::anotar(ComplexAnnouncement::class, (int) $comunicado->id, 'comunicado_editado', $antes,
+                Arr::only(self::paraElPanel($comunicado), $campos));
+
+            return $comunicado;
+        });
     }
 
     public function retirar(int $complexId, int $id, int $porQuien): ?ComplexAnnouncement
@@ -90,6 +132,11 @@ final class CarteleraDelConjunto
         return $comunicado;
     }
 
+    private static function textoDelAviso(ComplexAnnouncement $c): string
+    {
+        return $c->title.': '.Str::limit($c->body, 140);
+    }
+
     /** @return array<string, mixed> */
     public static function paraElPanel(ComplexAnnouncement $c): array
     {
@@ -100,6 +147,7 @@ final class CarteleraDelConjunto
             'is_important' => $c->is_important, 'ends_at' => $c->ends_at?->toIso8601String(),
             'recipients_count' => $c->recipients_count, 'created_at' => $c->created_at?->toIso8601String(),
             'withdrawn_at' => $c->withdrawn_at?->toIso8601String(), 'vigente' => $vigente,
+            'edited_at' => $c->edited_at?->toIso8601String(),
         ];
     }
 }
