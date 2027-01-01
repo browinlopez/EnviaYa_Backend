@@ -9,6 +9,7 @@ use App\Models\Domiciliary;
 use App\Models\Order\OrdersSales;
 use App\Models\User;
 use App\Services\CustodiaDeEfectivo;
+use App\Services\Equipo\EmpleadoComoCliente;
 use App\Services\Identidad\RolesDelUsuario;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,7 @@ use Illuminate\Support\Facades\Hash;
  */
 class AltaDeDomiciliarioController extends Controller
 {
-    public function __construct(private CustodiaDeEfectivo $custodia) {}
+    public function __construct(private CustodiaDeEfectivo $custodia, private EmpleadoComoCliente $empleados) {}
 
     /**
      * Busca a un domiciliario que ya exista, por teléfono, correo o cédula.
@@ -260,6 +261,7 @@ class AltaDeDomiciliarioController extends Controller
         }
 
         $vinculo->update(['status' => 0]);
+        $this->empleados->sincronizarDomiciliario($id);
 
         return response()->json(['message' => 'Ya no reparte para tu negocio.']);
     }
@@ -270,5 +272,6 @@ class AltaDeDomiciliarioController extends Controller
             ['business_id' => $negocioId, 'courier_id' => $domiciliarioId],
             ['status' => 1],
         );
+        $this->empleados->sincronizarDomiciliario($domiciliarioId);
     }
 }

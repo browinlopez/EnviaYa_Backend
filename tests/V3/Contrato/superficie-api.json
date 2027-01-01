@@ -7877,6 +7877,67 @@
     },
     {
         "verbo": "GET",
+        "uri": "v1/mi-tienda",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/mi-tienda/{negocio}/catalogo",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/mi-tienda/{negocio}/cotizar",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/mi-tienda/{negocio}/pedidos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada"
+        ]
+    },
+    {
+        "verbo": "POST",
+        "uri": "v1/mi-tienda/{negocio}/pedidos",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "idempotente"
+        ]
+    },
+    {
+        "verbo": "GET",
         "uri": "v1/negocio/caja",
         "nombre": null,
         "middleware": [
@@ -8510,6 +8571,21 @@
         ]
     },
     {
+        "verbo": "GET",
+        "uri": "v1/negocio/domiciliarios/{id}/cliente",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "modulo-tienda:domiciliarios",
+            "negocio",
+            "permiso-tienda"
+        ]
+    },
+    {
         "verbo": "PUT",
         "uri": "v1/negocio/domiciliarios/{id}/datafonos",
         "nombre": null,
@@ -8702,6 +8778,21 @@
             "negocio",
             "permiso-tienda",
             "throttle:10,1"
+        ]
+    },
+    {
+        "verbo": "GET",
+        "uri": "v1/negocio/equipo/{userId}/cliente",
+        "nombre": null,
+        "middleware": [
+            "api",
+            "audit.api",
+            "auth:sanctum",
+            "clave.propia",
+            "cuenta.habilitada",
+            "dueno",
+            "negocio",
+            "permiso-tienda"
         ]
     },
     {

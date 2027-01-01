@@ -85,7 +85,7 @@ it('el buscador de clientes no vuelca el usuario entero, y un comprador no prueb
 
     Sanctum::actingAs($e->dueno);
     $cliente = $this->getJson('/v1/negocio/clientes/buscar?telefono=3001112233')->assertSuccessful()->json('cliente');
-    expect(array_keys($cliente))->toEqualCanonicalizing(['user_id', 'name', 'email', 'phone', 'afiliado', 'saldo_a_favor']);
+    expect(array_keys($cliente))->toEqualCanonicalizing(['user_id', 'name', 'email', 'phone', 'afiliado', 'saldo_a_favor', 'es_empleado']);
 
     $viejo = $this->getJson('/v1/businesses/affiliations/searchBusinesses?phone=3001112233')->assertSuccessful();
     expect(array_keys($viejo->json('user')))->toEqualCanonicalizing(['user_id', 'name', 'email', 'phone'])

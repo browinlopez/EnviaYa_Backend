@@ -11,6 +11,7 @@ use App\Http\Requests\Negocio\Equipo\ClaveProvisionalRequest;
 use App\Http\Requests\Negocio\Equipo\CrearAdministradorRequest;
 use App\Http\Requests\Negocio\Equipo\PermisosDelAdministradorRequest;
 use App\Models\User;
+use App\Services\Equipo\EmpleadoComoCliente;
 use App\Services\Identidad\RolesDelUsuario;
 use App\Services\NegocioDelUsuario;
 use App\Services\Negocios\BitacoraDelNegocio;
@@ -25,7 +26,11 @@ use Illuminate\Support\Facades\Hash;
 // Los administradores del dueño: los crea, elige sus tiendas, cambia su clave y ve lo que hicieron.
 class EquipoDelNegocioController extends Controller
 {
-    public function __construct(private NegocioDelUsuario $negocios, private RolesDelUsuario $roles) {}
+    public function __construct(
+        private NegocioDelUsuario $negocios,
+        private RolesDelUsuario $roles,
+        private EmpleadoComoCliente $empleados,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -199,6 +204,9 @@ class EquipoDelNegocioController extends Controller
                     ['is_active' => true],
                 );
             }
+
+            // Queda como cliente de las tiendas a las que entra, y deja de ser «empleado» en las otras.
+            $this->empleados->sincronizar($userId);
         });
     }
 

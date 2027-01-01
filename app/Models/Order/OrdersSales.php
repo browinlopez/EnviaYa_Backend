@@ -43,6 +43,7 @@ use Illuminate\Support\Facades\DB;
  * @property string $platform_fee
  * @property string $delivery_subsidy
  * @property bool $same_complex_delivery
+ * @property bool $is_employee_purchase
  * @property int|null $cash_register_session_id
  * @property Carbon|null $created_at
  * @property Carbon|null $accepted_at
@@ -105,7 +106,7 @@ class OrdersSales extends Audit
     public $timestamps = true;
 
     // El PIN es la prueba de que el domiciliario estuvo frente al comprador: no viaja solo.
-    protected $hidden = ['pin_entrega', 'pin_intentos'];
+    protected $hidden = ['pin_entrega', 'pin_intentos', 'is_employee_purchase'];
 
     /** @var array<string, array{0: string, 1: ?string}> */
     protected array $nombresDeAntes = [
@@ -119,7 +120,7 @@ class OrdersSales extends Audit
         'business_id', 'complex_id', 'buyer_id', 'created_by', 'channel', 'fulfillment_type', 'status', 'currency',
         'subtotal', 'delivery_fee', 'discount', 'tax_total', 'courier_fee', 'platform_fee', 'complex_fee',
         'delivery_subsidy', 'same_complex_delivery', 'cash_register_session_id', 'accepted_at', 'accepted_by', 'confirmed_at', 'completed_at',
-        'cancelled_at', 'cancellation_reason', 'cancelled_by',
+        'cancelled_at', 'cancellation_reason', 'cancelled_by', 'is_employee_purchase',
     ];
 
     protected $casts = [
@@ -132,6 +133,7 @@ class OrdersSales extends Audit
         'complex_fee' => 'decimal:2',
         'delivery_subsidy' => 'decimal:2',
         'same_complex_delivery' => 'boolean',
+        'is_employee_purchase' => 'boolean',
         'tax_total' => 'decimal:2',
         'accepted_at' => 'datetime',
         'confirmed_at' => 'datetime',

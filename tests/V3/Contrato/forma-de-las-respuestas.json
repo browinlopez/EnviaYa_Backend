@@ -210,6 +210,7 @@
             "orders[].pagado_con_saldo": "int",
             "orders[].payment_state": "string",
             "orders[].payments": "null",
+            "orders[].pedido_de_empleado": "bool",
             "orders[].pickup": "bool",
             "orders[].pickup_time": "null",
             "orders[].pide_codigo": "bool",

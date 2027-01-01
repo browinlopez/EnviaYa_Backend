@@ -32,6 +32,7 @@ use App\Services\CobrosVencidos;
 use App\Services\CuentaDeLaPreorden;
 use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\EconomiaDelPedido;
+use App\Services\Equipo\EmpleadoComoCliente;
 use App\Services\FacturaService;
 use App\Services\IntentoAnteriorDelCobro;
 use App\Services\Inventario\VentaConInventario;
@@ -212,9 +213,10 @@ class OrderController extends Controller
 
         // La preorden se cobra con sus líneas pactadas, no con las de la app: como en la cotización.
         $deLaApp = ! $request->filled('preorder_message_id');
+        $deEmpleado = (bool) $request->attributes->get(EmpleadoComoCliente::COMPRA, false);
 
-        // Todo pedido pasa por la tienda: se manda como preorden, la tienda lo confirma y se paga.
-        if ($deLaApp && config('pedidos.solo_con_preorden')) {
+        // Todo pedido pasa por la tienda: se manda como preorden; el del empleado lo recoge él mismo.
+        if ($deLaApp && config('pedidos.solo_con_preorden') && ! $deEmpleado) {
             return response()->json([
                 'message' => 'Manda tu pedido a la tienda por el chat: ella lo revisa, lo confirma y ahí pagas.',
                 'reason' => 'preorden_requerida',
@@ -384,6 +386,7 @@ class OrderController extends Controller
                 $surtido,
                 $preorden !== null ? 'chat' : 'app',
                 $conSaldo,
+                $deEmpleado,
             );
 
             if ($preorden !== null) {

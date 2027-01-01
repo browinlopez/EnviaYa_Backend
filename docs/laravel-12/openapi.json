@@ -29760,6 +29760,211 @@
                 ]
             }
         },
+        "/v1/mi-tienda": {
+            "get": {
+                "operationId": "get_v1_mi_tienda",
+                "tags": [
+                    "mi-tienda"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\CompraDelEmpleadoController@index",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                }
+            }
+        },
+        "/v1/mi-tienda/{negocio}/catalogo": {
+            "get": {
+                "operationId": "get_v1_mi_tienda_negocio_catalogo",
+                "tags": [
+                    "mi-tienda"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\CompraDelEmpleadoController@catalogo",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "negocio",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/v1/mi-tienda/{negocio}/cotizar": {
+            "post": {
+                "operationId": "post_v1_mi_tienda_negocio_cotizar",
+                "tags": [
+                    "mi-tienda"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\CompraDelEmpleadoController@cotizar",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "422": {
+                        "description": "Validacion fallida."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "negocio",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
+        "/v1/mi-tienda/{negocio}/pedidos": {
+            "get": {
+                "operationId": "get_v1_mi_tienda_negocio_pedidos",
+                "tags": [
+                    "mi-tienda"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\CompraDelEmpleadoController@compras",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "negocio",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_v1_mi_tienda_negocio_pedidos",
+                "tags": [
+                    "mi-tienda"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\CompraDelEmpleadoController@pedir",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "idempotente"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "409": {
+                        "description": "La misma Idempotency-Key sigue en curso."
+                    },
+                    "422": {
+                        "description": "Validacion fallida, o la Idempotency-Key ya se uso con otro cuerpo."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "negocio",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "UUID del intento. Repetido con el mismo cuerpo devuelve la respuesta guardada (24 h) sin volver a ejecutar.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "x-cuerpo": "no documentado: valida en linea, ver EXCEPCIONES.md"
+            }
+        },
         "/v1/negocio/caja": {
             "get": {
                 "operationId": "get_v1_negocio_caja",
@@ -32086,6 +32291,51 @@
                 ]
             }
         },
+        "/v1/negocio/domiciliarios/{id}/cliente": {
+            "get": {
+                "operationId": "get_v1_negocio_domiciliarios_id_cliente",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EmpleadoComoClienteController@delDomiciliario",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "modulo-tienda:domiciliarios",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
         "/v1/negocio/domiciliarios/{id}/datafonos": {
             "put": {
                 "operationId": "put_v1_negocio_domiciliarios_id_datafonos",
@@ -32810,6 +33060,51 @@
                     }
                 },
                 "x-form-request": "App\\Http\\Requests\\Negocio\\Equipo\\ClaveProvisionalRequest"
+            }
+        },
+        "/v1/negocio/equipo/{userId}/cliente": {
+            "get": {
+                "operationId": "get_v1_negocio_equipo_userId_cliente",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\EmpleadoComoClienteController@delEquipo",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "dueno",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
             }
         },
         "/v1/negocio/equipo/{userId}/permisos": {
@@ -38872,6 +39167,9 @@
                                                     "payments": {
                                                         "type": "string",
                                                         "nullable": true
+                                                    },
+                                                    "pedido_de_empleado": {
+                                                        "type": "boolean"
                                                     },
                                                     "pickup": {
                                                         "type": "boolean"

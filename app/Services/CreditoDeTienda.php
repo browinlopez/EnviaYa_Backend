@@ -13,6 +13,7 @@ use App\Models\Operacion\StoreCreditMovement;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentRefund;
+use App\Services\Equipo\EmpleadoComoCliente;
 use App\Services\Negocios\ModulosDeLaTienda;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -113,7 +114,7 @@ class CreditoDeTienda
                 throw new RuntimeException('Negocio no encontrado.');
             }
 
-            if (! $this->estaAfiliado($negocioId, $userId)) {
+            if (! $this->estaAfiliado($negocioId, $userId) && ! $this->afiliarSiEsEmpleado($negocioId, $userId)) {
                 throw new RuntimeException('Solo puedes dar crédito a clientes afiliados a tu negocio.');
             }
 
@@ -141,6 +142,20 @@ class CreditoDeTienda
 
             return $credito;
         });
+    }
+
+    // El empleado es cliente de su tienda aunque la marca no se haya puesto todavía (ADR-011).
+    private function afiliarSiEsEmpleado(int $negocioId, int $userId): bool
+    {
+        $empleados = app(EmpleadoComoCliente::class);
+
+        if (! $empleados->esEmpleado($userId, $negocioId)) {
+            return false;
+        }
+
+        $empleados->vincular($userId, $negocioId);
+
+        return true;
     }
 
     // Dentro de la transacción del pedido: el pago nace cobrado y el cargo entra al fiado (ADR-006 §4).

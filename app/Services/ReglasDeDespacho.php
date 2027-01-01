@@ -37,6 +37,15 @@ class ReglasDeDespacho
             ];
         }
 
+        // Nadie se lleva su propia compra como domiciliario: la entrega y el cobro serían de él mismo.
+        $comprador = $order->buyer_id === null ? null : DB::table('buyers')->where('id', $order->buyer_id)->value('user_id');
+        if ($comprador !== null && (int) $comprador === (int) $domiciliary->user_id) {
+            return [
+                'message' => 'Este pedido es del mismo domiciliario: que lo lleve otro.',
+                'reason' => 'es_su_pedido',
+            ];
+        }
+
         // Si hoy se exigen, los de alta por tienda no reparten sin papeles.
         $papeles = app(PapelesDelDomiciliario::class);
         if ($faltan = $papeles->bloquea($domiciliary)) {

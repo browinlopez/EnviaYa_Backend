@@ -166,6 +166,7 @@ return new class extends Migration
             $table->bigInteger('user_id');
             $table->timestamp('created_at');
             $table->bigInteger('address_id')->nullable();
+            $table->boolean('is_employee');
             $table->integer('busines_id');
         });
 
@@ -2853,6 +2854,7 @@ return new class extends Migration
             $table->decimal('complex_fee');
             $table->boolean('same_complex_delivery');
             $table->bigInteger('accepted_by')->nullable();
+            $table->boolean('is_employee_purchase');
             $table->integer('orderSales_id');
             $table->integer('busines_id');
             $table->decimal('domicilio');
