@@ -21,6 +21,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $refund_id
  * @property string|null $notes
  * @property int|null $receipt_media_id
+ * @property string|null $paid_with
+ * @property int|null $payment_method_id
  * @property int|null $created_by
  * @property Carbon|null $created_at
  * @property-read int|null $order_id
@@ -49,7 +51,7 @@ class StoreCreditMovement extends Audit
 
     protected $fillable = [
         'store_credit_id', 'type', 'amount', 'sale_id', 'payment_id', 'refund_id', 'notes', 'receipt_media_id', 'created_by',
-        'paid_with',
+        'paid_with', 'payment_method_id',
     ];
 
     protected $casts = ['amount' => 'decimal:2'];

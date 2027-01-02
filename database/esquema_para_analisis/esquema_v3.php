@@ -2951,6 +2951,7 @@ return new class extends Migration
             $table->bigInteger('payment_id')->nullable();
             $table->bigInteger('refund_id')->nullable();
             $table->string('paid_with')->nullable();
+            $table->bigInteger('payment_method_id')->nullable();
             $table->integer('order_id')->nullable();
             $table->integer('comprobante_media_id')->nullable();
         });

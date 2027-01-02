@@ -31550,6 +31550,41 @@
                 }
             }
         },
+        "/v1/negocio/creditos/medios-de-abono": {
+            "get": {
+                "operationId": "get_v1_negocio_creditos_medios_de_abono",
+                "tags": [
+                    "negocio"
+                ],
+                "summary": "App\\Http\\Controllers\\Negocio\\CreditosDelNegocioController@mediosDeAbono",
+                "x-middleware": [
+                    "api",
+                    "audit.api",
+                    "auth:sanctum",
+                    "clave.propia",
+                    "cuenta.habilitada",
+                    "modulo-tienda:creditos",
+                    "negocio",
+                    "permiso-tienda"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Respuesta correcta. La forma no esta congelada todavia: ver §34 en ESTADO.md."
+                    },
+                    "401": {
+                        "description": "Sin token, o token invalido."
+                    },
+                    "403": {
+                        "description": "La sesion no alcanza este recurso."
+                    }
+                }
+            }
+        },
         "/v1/negocio/creditos/{userId}": {
             "put": {
                 "operationId": "put_v1_negocio_creditos_userId_",
@@ -31690,6 +31725,9 @@
                                     },
                                     "notes": {
                                         "type": "string"
+                                    },
+                                    "payment_method_id": {
+                                        "type": "integer"
                                     },
                                     "como_pago": {
                                         "type": "string",

@@ -65,4 +65,19 @@ final class FormasDePagoDelMostrador
 
         return $formas;
     }
+
+    // Los mismos medios activos del Mostrador sin el fiado: un abono no se paga con más fiado.
+    /** @return list<array{forma: string, label: string, metodo: int}> */
+    public function paraAbonos(int $negocio, ?int $userId): array
+    {
+        return array_values(array_map(
+            fn (array $f) => ['forma' => (string) $f['forma'], 'label' => (string) $f['label'], 'metodo' => (int) $f['metodo']],
+            array_filter($this->para($negocio, $userId), fn (array $f) => $f['forma'] !== 'fiado'),
+        ));
+    }
+
+    public function sirveParaAbonar(int $negocio, ?int $userId, int $metodo): bool
+    {
+        return in_array($metodo, array_column($this->paraAbonos($negocio, $userId), 'metodo'), true);
+    }
 }
