@@ -50,6 +50,28 @@ it('dos compras a precios distintos dan el promedio ponderado y la venta lo cong
         ->assertJsonPath('existencias.0.costo_promedio', 1750)->assertJsonPath('totales.valor', 38 * 1750);
 });
 
+it('la existencia trae lo que se pagó en la última compra, sin contar borradores ni canceladas', function () {
+    [, $negocio, $proveedor] = tiendaConCompras();
+    $arroz = Surtido::oferta($negocio, 3500, 0);
+    $panela = Surtido::oferta($negocio, 2000, 0);
+
+    comprarYRecibir($proveedor, (int) $arroz->product_id, 10, 1000, 'r1');
+    comprarYRecibir($proveedor, (int) $arroz->product_id, 30, 2000, 'r2');
+    $this->postJson('/v1/negocio/inventario/compras', [
+        'supplier_id' => $proveedor, 'borrador' => true, 'lineas' => [['products_id' => $arroz->product_id, 'cantidad' => 1, 'precio' => 9000]],
+    ])->assertCreated();
+    $cancelada = (int) $this->postJson('/v1/negocio/inventario/compras', [
+        'supplier_id' => $proveedor, 'lineas' => [['products_id' => $arroz->product_id, 'cantidad' => 1, 'precio' => 8000]],
+    ])->assertCreated()->json('compra.id');
+    $this->postJson("/v1/negocio/inventario/compras/{$cancelada}/cancelar")->assertOk();
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+
+    $filas = collect($this->getJson('/v1/negocio/inventario/existencias')->assertOk()->json('existencias'))->keyBy('products_id');
+    expect($filas[$arroz->product_id]['ultimo_costo'])->toEqual(2000)
+        ->and($filas[$arroz->product_id]['costo_promedio'])->toEqual(1750)
+        ->and($filas[$panela->product_id]['ultimo_costo'])->toBeNull();
+});
+
 it('un stock negativo cuenta como cero al promediar', function () {
     [, $negocio, $proveedor] = tiendaConCompras();
     $arroz = Surtido::oferta($negocio, 3500, 0);

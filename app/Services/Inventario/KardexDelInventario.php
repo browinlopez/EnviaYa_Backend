@@ -19,6 +19,12 @@ final class KardexDelInventario
     // El inventario vale a costo promedio; sin compras registradas, al costo de referencia.
     private const COSTO = 'coalesce(bp.avg_cost, bp.unit_cost)';
 
+    // Lo que se pagó en la última compra no cancelada: con eso arranca el precio al anotar otra.
+    private const ULTIMO_COSTO = '(select i.purchase_price from app.purchase_order_items i'
+        .' join app.purchase_orders o on o.id = i.purchase_order_id'
+        .' where o.business_id = bp.business_id and i.product_id = bp.product_id'
+        ." and o.status not in ('borrador', 'cancelado') order by o.id desc, i.id desc limit 1)";
+
     // Se acabó solo lo que alguna vez tuvo inventario; lo nunca contado va aparte.
     private const CON_MOVIMIENTOS = 'exists (select 1 from app.inventory_movements m where m.business_product_id = bp.id)';
 
@@ -184,7 +190,7 @@ final class KardexDelInventario
             DB::raw('a.business_product_id is not null as con_registro'),
             DB::raw('coalesce(a.on_hand, 0) as on_hand'), DB::raw('coalesce(a.reserved, 0) as reserved'),
             DB::raw('coalesce(a.sellable_available, 0) as sellable'), DB::raw("{$minimo} as minimo"),
-            DB::raw(self::COSTO.' as costo')];
+            DB::raw(self::COSTO.' as costo'), DB::raw(self::ULTIMO_COSTO.' as ultimo_costo')];
     }
 
     /** @return array<string, mixed> */
@@ -203,6 +209,7 @@ final class KardexDelInventario
             'is_active' => (bool) $f->is_active, 'con_registro' => (bool) $f->con_registro,
             'fisico' => $fisico, 'apartado' => round((float) $f->reserved / $factor, 3), 'disponible' => $disponible,
             'minimo' => $minimo, 'costo_promedio' => $costo === null ? null : round($costo * $factor, 2),
+            'ultimo_costo' => $f->ultimo_costo === null ? null : round((float) $f->ultimo_costo * $factor, 2),
             // Lo vendido de más no vale nada: un stock negativo cuenta como cero.
             'valor' => $costo === null ? 0.0 : round(max((float) $f->on_hand, 0) * $costo, 2),
             'negativo' => (float) $f->on_hand < 0,
