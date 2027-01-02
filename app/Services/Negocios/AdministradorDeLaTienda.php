@@ -27,7 +27,7 @@ class AdministradorDeLaTienda
 
     // Costos y márgenes: con ellos y el precio se saca la ganancia, que es del dueño.
     public const SENSIBLES = [
-        'costo', 'unit_cost', 'costo_total', 'costo_promedio', 'costo_actual', 'avg_cost', 'margen', 'margen_bruto', 'margin',
+        'costo', 'unit_cost', 'costo_total', 'costo_promedio', 'costo_actual', 'ultimo_costo', 'avg_cost', 'margen', 'margen_bruto', 'margin',
     ];
 
     public const ATRIBUTO_ROL = 'negocio_rol';
