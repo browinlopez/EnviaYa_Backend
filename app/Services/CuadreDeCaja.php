@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Operacion\StoreCreditMovement;
+use App\Queries\VentasDelNegocio;
+use App\Services\Devoluciones\CuentaDeLaDevolucion;
 use App\Services\Ventas\ArqueoDeCaja;
 use App\Services\Ventas\VentasEsperandoElPago;
 use Carbon\CarbonInterface;
@@ -41,6 +44,8 @@ class CuadreDeCaja
             'counted_amount' => $contado,
             'notes' => $nota,
             'counted_by' => $quien,
+            // La misma hora que las ventas y abonos (los pone la app): así se sabe qué entró después.
+            'created_at' => now(),
         ]);
 
         return $this->conteos($negocio, $hoy)[0] + ['id' => $id] + $this->cerrarLaCaja($negocio, $quien, $contado - $esperado, $nota);
@@ -67,6 +72,30 @@ class CuadreDeCaja
         }
 
         return ['caja_cerrada' => true];
+    }
+
+    // Después del conteo entró plata (venta, abono, devolución) o cambió lo esperado en la caja.
+    /** @param array<string, mixed> $conteo */
+    public function vencido(int $negocio, array $conteo, ?float $debesTener, CarbonInterface $hasta): bool
+    {
+        // Sin el «debes tener» (el inicio no arma el Cierre entero) se miran solo los movimientos.
+        if ($debesTener !== null && round($debesTener, 2) !== round((float) $conteo['esperado'], 2)) {
+            return true;
+        }
+
+        $contado = DB::table('cash_day_counts')->where('id', (int) $conteo['id'])->value('created_at');
+        $despues = fn (string $columna) => fn ($q) => $q->where($columna, '>', $contado)->where($columna, '<=', $hasta);
+
+        // Lo fiado no es plata que entra: se vende, pero el cliente lo paga después.
+        $venta = VentasDelNegocio::sinFiado(DB::table('sales')->where('sales.business_id', $negocio)
+            ->where('sales.status', 'completed')->where($despues('sales.completed_at')))->exists();
+        $abono = DB::table('store_credit_movements as m')->join('store_credits as c', 'c.id', '=', 'm.store_credit_id')
+            ->where('c.business_id', $negocio)->where('m.type', StoreCreditMovement::ABONO)
+            ->where($despues('m.created_at'))->exists();
+        $devolucion = DB::table('returns')->where('business_id', $negocio)
+            ->whereIn('status', CuentaDeLaDevolucion::HECHAS)->where($despues('created_at'))->exists();
+
+        return $venta || $abono || $devolucion;
     }
 
     // El último primero: el primero de la lista es el que vale.

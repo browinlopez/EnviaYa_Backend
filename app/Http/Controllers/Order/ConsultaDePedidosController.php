@@ -356,7 +356,8 @@ class ConsultaDePedidosController extends Controller
             'hoy_devuelto' => (float) $deHoy['devoluciones'],
             // Lo vendido en efectivo se esconde hasta contar la caja, como en el Cierre: el conteo es a ciegas.
             'hoy_efectivo' => (float) $deHoy['efectivo_neto'],
-            'hoy_caja_contada' => app(CuadreDeCaja::class)->conteos($negocio, $inicioDeHoy) !== [],
+            // Contada y sin plata nueva después del conteo: si entró plata, vuelve a esconderse hasta recontar.
+            'hoy_caja_contada' => $this->cajaContadaHoy($negocio, $inicioDeHoy, $finDeHoy),
             'ultimas_semanas' => $ultimasSemanas,
 
             'weekly_income' => $weeklyIncome,
@@ -402,6 +403,14 @@ class ConsultaDePedidosController extends Controller
      * posicion» a quien no deberia estar preguntando es confirmarle que el
      * numero existe.
      */
+    private function cajaContadaHoy(int $negocio, Carbon $desde, Carbon $hasta): bool
+    {
+        $cuadre = app(CuadreDeCaja::class);
+        $conteos = $cuadre->conteos($negocio, $desde);
+
+        return $conteos !== [] && ! $cuadre->vencido($negocio, $conteos[0], null, $hasta);
+    }
+
     public function latest(UltimosPedidosRequest $request)
     {
         $data = $request->validated();
