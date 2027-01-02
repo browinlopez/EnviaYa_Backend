@@ -10,7 +10,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-// En las conversaciones el comprador habla con la tienda: el administrador responde como el dueño.
+// Rutas de la app que el administrador usa como la tienda: chats, clientes y productos.
 class ComoLaTienda
 {
     // Los campos que el panel llena con la cuenta de quien entró y que deben ser la de la tienda.
@@ -41,7 +41,8 @@ class ComoLaTienda
         // Sin el local la lista mezclaría los chats de las otras tiendas del dueño.
         $request->merge(['busines_id' => $negocioId]);
 
-        $respuesta = $next($request);
+        // Como en `negocio`: costos y márgenes son del dueño también en las rutas de la app.
+        $respuesta = $this->tienda->recortar($request, $next($request));
         $this->tienda->anotar($request, $respuesta, $negocioId);
         $this->tienda->restaurar($request);
 

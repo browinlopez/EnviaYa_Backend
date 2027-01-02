@@ -31,6 +31,7 @@ use App\Services\Devoluciones\MismoDia;
 use App\Services\FormasDePagoDelMostrador;
 use App\Services\Inventario\InventarioV3;
 use App\Services\Inventario\VentaConInventario;
+use App\Services\Negocios\PermisosDelAdministrador;
 use App\Services\PagoEnLinea;
 use App\Services\Ventas\CajaAutomatica;
 use App\Support\Pesos;
@@ -79,7 +80,8 @@ class VentaDeMostradorController extends Controller
         $negocio = $this->negocio($request);
         $forma = $datos['forma_de_pago'] ?? 'efectivo';
 
-        if (! FormasDePagoDelMostrador::encendida($forma, $this->vendedor($request))) {
+        if (! FormasDePagoDelMostrador::encendida($forma, $this->vendedor($request))
+            || ($forma === 'fiado' && ! PermisosDelAdministrador::tiene($request, 'fiado'))) {
             return $this->formaApagada();
         }
 
@@ -131,7 +133,13 @@ class VentaDeMostradorController extends Controller
     // Solo lo que el Administrador tiene encendido para quien vende, y el datáfono si la tienda tiene.
     public function formasDePago(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->formas->para($this->negocio($request), $this->vendedor($request))]);
+        $formas = $this->formas->para($this->negocio($request), $this->vendedor($request));
+        // Fiar es de quien tiene «Fiado»: el administrador sin él no ve esa forma.
+        if (! PermisosDelAdministrador::tiene($request, 'fiado')) {
+            $formas = array_values(array_filter($formas, fn (array $f) => $f['forma'] !== 'fiado'));
+        }
+
+        return response()->json(['data' => $formas]);
     }
 
     private function vendedor(Request $request): ?int

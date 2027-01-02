@@ -16821,7 +16821,10 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
+                    "como-la-tienda",
                     "cuenta.habilitada",
+                    "permiso-tienda:clientes",
                     "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
@@ -16875,8 +16878,10 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
                     "cuenta.habilitada",
-                    "negocio"
+                    "negocio",
+                    "permiso-tienda:clientes"
                 ],
                 "security": [
                     {
@@ -16907,7 +16912,10 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
+                    "como-la-tienda",
                     "cuenta.habilitada",
+                    "permiso-tienda:clientes",
                     "sesion:negocio,rechazar,busines_id"
                 ],
                 "security": [
@@ -31493,7 +31501,6 @@
                     "auth:sanctum",
                     "clave.propia",
                     "cuenta.habilitada",
-                    "modulo-tienda:creditos",
                     "negocio",
                     "permiso-tienda"
                 ],
@@ -40878,7 +40885,10 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
+                    "como-la-tienda",
                     "cuenta.habilitada",
+                    "permiso-tienda:productos",
                     "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
@@ -40914,7 +40924,10 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
+                    "como-la-tienda",
                     "cuenta.habilitada",
+                    "permiso-tienda:productos",
                     "sesion:negocio,rechazar,business_id"
                 ],
                 "security": [
@@ -40968,7 +40981,10 @@
                     "api",
                     "audit.api",
                     "auth:sanctum",
+                    "clave.propia",
+                    "como-la-tienda",
                     "cuenta.habilitada",
+                    "permiso-tienda:productos",
                     "sesion:negocio,ajeno,business_id"
                 ],
                 "security": [

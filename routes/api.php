@@ -587,9 +587,9 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
     // Productos tendero
     Route::prefix('product')->group(function () {
         // Formulario dinámico: campos y categorías según el tipo del negocio
-        Route::get('schema', [EsquemaDeProductoController::class, 'schema'])->middleware('sesion:negocio,ajeno,business_id');
-        Route::post('index', [ProductController::class, 'index'])->middleware('sesion:negocio,rechazar,business_id');
-        Route::post('create', [ProductController::class, 'store'])->middleware('sesion:negocio,rechazar,business_id');
+        Route::get('schema', [EsquemaDeProductoController::class, 'schema'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:productos', 'sesion:negocio,ajeno,business_id']);
+        Route::post('index', [ProductController::class, 'index'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:productos', 'sesion:negocio,rechazar,business_id']);
+        Route::post('create', [ProductController::class, 'store'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:productos', 'sesion:negocio,rechazar,business_id']);
         Route::post('topProductsBusiness', [DestacadosDeProductoController::class, 'mostPopularProducts'])->middleware('sesion:negocio,rechazar,business_id');
     });
 
@@ -690,9 +690,10 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         Route::put('update', [BusinessController::class, 'update'])->middleware('sesion:negocio,rechazar,busines_id');
         Route::prefix('affiliations')->group(function () {
             Route::post('/AfiliationUser', [AffiliationController::class, 'AfiliationUser'])->middleware('sesion:cuenta,ajeno,user_id');
-            Route::post('/getAffiliatedUsers', [AffiliationController::class, 'getAffiliatedUsers'])->middleware('sesion:negocio,rechazar,busines_id');
+            // El administrador entra como la tienda, solo si el dueño le dio «Clientes».
+            Route::post('/getAffiliatedUsers', [AffiliationController::class, 'getAffiliatedUsers'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:clientes', 'sesion:negocio,rechazar,busines_id']);
             Route::post('/DesafiliationUser', [AffiliationController::class, 'DesafiliationUser'])->middleware('sesion:cuenta,ajeno,user_id');
-            Route::post('toggleBusinesses', [AffiliationController::class, 'toggle'])->middleware('sesion:negocio,rechazar,busines_id');
+            Route::post('toggleBusinesses', [AffiliationController::class, 'toggle'])->middleware(['como-la-tienda', 'clave.propia', 'permiso-tienda:clientes', 'sesion:negocio,rechazar,busines_id']);
             /*
              * Buscar a una persona por su telefono es cosa de quien puede
              * afiliarla: el tendero. Estaba abierto a cualquier cuenta
@@ -703,7 +704,7 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
              * `busines_id`, asi que solo hace de puerta.
              */
             Route::get('searchBusinesses', [AffiliationController::class, 'searchBuyerByPhone'])
-                ->middleware('negocio');
+                ->middleware(['negocio', 'clave.propia', 'permiso-tienda:clientes']);
         });
     });
 
@@ -1445,7 +1446,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // El saldo a favor del cliente en esta tienda, con su libro de movimientos.
         Route::get('clientes/{userId}/saldo-a-favor', [ClientesDelNegocioController::class, 'saldoAFavor'])->whereNumber('userId');
 
-        Route::get('creditos', [CreditosDelNegocioController::class, 'index'])->middleware('modulo-tienda:creditos');
+        // Es también la lista de Clientes: sin «Fiado» o con el módulo apagado sale sin las cifras.
+        Route::get('creditos', [CreditosDelNegocioController::class, 'index']);
         // Lo que le debe el equipo, con quien ya salió y todavía debe (ADR-011).
         Route::get('creditos/equipo', DeudaDelEquipoController::class)->middleware('modulo-tienda:creditos');
         Route::put('creditos/{userId}', [CreditosDelNegocioController::class, 'asignar'])->whereNumber('userId')->middleware(['dueno', 'modulo-tienda:creditos']);
