@@ -1449,6 +1449,8 @@ Route::middleware(['auth:sanctum', 'cuenta.habilitada', 'audit.api'])->group(fun
         // Lo que le debe el equipo, con quien ya salió y todavía debe (ADR-011).
         Route::get('creditos/equipo', DeudaDelEquipoController::class)->middleware('modulo-tienda:creditos');
         Route::put('creditos/{userId}', [CreditosDelNegocioController::class, 'asignar'])->whereNumber('userId')->middleware(['dueno', 'modulo-tienda:creditos']);
+        // Los medios activos de la tienda para anotar cómo pagó el cliente su abono.
+        Route::get('creditos/medios-de-abono', [CreditosDelNegocioController::class, 'mediosDeAbono'])->middleware('modulo-tienda:creditos');
         Route::post('creditos/{userId}/abonos', [CreditosDelNegocioController::class, 'abonar'])->whereNumber('userId')->middleware('idempotente')->middleware('modulo-tienda:creditos');
         Route::get('creditos/{userId}/movimientos', [CreditosDelNegocioController::class, 'movimientos'])->whereNumber('userId')->middleware('modulo-tienda:creditos');
         Route::get('creditos/{userId}/movimientos/{movimientoId}/comprobante', [CreditosDelNegocioController::class, 'comprobante'])->whereNumber(['userId', 'movimientoId'])->middleware('modulo-tienda:creditos');

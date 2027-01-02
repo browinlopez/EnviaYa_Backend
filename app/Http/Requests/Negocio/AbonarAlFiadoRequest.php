@@ -26,7 +26,9 @@ class AbonarAlFiadoRequest extends FormRequest
         return [
             'amount' => 'required|numeric|min:1|max:999999999',
             'notes' => 'nullable|string|max:255',
-            // En efectivo entra a la caja del día; por transferencia no.
+            // Uno de los medios activos de la tienda (`medios-de-abono`); el controlador lo comprueba.
+            'payment_method_id' => 'nullable|integer|min:1',
+            // El nombre de antes, para las versiones de la app que aún lo mandan.
             'como_pago' => 'nullable|in:efectivo,transferencia',
             // La foto de la transferencia o del recibo. Opcional.
             'comprobante' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:8192',

@@ -13,9 +13,9 @@ use App\Models\Operacion\StoreCreditMovement;
 use App\Models\Order\OrdersSales;
 use App\Models\Payment\Payment;
 use App\Models\Payment\PaymentRefund;
+use App\Queries\VentasDelNegocio;
 use App\Services\Equipo\EmpleadoComoCliente;
 use App\Services\Negocios\ModulosDeLaTienda;
-use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -23,6 +23,12 @@ use RuntimeException;
 class CreditoDeTienda
 {
     public const METODO = 7;
+
+    public const EFECTIVO = 1;
+
+    // El medio del abono; los de antes solo decían `paid_with`, y sin ninguno es «no se sabe» (null).
+    public const MEDIO_DEL_ABONO_SQL = "COALESCE(m.payment_method_id, CASE m.paid_with WHEN 'efectivo' THEN 1"
+        ." WHEN 'transferencia' THEN 4 END)";
 
     public function estaAfiliado(int $negocioId, int $userId): bool
     {
@@ -326,13 +332,13 @@ class CreditoDeTienda
         ?int $porQuien = null,
         ?string $nota = null,
         ?int $comprobanteId = null,
-        ?string $comoPago = null,
+        ?int $medio = null,
     ): StoreCreditMovement {
         if ($monto <= 0) {
             throw new RuntimeException('El abono tiene que ser mayor a cero.');
         }
 
-        return DB::transaction(function () use ($negocioId, $userId, $monto, $porQuien, $nota, $comprobanteId, $comoPago) {
+        return DB::transaction(function () use ($negocioId, $userId, $monto, $porQuien, $nota, $comprobanteId, $medio) {
             $credito = StoreCredit::where('business_id', $negocioId)->where('user_id', $userId)->lockForUpdate()->first();
 
             if (! $credito) {
@@ -352,19 +358,13 @@ class CreditoDeTienda
                 'notes' => $nota,
                 'receipt_media_id' => $comprobanteId,
                 'created_by' => $porQuien,
-                'paid_with' => $comoPago,
+                'payment_method_id' => $medio,
+                // También el nombre de antes: si se revierte la migración, la caja sigue cuadrando.
+                'paid_with' => match ($medio) {
+                    self::EFECTIVO => 'efectivo', VentasDelNegocio::TRANSFERENCIA => 'transferencia', default => null,
+                },
             ]);
         });
-    }
-
-    // Lo abonado en efectivo en el día: está en la caja aunque no sea venta de hoy.
-    public function abonadoEnEfectivo(int $negocioId, CarbonInterface $desde, CarbonInterface $hasta): float
-    {
-        return round((float) -DB::table('store_credit_movements as m')
-            ->join('store_credits as c', 'c.id', '=', 'm.store_credit_id')
-            ->where('c.business_id', $negocioId)->where('m.type', StoreCreditMovement::ABONO)
-            ->where('m.paid_with', 'efectivo')->whereBetween('m.created_at', [$desde, $hasta])
-            ->sum('m.amount'), 2);
     }
 
     private function pesos(float $valor): string

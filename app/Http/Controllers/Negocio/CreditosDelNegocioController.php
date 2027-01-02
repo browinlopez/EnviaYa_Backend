@@ -12,8 +12,10 @@ use App\Models\Business\BusinessUserAffiliation;
 use App\Models\Operacion\StoreCredit;
 use App\Models\Operacion\StoreCreditMovement;
 use App\Models\User;
+use App\Queries\VentasDelNegocio;
 use App\Services\CreditoDeTienda;
 use App\Services\Devoluciones\SaldoAFavor;
+use App\Services\FormasDePagoDelMostrador;
 use App\Services\MediaService;
 use App\Support\ErrorParaElCliente;
 use App\Support\PaginaOpcional;
@@ -29,11 +31,30 @@ use RuntimeException;
  */
 class CreditosDelNegocioController extends Controller
 {
+    // `como_pago` de antes: efectivo y transferencia, sin revisar los medios activos como entonces.
+    private const MEDIOS_DE_ANTES = ['efectivo' => CreditoDeTienda::EFECTIVO, 'transferencia' => VentasDelNegocio::TRANSFERENCIA];
+
     public function __construct(
         private readonly CreditoDeTienda $creditos,
         private readonly MediaService $medios,
         private readonly SaldoAFavor $saldos,
+        private readonly FormasDePagoDelMostrador $formas,
     ) {}
+
+    /** Con qué puede pagar el cliente su abono: los medios activos de la tienda, sin el fiado. */
+    public function mediosDeAbono(Request $request)
+    {
+        $negocioId = (int) $request->attributes->get('busines_id');
+
+        return response()->json(['data' => $this->formas->paraAbonos($negocioId, self::quien($request))]);
+    }
+
+    private static function quien(Request $request): ?int
+    {
+        $id = $request->user()?->user_id;
+
+        return $id === null ? null : (int) $id;
+    }
 
     /**
      * El panorama y los clientes.
@@ -124,6 +145,16 @@ class CreditosDelNegocioController extends Controller
             return response()->json(['message' => 'Ese cliente no tiene crédito en tu negocio.'], 422);
         }
 
+        $medio = isset($datos['payment_method_id']) ? (int) $datos['payment_method_id']
+            : (self::MEDIOS_DE_ANTES[$datos['como_pago'] ?? ''] ?? null);
+
+        if (isset($datos['payment_method_id']) && ! $this->formas->sirveParaAbonar($negocioId, self::quien($request), (int) $medio)) {
+            return response()->json([
+                'message' => 'Ese medio de pago no está activo en tu tienda. Escoge otro.',
+                'errors' => ['payment_method_id' => ['Ese medio de pago no está activo en tu tienda. Escoge otro.']],
+            ], 422);
+        }
+
         $mediaId = null;
         if ($request->hasFile('comprobante')) {
             if (! $this->medios->configurado()) {
@@ -157,7 +188,7 @@ class CreditosDelNegocioController extends Controller
                 $request->user()?->user_id,
                 $datos['notes'] ?? null,
                 $mediaId,
-                $datos['como_pago'] ?? null,
+                $medio,
             );
         } catch (RuntimeException $e) {
             return response()->json(['message' => ErrorParaElCliente::mensaje($e)], 422);

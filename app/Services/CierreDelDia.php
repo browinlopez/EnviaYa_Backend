@@ -109,7 +109,9 @@ class CierreDelDia
         $recibido = $this->recibidoDeDomiciliarios($negocio, $desde, $hasta);
         $enTienda = round((float) $filas->sum(fn ($v) => LiquidacionService::efectivoCobradoEnLaTienda($v)), 2);
         $estadoCaja = $this->caja->estado($negocio);
-        $abonos = app(CreditoDeTienda::class)->abonadoEnEfectivo($negocio, $desde, $hasta);
+        $cifras = CifrasDeLaTienda::de($negocio, $desde, $hasta);
+        // De las mismas cifras que Tu plata: el abono en efectivo se cuenta igual en todas las pantallas.
+        $abonos = (float) $cifras['abonos_efectivo'];
         $base = (float) ($estadoCaja['base'] ?? 0);
 
         $conDomiciliarios = max(0.0, round($efectivoPedidos - $enTienda - $recibido, 2));
@@ -208,7 +210,7 @@ class CierreDelDia
                 'texto' => "Domicilios gratis: los paga VeciPa'Ya, no tocan tu caja",
             ],
             // Las cifras del día con la definición de todas las pantallas: `ventas` es su `vendido`.
-            'cifras' => CifrasDeLaTienda::de($negocio, $desde, $hasta),
+            'cifras' => $cifras,
         ];
     }
 

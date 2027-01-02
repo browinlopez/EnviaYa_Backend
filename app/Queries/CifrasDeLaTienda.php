@@ -9,6 +9,7 @@ use App\Services\CreditoDeTienda;
 use App\Services\Devoluciones\CuentaDeLaDevolucion;
 use App\Services\Devoluciones\RegistroDeLaDevolucion;
 use App\Services\Devoluciones\SaldoAFavor;
+use App\Services\PagoEnLinea;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -18,13 +19,19 @@ use Illuminate\Support\Facades\DB;
 /**
  * @phpstan-type Venta object{dia: string, origen: string, forma: string, entrega: string, n: int, vendido: float, puso: float, saldo: float}&\stdClass
  * @phpstan-type Devuelta object{dia: string, canal: 'app'|'mostrador', ruta: string, monto: float}&\stdClass
- * @phpstan-type Abono object{dia: string, monto: float}&\stdClass
+ * @phpstan-type Abono object{dia: string, medio: string, monto: float}&\stdClass
  */
 final class CifrasDeLaTienda
 {
     public const FORMAS = ['efectivo', 'digital', 'fiado'];
 
     private const ZONA = 'America/Bogota';
+
+    // El medio del abono en el orden en que se muestra; `sin_dato` son los de antes sin medio.
+    public const MEDIOS_DEL_ABONO = [
+        'efectivo' => 'Efectivo', 'qr' => 'QR', 'datafono' => 'Datáfono', 'transferencia' => 'Transferencia',
+        'otro' => 'Otro medio', 'sin_dato' => 'Sin decir cómo',
+    ];
 
     /** @return array<string, mixed> */
     public static function de(int $negocio, CarbonInterface $desde, CarbonInterface $hasta): array
@@ -128,10 +135,15 @@ final class CifrasDeLaTienda
     {
         $dia = "((m.created_at) AT TIME ZONE '".self::ZONA."')::date";
 
+        $metodo = CreditoDeTienda::MEDIO_DEL_ABONO_SQL;
+        $medio = "CASE WHEN {$metodo} IS NULL THEN 'sin_dato' WHEN {$metodo} = ".CreditoDeTienda::EFECTIVO." THEN 'efectivo'"
+            ." WHEN {$metodo} = ".PagoEnLinea::QR." THEN 'qr' WHEN {$metodo} = ".PagoEnLinea::DATAFONO." THEN 'datafono'"
+            ." WHEN {$metodo} = ".VentasDelNegocio::TRANSFERENCIA." THEN 'transferencia' ELSE 'otro' END";
+
         return VentasDelNegocio::abonos($negocio, $desde, $hasta)
-            ->select(DB::raw("{$dia} as dia"), DB::raw('COALESCE(SUM(-m.amount), 0) as monto'))
-            ->groupBy(DB::raw($dia))->get()
-            ->map(fn ($f) => (object) ['dia' => (string) $f->dia, 'monto' => (float) $f->monto]);
+            ->select(DB::raw("{$dia} as dia"), DB::raw("{$medio} as medio"), DB::raw('COALESCE(SUM(-m.amount), 0) as monto'))
+            ->groupBy(DB::raw($dia), DB::raw($medio))->get()
+            ->map(fn ($f) => (object) ['dia' => (string) $f->dia, 'medio' => (string) $f->medio, 'monto' => (float) $f->monto]);
     }
 
     /**
@@ -173,6 +185,10 @@ final class CifrasDeLaTienda
         ];
         $salioDelMostrador = $salio('caja', 'mostrador') + $devuelto['fuera_de_caja_mostrador'];
         $abonado = $r((float) $abonos->sum('monto'));
+        $abonosPorMedio = collect(self::MEDIOS_DEL_ABONO)
+            ->map(fn (string $label, string $medio) => ['medio' => $medio, 'label' => $label,
+                'total' => $r((float) $abonos->where('medio', $medio)->sum('monto'))])
+            ->filter(fn (array $m) => $m['total'] >= 0.01)->values()->all();
         $vendido = $r($vendidoApp + $vendidoPos - $devApp - $devPos);
         $recogidos = $app->where('entrega', 'recogido');
         $aDomicilio = $app->where('entrega', 'domicilio');
@@ -199,6 +215,12 @@ final class CifrasDeLaTienda
             'efectivo_neto' => $r($porForma['efectivo']['total'] - $devuelto['caja']),
             'fiado_neto' => $r($porForma['fiado']['total'] - $devuelto['fiado']),
             'abonos' => $abonado,
+            // De los abonos, los que pagaron en billetes: están en la caja aunque no sean venta de hoy.
+            'abonos_efectivo' => $r((float) $abonos->where('medio', 'efectivo')->sum('monto')),
+            // Los de antes sin medio: «no se sabe», nunca se cuentan como efectivo de la caja.
+            'abonos_sin_dato' => $r((float) $abonos->where('medio', 'sin_dato')->sum('monto')),
+            // Los abonos por su medio, en orden fijo y sin ceros: suman `abonos`.
+            'abonos_por_medio' => $abonosPorMedio,
             // Lo que entró: lo vendido sin lo fiado, menos la plata que salió al devolver, más los abonos.
             'entro' => $r($vendidoApp + $vendidoPos - $porForma['fiado']['total']
                 - $devuelto['caja'] - $devuelto['fuera_de_caja'] + $abonado),
