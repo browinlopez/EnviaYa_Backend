@@ -4418,7 +4418,10 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
+            "como-la-tienda",
             "cuenta.habilitada",
+            "permiso-tienda:clientes",
             "sesion:negocio,rechazar,busines_id"
         ]
     },
@@ -4430,8 +4433,10 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
             "cuenta.habilitada",
-            "negocio"
+            "negocio",
+            "permiso-tienda:clientes"
         ]
     },
     {
@@ -4442,7 +4447,10 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
+            "como-la-tienda",
             "cuenta.habilitada",
+            "permiso-tienda:clientes",
             "sesion:negocio,rechazar,busines_id"
         ]
     },
@@ -8321,7 +8329,6 @@
             "auth:sanctum",
             "clave.propia",
             "cuenta.habilitada",
-            "modulo-tienda:creditos",
             "negocio",
             "permiso-tienda"
         ]
@@ -10589,7 +10596,10 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
+            "como-la-tienda",
             "cuenta.habilitada",
+            "permiso-tienda:productos",
             "sesion:negocio,rechazar,business_id"
         ]
     },
@@ -10601,7 +10611,10 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
+            "como-la-tienda",
             "cuenta.habilitada",
+            "permiso-tienda:productos",
             "sesion:negocio,rechazar,business_id"
         ]
     },
@@ -10613,7 +10626,10 @@
             "api",
             "audit.api",
             "auth:sanctum",
+            "clave.propia",
+            "como-la-tienda",
             "cuenta.habilitada",
+            "permiso-tienda:productos",
             "sesion:negocio,ajeno,business_id"
         ]
     },

@@ -24,7 +24,8 @@ class PermisosDelAdministrador
         'chats' => ['chats'],
         'plata' => ['dia'],
         'fiado' => ['creditos'],
-        'clientes' => ['clientes'],
+        // Las reseñas viven dentro de Clientes, como en el menú del panel.
+        'clientes' => ['clientes', 'resenas'],
     ];
 
     // Primer tramo de la ruta bajo /v1/negocio y la clave que la abre; lo que no está queda para todos.
@@ -36,13 +37,15 @@ class PermisosDelAdministrador
         'chats' => 'chats', 'respuestas-rapidas' => 'chats',
         'cierre-del-dia' => 'plata', 'resumen-por-dia' => 'plata', 'entregas-al-dueno' => 'plata', 'cortes' => 'plata',
         'creditos' => 'fiado',
-        'clientes' => 'clientes',
+        'clientes' => 'clientes', 'resenas' => 'clientes',
     ];
 
     // El Mostrador vende de la lista de productos y crea el que no está: también le abren a él.
     private const COMPARTIDAS = [
         'GET productos' => ['productos', 'mostrador'],
         'POST productos/propio' => ['productos', 'mostrador'],
+        // La lista de Clientes sale de aquí; sin «Fiado» el controlador quita las cifras.
+        'GET creditos' => ['fiado', 'clientes'],
     ];
 
     private const ATRIBUTO = 'negocio_permisos';
@@ -80,6 +83,11 @@ class PermisosDelAdministrador
         $request->attributes->set(self::ATRIBUTO, $permitidas);
 
         return $permitidas;
+    }
+
+    public static function tiene(Request $request, string $clave): bool
+    {
+        return in_array($clave, self::deLaPeticion($request), true);
     }
 
     /** @return list<string> */

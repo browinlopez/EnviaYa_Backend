@@ -17,6 +17,8 @@ use App\Services\CreditoDeTienda;
 use App\Services\Devoluciones\SaldoAFavor;
 use App\Services\FormasDePagoDelMostrador;
 use App\Services\MediaService;
+use App\Services\Negocios\ModulosDeLaTienda;
+use App\Services\Negocios\PermisosDelAdministrador;
 use App\Support\ErrorParaElCliente;
 use App\Support\PaginaOpcional;
 use Illuminate\Http\Request;
@@ -63,9 +65,15 @@ class CreditosDelNegocioController extends Controller
      * ya no lo está pero todavía debe: dejar de verlo sería perder de vista
      * una deuda que sigue viva.
      */
+    // Las cifras del fiado de cada cliente: fuera de la lista cuando no se ven.
+    private const CIFRAS_DEL_FIADO = ['limite' => true, 'usado' => true, 'disponible' => true];
+
     public function index(Request $request)
     {
         $negocioId = (int) $request->attributes->get('busines_id');
+        // Quien entra por «Clientes» sin «Fiado», o con el módulo apagado, ve la lista sin cifras.
+        $conFiado = ! ModulosDeLaTienda::apagado($negocioId, 'creditos')
+            && PermisosDelAdministrador::tiene($request, 'fiado');
 
         $afiliados = BusinessUserAffiliation::where('business_id', $negocioId)->pluck('user_id');
         $empleados = BusinessUserAffiliation::where('business_id', $negocioId)->where('is_employee', true)->pluck('user_id');
@@ -87,17 +95,19 @@ class CreditosDelNegocioController extends Controller
         $cupos = $this->creditos->cuposDe($negocioId, $usuarios->map(fn (User $u) => (int) $u->user_id)->all());
         $sinCupo = ['limite' => 0.0, 'usado' => 0.0, 'disponible' => 0.0];
 
-        $clientes = $usuarios->map(function (User $u) use ($afiliados, $saldos, $empleados, $cupos, $sinCupo) {
-            return (new ClienteConCreditoResource(
+        $clientes = $usuarios->map(function (User $u) use ($afiliados, $saldos, $empleados, $cupos, $sinCupo, $conFiado) {
+            $fila = (new ClienteConCreditoResource(
                 $u,
                 cupo: $cupos[(int) $u->user_id] ?? $sinCupo,
                 afiliado: $afiliados->contains($u->user_id),
                 saldoAFavor: $saldos[(int) $u->user_id] ?? 0.0,
                 esEmpleado: $empleados->contains($u->user_id),
             ))->resolve();
+
+            return $conFiado ? $fila : array_diff_key($fila, self::CIFRAS_DEL_FIADO);
         })->values();
 
-        $resumen = $this->creditos->resumenDeLaTienda($negocioId);
+        $resumen = $conFiado ? $this->creditos->resumenDeLaTienda($negocioId) : null;
 
         return response()->json($meta === null
             ? ['resumen' => $resumen, 'clientes' => $clientes]
