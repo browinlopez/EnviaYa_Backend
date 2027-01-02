@@ -238,8 +238,10 @@ class ConsultaDePedidosController extends Controller
         // Una sola definición (`CifrasDeLaTienda`): la misma del Cierre, Tu plata y el Historial.
         $cifras = fn ($desde, $hasta) => CifrasDeLaTienda::de($negocio, Carbon::parse($desde), Carbon::parse($hasta));
         $cuantas = fn (array $c) => (int) $c['pedidos'] + (int) $c['ventas_mostrador'];
-        // El ticket es de lo vendido (ya sin lo devuelto), fiado incluido: no se mezcla con lo que entró.
-        $ticket = fn (array $c) => $cuantas($c) ? round((float) $c['vendido'] / $cuantas($c), 2) : 0.0;
+        // De esas, las devueltas del todo: la pantalla dice «2 ventas · 2 devueltas».
+        $devueltas = fn (array $c) => (int) $c['pedidos_devueltos'] + (int) $c['ventas_mostrador_devueltas'];
+        // El ticket es de lo vendido (ya sin lo devuelto), fiado incluido, entre las que quedaron.
+        $ticket = fn (array $c) => ($n = $cuantas($c) - $devueltas($c)) > 0 ? round((float) $c['vendido'] / $n, 2) : 0.0;
         // Cómo entró: los bolsillos suman `entro`; lo devuelto sale del bolsillo por donde salió.
         $porMedioDe = fn (array $c) => collect([
             'Efectivo' => $c['por_forma']['efectivo']['total'] - $c['devuelto']['caja'],
@@ -319,6 +321,7 @@ class ConsultaDePedidosController extends Controller
                 'hasta' => $hasta->toDateString(),
                 'total' => (float) $delRango['entro'],
                 'ventas' => $cuantas($delRango),
+                'ventas_devueltas' => $devueltas($delRango),
                 'ticket_promedio' => $ticket($delRango),
                 'por_medio' => $porMedioDe($delRango),
                 'cifras' => $delRango,
@@ -343,10 +346,12 @@ class ConsultaDePedidosController extends Controller
             'previous_week_to_date' => (float) $cifras($previousWeekStart, now()->subWeek())['entro'],
 
             'ventas_semana' => $cuantas($deLaSemana),
+            'ventas_semana_devueltas' => $devueltas($deLaSemana),
             'ticket_promedio' => $ticket($deLaSemana),
             // Lo que entró hoy, la app y el mostrador: sin lo fiado, con los abonos y sin lo devuelto.
             'hoy' => (float) $deHoy['entro'],
             'ventas_hoy' => $cuantas($deHoy),
+            'ventas_hoy_devueltas' => $devueltas($deHoy),
             // De eso, lo que entró en la tienda: ya está DENTRO de `hoy`. Los abonos se pagan en la tienda.
             'hoy_mostrador' => (float) $deHoy['entro_mostrador'],
             'hoy_abonos' => (float) $deHoy['abonos'],

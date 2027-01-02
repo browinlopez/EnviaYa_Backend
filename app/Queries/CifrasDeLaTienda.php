@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 
 // Las cifras de plata de la tienda en un solo sitio: Cierre, Tu plata, Lo que entró e Historial.
 /**
- * @phpstan-type Venta object{dia: string, origen: string, forma: string, entrega: string, n: int, vendido: float, puso: float, saldo: float}&\stdClass
+ * @phpstan-type Venta object{dia: string, origen: string, forma: string, entrega: string, n: int, devueltas: int, vendido: float, puso: float, saldo: float}&\stdClass
  * @phpstan-type Devuelta object{dia: string, canal: 'app'|'mostrador', ruta: string, monto: float}&\stdClass
  * @phpstan-type Abono object{dia: string, medio: string, monto: float}&\stdClass
  */
@@ -77,6 +77,9 @@ final class CifrasDeLaTienda
             .' WHEN pv.payment_method_id = '.SaldoAFavor::METODO." THEN 'saldo_a_favor' ELSE 'digital' END";
         $puso = VentasDelNegocio::BONO_SQL.' + '.VentasDelNegocio::OTROS_DE_VECIPAYA_SQL;
         $importe = VentasDelNegocio::IMPORTE_APP;
+        $devueltas = fn (string $valor) => 'COUNT(*) FILTER (WHERE '.$valor.' > 0 AND (SELECT COALESCE(SUM(rd.store_amount), 0)'
+            ." FROM returns rd WHERE rd.sale_id = sales.id AND rd.status IN ('".implode("', '", CuentaDeLaDevolucion::HECHAS)."'))"
+            .' >= '.$valor.' - 0.01) as devueltas';
 
         // El pedido vale lo de la tienda (sin domicilio); lo que pagó el cliente sale sin bono ni saldo.
         $app = VentasDelNegocio::pedidosDeLaApp($negocio, $desde, $hasta)->withoutEagerLoads()->toBase()
@@ -84,6 +87,7 @@ final class CifrasDeLaTienda
             ->selectRaw("{$diaApp} as dia, 'app' as origen, {$forma} as forma")
             ->selectRaw("CASE WHEN sales.fulfillment_type = 'pickup' THEN 'recogido' ELSE 'domicilio' END as entrega")
             ->selectRaw('COUNT(*) as n, COALESCE(SUM('.$importe.'), 0) as vendido')
+            ->selectRaw($devueltas("({$importe})"))
             ->selectRaw("COALESCE(SUM({$puso}), 0) as puso")
             ->selectRaw('COALESCE(SUM(LEAST('.SaldoAFavor::pagadoSql('sales.id')." , {$importe} - ({$puso}))), 0) as saldo")
             ->groupBy(DB::raw($diaApp), DB::raw($forma), DB::raw("CASE WHEN sales.fulfillment_type = 'pickup' THEN 'recogido' ELSE 'domicilio' END"));
@@ -92,11 +96,12 @@ final class CifrasDeLaTienda
             ->leftJoin('payments as pv', 'pv.id', '=', $vigente)
             ->selectRaw($dia('sales.created_at')." as dia, 'pos' as origen, {$forma} as forma, 'mostrador' as entrega")
             ->selectRaw('COUNT(*) as n, COALESCE(SUM(sales.total), 0) as vendido, 0 as puso, 0 as saldo')
+            ->selectRaw($devueltas('sales.total'))
             ->groupBy(DB::raw($dia('sales.created_at')), DB::raw($forma));
 
         $ventas = $app->get()->concat($pos->get())->map(fn ($f) => (object) [
             'dia' => (string) $f->dia, 'origen' => (string) $f->origen, 'forma' => (string) $f->forma,
-            'entrega' => (string) $f->entrega, 'n' => (int) $f->n, 'vendido' => (float) $f->vendido,
+            'entrega' => (string) $f->entrega, 'n' => (int) $f->n, 'devueltas' => (int) $f->devueltas, 'vendido' => (float) $f->vendido,
             'puso' => (float) $f->puso, 'saldo' => (float) $f->saldo,
         ]);
 
@@ -208,6 +213,9 @@ final class CifrasDeLaTienda
             'vendido_recogidos' => $r((float) $recogidos->sum('vendido')),
             'vendido_a_domicilio' => $r((float) $aDomicilio->sum('vendido')),
             'ventas_mostrador' => (int) $pos->sum('n'),
+            // De las contadas arriba, las que se devolvieron del todo: ya no quedó venta.
+            'pedidos_devueltos' => (int) $app->sum('devueltas'),
+            'ventas_mostrador_devueltas' => (int) $pos->sum('devueltas'),
             // Suma vendido_antes_de_devoluciones: efectivo + digital + fiado + saldo a favor + bono.
             'por_forma' => $porForma,
             'devuelto' => $devuelto,
