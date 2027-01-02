@@ -125,6 +125,7 @@ class CierreDelDia
             ->map(fn (array $p) => round($p['cobrado'] - $p['pagado'], 2))->filter(fn (float $d) => $d > 0);
 
         $conteos = app(CuadreDeCaja::class)->conteos($negocio, $desde);
+        $debesTener = round($base + $enTienda + $recibido + $mostrador['efectivo'] + $abonos - $dev['por_donde']['caja'], 2);
         $cancelados = $this->cancelados($negocio, $desde);
 
         return [
@@ -167,7 +168,7 @@ class CierreDelDia
                 'devoluciones_en_efectivo' => $dev['por_donde']['caja'],
                 // Abonos de fiado pagados en billetes: no son venta de hoy, pero están en la caja.
                 'abonos_fiado_efectivo' => $abonos,
-                'debes_tener' => round($base + $enTienda + $recibido + $mostrador['efectivo'] + $abonos - $dev['por_donde']['caja'], 2),
+                'debes_tener' => $debesTener,
                 'pendiente_domiciliarios' => round((float) $this->pendiente($efectivo, $negocio), 2),
             ],
             'fuera_de_caja' => round($porForma['qr']['total'] + $porForma['en_linea']['total'] + $mostrador['qr']
@@ -201,6 +202,8 @@ class CierreDelDia
             // Si ya se contó, el último conteo; el panel esconde el efectivo mientras sea null.
             'cuadre' => $conteos[0] ?? null,
             'conteos' => $conteos,
+            // Entró o salió plata después del último conteo: «Tu caja cuadró» ya no vale, hay que recontar.
+            'conteo_vencido' => $conteos !== [] && app(CuadreDeCaja::class)->vencido($negocio, $conteos[0], $debesTener, $hasta),
             // El último cierre guardado del día y, solo hoy, si ya terminó el horario para cerrar.
             'cierre' => app(CierresDeLaTienda::class)->ultimoDelDia($negocio, $desde),
             'puede_cerrar' => $desde->isToday() ? app(CierresDeLaTienda::class)->puedeCerrar($negocio) : null,
